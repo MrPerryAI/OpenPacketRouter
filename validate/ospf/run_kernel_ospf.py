@@ -517,6 +517,15 @@ def ack_duty(win, switches=()):
     return {c: sorted(v) for c, v in sorted(out.items())}
 
 
+def fullest(packets):
+    """The most LSAs in one link state update, and the most headers in one database description, per cable."""
+    out = {}
+    for p in packets:
+        if p["type"] in ("lsu", "dd"):
+            k = f'{p["type"]} {p["cable"]}'; out[k] = max(out.get(k, 0), len(p.get("lsas") or []))
+    return out
+
+
 def nbr_text(r): return ", ".join(f'{n["iface"]}: {n["routerId"]} {n["state"]}/{n["role"]}' for n in r["neighbors"]) or "no neighbors"
 
 
@@ -571,6 +580,10 @@ def compare(name, eng, kr):
         what = f'ping {ep_["ping"][0]} → {ep_["ping"][1]} at {ep_["t"]:.0f} s'
         rows.append((name, what, ("ok" if e.get("ok") else e.get("error", "?")) + (f' from {e["from"]}' if e.get("from") else ""), "result", "✓" if ok else "✗"))
         if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
+    if name.endswith("-big"):   # the database is more than a packet holds: both sides must cut it at the same size
+        e, k = fullest(eng["packets"]), fullest(kr["packets"]); ok = e == k
+        rows.append((name, "(whole run)", f"most LSAs in an update: {max(v for c, v in e.items() if c.startswith('lsu'))}", "fullest update and database description on every cable", "✓" if ok else "✗"))
+        if not ok: detail[f"{name}: fullest packets"] = {"engine": e, "linux": k}
     return rows, detail
 
 

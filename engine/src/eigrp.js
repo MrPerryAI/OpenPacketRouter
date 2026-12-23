@@ -218,22 +218,38 @@ export class Eigrp {
   }
 
   // ----- reliable delivery -----
-  /** One update, query or reply, as as many packets as the interface's MTU needs. */
+  /** Put an update, query or reply in the neighbor's queue. Reliable transport has one packet on the way at a time, and as eigrpd does,
+   *  what has to wait is gathered: entries join a packet of the same kind that has not left yet, up to the interface's MTU. So that the
+   *  changes one event causes all find each other, a packet at the head of an empty queue leaves when the event has been handled. */
   _send(i, n, body) {
-    // eigrpd starts a new packet when an internal route of the largest size (29 bytes) might not fit
-    const room = ifaceMtu(this.node.ifaces[i.name]) - 20, sizeOf = e => eigrpLength({entries: [e]}) - 20;
-    const parts = [[]]; let length = 20;
-    for (const e of body.entries) {
-      if (parts.at(-1).length && length + Math.max(29, sizeOf(e)) > room) { parts.push([]); length = 20; }
-      parts.at(-1).push(e); length += sizeOf(e);
+    const room = ifaceMtu(this.node.ifaces[i.name]) - 20;
+    const {init, initId, answer, entries, ...rest} = body;              // only the first packet of a start-up update says it is one
+    let first = init ? this._queue(i, n, {...body, entries: []}) : null;
+    for (const e of entries) {
+      let o = first || this._waiting(n, body.op, e);
+      const size = eigrpLength({entries: [e]}) - 20;
+      // eigrpd starts a new packet when an internal route of the largest size (29 bytes) might not fit
+      if (!o || o.pkt.entries.length && o.length + Math.max(29, size) > room) o = this._queue(i, n, {...rest, entries: []});
+      o.pkt.entries.push(e); o.length += size;
+      if (first) first = o;
     }
-    const {init, initId, answer, ...rest} = body;                      // only the first packet of a start-up update says it is one
-    parts.forEach((entries, k) => this._queue(i, n, {...(k ? rest : body), entries}));
   }
-  /** Reliable transport sends one packet to a neighbor at a time: the next goes when the one before it is acknowledged. */
+  /** The waiting packet an entry may join: the newest of its kind, unless a later packet says something about the same prefix (news about
+   *  one prefix must arrive in the order it was said). */
+  _waiting(n, op, e) {
+    for (let k = n.out.length - 1; k >= 0; k--) {
+      const o = n.out[k];
+      if (o.tries) break;
+      if (o.pkt.op === op && !o.pkt.init) return o;
+      if (o.pkt.entries.some(x => x.net === e.net && x.len === e.len)) break;
+    }
+    return null;
+  }
   _queue(i, n, body) {
-    const seq = ++n.sentSeq, pkt = {...body, seq}, o = {seq, pkt, tries: 0, tRto: null, at: 0};
-    n.out.push(o); if (n.out[0] === o) this._tx(i, n, o);
+    const seq = ++n.sentSeq, o = {seq, pkt: {...body, seq}, length: 20, tries: 0, tRto: null, at: 0};
+    n.out.push(o);
+    if (n.out[0] === o) this._after(0, () => { if (n.out[0] === o && !o.tries) this._tx(i, n, o); });
+    return o;
   }
   _tx(i, n, o) {
     if (n.dead) return;

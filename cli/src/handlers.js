@@ -125,7 +125,7 @@ import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
 import {DOT1X_HANDLERS} from "./dot1x.js";
-import {ACLSEQ_HANDLERS, append, listed, removeAt} from "./aclseq.js";
+import {ACLSEQ_HANDLERS, append, listed, removeAt, typedFor} from "./aclseq.js";
 import {TELEPHONY_HANDLERS} from "./telephony.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
@@ -236,14 +236,14 @@ export const HANDLERS = {
     const [action, mode] = form.split("/");
     const match = mode === "wildcard" ? wildcardPrefix(address, wildcard) : address;
     const src = match?.endsWith("/32") ? match.split("/")[0] : match;
-    append(numberedList(ctx, number), {action, ...(src && !src.endsWith("/0") ? {src} : {})});
+    append(numberedList(ctx, number), {action, ...(src && !src.endsWith("/0") ? {src} : {})}, typedFor(ctx, number));
   },
   "classic.acl-extended": (ctx, [number, match], form) => {
     const [action, proto] = form.split("/");
-    append(numberedList(ctx, number), extendedRule(action, proto, match));
+    append(numberedList(ctx, number), extendedRule(action, proto, match), typedFor(ctx, number));
   },
-  "classic.acl-proto": (ctx, [number, proto, match], action) => { append(numberedList(ctx, number), extendedRule(action, proto, match)); },
-  "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}); },
+  "classic.acl-proto": (ctx, [number, proto, match], action) => { append(numberedList(ctx, number), extendedRule(action, proto, match), typedFor(ctx, number)); },
+  "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}, typedFor(ctx, number)); },
   "dhcp.logging": () => {},                                             // the server always records conflicts (show ip dhcp conflict)
   "dhcp.ping": (ctx, [count]) => { const s = M.services(ctx.model); if (count === undefined || +count === 2) delete s.dhcpPing; else s.dhcpPing = +count; },
   "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
@@ -920,8 +920,8 @@ export const HANDLERS = {
     need(!(M.services(ctx.model).nat?.dynamic || []).some(d => d.acl === name), name + " is still used by an `ip nat inside source ... pool` rule");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
-  "acl.rule": (ctx, [src, dst, type], leaf) => { append(acl(ctx), aclRule(src, dst, type, leaf)); },
-  "acl.rule-proto": (ctx, [proto, src, dst], action) => { append(acl(ctx), aclRule(src, dst, undefined, `${action}/${proto}`)); },
+  "acl.rule": (ctx, [src, dst, type], leaf) => { append(acl(ctx), aclRule(src, dst, type, leaf), typedFor(ctx, ctx.s.acl)); },
+  "acl.rule-proto": (ctx, [proto, src, dst], action) => { append(acl(ctx), aclRule(src, dst, undefined, `${action}/${proto}`), typedFor(ctx, ctx.s.acl)); },
   "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); removeAt(list, n - 1); },
   "acl.group": (ctx, [name], dir) => {
     // A list that does not exist yet is accepted: the interface permits everything until the list is created.

@@ -6,12 +6,20 @@
 // validate/eigrp/run_kernel_eigrp.py reads this; keep it bare JSON.
 import fs from "node:fs";
 import {Network, ping} from "../src/index.js";
+import {eigrpLength} from "../src/wire-routing.js";
 
 const [specFile, stepsFile] = process.argv.slice(2);
 const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const out = [];
 let clock = 0;
+const largestUpdate = {};   // cable -> the largest update datagram on it, in bytes
+net.taps.add((n, i, f) => {
+  const m = f.type === "ipv4" && f.ip.eigrp;
+  if (!m || m.op !== "update") return;
+  const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`;
+  largestUpdate[cable] = Math.max(largestUpdate[cable] || 0, 20 + eigrpLength(m));
+});
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
   else if (s.linkDown) net.setLink(s.linkDown, false);
@@ -30,4 +38,4 @@ for (const s of steps) {
     out.push({t: net.time, snapshot: s.snapshot, routers});
   }
 }
-process.stdout.write(JSON.stringify({steps: out}, null, 1));
+process.stdout.write(JSON.stringify({steps: out, largestUpdate}, null, 1));

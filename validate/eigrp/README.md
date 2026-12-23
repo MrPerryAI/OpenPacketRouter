@@ -9,7 +9,7 @@ next hop), and ping results. `validate/docker/run.sh eigrp` runs it on a Mac. Re
 |---|---|
 | eigrp-chain | wildcard network statements, a classful statement, passive LAN interfaces that are still advertised |
 | eigrp-named | the chain with two routers configured in named mode; the CLI-rendered run feeds eigrpd from that configuration |
-| eigrp-big | 200 connected networks on 802.1Q subinterfaces: updates are split at the MTU |
+| eigrp-big | 200 connected networks on 802.1Q subinterfaces: updates are split at the MTU; the largest update towards the other router is the size of eigrpd's and none is over 1500 bytes |
 | eigrp-detour | a ring with a long and a short path: metrics add up over five routers, equal-cost paths are all installed, and a path that fails the feasibility condition is not listed |
 
 The links use `ethernet` speed 100 because eigrpd's interfaces keep their defaults (100 Mbit/s, 100 microseconds), which are FastEthernet's.

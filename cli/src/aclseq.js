@@ -21,37 +21,60 @@ export function materialize(rules) {
 export function tidy(rules) {
   if (rules.every((r, i) => r.seq === (i + 1) * SEQ_STEP)) for (const r of rules) delete r.seq;
 }
-/** Is this entry in the list already, whatever its number? A real router then changes nothing and says nothing: "If you enter an entry
- *  that matches an already existing entry (except for the sequence number), then no changes are made" (Cisco, IP access list sequence numbering). */
-export function listed(rules, rule) {
+/** Where this entry is in the list already, whatever its number, or -1. A real router then changes nothing and says nothing: "If you enter an
+ *  entry that matches an already existing entry (except for the sequence number), then no changes are made" (Cisco, IP access list sequence
+ *  numbering). */
+function find(rules, rule) {
   const text = ({seq, ...r}) => JSON.stringify(Object.entries(r).sort(([a], [b]) => a < b ? -1 : 1));
   const want = text(rule);
-  return rules.some(r => text(r) === want);
+  return rules.findIndex(r => text(r) === want);
+}
+export const listed = (rules, rule) => find(rules, rule) >= 0;
+// Remarks are not entries. A real router keeps the same remark in front of different entries and refuses it a second time for one entry ("Duplicate
+// remark statement", reported from IOS in github.com/ansible-collections/cisco.ios/issues/695). `typed` counts, for one list in one session, the
+// remarks at its end that wait for the entry this session types next.
+/** Is this remark already in the run of remarks on one side of position `at`? */
+function remarkNear(rules, at, step, text) {
+  for (let k = at; rules[k]?.remark !== undefined; k += step) if (rules[k].remark === text) return true;
+  return false;
+}
+/** The entry typed is already at `at`: a remark just typed for it that it has already goes again. */
+function entryRepeated(rules, at, typed) {
+  for (let n = typed.n, k = rules.length - 1; n > 0 && rules[k]?.remark !== undefined; n--, k--) if (remarkNear(rules, at - 1, -1, rules[k].remark)) rules.splice(k, 1);
+  typed.n = 0;
 }
 /** Append like a line without a number: the next free multiple of 10 after the last entry. */
-export function append(rules, rule) {
-  if (listed(rules, rule)) return;
+export function append(rules, rule, typed = {n: 0}) {
+  const remark = rule.remark !== undefined;
+  if (remark) { if (remarkNear(rules, rules.length - 1, -1, rule.remark)) return; }
+  else { const at = find(rules, rule); if (at >= 0) return entryRepeated(rules, at, typed); }
   const seqs = effectiveSeqs(rules);
   need(seqs && (seqs.length ? seqs[seqs.length - 1] : 0) + SEQ_STEP <= SEQ_MAX, "The sequence numbers of this list are used up: resequence it first");
   rules.push(rule);
+  typed.n = remark ? typed.n + 1 : 0;
 }
-export function insert(rules, seq, rule) {
-  if (listed(rules, rule)) return;
+export function insert(rules, seq, rule, typed = {n: 0}) {
+  if (rule.remark === undefined) { const at = find(rules, rule); if (at >= 0) return entryRepeated(rules, at, typed); }
   materialize(rules);
-  need(!rules.some(r => r.seq === seq), `Sequence number ${seq} is already used in this list`);
   let at = rules.findIndex(r => r.seq > seq); if (at < 0) at = rules.length;
+  // the remark it already has at this place, for the entry before or after it
+  if (rule.remark !== undefined && (remarkNear(rules, at - 1, -1, rule.remark) || remarkNear(rules, at, 1, rule.remark))) return tidy(rules);
+  need(!rules.some(r => r.seq === seq), `Sequence number ${seq} is already used in this list`);
   rules.splice(at, 0, {...rule, seq}); tidy(rules);
 }
+/** This session's count of waiting remarks for a list. */
+export const typedFor = (ctx, name) => (ctx.remarks || {})[name] ||= {n: 0};
 export function removeAt(rules, at) {
   materialize(rules); rules.splice(at, 1); tidy(rules);
 }
 
 export const ACLSEQ_HANDLERS = {
-  "acl.rule-seq": (ctx, [seq, src, dst, type], leaf) => insert(list(ctx), +seq, aclRule(src, dst, type, leaf)),
-  "acl.rule-seq-proto": (ctx, [seq, proto, src, dst], action) => insert(list(ctx), +seq, aclRule(src, dst, undefined, `${action}/${proto}`)),
+  "acl.rule-seq": (ctx, [seq, src, dst, type], leaf) => insert(list(ctx), +seq, aclRule(src, dst, type, leaf), typedFor(ctx, ctx.s.acl)),
+  "acl.rule-seq-proto": (ctx, [seq, proto, src, dst], action) => insert(list(ctx), +seq, aclRule(src, dst, undefined, `${action}/${proto}`), typedFor(ctx, ctx.s.acl)),
   "acl.remark": (ctx, [seq, text]) => {
     need(/^\d+$/.test(ctx.s.acl), "Remarks are kept in numbered access lists (named lists have no remark lines here)");
-    if (text === undefined) append(list(ctx), {remark: seq}); else insert(list(ctx), +seq, {remark: text});
+    const typed = typedFor(ctx, ctx.s.acl);
+    if (text === undefined) append(list(ctx), {remark: seq}, typed); else insert(list(ctx), +seq, {remark: text}, typed);
   },
   "acl.no-seq": (ctx, [seq]) => {
     const l = list(ctx), at = (effectiveSeqs(l) || []).indexOf(+seq);
