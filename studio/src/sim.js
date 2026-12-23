@@ -1,4 +1,3 @@
-import {innerPacket} from "../../engine/src/gre.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
 //
@@ -72,10 +71,7 @@ export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, (k, v
 /** The notes recorded with a frame. With hidden contents, lines that name the addresses inside are left out. */
 export function wireNotes(f, notes) {
   const esp = f.ip?.esp, ike = f.ip?.udp?.payload?.ike;
-  if (esp?.inner) {
-    const inner = innerPacket(f.ip), names = new RegExp(`(^|[^\\d.])(${[inner.src, inner.dst].map(a => a.replaceAll(".", "\\.")).join("|")})(?![\\d.])`);
-    return notes.filter(n => !names.test(n.detail));
-  }
+  if (esp) return [];   // Nearby events can identify protected routes and tunnel neighbors.
   return ike?.encrypted ? notes.filter(n => !/\d+\.\d+\.\d+\.\d+\/\d+/.test(n.detail)) : notes;
 }
 

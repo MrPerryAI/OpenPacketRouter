@@ -4,7 +4,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
-import {lostText} from "../pdu.js";
+import {decisions, sendingFallback, lostText} from "../pdu.js";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const rowKey = it => it.head ? it.key : String(it.i);
@@ -202,15 +202,14 @@ function EventTable({S}) {
 function StepDetail({S}) {
   const st = S.sim && S.sim.steps[S.step];
   if (!st) return <div id="simDetail" className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
-  const a = S.sim.actions[st.action], next = S.sim.steps[S.step + 1];
-  const notes = st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
+  const notes = decisions(S.sim, S.step);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
   return <div id="simDetail" className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
     <div className="sd-head"><h3>Current step</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
       {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect frame</button></div>
     <div className="sd-sec"><h4>At device <b>{st.from}</b></h4>
-      {here.length ? <ul>{here.map((e, i) => <li key={i}>{e.detail}</li>)}</ul> : <p className="hint">{S.step > 0 && S.sim.steps[S.step - 1].t === st.t && S.sim.steps[S.step - 1].from === st.from ? "Same decision as the frame before." : "No sending decision was recorded for this frame."}</p>}
+      {here.length ? <ul>{here.map((e, i) => <li key={i}>{e.detail}</li>)}</ul> : <p className="hint">{sendingFallback(st, S.step > 0 && S.sim.steps[S.step - 1].t === st.t && S.sim.steps[S.step - 1].from === st.from, true)}</p>}
       {other.length > 0 && <details className="more"><summary>{other.length} note{other.length === 1 ? "" : "s"} from other devices</summary><ul>{other.map((e, i) => <li key={i}><b>{e.node}</b> {e.detail}</li>)}</ul></details>}
     </div>
     <div className="sd-sec"><h4>Out</h4>

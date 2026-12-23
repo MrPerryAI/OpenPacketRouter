@@ -56,3 +56,8 @@ for (const [name, change] of [["IKEv1", s => s]]) test(`${name}: nothing recorde
   const ike = wan.filter(s => s.kind === "ike");
   assert.ok(ike.some(s => s.frame.ip.udp.payload.ike.proposals), "the offers that travel in the clear are still shown");
 });
+
+test("the NAT limitation is troubleshooting advice about intermediate devices", () => {
+  assert.doesNotMatch(def.scenario, /does not support NAT/);
+  assert.match(def.troubleshooting.join(" "), /NAT on a device .*between the two VPN routers/);
+});

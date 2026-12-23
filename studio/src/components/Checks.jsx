@@ -74,11 +74,11 @@ function Field({field, draft, spec, id, change}) {
     return <label>{label}<select value={value ?? ""} onChange={e => put(e.target.value)}>
       {field.type === "device" && <option value="">Choose a device</option>}
       {value && !options.includes(value) && <option value={value}>{value}</option>}
-      {options.map(o => <option key={o} value={o}>{o || "Any"}</option>)}
+      {options.map(o => <option key={o} value={o}>{o ? field.format?.(o) ?? o : "Any"}</option>)}
     </select></label>;
   }
   const suggestions = field.type === "port" ? portNames(spec, draft.device) : field.key === "to" ? spec.nodes.map(n => n.name) : null;
-  return <label>{label}<input value={value ?? ""} inputMode={field.type === "number" ? "numeric" : undefined} list={suggestions ? `${id}-${field.key}` : undefined} onChange={e => put(e.target.value)} />
+  return <label>{label}<input value={value ?? ""} inputMode={field.decimal ? "decimal" : field.type === "number" ? "numeric" : undefined} list={suggestions ? `${id}-${field.key}` : undefined} onChange={e => put(e.target.value)} />
     {suggestions && <datalist id={`${id}-${field.key}`}>{suggestions.map(o => <option key={o} value={o} />)}</datalist>}
   </label>;
 }

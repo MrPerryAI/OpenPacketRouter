@@ -124,11 +124,12 @@ You should see: The head office PC still reaches the provider through NAT.
 
 ## If a check fails
 
+- NAT on a device in the path between the two VPN routers is not supported. NAT on the VPN routers themselves is supported.
 - `show crypto isakmp sa` empty: no packet has matched the crypto map. Check the access list, that the map is on the provider-facing interface, and that NAT is not translating the packets first.
 - The state stops at MM_NO_STATE: the two ISAKMP policies have nothing in common. It stops at MM_KEY_EXCH: the pre-shared keys differ.
 - The state is QM_IDLE but `show crypto ipsec sa` has no security association: the transform sets differ, or the two access lists are not mirror images. `debug crypto ipsec` says which.
 - The same picture for less than a minute, and then `show crypto isakmp sa` is empty: the other router has forgotten this association, for example because it was reloaded. It is given up after three tries, and the next ping negotiates again.
-- The other router was reloaded and this one still shows an IPsec security association: nothing has told it. Run `clear crypto sa` here. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.
+- After the other router reloads, traffic may go only one way. While you ping, check `show crypto ipsec sa` here. If encaps rise but decaps stay flat, look for an unknown SPI in `show logging` on the reloaded router. Run `clear crypto sa` and `clear crypto isakmp` here, then ping again. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.
 
 ## Go further
 

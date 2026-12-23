@@ -111,6 +111,7 @@ function CableDetails({i, l, media}) {
     const f = e.currentTarget.elements, value = name => f[name]?.value || undefined, modules = fiber ? [value("module0") ?? null, value("module1") ?? null] : [];
     setCableDetails(i, {category: value("category"), fiber: value("fiber"), connector: value("connector"), transceivers: modules.some(Boolean) ? modules : undefined,
       length: value("metres") === undefined ? undefined : Number(value("metres")), shielded: f.shielded?.checked || undefined, plenum: f.plenum?.checked || undefined});
+    e.currentTarget.closest(".cc-body")?.scrollTo(0, 0);
   };
   // brought into view when opened: the card is short on a small screen
   const show = useRef(null);

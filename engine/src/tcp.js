@@ -421,7 +421,8 @@ function managementServer(conn, request, line) {
     const m = conn.node.management;
     const respond = (result, reply) => {
       const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
-      request.result = result;
+      request.result = result.ok && action.stage === "authenticate"
+        ? {...result, serverPeer: conn.raddr, serverPeerPort: conn.rport} : result;
       request.responseLength = payload.length;
       sendData(conn, payload.length, payload);
     };

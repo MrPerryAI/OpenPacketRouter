@@ -19,7 +19,8 @@ const layout = {A: {x: 100, y: 300}, B: {x: 300, y: 300}};
 const open = () => { commitAnnotations(); storage.clear(); getState().dirty && (getState().dirty = false); assert.equal(load(spec, [], "", {keepHash: true, layout}), true); };
 const texts = () => getState().annotations.map(a => a.text);
 const fire = type => { const e = {prevented: false, preventDefault() { this.prevented = true; }}; for (const fn of handlers[type] || []) fn(e); return e.prevented; };
-const autosaved = () => [...storage].filter(([k]) => k.startsWith("studio-recovery:")).flatMap(([, v]) => JSON.parse(v));
+const autosaved = () => [...storage].filter(([k]) => k.startsWith("studio-recovery:")).flatMap(([, v]) => JSON.parse(v))
+  .sort((a, b) => b.time - a.time || Number(!!b.draft) - Number(!!a.draft));
 const savedNote = () => { const id = addAnnotation("note", {x: 10, y: 10}); changeAnnotation(id, {text: "first"}); commitAnnotations(); return id; };
 
 async function save() {
@@ -145,4 +146,85 @@ test("the desktop's Web Browser never loads another server's page for a name", a
   assert.deepEqual(resolveForBrowser("PC", "four.lan"), {ip: "10.0.0.53"});
   assert.deepEqual(resolveForBrowser("PC", "six.lan"), {error: "six.lan has an IPv6 address; web pages over IPv6 are not simulated."});
   assert.match(resolveForBrowser("PC", "none.lan").error, /none\.lan/);
+});
+
+test("another tab's draft survives edits and history rotation", async () => {
+  open();
+  const id = savedNote();
+  changeAnnotation(id, {text: "unfinished in first tab"});
+  fire("pagehide");
+  const other = await import("../../studio/src/store.js?second");
+  other.setMode("sim");
+  other.load(spec, [], "", {layout, keepHash: true, id: getState().autosaves[0].id});
+  const note = other.addAnnotation("note", {x: 20, y: 20});
+  for (let i = 0; i < 8; i++) {
+    other.changeAnnotation(note, {text: "second " + i});
+    other.commitAnnotations();
+  }
+  assert.ok(autosaved().some(a => a.contents.includes("unfinished in first tab")));
+});
+
+function recoverNote() {
+  open();
+  changeAnnotation(savedNote(), {text: "in progress"});
+  handlers.pagehide[0]();
+  const entry = getState().autosaves.find(a => a.draft);
+  // Simulate reopening with no active editor.
+  const snapshot = new Map(storage);
+  commitAnnotations();
+  for (const [k,v] of snapshot) storage.set(k,v);
+  getState().dirty = false;
+  store.restoreAutosave(entry);
+  return getState().annotations[0].id;
+}
+
+test("restoring a note retires its copy only after a successful write", () => {
+  const id = recoverNote();
+  changeAnnotation(id, {text: "in progress now"});
+  const original = globalThis.localStorage;
+  try {
+    globalThis.localStorage = new Proxy(original, {get: (o,k) => k === "setItem" ? () => { throw Error("full"); } : o[k]});
+    commitAnnotations();
+    assert.ok(autosaved().some(a => a.draft));
+    assert.ok(autosaved().some(a => !a.draft && a.contents.includes("first")));
+    assert.match(getState().projectMsg, /save/i);
+  } finally { globalThis.localStorage = original; }
+  changeAnnotation(id, {text: "in progress done"});
+  commitAnnotations();
+  assert.ok(autosaved().some(a => !a.draft && a.contents.includes("in progress done")));
+  assert.ok(!autosaved().some(a => a.draft));
+});
+
+test("a full draft list protects existing copies", () => {
+  open();
+  const id = savedNote(), entry = autosaved()[0];
+  for (let i = 0; i < 10; i++) storage.set("studio-recovery:draft:" + i, JSON.stringify([{...entry, draft: true, time: i}]));
+  const before = new Map(storage);
+  changeAnnotation(id, {text: "more"});
+  handlers.pagehide[0]();
+  assert.deepEqual(storage, before);
+  assert.match(getState().projectMsg, /save/i);
+});
+
+test("finishing unchanged restored text stores a normal copy", () => {
+  recoverNote();
+  store.finishNote();
+  assert.equal(autosaved().filter(a => a.draft).length, 0);
+  assert.ok(autosaved().some(a => a.contents.includes("in progress")));
+});
+
+test("discard only removes the selected version of an unfinished note", () => {
+  open();
+  const id = savedNote();
+  changeAnnotation(id, {text: "old"});
+  handlers.pagehide[0]();
+  const old = getState().autosaves.find(a => a.draft);
+  changeAnnotation(id, {text: "new"});
+  handlers.pagehide[0]();
+  store.discardDraft(old);
+  const latest = getState().autosaves.find(a => a.draft);
+  assert.equal(latest.preview, "new");
+  store.discardDraft(latest);
+  assert.ok(!autosaved().some(a => a.draft));
+  assert.ok(autosaved().some(a => a.contents.includes("first")));
 });

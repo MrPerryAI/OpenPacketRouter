@@ -23,6 +23,8 @@ const device = (key = "device", label = "Device") => ({key, label, type: "device
 const text = (key, label, extra) => ({key, label, type: "text", ...extra});
 const number = (key, label, min, max, extra) => ({key, label, type: "number", min, max, ...extra});
 const choice = (key, label, options, extra) => ({key, label, type: "choice", options, ...extra});
+const cableLabel = value => value.startsWith("cat") ? "Cat " + value.slice(3) : value.toUpperCase();
+export const validNumberText = (field, value) => (field.decimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/).test(value);
 const reach = {key: "reach", label: "Expected result", type: "reach"};
 const port = (key = "port", extra) => ({key, label: "Port or interface", type: "port", ...extra});
 
@@ -43,10 +45,10 @@ export const CHECK_KINDS = {
   config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
   saved: {label: "Configuration saved", fields: [device()]},
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
-    number("length", "Length of the run in metres, at least", 1, 100000, {optional: true}),
+    number("length", "Length of the run in metres, at least", 0.1, 100000, {optional: true, decimal: true}),
     choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax"], {optional: true}),
-    choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true}),
-    choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true}),
+    choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true, format: cableLabel}),
+    choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true, format: cableLabel}),
     choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC"], {optional: true}),
     {key: "named", label: "Its category or fiber type must be given", type: "flag"},
     {key: "modules", label: "A fiber transceiver must be given at both ends", type: "flag"}]},
@@ -89,9 +91,21 @@ export function checkProblem(check, spec) {
     if (blank(value)) { if (f.optional) continue; return `"${f.label}" is empty.`; }
     if (typeof value !== "string" && typeof value !== "number") return `"${f.label}" must be text or a number.`;
     if (String(value).length > MAX_VALUE) return `"${f.label}" is too long.`;
-    if (f.type === "number" && !(/^\d+$/.test(String(value)) && +value >= f.min && +value <= f.max)) return `"${f.label}" must be a number from ${f.min} to ${f.max}.`;
+    if (f.type === "number" && !(validNumberText(f, value) && +value >= f.min && +value <= f.max)) return `"${f.label}" must be a number from ${f.min} to ${f.max}.`;
     if (f.type === "choice" && !f.options.includes(value)) return `"${f.label}" has a value this version does not know.`;
     if (f.type === "device" && !nodeOf(spec, value)) return `There is no device called ${value} in this network.`;
+  }
+  if (check.type === "cable") {
+    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax"}[check.connector];
+    if (connectorMedia && check.media && check.media !== connectorMedia)
+      return `Choose a connector that fits a ${check.media} cable.`;
+    const media = check.media || connectorMedia;
+    if (check.category && (check.fiber || check.modules || media && media !== "twisted pair"))
+      return "Only twisted pair cables have a category. Clear the category or choose twisted pair without fiber options.";
+    if ((check.fiber || check.modules) && media && media !== "fiber")
+      return "Choose fiber for a fiber type or a transceiver at each end.";
+    if (check.named && media && !["fiber", "twisted pair"].includes(media))
+      return "Only twisted pair and fiber cables have a category or fiber type.";
   }
   const n = check.device === undefined ? null : nodeOf(spec, check.device);
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
@@ -399,13 +413,16 @@ function cableProblem(c, k, l, status, between) {
   if (want("media") && made !== k.media) return `${the} is ${made}, not ${k.media}.`;
   if (want("length") && o.length === undefined) return `${the} has no length yet. ${set}`;
   if (want("length") && o.length < +k.length) return `${the} is set to ${o.length} m, and this run is ${+k.length} m.`;
+  if (want("category") && made !== "twisted pair") return `${the} is ${made}, not twisted pair.`;
+  if ((want("fiber") || k.modules) && made !== "fiber") return `${the} is ${made}, not fiber.`;
+  if (k.named && !["twisted pair", "fiber"].includes(made)) return `${the} is ${made}. Choose twisted pair or fiber.`;
   if (k.named && made === "twisted pair" && !o.category) return `${the} has no category yet. ${set}`;
   if (k.named && made === "fiber" && !o.fiber) return `${the} has no fiber type yet. ${set}`;
-  if (k.modules && made === "fiber" && !(o.transceivers?.[0] && o.transceivers[1])) return `${the} needs a transceiver given at both ends. ${set}`;
+  if (k.modules && !(o.transceivers?.[0] && o.transceivers[1])) return `${the} needs a transceiver given at both ends. ${set}`;
   // the reason without the two port names in front of it: the sentence names the devices already
   if (!status.up) return `${the} is down${status.reason ? `: ${status.reason.replace(/^\S+–\S+: /, "")}` : ""}.`;
   for (const [key, label] of [["category", "category"], ["fiber", "fiber type"]])
-    if (want(key) && o[key] !== k[key]) return o[key] ? `${the} is ${o[key].toUpperCase()}, not ${k[key].toUpperCase()}.` : `${the} has no ${label} yet. ${set}`;
+    if (want(key) && o[key] !== k[key]) return o[key] ? `${the} is ${cableLabel(o[key])}, not ${cableLabel(k[key])}.` : `${the} has no ${label} yet. ${set}`;
   return want("connector") && info.facts.connector !== k.connector ? `${the} has ${info.facts.connector} connectors, not ${k.connector}.` : "";
 }
 
