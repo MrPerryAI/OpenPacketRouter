@@ -14,11 +14,11 @@ export function portToSpec(sv, defMode) {
   const bearing = defMode !== null || mode.startsWith("dynamic") || nn;
   if (!bearing) {
     if (!sv["interface-mode"]) return voice !== undefined ? {access: sv["access-vlan"] ?? 1, voice} : null;
-    return mode === "trunk" ? {trunk: trunkToSpec(sv["trunk-vlans"]), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
+    return mode === "trunk" ? {trunk: trunkToSpec(sv["trunk-vlans"]), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
       : {access: sv["access-vlan"] ?? 1, ...(voice !== undefined ? {voice} : {})};
   }
   const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: trunkToSpec(sv["trunk-vlans"])} : {}),
-    ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {}), ...(nn ? {nonegotiate: true} : {}), ...(voice !== undefined ? {voice} : {})};
+    ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {}), ...(nn ? {nonegotiate: true} : {}), ...(voice !== undefined ? {voice} : {})};
   return mode === defMode && Object.keys(e).length === 1 ? null : e;
 }
 /** The entry that says "nothing configured": for a member of a configured port-channel, which would otherwise follow the channel. */

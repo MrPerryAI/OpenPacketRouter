@@ -29,7 +29,7 @@ const readJson = (file, what) => {
   try { return parseData(text, file); } catch (e) { die(`${what} ${file} is not valid ${yaml ? "YAML" : "JSON"}: ${e.message}`, 1); }
 };
 const report = (what, v) => {
-  for (const w of v.warnings) process.stderr.write(`warning: ${what} ${w.path}: ${w.message}\n`);
+  for (const w of v.warnings) process.stderr.write(`warning: ${what} ${w.plain ? "" : w.path + ": "}${w.message}\n`);
   for (const e of v.errors) process.stderr.write(`error: ${what} ${e.path}: ${e.message}\n`);
 };
 

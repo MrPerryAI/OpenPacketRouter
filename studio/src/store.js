@@ -881,7 +881,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
-  showErrors(notices(spec, v.warnings).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);

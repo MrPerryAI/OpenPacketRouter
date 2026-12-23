@@ -203,7 +203,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport voice vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
 | `switchport access vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `access`: Settings for an access port; `vlan`: The VLAN this port belongs to. |
 | `switchport trunk allowed vlan VLANS` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Settings for a trunk port; `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
-| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk. |
+| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk; it must also be on the allowed list. |
 | `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
@@ -2191,7 +2191,7 @@ VLAN  Name                Status  Access ports
 1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          none
+trunk  10,20          1
 SW1#configure terminal
 Configuring from the terminal. Type end or press Ctrl-Z to finish.
 SW1(config)#interface p1
@@ -2208,7 +2208,7 @@ VLAN  Name                Status  Access ports
 1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          none
+trunk  10,20          1
 SW1#show vlan brief | json
 {
   "vlans": [
@@ -2266,7 +2266,7 @@ SW1#show vlan brief | json
         10,
         20
       ],
-      "native": null
+      "native": 1
     }
   ]
 }
