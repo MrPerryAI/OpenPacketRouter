@@ -110,6 +110,8 @@ export default {
     {type: "connect", task: 2, text: "HMI1 can reach the PLC", from: "HMI1", to: "10.25.20.10", port: 502, hint: "Check the panel's address and its switch port."},
     {type: "config", task: 2, text: "HMI1 operates the PLC at 10.25.20.10", device: "HMI1", line: "iot plc 10.25.20.10", hint: "Set the PLC address on the panel."},
     {type: "connect", task: 3, text: "OFFICE cannot reach the PLC", from: "OFFICE", to: "10.25.20.10", port: 502, reach: false, hint: "Apply the access list where office traffic enters R1."},
+    {type: "connect", task: 3, text: "FILES, also in the office, cannot reach the PLC", from: "FILES", to: "10.25.20.10", port: 502, reach: false, hint: "Deny the whole office subnet, not one computer."},
+    {type: "ping", task: 3, text: "OFFICE cannot reach the panel either", from: "OFFICE", to: "10.25.20.11", reach: false, hint: "The office is to be kept out of the whole plant VLAN, not only one port."},
     {type: "ping", task: 3, text: "OFFICE still reaches FILES", from: "OFFICE", to: "10.25.10.10", hint: "The file server is in the office VLAN."},
     {type: "ping", task: 3, text: "OFFICE still reaches its gateway", from: "OFFICE", to: "10.25.10.1", hint: "The access list must still permit other traffic."},
   ],

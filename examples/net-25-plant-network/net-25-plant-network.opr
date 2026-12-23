@@ -154,6 +154,25 @@
         "hint": "Apply the access list where office traffic enters R1."
       },
       {
+        "type": "connect",
+        "task": 3,
+        "text": "FILES, also in the office, cannot reach the PLC",
+        "from": "FILES",
+        "to": "10.25.20.10",
+        "port": 502,
+        "reach": false,
+        "hint": "Deny the whole office subnet, not one computer."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "text": "OFFICE cannot reach the panel either",
+        "from": "OFFICE",
+        "to": "10.25.20.11",
+        "reach": false,
+        "hint": "The office is to be kept out of the whole plant VLAN, not only one port."
+      },
+      {
         "type": "ping",
         "task": 3,
         "text": "OFFICE still reaches FILES",

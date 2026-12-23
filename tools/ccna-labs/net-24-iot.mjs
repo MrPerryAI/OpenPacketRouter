@@ -129,6 +129,7 @@ export default {
     {type: "device", task: 5, text: "Movement lights the lamp", device: "Lamp1", state: "on", trigger: "Motion1", event: "motion", hint: "Check the rule's topics, and that Lamp1 is connected to the broker."},
     {type: "config", task: 5, text: "A second rule switches the lamp off", device: "SRV1", line: "mqtt rule home/motion1/state = off send off home/lamp1/set", hint: "Write the rule for the message off."},
     {type: "ping", task: 6, text: "The devices cannot reach the office", from: "Lamp1", to: "10.24.10.21", reach: false, hint: "Apply the access list on Gi0/0.30, inbound."},
+    ...["Motion1", "Lamp1"].map(from => ({type: "connect", task: 6, text: `${from} cannot open a connection into the office`, from, to: "10.24.10.21", port: 80, reach: false, refusal: true, hint: "Deny all IP traffic from the devices' subnet to the office, not one kind or one device."})),
     {type: "ping", task: 6, text: "The devices still reach their gateway", from: "Lamp1", to: "10.24.30.1", hint: "The access list must let other traffic through."},
   ],
   checks: [
@@ -147,6 +148,6 @@ export default {
   ],
   further: [
     "Pull the cable from Motion1 and wait a minute. What does the broker hold on home/motion1/status, and who wrote it?",
-    "In Simulation mode, enter `no iot broker` and then `iot broker 10.24.30.10` on Motion1 so that it signs in again, and open the packet called CONNECT. What does it say about the password? Who should share this network?",
+    "In Simulation mode, enter `no iot broker` and then `iot broker 10.24.30.10` on Motion1 so that it signs in again, show only TCP, and open the frame from Motion1 whose details begin `MQTT CONNECT`. What do they say about the password? Who should share this network?",
   ],
 };

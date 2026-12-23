@@ -367,7 +367,7 @@ Hosts with one job each. They take `ifaces`, `gw` and `wifi` like any host. What
 
 Actions: `{"do": "device", "src": "Lamp1", "command": "on"}` (or `"motion": true`, `"temperature": 30`, `"input": 0, "value": true`, or from a panel `"write": {"table": "coils", "address": 0, "value": 1}`); `{"do": "mqttPublish", "src": "PC1", "broker": "10.0.0.10", "topic": "home/lamp1/set", "message": "on", "qos": 1, "retain": false, "username": "u", "password": "p"}`; `{"do": "mqttSubscribe", "src": "PC1", "broker": "10.0.0.10", "topics": ["home/#"], "count": 1, "seconds": 5}`; `{"do": "modbus", "src": "PC1", "dst": "10.0.0.30", "op": "read", "table": "registers", "address": 0, "count": 4}` (`"op": "write"` takes `values`).
 
-Practice checks: `{"type": "device", "device": "Lamp1", "state": "on", "trigger": "Motion1", "event": "motion"}` and `{"type": "topic", "device": "SRV1", "topic": "home/motion1/state", "value": "on"}`; that a device cannot reach another is a `ping` or `connect` check with `"reach": false`. Labs: `examples/net-24-iot`, `examples/net-25-plant-network`.
+Practice checks: `{"type": "device", "device": "Lamp1", "state": "on", "trigger": "Motion1", "event": "motion"}` and `{"type": "topic", "device": "SRV1", "topic": "home/motion1/state", "value": "on"}`; that a device cannot reach another is a `ping` or `connect` check with `"reach": false` (`"refusal": true` on a `connect` check counts a refused connection as reached, so that nothing may get through). Labs: `examples/net-24-iot`, `examples/net-25-plant-network`.
 
 ## Host firewall, load balancer, web filter and web proxy
 

@@ -13,6 +13,7 @@ export const MQTT_PORT = 1883;
 export const KEEPALIVE = 30;
 /** One packet goes in one TCP segment here, so a message has a largest size. */
 export const MAX_PAYLOAD = 1024, MAX_TOPIC = 128;
+const MAX_PACKET = 1448;          // one TCP segment
 const RETRY = [1, 2, 5];          // seconds between a device's attempts to reach its broker
 const OPEN_TIMEOUT = 5;           // seconds to connect and be accepted
 const CHAIN_LIMIT = 5;            // rules that set off rules
@@ -139,10 +140,12 @@ export class Broker {
     for (const s of this.sessions) tcpReset(s.conn);
     this.sessions.clear();
   }
-  /** Users changed: everyone signs in again, as after a broker restart. */
+  /** Users changed: everyone has to sign in again. Each one's last will goes out, or a client that cannot come back would stay "online". */
   dropClients() {
-    for (const s of this.sessions) tcpReset(s.conn);
+    const gone = [...this.sessions];
     this.sessions.clear();
+    for (const s of gone) tcpReset(s.conn);
+    for (const {will} of gone) if (will) this.publish(will.topic, will.payload, {qos: will.qos, retain: will.retain});
   }
   accept(conn) {
     const session = {conn, id: null, subs: new Map(), will: null, lastId: 0, heard: this.net.time, keepalive: 0};
@@ -372,6 +375,7 @@ export function publishAction(net, a) {
 /** {do: "mqttSubscribe", src, broker, topics: [filter], qos?, count?, seconds?, username?, password?}: what arrives while waiting. */
 export function subscribeAction(net, a) {
   if (!a.topics?.length || !a.topics.every(validFilter)) return {ok: false, error: "give a topic; + stands for one level and a final # for the rest"};
+  if (encode({type: "SUBSCRIBE", id: 1, topics: a.topics.map(filter => ({filter, qos: 0}))}).length > MAX_PACKET) return {ok: false, error: "too many topics for one subscription; give fewer or shorter ones"};
   const node = stackOf(net, a.src), messages = [], seconds = Math.min(a.seconds ?? 5, 600);
   let result = null, done = false;
   const client = new MqttClient(node, {host: a.broker, clientId: clientId(net, a), keepalive: 60, ...login(a), on: {

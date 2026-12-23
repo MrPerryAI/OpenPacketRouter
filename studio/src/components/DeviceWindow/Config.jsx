@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {maskSecrets} from "../../secrets.js";
 import {configureDevice, getState} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
@@ -22,7 +23,7 @@ export function useRunner(n) {
   const [log, setLog] = useState([]), [error, setError] = useState("");
   const run = (...commands) => {
     const r = configureDevice(n.name, commands.flat());
-    setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(l => l.replace(/^((?:ftp|mail|mqtt) user \S+|iot login \S+) \S+$/, "$1 ••••"))]);
+    setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(maskSecrets)]);
     setError(r.error);
     return !r.error;
   };

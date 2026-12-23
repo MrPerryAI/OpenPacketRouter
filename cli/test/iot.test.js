@@ -107,3 +107,29 @@ test("checks look at a device's state, a topic's last message and what cannot be
   source.nodes[0].acl = {lists: {"100": [{action: "deny", protocol: "tcp", src: "any", dst: "host 192.168.20.30", dport: 502}, {action: "permit", protocol: "ip", src: "any", dst: "any"}]}, bind: {"GigabitEthernet0/1": {in: "100"}}};
   if (validateSpec(source).ok) assert.equal(runPracticeChecks({...source, checks: [checks[4]]}, {})[0].status, "done");
 });
+
+test("devices dropped because the users changed do not stay online: their last will goes out", () => {
+  const {backend, ask, set} = lab();
+  ask("PC", "wait 15");
+  assert.match(ask("Broker", "show mqtt"), /home\/lamp\/status: online/);
+  set("Broker", "mqtt user guard night-shift");   // the devices have no login, so they cannot come back
+  ask("PC", "wait 30");
+  const shown = ask("Broker", "show mqtt");
+  assert.match(shown, /home\/lamp\/status: offline \(retained\)/);
+  assert.match(shown, /home\/motion\/status: offline \(retained\)/);
+  assert.equal(backend.state("Broker").mqtt.clients.length, 0);
+});
+
+test("a subscription too large for one message is refused with the reason", () => {
+  const {ask} = lab();
+  ask("PC", "wait 15");
+  const topics = Array.from({length: 14}, (_, i) => `-t ${"level/".repeat(20)}${i}`).join(" ");
+  assert.match(ask("PC", `mosquitto_sub -h 192.168.20.10 ${topics} -W 1`), /too many topics for one subscription/);
+});
+
+test("an operator panel with no PLC set says so", () => {
+  const source = spec();
+  delete source.nodes.find(n => n.name === "Panel").iot;
+  const {ask} = lab(source);
+  assert.match(ask("Panel", "show device"), /no PLC address is set/);
+});

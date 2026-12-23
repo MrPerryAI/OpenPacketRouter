@@ -163,4 +163,4 @@ You should see: The lamp cannot reach the office PC.
 ## Go further
 
 - Pull the cable from Motion1 and wait a minute. What does the broker hold on home/motion1/status, and who wrote it?
-- In Simulation mode, enter `no iot broker` and then `iot broker 10.24.30.10` on Motion1 so that it signs in again, and open the packet called CONNECT. What does it say about the password? Who should share this network?
+- In Simulation mode, enter `no iot broker` and then `iot broker 10.24.30.10` on Motion1 so that it signs in again, show only TCP, and open the frame from Motion1 whose details begin `MQTT CONNECT`. What do they say about the password? Who should share this network?

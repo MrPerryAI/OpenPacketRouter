@@ -29,14 +29,18 @@ export const validNumberText = (field, value) => (field.decimal ? /^\d+(?:\.\d+)
 const reach = {key: "reach", label: "Expected result", type: "reach"};
 const port = (key = "port", extra) => ({key, label: "Port or interface", type: "port", ...extra});
 
+// A field that names a device has type "device", or `names` when it may also hold an address or a page. renamedInCheck goes by
+// these marks, so a new field needs one (tests/studio/checks.test.mjs fails until it has, or is listed there as naming none).
+const toField = {...text("to", "To (address or name)"), names: "device"};
+
 export const CHECK_KINDS = {
-  ping: {label: "Ping", fields: [device("from", "From"), text("to", "To (address or name)"), reach]},
+  ping: {label: "Ping", fields: [device("from", "From"), toField, reach]},
   call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone")]},
-  connect: {label: "Connection to a port", fields: [device("from", "From"), text("to", "To (address or name)"), number("port", "TCP port", 1, 65535), reach]},
-  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com"), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
-  device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor (optional)"), optional: true}, text("event", "this happens, such as motion or temperature 30", {optional: true})]},
-  topic: {label: "Message on an MQTT broker", fields: [device("device", "Broker"), text("topic", "Topic"), text("value", "Last message"), {...device("trigger", "First, at this sensor (optional)"), optional: true}, text("event", "this happens, such as motion or temperature 30", {optional: true})]},
-  lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
+  connect: {label: "Connection to a port", fields: [device("from", "From"), toField, number("port", "TCP port", 1, 65535), reach, {key: "refusal", label: "A refusal also counts as reached", type: "flag"}]},
+  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com", {names: "url"}), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
+  device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
+  topic: {label: "Message on an MQTT broker", fields: [device("device", "Broker"), text("topic", "Topic"), text("value", "Last message"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
+  lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true, names: "device"})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
   vlan: {label: "VLAN exists", fields: [device(), number("vlan", "VLAN", 1, 4094), text("name", "VLAN name", {optional: true})]},
   access: {label: "Port in a VLAN", fields: [device(), port(), number("vlan", "VLAN", 1, 4094), {key: "set", label: "Must be set with switchport mode access", type: "flag"}]},
@@ -59,6 +63,16 @@ export const CHECK_KINDS = {
     {key: "named", label: "Its category or fiber type must be given", type: "flag"},
     {key: "modules", label: "A fiber transceiver must be given at both ends", type: "flag"}]},
 };
+
+/** A device was renamed: every field of `check` that names it takes the new name. Changes the check in place. */
+export function renamedInCheck(check, old, name) {
+  if (!isObj(check) || !own(CHECK_KINDS, check.type)) return;
+  for (const f of CHECK_KINDS[check.type].fields) {
+    const value = check[f.key];
+    if ((f.type === "device" || f.names === "device") && value === old) check[f.key] = name;
+    else if (f.names === "url" && typeof value === "string") check[f.key] = value.replace(/^((?:http:\/\/)?)([^:/]*)/, (all, scheme, host) => host === old ? scheme + name : all);
+  }
+}
 
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -330,7 +344,8 @@ const TESTS = {
     }
     if (found === "open") return `${t.shown} accepted the connection on port ${number}.`;
     // A refusal comes from the far end, so the path to it works.
-    return found === "closed" ? "" : blockedBy(c, k, t, (o, dst) => { const again = scan(o.net, dst); return again.ok && again.results[0].state !== "filtered"; }, r);
+    if (found === "closed") return k.refusal ? `${t.shown} answered on port ${number}, so traffic gets through to it.` : "";
+    return blockedBy(c, k, t, (o, dst) => { const again = scan(o.net, dst); return again.ok && again.results[0].state !== "filtered"; }, r);
   },
   lookup(c, k) {
     const r = act(c.net, {do: "nslookup", src: k.from, name: String(k.name), ...(blank(k.server) ? {} : {server: String(k.server)})});

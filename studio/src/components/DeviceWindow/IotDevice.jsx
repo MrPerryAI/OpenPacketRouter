@@ -56,7 +56,7 @@ export default function IotDevice({n}) {
       <p className="dw-note">Outputs and registers are changed over the network with Modbus TCP, which asks for no password. Anyone who can reach port 502 can change them.</p>
     </>}
     {s.type === "hmi" && <>
-      {s.problem && <p role="status">The PLC cannot be read: {s.problem}.</p>}
+      {s.problem && <p role="status">{s.plc ? `The PLC cannot be read: ${s.problem}.` : "No PLC address is set."}</p>}
       {s.coils && <>
         <table className="dw-table" aria-label="PLC values"><thead><tr><th/>{numbers.map(i => <th key={i} scope="col">{i}</th>)}</tr></thead>
           <tbody>{s.inputs && <Lights label="Inputs" values={s.inputs.map(Boolean)}/>}<Lights label="Outputs" values={s.coils.map(Boolean)}/>{s.registers && <Lights label="Registers" values={s.registers}/>}</tbody></table>

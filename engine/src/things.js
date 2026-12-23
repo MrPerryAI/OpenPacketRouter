@@ -60,6 +60,7 @@ export class Thing {
     this.topic = this.config.topic ?? defaultTopic(name);
     this.state = START[this.type]();
     this.client = null; this.master = null;
+    if (this.type === "hmi" && !this.config.plc) this.state.problem = "no PLC address is set";
     if (this.type === "plc") serveModbus(node, () => this.state);
   }
   get net() { return this.node.net; }
@@ -68,6 +69,7 @@ export class Thing {
   keep(old, powerLost) {
     if (!old || old.type !== this.type) return;
     const from = old.state;
+    if (this.type === "hmi" && !this.config.plc) return;   // it shows nothing of a PLC it no longer asks
     if (!powerLost) Object.assign(this.state, structuredClone(from));
     else if (this.type === "lock") this.state.locked = from.locked;
     else if (this.type === "temperature") this.state.temperature = from.temperature;

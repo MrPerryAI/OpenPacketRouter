@@ -212,6 +212,28 @@
    "hint": "Apply the access list on Gi0/0.30, inbound."
   },
   {
+   "type": "connect",
+   "task": 6,
+   "text": "Motion1 cannot open a connection into the office",
+   "from": "Motion1",
+   "to": "10.24.10.21",
+   "port": 80,
+   "reach": false,
+   "refusal": true,
+   "hint": "Deny all IP traffic from the devices' subnet to the office, not one kind or one device."
+  },
+  {
+   "type": "connect",
+   "task": 6,
+   "text": "Lamp1 cannot open a connection into the office",
+   "from": "Lamp1",
+   "to": "10.24.10.21",
+   "port": 80,
+   "reach": false,
+   "refusal": true,
+   "hint": "Deny all IP traffic from the devices' subnet to the office, not one kind or one device."
+  },
+  {
    "type": "ping",
    "task": 6,
    "text": "The devices still reach their gateway",
