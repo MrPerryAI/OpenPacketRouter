@@ -14,7 +14,7 @@
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
 import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt} from "../engine-modules.js";
-const {validateSpec, loadSpec, ACTIONS, applySpec, pinPhoneMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
+const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {TUNNEL} from "../tunnel.js";
@@ -23,7 +23,7 @@ import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 import {dot1xFromSpec, dot1xToSpec} from "../dot1x.js";
 import {snoopingSpec, snoopingModel} from "../l2sec.js";
-const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
+const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults, hasVlanDat, rewriteVlanDat} = wire;
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
 // engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
@@ -860,7 +860,19 @@ export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
   const o = hosted ? init : opts;
   let mine = hosted ? null : withFactoryDefaults(clone(init));
-  if (mine && validateSpec(mine).ok) mine = pinPhoneMacs(mine);   // so that the saved file keeps each phone's address
+  // MAC addresses belong to the hardware (engine/src/macs.js), not to the configuration that spec() holds and `show running-config` prints.
+  // The standalone CLI remembers them beside it: the running network and every saved file get them. (A host keeps them in its own spec.)
+  let hardware = mine && validateSpec(mine).ok ? pinMacs(mine) : null;
+  // A phone's address is in spec() as well: the call manager and its settings name the phone by it.
+  if (hardware) mine = {...mine, nodes: mine.nodes.map((n, i) => n.mac === undefined && hardware.nodes[i].mac !== undefined ? {...n, mac: hardware.nodes[i].mac} : n)};
+  const addressed = s => {
+    if (!hardware || !s) return s;
+    const by = new Map(hardware.nodes.map(n => [n.name, n]));
+    return {...s, nodes: s.nodes.map(n => {
+      const {mac, macs} = by.get(n.name) ?? {};
+      return mac !== undefined && n.mac === undefined ? {...n, mac} : macs !== undefined ? {...n, macs} : n;   // (hardware holds all that n.macs does, and what came later)
+    })};
+  };
   let myCut = new Set();
   // The last model applied per device, with the spec it produced: settings the spec can't hold yet (a DHCP pool
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.
@@ -883,7 +895,7 @@ export function engineBackend(init, opts = {}) {
   const notes = [], baseline = new Map();   // baseline: frame counts at the last `clear counters`, per cable direction
   function network() {
     if (o.network) return o.network();
-    const sp = spec(), key = JSON.stringify(sp);
+    const sp = addressed(spec()), key = JSON.stringify(sp);
     if (net && key === appliedKey) { net.syncAdmin(cut(), true); return settleLive(); }
     if (!validateSpec(sp).ok) return null;
     const rebuild = why => {
@@ -912,6 +924,8 @@ export function engineBackend(init, opts = {}) {
   };
   const startup = device => {
     const n = node(device);
+    // A home router's settings are saved as they are made: what it starts with is what it has now, unless that was erased.
+    if (boxOf(device).length > 1 && n.startupConfig !== null) return captureStartup(spec(), device);
     return Object.hasOwn(n, "startupConfig") ? n.startupConfig : initial.get(device) ?? captureStartup(spec(), device);
   };
   // Settings the spec cannot hold yet (a DHCP pool still without its range ...) live only in the model the CLI last applied.
@@ -924,9 +938,12 @@ export function engineBackend(init, opts = {}) {
     return out;
   };
   /** The model a snapshot boots: its spec as a model, with the pending sections laid back over it. */
-  const bootModel = (boot, device, saved) => {
+  const bootModel = (boot, device, saved, {vlanDat = true} = {}) => {
     const model = modelFromSpec(boot, device, {cut: cut()});
+    const vlans = m => m["network-instances"]?.["network-instance"]?.default, kept = clone(vlans(model)?.vlans);
     for (const [k, v] of Object.entries(saved.pending || {})) model[k] = clone(v);
+    // A switch's VLANs are in vlan.dat, not in the saved configuration: what was pending at the last save does not bring them back.
+    if (vlanDat && boot.nodes.find(x => x.name === device)?.kind === "switch" && vlans(model)) { if (kept) vlans(model).vlans = kept; else delete vlans(model).vlans; }
     return model;
   };
   // `copy startup-config running-config` merges like applying the saved commands one by one: things the running
@@ -947,7 +964,15 @@ export function engineBackend(init, opts = {}) {
     if (!state) boots.set(device, state = {count: 0, interruptible: false, setup: false, register: undefined});
     return state;
   }
-  const managed = n => n.kind === "router" || n.kind === "switch";
+  /** A home router is one box holding a router NAME, a switch NAME-LAN and an access point NAME-AP (studio/src/homeRouter.js). */
+  const boxOf = name => {
+    const nodes = spec().nodes, find = n => nodes.find(x => x.name === n), base = name.replace(/-(LAN|AP)$/, "");
+    const inside = (n, kind) => find(n)?.kind === kind && String(find(n).about ?? "").startsWith("Home router:");   // names alone could be a student's own devices
+    for (const b of [name, base]) if (find(b)?.kind === "router" && inside(`${b}-LAN`, "switch") && inside(`${b}-AP`, "host")) return [b, `${b}-LAN`, `${b}-AP`].includes(name) ? [b, `${b}-LAN`, `${b}-AP`] : [name];
+    return [name];
+  };
+  // A home router keeps its settings as they are changed, so it has no unwritten configuration to lose.
+  const managed = n => (n.kind === "router" || n.kind === "switch") && boxOf(n.name).length === 1;
   const skipsStartup = n => n.configRegister === "0x2142";
   const registerOf = n => n.configRegister ?? "0x2102";
   /** Change what a device keeps beside its settings (the power switch, the register, a file in flash): `change(node)` returns the new node. */
@@ -971,7 +996,7 @@ export function engineBackend(init, opts = {}) {
   function bootPlan(device) {
     const saved = startup(device), n = node(device), used = skipsStartup(n) ? null : saved;
     let current = exportedSpec();
-    if (used !== null && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
+    if (used !== null && !n.vlanDatDeleted && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
     if (saved !== null) current = {...current, nodes: current.nodes.map(x => x.name === device ? {...x, startupConfig: clone(saved)} : x)};
     return {next: bootSpec(current, device, used ?? {node: factoryNode(node(device), current.links)}), used};
   }
@@ -979,17 +1004,24 @@ export function engineBackend(init, opts = {}) {
   function booted(device, running) {
     const state = bootState(device);
     state.count++;
-    state.interruptible = running && ["router", "switch"].includes(node(device).kind);   // only these have a boot monitor
+    state.interruptible = running && ["router", "switch"].includes(node(device).kind) && boxOf(device).length === 1;   // only these have a boot monitor
     state.setup = false;
     if (!running) return;
     state.register = registerOf(node(device));
     const used = skipsStartup(node(device)) ? null : startup(device);
     state.setup = used === null;
+    // A home router started with nothing saved: what is set from now on is saved again.
+    if (boxOf(device).length > 1 && node(device).startupConfig === null) changeNode(device, ({startupConfig, ...rest}) => rest);
     if (used && Object.keys(used.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, used)});
   }
   function install(next) {
+    if (next.nodes.some(n => n.vlanDatDeleted)) {
+      const before = new Map(spec().nodes.map(n => [n.name, n]));
+      next = {...next, nodes: next.nodes.map(n => before.get(n.name)?.vlanDatDeleted ? rewriteVlanDat(before.get(n.name), n) : n)};
+    }
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
+    if (validateSpec(mine).ok) hardware = pinMacs(mine, hardware ?? undefined);   // a new interface gets its address now
     return [];
   }
   function exportedSpec(current = spec()) {
@@ -1016,7 +1048,7 @@ export function engineBackend(init, opts = {}) {
   function storeStartup(device, value) {
     const next = clone(spec());
     next.nodes.find(n => n.name === device).startupConfig = value;
-    if (o.save && o.save(exportedSpec(next)) === false) throw new Error("Saving failed.");
+    if (o.save && o.save(addressed(exportedSpec(next))) === false) throw new Error("Saving failed.");
     const errs = install(next);
     if (errs.length) throw new Error(errs.join("\n"));
     cache.delete(device);
@@ -1091,7 +1123,7 @@ export function engineBackend(init, opts = {}) {
     logbus: bus,
     /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
     setRealtime(on) { realtime = !!on; },
-    exportSpec: exportedSpec,
+    exportSpec: current => addressed(exportedSpec(current)),
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); boots.clear(); dropNetwork(); },
     /** A device was removed from the project: what was remembered about its saved settings goes with it. */
     forget(device) { initial.delete(device); cache.delete(device); boots.delete(device); },
@@ -1163,11 +1195,18 @@ export function engineBackend(init, opts = {}) {
     },
     /** Do the running settings differ from the saved ones (what `reload` offers to save)? With nothing saved, from a factory boot. */
     unsaved(device) {
+      if (boxOf(device).length > 1) return false;
       const saved = startup(device);
       const base = saved ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
       const now = captureStartup(spec(), device), pending = pendingOf(device);
       if (Object.keys(pending).length) now.pending = pending;
       const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
+      // A switch keeps its VLANs in flash, so they are never something a restart would lose.
+      if (node(device).kind === "switch") for (const snapshot of [now, base]) {
+        for (const key of ["vlanDb", "vlanIds", "vlanNames"]) delete snapshot.node[key];
+        const held = snapshot.pending?.["network-instances"]?.["network-instance"]?.default;
+        if (held) { snapshot.pending = clone(snapshot.pending); delete snapshot.pending["network-instances"]["network-instance"].default.vlans; }
+      }
       if (JSON.stringify(canon(now)) === JSON.stringify(canon(base))) return false;
       // A router told to start without its saved settings, and not changed since, holds nothing that could be lost.
       if (!skipsStartup(node(device))) return true;
@@ -1177,8 +1216,8 @@ export function engineBackend(init, opts = {}) {
     showStartup(device) {
       const saved = startup(device);
       if (!saved) return {text: "No startup configuration is saved.", json: null};
-      const boot = bootSpec(spec(), device, saved);
-      const model = bootModel(boot, device, saved);
+      const boot = bootSpec(spec(), device, saved, {vlanDat: false});
+      const model = bootModel(boot, device, saved, {vlanDat: false});
       delete model[startupKey];
       return {text: runningConfig(model, {kind: saved.node.kind, ports: portsOf(boot, device)}), json: publicConfig(model)};
     },
@@ -1186,9 +1225,9 @@ export function engineBackend(init, opts = {}) {
     loadStartup(device) {
       const saved = startup(device);
       if (!saved) return false;
-      const boot = bootSpec(spec(), device, saved), errors = validateSpec(boot).errors;
+      const boot = bootSpec(spec(), device, saved, {vlanDat: false}), errors = validateSpec(boot).errors;
       if (errors.length) throw new Error(`Cannot load the saved configuration: ${plain(errors[0].message, device)}`);
-      const running = this.getConfig(device), merged = mergeModels(running, bootModel(boot, device, saved));
+      const running = this.getConfig(device), merged = mergeModels(running, bootModel(boot, device, saved, {vlanDat: false}));
       if (Object.hasOwn(running, startupKey)) merged[startupKey] = running[startupKey]; else delete merged[startupKey];
       const errs = this.setConfig(device, merged);
       if (errs.length) throw new Error(errs.join("\n"));
@@ -1196,6 +1235,10 @@ export function engineBackend(init, opts = {}) {
     },
     /** The power switch. Routers and switches lose what was never written: they are given their saved configuration as the power goes. */
     power(device, on) {
+      if (!node(device)) throw new Error(`No device named ${device}`);
+      return boxOf(device).map(part => this.powerPart(part, on)).some(Boolean);
+    },
+    powerPart(device, on) {
       const n = node(device);
       if (!n) throw new Error(`No device named ${device}`);
       if (!!n.powerOff === !on) return false;
@@ -1229,6 +1272,8 @@ export function engineBackend(init, opts = {}) {
       changeNode(device, ({configRegister, ...rest}) => value === "0x2142" ? {...rest, configRegister: value} : rest);
     },
     /** `break` right after a start: the device stops in its boot monitor. False when it is too late for that. */
+    /** True for the router or a part of a home router. */
+    boxed: device => boxOf(device).length > 1,
     interrupt(device) {
       if (!bootState(device).interruptible || backend.unsaved(device)) return false;
       changeNode(device, x => ({...x, bootMonitor: true}));
@@ -1239,8 +1284,12 @@ export function engineBackend(init, opts = {}) {
     resume: startUp,
     answerSetup(device) { bootState(device).setup = false; },
     /** The configuration files a switch shows in flash. */
+    deleteVlanDat(device) {
+      if (!hasVlanDat(node(device))) throw new Error("File not found in flash");
+      changeNode(device, n => ({...n, vlanDatDeleted: true}));
+    },
     configFiles(device) {
-      return [...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
+      return [...(hasVlanDat(node(device)) ? ["vlan.dat"] : []), ...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
     },
     /** A switch's saved configuration is the file config.text: renamed to config.old it is not read at the next start, and is kept. */
     renameStartup(device, from, to) {
@@ -1425,7 +1474,7 @@ export function engineBackend(init, opts = {}) {
     },
     /** What the backend did on its own since the last call (the network was rebuilt, and why): lines to show the user. */
     notes() { return notes.splice(0); },
-    save: o.save ? () => o.save(exportedSpec()) : undefined,
+    save: o.save ? () => o.save(addressed(exportedSpec())) : undefined,
     spec,
   };
   return backend;

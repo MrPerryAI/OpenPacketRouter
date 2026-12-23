@@ -81,6 +81,15 @@ class KernelNet:
                 sh("ip", "-n", ns, "link", "set", ifn, "up")
                 sysctl(ns, f"net.ipv4.conf.{ifn}.send_redirects", 0); sysctl(ns, f"net.ipv4.conf.{ifn}.rp_filter", 0)
             sysctl(ns, "net.ipv4.ip_forward", 1)
+        for n in spec["nodes"]:   # a router's 802.1Q subinterfaces ("eth1.10") are VLAN devices on the cabled port
+            if n["kind"] != "router": continue
+            ns = self.ns[n["name"]]
+            for ifn in sorted({*(n.get("ifaces") or {}), *(n.get("ifaces6") or {})}):
+                if "." not in ifn: continue
+                parent, vid = ifn.split(".")
+                sh("ip", "-n", ns, "link", "add", "link", parent, "name", ifn, "type", "vlan", "id", vid); no_ipv6(ns, ifn)
+                sh("ip", "-n", ns, "link", "set", ifn, "up")
+                for key in ("send_redirects", "rp_filter"): nsx(ns, "sh", "-c", f"echo 0 > /proc/sys/net/ipv4/conf/{ifn}/{key}")   # sysctl() would turn the name's dot into a directory
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
             for ifn, cidr in (n.get("ifaces") or {}).items(): sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)

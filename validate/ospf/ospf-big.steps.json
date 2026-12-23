@@ -1,0 +1,26 @@
+[
+ {
+  "wait": 30
+ },
+ {
+  "snapshot": "converged"
+ },
+ {
+  "linkDown": "R1:eth0"
+ },
+ {
+  "wait": 10
+ },
+ {
+  "snapshot": "cable cut"
+ },
+ {
+  "linkUp": "R1:eth0"
+ },
+ {
+  "wait": 30
+ },
+ {
+  "snapshot": "cable restored"
+ }
+]

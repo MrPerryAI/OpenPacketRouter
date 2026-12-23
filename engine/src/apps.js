@@ -117,7 +117,8 @@ function lookUp(net, src, name, {timeout = 1, tries = 2} = {}) {
 }
 /** The result of an address lookup from the server's answer. A CNAME on the way gives the real name (`canonical`). */
 export function addressResult(name, server, {answer, records = []}) {
-  if (!answer) return {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+  if (!answer) return {ok: false, name, server, error: records.some(r => r.type === "CNAME")
+    ? `${name}: the alias leads to no address (name server ${server})` : `${name}: unknown host (name server ${server} has no such name)`};
   const alias = records.filter(r => r.type === "CNAME").at(-1);
   return {ok: true, name, address: answer, server, ...(alias ? {canonical: alias.value} : {})};
 }

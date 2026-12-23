@@ -46,7 +46,9 @@ export const PORTSEC_HANDLERS = {
   "portsec.no-sticky": ctx => { const c = settings(ctx); need(c.sticky, "Sticky learning is not on for this port"); delete c.sticky; delete c.stickyAddresses; },
   "portsec.sticky-mac": (ctx, [mac]) => {
     const c = settings(ctx); need(c.sticky, "Turn sticky learning on first: switchport port-security mac-address sticky");
-    need(!c.addresses?.includes(mac) && !c.stickyAddresses?.includes(mac), `${mac} is already a secure address on this port`);
+    // a sticky address the port already has (written down or just learned) is the running configuration entered again
+    if (c.stickyAddresses?.includes(mac) || ctx.state().portSecurity?.find(p => p.port === ctx.s.iface)?.sticky?.includes(mac)) return;
+    need(!c.addresses?.includes(mac), `${mac} is already a secure address on this port`);
     need(held(c) < c.max, `The port already holds its maximum of ${c.max} secure address(es): raise "switchport port-security maximum" first`);
     (c.stickyAddresses ||= []).push(mac);
   },

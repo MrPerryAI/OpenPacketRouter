@@ -12,6 +12,7 @@
 // Only the PDU kinds the Studio offers are supported (ping, udp, tcp, http-over-tcp) and the destination must be an address: a host
 // name needs a DNS exchange first, which is a PDU of its own (use the blocking action for it).
 
+import {notRunning} from "./poe.js";
 import {ping, udpRequest} from "./apps.js";
 import {tcpRequest} from "./tcp.js";
 import {innerPacket} from "./gre.js";
@@ -31,7 +32,9 @@ export function startPdu(net, a, onDone) {
   const h = {matches: () => false, done: false, cancel() { h.done = true; }};
   const finish = r => { if (h.done) return; h.done = true; onDone(r); };
   let r;
-  if (a.do === "ping") {
+  const why = notRunning(net, a.src);
+  if (why) finish({ok: false, error: why});
+  else if (a.do === "ping") {
     r = ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df, later: finish});
     if (r.pending) h.matches = f => { const i = f.type === "ipv6" ? f.ip6 && f.ip6.icmp : f.type === "ipv4" ? f.ip && innerPacket(f.ip).icmp : null; return !!i && (i.id === r.id || (!!i.orig && i.orig.id === r.id)); };
     else finish(r);

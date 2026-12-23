@@ -104,7 +104,17 @@
         "device": "LEGACY",
         "under": "line vty 0 4",
         "line": "login",
+        "exact": true,
         "hint": "A password alone is not asked for."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "LEGACY's remote lines have a password",
+        "device": "LEGACY",
+        "under": "line vty 0 4",
+        "line": "password",
+        "hint": "Set it on the vty lines."
       },
       {
         "type": "config",

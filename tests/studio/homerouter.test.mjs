@@ -26,7 +26,7 @@ test("applying the settings page changes router, DHCP, NAT and radio together", 
   assert.equal(applySetup(s, "WRT1", {...readSetup(s, "WRT1"), dhcp: false}).nodes[0].services, undefined);
 });
 
-import {addLink, removeNode} from "../../studio/src/editor.js";
+import {addLink, removeNode, renameNode} from "../../studio/src/editor.js";
 import {homePortLabel, isInternalLink, homeRouterOfPart} from "../../studio/src/homeRouter.js";
 
 test("cables to a home router use Internet and LAN1 to LAN4, and its parts are one device", () => {
@@ -41,4 +41,16 @@ test("cables to a home router use Internet and LAN1 to LAN4, and its parts are o
   assert.equal(isInternalLink(s, s.links.at(-1)), false);
   assert.equal(homeRouterOfPart(s, "WRT1-AP"), "WRT1");
   assert.equal(removeNode(s, "WRT1").spec.nodes.map(n => n.name).join(), "PC1,ISP");
+});
+
+test("renaming a home router renames the whole box, and its cables and actions follow", () => {
+  const before = spec(); before.nodes.push({name: "PC", kind: "host", ifaces: {eth0: "dhcp"}}); before.links.push(["PC:eth0", "WRT1-LAN:FastEthernet0/1"]);
+  const {spec: s, actions} = renameNode(before, "WRT1", "Attic", [{at: 1, do: "ping", src: "PC", dst: "WRT1"}]);
+  assert.equal(validateSpec(s).ok, true, JSON.stringify(validateSpec(s).errors));
+  assert.deepEqual(s.nodes.map(n => n.name), ["Attic", "Attic-LAN", "Attic-AP", "PC"]);
+  assert.ok(isHomeRouter(s, "Attic")); assert.equal(s.nodes[2].about, "Home router: radio of Attic.");
+  assert.ok(!JSON.stringify(s.links).includes("WRT1")); assert.equal(actions[0].dst, "Attic");
+  assert.equal(s.nodes[2].wlan.ssid, "WRT1", "the network name stays, so clients stay connected");
+  assert.equal(before.nodes[1].name, "WRT1-LAN", "the project before the edit is untouched");
+  before.nodes.push({name: "Loft-AP", kind: "host"}); assert.throws(() => renameNode(before, "WRT1", "Loft"), /already a device named Loft-AP/);
 });

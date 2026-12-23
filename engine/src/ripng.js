@@ -17,8 +17,9 @@
 // Teaching knob, not in FRR: `triggered: false` turns triggered updates off.
 
 import {intToIp6, ip6ToInt, parseCidr6, inSubnet6, maskOf6} from "./addr6.js";
+import {ifaceMtu} from "./gre.js";
 
-export const RIPNG_GROUP = "ff02::9", RIPNG_MAC = "33:33:00:00:00:09", RIPNG_PORT = 521, INFINITY = 16, MAX_RTE = 72;
+export const RIPNG_GROUP = "ff02::9", RIPNG_MAC = "33:33:00:00:00:09", RIPNG_PORT = 521, INFINITY = 16;
 export const RIPNG_DEFAULTS = {update: 30, timeout: 180, garbage: 120, holdoff: 3};
 const SPLIT = ["simple", "poisoned", "off"];
 
@@ -157,7 +158,18 @@ export class RipNg {
   }
   _output(ifname, to, kind) {
     const all = this.entries(ifname, kind);
-    for (let k = 0; k < all.length; k += MAX_RTE) this._send(ifname, to, {command: "response", version: 1, entries: all.slice(k, k + MAX_RTE)});
+    // As many route entries as fit the interface's MTU (72 at 1500 bytes). A next-hop entry is never the last one of a packet, and a packet
+    // that starts in the middle of its routes repeats it (FRR ripng_rte_send).
+    const max = Math.floor((ifaceMtu(this.node.ifaces[ifname]) - 40 - 8 - 4) / 20);
+    let packet = [], hop = null;
+    const flush = () => { if (packet.length) this._send(ifname, to, {command: "response", version: 1, entries: packet}); packet = []; };
+    for (const e of all) {
+      if (e.metric === 255) { if (packet.length >= max - 1) flush(); hop = e; packet.push(e); continue; }
+      if (!packet.length && hop) packet.push(hop);
+      packet.push(e);
+      if (packet.length === max) flush();
+    }
+    flush();
   }
   _send(ifname, to, ripng) {
     const i = this.node.ifaces[ifname], src = this.v6.linkLocal(ifname);

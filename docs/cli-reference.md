@@ -1056,6 +1056,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `ip dhcp ping packets COUNT` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `ping`: The server's check that an address is free before it offers it; `packets`: How many times it asks. |
+| `ip dhcp conflict logging` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `conflict`: Addresses found to be in use; `logging`: Record each one (always on). |
 | `no ip dhcp ping packets` | config | routers, switches, hosts, servers | Undo a setting. With `ping`: Check each new address again (2 times); `packets`: The number of checks. |
 | `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
@@ -1124,7 +1125,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 |---|---|---|---|
 | `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
 | `copy startup-config running-config` | privileged | all devices | Copy a configuration. With `startup-config`: The saved settings; `running-config`: Load the saved settings as the running ones (replacing them; the device does not restart). |
-| `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings). |
+| `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings, and a switch keeps its VLANs). |
 | `show startup-config` | privileged | all devices | Show the saved settings used at boot |
 | `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
 | `reload` | privileged | all devices | Restart this device and load its saved settings (offers to save changes, then asks to confirm) |
@@ -1205,6 +1206,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `copy tftp: FILE` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration. |
 | `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
 | `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
+| `delete vlan.dat` | privileged | switches | Remove a file. With `vlan.dat`: The VLAN database. |
 | `delete FILE` | privileged | routers, switches | Remove a file |
 | `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
 | `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |

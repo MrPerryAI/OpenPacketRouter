@@ -81,7 +81,7 @@ test("refused commands say what to do", () => {
   const say = (device, line) => { const s = createSession(backend, device, {mode: "config"}); return s.exec(line).output; };
   assert.match(say("PROXY", "balancer sticky"), /Add a web server first/);
   assert.match(say("FRONT", "balancer server 10.0.0.2"), /own address/);
-  assert.match(say("FRONT", "balancer server 10.0.0.3"), /already in the pool/);
+  assert.equal(say("FRONT", "balancer server 10.0.0.3"), "", "the same line again changes nothing");
   assert.match(say("PC", "firewall block in icmp port 7"), /ICMP has no ports/);
   assert.match(say("PC", "firewall move 1 to 2"), /There is no rule 1/);
   assert.match(say("PROXY", "webfilter block-category games"), /no category called games/);

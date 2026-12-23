@@ -114,10 +114,10 @@ const HARDWARE_STATE = ["powerOff", "bootMonitor", "configRegister", "configOld"
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
-  const {name, kind, about, model, media, flash, powerAdapter, mac} = node;   // the power adapter and a phone's address are hardware, not settings
+  const {name, kind, about, model, media, flash, powerAdapter, mac, macs} = node;   // the power adapter and the MAC addresses are hardware, not settings
   const state = Object.fromEntries(HARDWARE_STATE.filter(key => node[key] !== undefined).map(key => [key, clone(node[key])]));
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...(mac !== undefined ? {mac} : {}), ...state};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...(mac !== undefined ? {mac} : {}), ...(macs !== undefined ? {macs: clone(macs)} : {}), ...state};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -137,7 +137,7 @@ export function factoryNode(node, links) {
 
 export function isBareModel(node) {
   return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
-    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash", ...HARDWARE_STATE].includes(key));
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash", "macs", ...HARDWARE_STATE].includes(key));
 }
 
 export function withFactoryDefaults(spec) {
@@ -146,7 +146,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, vlanDatDeleted, macs, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;
@@ -158,7 +158,41 @@ export function captureStartup(spec, name) {
   return clone({node, ...(Object.keys(ports).length ? {ports} : {})});
 }
 
-export function bootSpec(spec, name, startup) {
+/** A switch keeps its VLANs in flash (vlan.dat), not in the startup configuration: they stay as they are through a restart or a power cut,
+ *  saved or not, and after the configuration is erased. */
+const onPorts = node => Object.values(node.vlans || {}).flatMap(p => [p.access ?? p.pvid, p.voice, ...(Array.isArray(p.trunk) ? p.trunk : []), ...(p.tagged || [])]);
+const realIds = ids => [...new Set(ids.map(Number))].filter(id => id > 1 && id < 1002).sort((a, b) => a - b);
+const vlanIdsOf = node => realIds(node.vlanDb !== undefined ? Object.keys(node.vlanDb) : [...(node.vlanIds || []), ...Object.keys(node.vlanNames || {}), ...onPorts(node)]);
+/** A switch's vlan.dat: there once it has a VLAN of its own, until it is deleted. */
+export const hasVlanDat = node => node.kind === "switch" && !node.vlanDatDeleted && vlanIdsOf(node).length > 0;
+/** After vlan.dat was deleted, any change to the VLANs writes it again. */
+export function rewriteVlanDat(before, after) {
+  const held = node => JSON.stringify(node.vlanDb ?? [vlanIdsOf(node), node.vlanNames ?? {}]);
+  if (!after.vlanDatDeleted || held(before) === held(after)) return after;
+  const {vlanDatDeleted, ...rest} = after;
+  return rest;
+}
+
+function keepVlanDatabase(config, old) {
+  if (old.vlanDatDeleted) {   // started without the file: VLAN 1 and 1002 to 1005 only
+    config.vlanDb = {}; delete config.vlanIds; delete config.vlanNames;
+    return;
+  }
+  if (old.vlanDb !== undefined || config.vlanDb !== undefined) {
+    // (starting from factory settings, a switch whose VLANs were only implied by its ports and names gets them written out)
+    config.vlanDb = old.vlanDb !== undefined ? clone(old.vlanDb)
+      : Object.fromEntries(realIds([...(old.vlanIds || []), ...Object.keys(old.vlanNames || {}), ...onPorts(old)]).map(id => [id, old.vlanNames?.[id] ? {name: old.vlanNames[id]} : {}]));
+    delete config.vlanIds; delete config.vlanNames;
+    return;
+  }
+  const named = Object.keys(old.vlanNames || {}).map(Number), still = new Set(realIds(onPorts(config)));
+  const ids = realIds([...(old.vlanIds || []), ...onPorts(old).filter(id => !still.has(Number(id)))]).filter(id => !named.includes(id));
+  if (ids.length) config.vlanIds = ids; else delete config.vlanIds;
+  if (old.vlanNames !== undefined) config.vlanNames = clone(old.vlanNames); else delete config.vlanNames;
+}
+
+/** `vlanDat: false` reads the saved configuration on its own, as it was saved, not as the device would start now. */
+export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
   if (!startup) return spec;
   const saved = clone(startup);
   const next = clone(spec), index = next.nodes.findIndex(n => n.name === name);
@@ -168,11 +202,14 @@ export function bootSpec(spec, name, startup) {
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
   if (old.flash !== undefined) config.flash = old.flash;
+  if (old.kind === "switch" && vlanDat) keepVlanDatabase(config, old);
   for (const key of HARDWARE_STATE) if (old[key] !== undefined) config[key] = old[key];
   if (old.powerAdapter !== undefined) config.powerAdapter = old.powerAdapter;
   else delete config.powerAdapter;
-  if (old.mac !== undefined) config.mac = old.mac;
-  else delete config.mac;
+  for (const hardware of ["mac", "macs"]) {
+    if (old[hardware] !== undefined) config[hardware] = old[hardware];
+    else delete config[hardware];
+  }
   if (old.model !== undefined) config.model = old.model;
   if (old.media !== undefined) config.media = {...config.media, ...old.media};
   next.nodes[index] = {name, ...config, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};

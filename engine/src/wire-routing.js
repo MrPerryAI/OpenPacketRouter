@@ -47,7 +47,7 @@ function lsa(version, l) {
   return put(bytes, 16, fletcher(bytes.slice(2), 14));
 }
 const summaries = new WeakMap();   // an LSA body is replaced, never changed, so one working-out per body and sequence number is enough
-function lsaChecksum(version, l) {
+export function lsaChecksum(version, l) {
   const known = summaries.get(l.body);
   if (known && known.seq === l.seq && known.options === l.options) return known.checksum;
   const b = lsa(version, l), checksum = b[16] * 256 + b[17];

@@ -13,8 +13,8 @@ import {checkTelephony} from "./telephony.js";
 import {iotProblems, deviceAction} from "./things.js";
 import {publishAction, subscribeAction} from "./mqtt.js";
 import {modbusAction} from "./modbus.js";
-import {checkPhoneMacs} from "./phonemac.js";
-export {pinPhoneMacs} from "./pinphones.js";
+import {checkMacs} from "./macs.js";
+export {pinMacs} from "./pinmacs.js";
 import {phoneAction} from "./phonecall.js";
 import {dot1xProblems} from "./dot1x-config.js";
 import {ENCRYPTION, DPD_MODES, INTEGRITY, GROUPS} from "./ipsec.js";
@@ -43,7 +43,7 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
 import {layer2Warning} from "./layer2.js";
-import {checkPower} from "./poe.js";
+import {checkPower, notRunning} from "./poe.js";
 import {isTunnelName} from "./gre.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
@@ -54,7 +54,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nativeSubinterfaces", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -71,6 +71,7 @@ export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
 registerNodeKeys("host", ["supplicant"]);
+for (const kind of ["switch", "router", "host", "server"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = (model, node) => { const ps = node ? nodeModelPorts(node) : modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
@@ -905,7 +906,7 @@ export function validateSpec(spec) {
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
-  if (Array.isArray(spec.nodes)) checkPhoneMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
+  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
   const ifaces = new Map();   // name -> {kind, ifaces:Set}
   (Array.isArray(spec.nodes) ? spec.nodes : []).forEach((n, i) => {
     const p = `$.nodes[${i}]`;
@@ -923,6 +924,7 @@ export function validateSpec(spec) {
     if (n.bootMonitor !== undefined && !["router", "switch"].includes(n.kind)) err(`${p}.bootMonitor`, `node "${n.name}": only a router or switch has a boot monitor`);
     if (n.configRegister !== undefined && (n.kind !== "router" || !["0x2102", "0x2142"].includes(n.configRegister)))
       err(`${p}.configRegister`, `node "${n.name}": the configuration register is 0x2102 or 0x2142, on a router`);
+    if (n.vlanDatDeleted !== undefined && (n.kind !== "switch" || n.vlanDatDeleted !== true)) err(`${p}.vlanDatDeleted`, `node "${n.name}": vlanDatDeleted is true on a switch whose vlan.dat was deleted`);
     if (n.configOld !== undefined) {
       if (n.kind !== "switch" || n.configOld === null) err(`${p}.configOld`, `node "${n.name}": configOld is a switch's saved configuration set aside`);
       else for (const [key, msg] of startupProblems(n.configOld, "switch")) err(`${p}.configOld${key ? "." + key : ""}`, msg);
@@ -971,9 +973,9 @@ export function validateSpec(spec) {
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}": a name with a dot is a VLAN subinterface, written parent.vid like eth0.10`);
     for (const k of Object.keys(n)) if (![...NODE_KEYS.common, ...NODE_KEYS[n.kind]].includes(k))
       warn(`${p}.${k}`, `node "${n.name}" (${n.kind}): unknown key "${k}" (ignored)`);
-    checkCableKeys(n, p, err, warn, n.kind === "switch"
-      ? new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))])
-      : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp)));
+    const cabled = (Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1));
+    // a cabled port takes speed and duplex before it has an address (a configuration pasted into an empty router sets them first)
+    checkCableKeys(n, p, err, warn, n.kind === "switch" ? new Set([...mp, ...cabled]) : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp, cabled)));
     {   // shutdown and descriptions: a list / map over the node's own interface names
       const known = pn => hasPort(pn) || names.includes(pn) || (n.kind === "switch" && (/^vlan\d+$/.test(pn) && isObj(n.ifaces) && pn in n.ifaces || (isObj(n.channels) && pn in n.channels)));
       if (n.shutdown !== undefined) {
@@ -1602,6 +1604,12 @@ export function loadSpec(spec, opts) {
  * and its frame counts don't depend on the order. Returns one entry per action:
  * {action, result, frames: {"A:if>B:if": n}, trace?: [{t, node, event, detail}]}.
  */
+// Traffic from a device that is not running fails with that reason, not with "no route".
+for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
+  const run = ACTIONS[kind].run;
+  ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
+}
+
 export function runActions(spec, actions, {trace = false} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.

@@ -12,6 +12,7 @@
 #   validate/docker/run.sh modbus     # Modbus TCP against pymodbus and mbpoll
 #   validate/docker/run.sh tcp        # just the TCP check (python sockets)
 #   validate/docker/run.sh dhcp       # just the DHCP check (dnsmasq + udhcpc)
+#   validate/docker/run.sh dns        # DNS record types and response codes against dnsmasq
 #   validate/docker/run.sh ospf       # just the OSPFv2 check (FRRouting ospfd)
 #   validate/docker/run.sh bgp        # just the BGP-4 check (FRRouting bgpd)
 #   validate/docker/run.sh eigrp      # just the EIGRP check (FRRouting eigrpd)
@@ -48,6 +49,7 @@ l2='python3 validate/l2/run_kernel_l2.py'
 storm='cd poc/storm-math && python3 run_kernel.py'
 links='python3 validate/links/run_kernel_links.py'
 dhcp='python3 validate/dhcp/run_kernel_dhcp.py'
+dns='python3 validate/dns/run_kernel_dns.py'
 tftp='python3 validate/tftp/run_kernel_tftp.py'
 ftp='python3 validate/ftp/run_kernel_ftp.py'
 wireless='python3 validate/wireless/run_kernel_wireless.py'
@@ -79,7 +81,7 @@ acl6='python3 validate/ipv6/run_routing6.py ipv6-switch-acl'
 dhcp6='python3 validate/ipv6/run_routing6.py ipv6-dhcp'
 ospf6='python3 validate/ospf6/run_kernel_ospf6.py'
 frrstatic='python3 validate/frr-static/run_frr_static.py'
-full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$mqtt"'; '"$modbus"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$gre"'; '"$ipsec"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
+full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$dns"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$mqtt"'; '"$modbus"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$gre"'; '"$ipsec"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
 
 case "${1:-all}" in
   l3)    cmd="$l3" ;;
@@ -87,6 +89,7 @@ case "${1:-all}" in
   storm) cmd="$storm" ;;
   links) cmd="$links" ;;
   dhcp)  cmd="$dhcp" ;;
+  dns)   cmd="$dns" ;;
   tftp)  cmd="$tftp" ;;
   wireless) cmd="$wireless" ;;
   tcp)   cmd="$tcp" ;;
@@ -118,10 +121,10 @@ case "${1:-all}" in
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $ftp; $mqtt; $modbus; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $dns; $tcp; $tftp; $ftp; $mqtt; $modbus; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|ftp|mqtt|modbus|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|dns|tcp|ftp|mqtt|modbus|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.

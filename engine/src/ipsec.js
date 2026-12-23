@@ -25,7 +25,7 @@
 // Not modeled: certificates, NAT traversal, PFS, anti-replay, IPv6, AH, DMVPN, static and dynamic virtual tunnel interfaces.
 
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
-import {fragment, ipLength} from "./gre.js";
+import {fragment, ipLength, priority} from "./gre.js";
 
 export const IKE_PORT = 500;
 export const ENCRYPTION = {des: {block: 8, iv: 8}, "3des": {block: 8, iv: 8}, aes: {block: 16, iv: 16}, "aes-192": {block: 16, iv: 16}, "aes-256": {block: 16, iv: 16}};
@@ -193,7 +193,7 @@ export class Ipsec {
     const enc = ENCRYPTION[sa.transform.encryption] || {block: 4, iv: 0};
     this.log("esp", `${p.src} → ${p.dst} is encrypted into ESP to ${sa.peer} (SPI ${spiText(sa.spiOut)})`);
     // transport mode keeps the original IP header, so its TTL too (validate/ipsec); tunnel mode writes a new one
-    this.node.sendIp({src: sa.local, dst: sa.peer, ttl: sa.mode === "transport" ? p.ttl : 64, proto: "esp", ...(p.df ? {df: true} : {}),
+    this.node.sendIp({src: sa.local, dst: sa.peer, ttl: sa.mode === "transport" ? p.ttl : 64, ...priority(p), proto: "esp", ...(p.df ? {df: true} : {}),
       esp: {spi: sa.spiOut, seq: ++sa.seq, mode: sa.mode, block: enc.block, iv: enc.iv, icv: INTEGRITY[sa.transform.integrity] ?? 0, inner: p}});
   }
 

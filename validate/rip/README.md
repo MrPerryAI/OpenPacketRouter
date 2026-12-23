@@ -22,6 +22,7 @@ All with 5 s updates, 15 s timeout, 10 s garbage timers:
 | Spec | Steps |
 |---|---|
 | `rip-chain` | H1 – R1 – R2 – R3 – H3, poisoned reverse, passive host port. Converge, ping, cut R2–R3, routes go to metric 16, garbage collected, restore, ping |
+| `rip-big` | 200 connected networks on 802.1Q subinterfaces, sent 25 routes to a packet |
 | `rip-lan` | Three routers on a switch, R3 silenced by cutting its switch port: timeout, garbage collection, restore |
 | `rip-nosplit` | Two routers with split horizon off; the host LAN is cut and the false routes bounce at metric 16 |
 

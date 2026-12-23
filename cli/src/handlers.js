@@ -73,7 +73,7 @@ const acl = ctx => { need(ctx.s.acl && M.services(ctx.model).acl?.lists[ctx.s.ac
 const natSame = (a, b) => ["proto", "inside", "insidePort", "outside", "outsidePort"].every(k => a[k] === b[k]);
 function natStatic(ctx, e) {
   const n = (M.services(ctx.model).nat ||= {}), list = (n.static ||= []);
-  need(!list.some(x => natSame(x, e)), "That mapping already exists");
+  if (list.some(x => natSame(x, e))) return;                           // the same line again changes nothing
   need(!list.some(x => x.proto === e.proto && x.outside === e.outside && x.outsidePort === e.outsidePort), `${e.outside}${e.outsidePort ? ":" + e.outsidePort : ""} is already mapped to another host`);
   need(e.proto || !list.some(x => !x.proto && x.inside === e.inside), `${e.inside} already has a fixed outside address`);
   list.push(e);
@@ -126,7 +126,7 @@ import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
 import {DOT1X_HANDLERS} from "./dot1x.js";
-import {ACLSEQ_HANDLERS, append, removeAt} from "./aclseq.js";
+import {ACLSEQ_HANDLERS, append, listed, removeAt} from "./aclseq.js";
 import {TELEPHONY_HANDLERS} from "./telephony.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
@@ -245,6 +245,7 @@ export const HANDLERS = {
   },
   "classic.acl-proto": (ctx, [number, proto, match], action) => { append(numberedList(ctx, number), extendedRule(action, proto, match)); },
   "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}); },
+  "dhcp.logging": () => {},                                             // the server always records conflicts (show ip dhcp conflict)
   "dhcp.ping": (ctx, [count]) => { const s = M.services(ctx.model); if (count === undefined || +count === 2) delete s.dhcpPing; else s.dhcpPing = +count; },
   "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
     need(ipToInt(low) <= ipToInt(high), "The last excluded address must be at or above the first");
@@ -522,7 +523,7 @@ export const HANDLERS = {
   "monitor.dest": (ctx, [n, port]) => {
     need(!M.isLagName(port) && !M.lagOf(M.iface(ctx.model, port)) && !/^vlan\d+$/.test(port), "Choose a physical destination port outside a port-channel");
     const all = M.monitor(ctx.model), s = (all[n] ||= {sources: {}});
-    need(!Object.entries(all).some(([k, x]) => k !== n && x.destination === port), `${port} is already the destination of another session`);
+    need(!Object.entries(all).some(([k, x]) => k !== String(n) && x.destination === port), `${port} is already the destination of another session`);
     need(!Object.values(all).some(x => port in x.sources), `${port} is a source of a session; a destination cannot also be a source`);
     s.destination = port;
   },
@@ -660,17 +661,19 @@ export const HANDLERS = {
   "dns.no-host": (ctx, [name]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); delete d.hosts[name]; },
   // other record types: ip dns record NAME TYPE VALUE (an MX record has its preference first)
   "dns.record": (ctx, values, type) => {
-    const [name, a, b] = values, record = {name, type, value: type === "MX" ? b : a, ...(type === "MX" ? {priority: +a} : {})};
+    const [typed, a, b] = values, name = undotted(typed), value = type === "MX" ? b : a;
+    const record = {name, type, value: type === "TXT" ? value : undotted(value), ...(type === "MX" ? {priority: +a} : {})};
     const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.records ||= [];
-    const same = r => r.name.toLowerCase() === name.toLowerCase() && r.type === type;
+    const same = r => undotted(r.name).toLowerCase() === name.toLowerCase() && r.type === type;
     // a name has one CNAME and one PTR; the others may have several values
     const next = [...s.dns.records.filter(r => !(same(r) && (["CNAME", "PTR"].includes(type) || r.value === record.value))), record];
     const problem = dnsrecords.recordProblems(next, {dns: s.dns.hosts})[0];
     need(!problem, problem && problem[1]);
     s.dns.records = next;
   },
-  "dns.no-record": (ctx, [name, value], type) => {
-    const d = M.services(ctx.model).dns, keep = d?.records?.filter(r => !(r.name.toLowerCase() === name.toLowerCase() && r.type === type && (value === undefined || r.value === value)));
+  "dns.no-record": (ctx, [name, typed], type) => {
+    const value = typed === undefined || type === "TXT" ? typed : undotted(typed);
+    const d = M.services(ctx.model).dns, keep = d?.records?.filter(r => !(undotted(r.name).toLowerCase() === undotted(name).toLowerCase() && r.type === type && (value === undefined || r.value === value)));
     need(keep && keep.length < d.records.length, `No ${type} record for ${name}`);
     if (keep.length) d.records = keep; else delete d.records;
   },
@@ -884,7 +887,6 @@ export const HANDLERS = {
     const list = M.services(ctx.model).acl6.lists[ctx.s.acl6];
     const seqs = aclModule.effectiveSeqs(list), seq = order === "seq" ? +args[0] : (seqs.at(-1) || 0) + 10;
     const [src, dst, first, second] = args.slice(order === "seq" ? 1 : 0);
-    need(seq <= aclModule.SEQ_MAX && !seqs.includes(seq), `Sequence number ${seq} is unavailable`);
     const port = value => value.includes("-") ? value : +value;
     const rule = {action, ...(proto !== "ip" ? {proto} : {}), ...(src !== "any" ? {src} : {}), ...(dst !== "any" ? {dst} : {})};
     if (flags === "type") rule.icmpType = +first;
@@ -892,6 +894,8 @@ export const HANDLERS = {
     if (flags.startsWith("dport")) rule.dport = port(first);
     if (flags.startsWith("ports")) rule.dport = port(second);
     if (flags.endsWith("established")) rule.established = true;
+    if (listed(list, rule)) return;
+    need(seq <= aclModule.SEQ_MAX && !seqs.includes(seq), `Sequence number ${seq} is unavailable`);
     if (order === "seq") rule.seq = seq;
     const index = seqs.findIndex(n => n > seq);
     if (index < 0) list.push(rule);
@@ -952,6 +956,7 @@ export const HANDLERS = {
     need(networkOf(start, prefix) === networkOf(end, prefix), `${start} and ${end} are not in one /${prefix} network`);
     need(ipToInt(end) - ipToInt(start) < 65536, "A pool holds at most 65536 addresses");
     const n = ((M.services(ctx.model).nat ||= {}).pools ||= {});
+    if (n[name]?.start === start && n[name].end === end && n[name].prefix === prefix) return;
     need(!(n[name] && (M.services(ctx.model).nat.dynamic || []).some(d => d.pool === name)), `Pool ${name} is used by an \`ip nat inside source\` rule: remove the rule before redefining the pool`);
     n[name] = {start, end, prefix};
   },
@@ -965,7 +970,7 @@ export const HANDLERS = {
     const nat = M.services(ctx.model).nat; need(nat?.pools?.[pool], `No pool named ${pool}: define it with \`ip nat pool\` first`);
     need(M.services(ctx.model).acl?.lists[acl], `No access list named ${acl}: this engine needs the list to exist before a rule uses it`);
     const overload = form === "overload", list = (nat.dynamic ||= []);
-    need(!list.some(d => d.acl === acl && d.pool === pool && !!d.overload === overload), "That rule already exists");
+    if (list.some(d => d.acl === acl && d.pool === pool && !!d.overload === overload)) return;
     need(!list.some(d => d.acl === acl), `Access list ${acl} already selects hosts for another pool rule`);
     list.push({acl, pool, ...(overload ? {overload: true} : {})});
   },
@@ -998,6 +1003,8 @@ export const HANDLERS = {
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };
 
+/** DNS names with and without the final dot are the same name. */
+function undotted(name) { return name.replace(/\.$/, ""); }
 function static6Args([prefix, first, second, third]) {
   const out = typeof second === "string" ? first : undefined;
   const via = out ? second : first;

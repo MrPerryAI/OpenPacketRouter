@@ -155,6 +155,9 @@ jobs:
       - name: DHCP snooping vs Linux nftables (rogue server dropped on untrusted ports, frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/dhcp-snooping/run_kernel_snoop.py
+      - name: DNS record types vs dnsmasq (answers, response codes and frames)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/dns/run_kernel_dns.py
       - name: TCP vs real Linux (frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py
