@@ -23,6 +23,12 @@ export const POWERED = {                     // models that need power, the port
 };
 /** Switched off, or stopped in the boot monitor: either way the device passes nothing. */
 export const switchedOff = node => !!(node?.powerOff || node?.bootMonitor);
+/** Why a test cannot start at this device, or null when it is running. */
+export function notRunning(net, name) {
+  if (!net.nodes.get(name)?.unpowered) return null;
+  const n = net.spec?.nodes.find(x => x.name === name);
+  return `${name} ${n?.powerOff ? "is turned off" : n?.bootMonitor ? "is in the boot monitor" : "has no power"}`;
+}
 export const needsPower = node => !!POWERED[node?.model] && node.powerAdapter === false;
 /** The names of the ports of a model that supply power. */
 export const poePorts = model => MODELS[model]?.poe ? modelPorts(model).filter(p => p.role === "access" && p.media === "copper").map(p => p.name) : [];

@@ -1,6 +1,6 @@
 // Capture filters for Simulation: which recorded frames are listed and drawn. Protocols, one device and one address apply together.
 // A project keeps them as {hide: [protocol], device, address}.
-import {isIp6, ip6ToInt, intToIp6} from "../../engine/src/addr6.js";
+import {isIp6, ip6ToInt, intToIp6, maskOf6} from "../../engine/src/addr6.js";
 
 const isIp = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every(o => +o <= 255);
 const isMac = s => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s);
@@ -39,7 +39,7 @@ export function frameAddresses(frame) {
 export function addressProblem(text) {
   const t = String(text ?? "").trim(), [ip, bits, extra] = t.split("/");
   if (!t || isMac(t) || isIp(t) || (t.includes(":") && isIp6(t))) return "";
-  if (extra === undefined && isIp(ip) && /^\d{1,2}$/.test(bits ?? "") && +bits <= 32) return "";
+  if (extra === undefined && /^\d{1,3}$/.test(bits ?? "") && (isIp(ip) && +bits <= 32 || ip.includes(":") && isIp6(ip) && +bits <= 128)) return "";
   return "Type an IPv4, IPv6 or MAC address, or a network like 10.0.0.0/24.";
 }
 
@@ -51,7 +51,8 @@ export function matchesCapture(capture, step) {
   if (!want || addressProblem(want)) return true;
   const addrs = step.addrs ?? [];
   const [ip, bits] = want.split("/");
-  if (bits === undefined || !isIp(ip)) return addrs.includes(plain(want));
+  if (bits === undefined) return addrs.includes(plain(want));
+  if (!isIp(ip)) { const mask = maskOf6(+bits), net = ip6ToInt(ip) & mask; return addrs.some(a => a.includes(":") && !isMac(a) && (ip6ToInt(a) & mask) === net); }
   const size = 2 ** (32 - +bits), base = Math.floor(number(ip) / size);
   return addrs.some(a => isIp(a) && Math.floor(number(a) / size) === base);
 }

@@ -105,6 +105,7 @@
         "device": "BR1",
         "under": "line console 0",
         "line": "login",
+        "exact": true,
         "hint": "A password alone is not asked for."
       },
       {
@@ -146,6 +147,7 @@
         "device": "SW1",
         "under": "line console 0",
         "line": "login",
+        "exact": true,
         "hint": "A password alone is not asked for."
       },
       {

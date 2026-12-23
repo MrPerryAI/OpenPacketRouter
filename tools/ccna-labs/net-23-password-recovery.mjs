@@ -1,5 +1,5 @@
 import {ping} from "./lib.mjs";
-import {credentialDigest} from "../../engine/src/management.js";
+import {credentialDigest, obscurePassword} from "../../engine/src/management.js";
 
 // The passwords "nobody knows". The checks only look for them to be gone.
 const OLD_SECRET = "Harbor-Slate-58", OLD_CONSOLE = "Quill-Ember-31";
@@ -81,8 +81,11 @@ export default {
     {type: "ping", task: 4, text: "PC reaches the file server", from: "PC", to: "10.23.2.10", hint: "R1 needs both of its addresses, and its ports up."},
     {type: "config", task: 5, text: "R1 has an enable secret", device: "R1", line: "enable secret", hint: "Set one in configuration mode."},
     {type: "config", task: 5, text: "The lost enable secret is gone", device: "R1", line: `enable secret digest ${credentialDigest(OLD_SECRET)}`, absent: true, hint: "Set a new enable secret."},
-    {type: "config", task: 5, text: "The console asks for a password", device: "R1", under: "line console 0", line: "login", hint: "A line password is only asked for with login."},
+    {type: "config", task: 5, text: "The console has a password", device: "R1", under: "line console 0", line: "password", hint: "Set one on line console 0."},
+    {type: "config", task: 5, text: "The console asks for that password", device: "R1", under: "line console 0", line: "login", exact: true, hint: "A line password is only asked for with login."},
+    {type: "config", task: 5, text: "No server or list decides who may use the console", device: "R1", line: "aaa new-model", absent: true, hint: "This lab uses the line password: remove aaa new-model."},
     {type: "config", task: 5, text: "The lost console password is gone", device: "R1", under: "line console 0", line: `password ${OLD_CONSOLE}`, absent: true, hint: "Set a new password on line console 0."},
+    {type: "config", task: 5, text: "The lost console password was not only hidden", device: "R1", under: "line console 0", line: `password 7 ${obscurePassword(OLD_CONSOLE)}`, absent: true, hint: "Set a new password on line console 0."},
     {type: "register", task: 6, text: "R1 will use its saved configuration when it starts", device: "R1", hint: "Look at the last line of show version."},
     {type: "saved", task: 6, text: "The new configuration is saved", device: "R1", hint: "Use write memory."},
   ],
@@ -98,5 +101,5 @@ export default {
     "If R1 starts empty after a later reload, the register is still 0x2142: copy the configuration back, set `config-register 0x2102` and save.",
     "A switch is recovered the same way with other commands: in its boot monitor, `flash_init`, `rename flash:config.text flash:config.old`, `boot`, and later `rename flash:config.old flash:config.text`.",
   ],
-  further: ["Run `reload` and sign in with your new passwords.", "Say why anyone who can reach a router's console and power switch can take it over, and what that means for where routers are kept."],
+  further: ["Run `reload` and sign in with your new passwords.", "While the console is locked, the map and the Config tab still show R1's addresses, and a downloaded network file holds the console password as readable text. Say what a real router would protect differently.", "Say why anyone who can reach a router's console and power switch can take it over, and what that means for where routers are kept."],
 };

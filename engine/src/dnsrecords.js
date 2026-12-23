@@ -26,6 +26,13 @@ function recordsFor(services, name) {
   return out;
 }
 
+/** The name an address is held under, which answers a reverse lookup that no PTR record does (the first entry wins, as with dnsmasq). */
+function holderOf(services, reverse) {
+  const held = [...Object.entries(services.dns || {}), ...(services.dnsRecords || []).filter(r => r.type === "AAAA").map(r => [r.name, r.value])];
+  const match = held.find(([, address]) => (isIp(address) || isIp6(address)) && reverseName(address) === reverse);
+  return match && clean(match[0]);
+}
+
 /** Answer one question as the server would: {rcode: "NOERROR"|"NXDOMAIN", answers: [{name, type, ttl, value, priority?}]}. A CNAME is followed. */
 export function lookupRecords(services, name, type = "A") {
   const answers = [], seen = new Set();
@@ -44,6 +51,8 @@ export function lookupRecords(services, name, type = "A") {
       answers.push({name: at, type, ttl: ZONE_TTL, value: r.value, ...(r.priority !== undefined ? {priority: r.priority} : {})});
     break;
   }
+  const holder = type === "PTR" && !found && !answers.length ? holderOf(services, at) : undefined;
+  if (holder) { found = true; answers.push({name: at, type, ttl: ZONE_TTL, value: holder}); }
   return {rcode: found ? "NOERROR" : "NXDOMAIN", answers};
 }
 

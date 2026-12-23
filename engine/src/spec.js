@@ -33,7 +33,7 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
 import {layer2Warning} from "./layer2.js";
-import {checkPower} from "./poe.js";
+import {checkPower, notRunning} from "./poe.js";
 import {isTunnelName} from "./gre.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
@@ -1380,7 +1380,10 @@ export const ACTIONS = {
   // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
   dns: {required: ["src", "name"], run: (net, a) => {
     const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];
-    return server ? dns(net, a.src, server, a.name, a.type ? {type: a.type} : {}) : {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    if (!server) return {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    if (a.type) return dns(net, a.src, server, a.name, {type: a.type});
+    const r = dns(net, a.src, server, a.name);   // a plain lookup answers with the address alone; asking for a type brings the records
+    return r.ok ? {ok: true, from: r.from, answer: r.answer ?? null} : r;
   }},
   // nslookup: the same query as a lookup result {ok, name, address, server, error?}; with `server` it asks that one, else the client's name servers
   nslookup: {required: ["src", "name"], run: (net, a) => {
@@ -1551,6 +1554,12 @@ export function loadSpec(spec, opts) {
  * and its frame counts don't depend on the order. Returns one entry per action:
  * {action, result, frames: {"A:if>B:if": n}, trace?: [{t, node, event, detail}]}.
  */
+// Traffic from a device that is not running fails with that reason, not with "no route".
+for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
+  const run = ACTIONS[kind].run;
+  ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
+}
+
 export function runActions(spec, actions, {trace = false} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.
