@@ -73,9 +73,8 @@ function Filters({S}) {
 function Reason({S}) {
   const st = S.sim?.steps[S.step];
   if (!st) return <p id="reason" className="reason reason-empty" aria-live={S.playing ? "off" : "polite"}>{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p>;
-  const a = S.sim.actions[st.action], prev = S.sim.steps[S.step - 1], next = S.sim.steps[S.step + 1];
-  const tail = a && (!next || next.action !== st.action) ? a.tail : [];
-  const notes = st.notes.concat(tail);
+  const a = S.sim.actions[st.action];
+  const notes = st.notes;
   return <div id="reason" className="reason" aria-live={S.playing ? "off" : "polite"}>
     <div className="where">{a ? `Action ${st.action + 1}: ${actionSummary(a)} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `Network activity (no action running) · t = ${st.t.toFixed(3)} s`}</div>
     <button type="button" className="frame" onClick={() => openInspector()}>
@@ -83,7 +82,7 @@ function Reason({S}) {
       {`${st.from}:${st.fromIf} → ${st.to}${st.toIf ? `:${st.toIf}` : ""}`} · {st.desc}{st.lost && <> · <b className="lostmark">{lostText(st)}</b></>}
     </button>
     {notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
-      : prev && prev.t === st.t && prev.from === st.from ? <ul><li>(same decision as the frame before)</li></ul> : null}
+      : null}
   </div>;
 }
 

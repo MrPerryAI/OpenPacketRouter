@@ -222,9 +222,10 @@ function StepDetail({S}) {
       {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect frame</button></div>
     <div className="sd-sec"><h4>At device <b>{st.from}</b></h4>
-      {here.length ? <ul>{here.map((e, i) => <li key={i}>{e.detail}</li>)}</ul> : <p className="hint">{sendingFallback(st, S.step > 0 && S.sim.steps[S.step - 1].t === st.t && S.sim.steps[S.step - 1].from === st.from, true)}</p>}
-      {other.length > 0 && <details className="more"><summary>{other.length} note{other.length === 1 ? "" : "s"} from other devices</summary><ul>{other.map((e, i) => <li key={i}><b>{e.node}</b> {e.detail}</li>)}</ul></details>}
+      {here.length ? <ul>{here.map((e, i) => <li key={i}>{e.detail}</li>)}</ul> : <p className="hint">{sendingFallback(st)}</p>}
     </div>
+    {other.length > 0 && <div className="sd-sec"><h4>When it reached <b>{st.to}</b></h4>
+      <ul>{other.map((e, i) => <li key={i}>{e.detail}</li>)}</ul></div>}
     <div className="sd-sec"><h4>Out</h4>
       <p className="out">{st.kind === "802.11" ? "Wireless frame" : "Frame on cable"} <b>{st.from}</b>:{st.fromIf} → <b>{st.to}</b>{st.toIf ? `:${st.toIf}` : ""}{st.vlan ? ` (VLAN ${st.vlan})` : ""}</p>
       <p className="desc">{st.desc}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</p>

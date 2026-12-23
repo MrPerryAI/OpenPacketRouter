@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, redoAnnotations, restartSimulation} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, deleteNode, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -16,12 +16,26 @@ import {Checks, CheckEditor} from "./components/Checks.jsx";
 function useShortcuts() {
   useEffect(() => {
     const on = e => {
-      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && !e.target.closest?.('input, select, textarea, [contenteditable]')) {
-        const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
-        if (redo ? redoAnnotations() : key === "z" && undoLast()) { e.preventDefault(); return; }
-      }
+      const S = getState();
       if (e.defaultPrevented) return;
-      if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
+      const editing = e.target.closest?.('input, select, textarea, [contenteditable]');
+      // Delete, copy and paste act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
+      const onMap = !editing && (e.target === document.body || !!e.target.closest?.(".stage, .bar"));
+      if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (S.selected || S.selCable)) {
+        e.preventDefault();
+        if (S.selCable) (S.selCable.kind === "console" ? deleteConsole : deleteLink)(S.selCable.i);
+        else deleteNode(S.selected);
+        return;
+      }
+      if (!editing && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
+        if (onMap && ((key === "c" && !window.getSelection()?.toString() && copyDevice()) || (key === "v" && pasteDevice()))) {
+          e.preventDefault();
+          return;
+        }
+        if (redo ? redoLast() : key === "z" && undoLast()) { e.preventDefault(); return; }
+      }
+      if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation")) return;

@@ -1,0 +1,89 @@
+// Undo, redo, delete, copy and paste of devices and their settings.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const storage = new Map();
+globalThis.localStorage = new Proxy({getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k)}, {
+  ownKeys: () => [...storage.keys()], getOwnPropertyDescriptor: () => ({enumerable: true, configurable: true})});
+globalThis.window = {addEventListener: () => {}, __oprManualClock: true};
+globalThis.location = {hash: "", pathname: "/", search: "", href: "http://x/"};
+const store = await import("../../studio/src/store.js");
+const {getState, load, deviceCli, rerun, appendAction, deleteNode, moveNode, undoLast, redoLast, select, copyDevice, pasteDevice, newBlankProject, answerReplacement, addDevice, liveNetwork} = store;
+
+const start = {version: 1, name: "history", nodes: [
+  {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.1/24"}},
+  {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
+], links: [["PC1:FastEthernet0", "R1:GigabitEthernet0/0"]]};
+
+const type = (name, lines) => {
+  const cli = deviceCli(name), out = [];
+  for (const line of lines) { const r = cli.exec(line); out.push(r.output || ""); if (r.changed) rerun(); }
+  cli.close();
+  return out;
+};
+const shows = name => type(name, ["enable", "show running-config", "show startup-config"]).slice(1);
+const macs = name => Object.values(liveNetwork().node(name).ifaces).map(i => i.mac).filter(Boolean);
+
+test("a test ping is not an undo step, and undo leaves the actions alone", () => {
+  load(start, [], "history");
+  moveNode("PC1", {x: 120, y: 130});
+  assert.ok(appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"}));
+  assert.equal(getState().past.length, 1);
+  assert.ok(undoLast());
+  assert.notDeepEqual(getState().pos.PC1, {x: 120, y: 130});
+  assert.equal(getState().actions.length, 1);
+  assert.equal(getState().past.length, 0);
+});
+
+test("undoing a delete gives back a configured router: saved and unsaved settings, addresses, cable and actions", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "hostname Edge", "enable secret Tall-ladder-19", "end", "write memory", "configure terminal", "banner motd #Saved later#", "end"]);
+  appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+  appendAction({do: "ping", src: "R1", dst: "10.0.0.2"});
+  const before = {shows: shows("R1"), macs: macs("R1"), links: getState().spec.links, actions: getState().actions};
+  select("R1");
+  deleteNode("R1");
+  assert.equal(getState().spec.nodes.length, 1);
+  assert.ok(undoLast());
+  assert.deepEqual(shows("R1"), before.shows);
+  assert.deepEqual(macs("R1"), before.macs);
+  assert.deepEqual(getState().spec.links, before.links);
+  assert.deepEqual(getState().actions, before.actions);
+  assert.ok(redoLast());
+  assert.equal(getState().spec.nodes.length, 1);
+});
+
+test("a console setting is one undo step, on the running network too", () => {
+  load(start, [], "history");
+  const before = shows("R1")[0];
+  type("R1", ["enable", "configure terminal", "interface GigabitEthernet0/0", "ip address 10.0.0.9 255.255.255.0", "end"]);
+  assert.ok(undoLast());
+  assert.equal(shows("R1")[0], before);
+  assert.ok(redoLast());
+  assert.match(shows("R1")[0], /10\.0\.0\.9/);
+});
+
+test("a pasted router has the settings, its own name and its own hardware addresses, also after a reload", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "banner motd #Copy me#", "end", "write memory"]);
+  select("R1");
+  assert.ok(copyDevice());
+  assert.ok(pasteDevice());
+  const name = getState().selected;
+  assert.notEqual(name, "R1");
+  assert.match(shows(name)[0], /Copy me/);
+  assert.match(shows(name)[1], /Copy me/);
+  assert.ok(!macs(name).some(m => macs("R1").includes(m)));
+  type(name, ["enable", "reload", ""]);
+  assert.ok(!macs(name).some(m => macs("R1").includes(m)));
+  assert.match(shows(name)[0], /Copy me/);
+});
+
+test("New asks first when a change is not saved", () => {
+  load(start, [], "history");
+  addDevice("host");
+  newBlankProject();
+  assert.ok(getState().replacement);
+  answerReplacement(false);
+  assert.equal(getState().spec.nodes.length, 3);
+});

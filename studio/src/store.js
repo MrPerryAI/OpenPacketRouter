@@ -29,7 +29,7 @@ import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
+  past: [], future: [], step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB",
@@ -187,6 +187,8 @@ export function load(spec, actions = [], name = "", options = {}) {
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
+  checkpoint = snapshot();
+  set({past: [], future: []});
   savedProject = projectToFile(currentProject());
   loading = false;
   if (!options.keepHash) clearShareHash();
@@ -355,6 +357,7 @@ export function discardDraft(entry) {
 
 function autosave({keepDelete = false, draft = false, finishDraft = false} = {}) {
   if (loading || !state.spec) return;
+  recordEdit();
   const contents = projectToFile(currentProject());
   const dirty = contents !== savedProject;
   set({dirty, projectMsg: "", ...(keepDelete ? {} : {undoDelete: null, deleteMsg: ""})});
@@ -683,7 +686,7 @@ export function commitAnnotations() {
   const before = noteBefore;
   noteBefore = null;
   if (!before) return;
-  if (JSON.stringify(before) !== JSON.stringify(state.annotations)) set({noteUndo: [...state.noteUndo, noteStep(before)].slice(-NOTE_HISTORY), noteRedo: []});
+  if (JSON.stringify(before) !== JSON.stringify(state.annotations)) set({noteUndo: [...state.noteUndo, noteStep(before)].slice(-NOTE_HISTORY), noteRedo: [], future: []});
   autosave({keepDelete: true, finishDraft: true});
   draftKey = null;
 }
@@ -737,8 +740,10 @@ export function addWall() {
 /** Move, resize or retune a wall. Undo goes back to how it was before the run of changes to this wall (arrow keys make many). */
 export function changeWall(i, wall) {
   if (JSON.stringify(state.spec.walls[i]) === JSON.stringify(wall)) return true;
-  const held = state.undoDelete?.wall === i ? state.undoDelete : {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut};
+  const continuing = state.undoDelete?.wall === i;
+  const held = continuing ? state.undoDelete : snapshot();
   if (!editWalls(state.spec.walls.map((w, k) => k === i ? wall : w))) return false;
+  if (continuing) set({past: state.past.slice(0, -1)});
   set({undoDelete: {...held, seq: ++changeSeq, wall: i, button: "Undo wall change", done: "Wall change undone."}, deleteMsg: "Wall changed."});
   return true;
 }
@@ -750,7 +755,13 @@ export function removeWall(i) {
 /** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
 let viewCorner = () => ({x: 20, y: 20});
 export const setViewCorner = fn => { viewCorner = fn; };
+export function placeNote({x, y}) {
+  const id = addAnnotation("note", {x, y});
+  if (id !== null) set({noteFocus: {id}});
+}
 export function addAnnotationInView(type) {
+  // "+ Note" waits for the click that says where. Pressed again (or twice from the keyboard), the note goes to the top left.
+  if (type === "note" && state.tool !== "note") return setTool("note");
   let {x, y} = viewCorner();
   if (type === "note") while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36)) y += 40;
   else {   // a box goes where its label is clear of the other boxes and of the devices, which are drawn above it
@@ -763,11 +774,99 @@ export function addAnnotationInView(type) {
 }
 export const undoAnnotations = () => stepAnnotations("noteUndo", "noteRedo");
 export const redoAnnotations = () => stepAnnotations("noteRedo", "noteUndo");
-/** Ctrl+Z: the newer of the last delete and the last note or box change. */
+let checkpoint, restoring = false, clipboard;
+function snapshot() {
+  const {spec, actions, layout: pos} = currentProject();
+  return {spec, actions, pos, cut: state.cut};
+}
+// Devices, cables, places and settings make undo steps. Test packets and other actions do not.
+const shape = ({spec, pos, cut}) => JSON.stringify([spec, pos, [...cut]]);
+function recordEdit() {
+  const next = snapshot();
+  if (!restoring && checkpoint && shape(checkpoint) !== shape(next)) {
+    const entry = {...checkpoint, seq: ++changeSeq};
+    set({past: [...state.past, entry].slice(-NOTE_HISTORY), future: [], noteRedo: []});
+  }
+  checkpoint = next;
+}
+/** The actions after going back to `target`: those made since stay, and those an edit removed (a deleted or renamed device's) come back. */
+function actionsFor(target) {
+  const removed = target.actions.filter(a => !state.actions.includes(a) && !validateActions([a], state.spec).ok);
+  if (!removed.length) return state.actions;
+  return [...target.actions.filter(a => state.actions.includes(a) || removed.includes(a)),
+    ...state.actions.filter(a => !target.actions.includes(a) && validateActions([a], target.spec).ok)];
+}
+
+function travel(from, to, target = state[from].at(-1)) {
+  if (!target) return false;
+  const reverse = {...snapshot(), seq: ++changeSeq}, actions = actionsFor(target);
+  restoring = true;
+  try {
+    set({pos: target.pos, selCable: null, selWall: null});
+    if (!edit(target.spec, actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
+    set({[from]: state[from].slice(0,-1), [to]: [...state[to], reverse]});
+    return true;
+  } finally { restoring = false; }
+}
 export function undoLast() {
   commitAnnotations();
-  const note = state.noteUndo.at(-1);
-  return state.undoDelete && !(note && note.seq > state.undoDelete.seq) ? undoDelete() : undoAnnotations();
+  const seq = state.noteUndo.at(-1)?.seq ?? 0;
+  if (seq > (state.undoDelete?.seq ?? state.past.at(-1)?.seq ?? 0)) return undoAnnotations();
+  return state.undoDelete ? undoDelete() : travel("past", "future");
+}
+export function redoLast() {
+  commitAnnotations();
+  return (state.noteRedo.at(-1)?.seq ?? 0) > (state.future.at(-1)?.seq ?? 0)
+    ? redoAnnotations() : travel("future", "past");
+}
+
+export function copyDevice() {
+  const name = state.selected;
+  if (!name) return false;
+  const spec = backend.exportSpec(), parts = caseOf(name);
+  const nodes = parts.map(part => spec.nodes.find(n => n.name === part));
+  if (nodes.some(n => !n)) return false;
+  const links = spec.links.filter(l => l.slice(0,2).every(end => parts.includes(end.split(":")[0])));
+  clipboard = structuredClone({nodes, links});
+  return true;
+}
+export function pasteDevice() {
+  if (!clipboard) return false;
+  const spec = structuredClone(state.spec), {nodes, links} = structuredClone(clipboard);
+  const source = nodes[0];
+  let name = ed.freeName(spec, source.kind, source.model);
+  if (nodes.length > 1) {
+    let i = 1;
+    while (Object.values(homeRouterParts("WRT"+i)).some(part => spec.nodes.some(n => n.name === part))) i++;
+    name = "WRT"+i;
+  }
+  const names = nodes.length > 1 ? Object.values(homeRouterParts(name)) : [name];
+  const rename = new Map(nodes.map((n,i) => [n.name,names[i]]));
+  for (const n of nodes) {
+    const was = n.name, host = n.hostname;
+    n.name = rename.get(was);
+    const taken = value => spec.nodes.some(other => other.hostname === value || other.name === value);
+    if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
+    // A restart boots the saved configuration, so that carries the copy's names too and none of the original's addresses.
+    for (const own of [n, n.startupConfig?.node, n.configOld?.node]) {
+      if (!own) continue;
+      if (own !== n) {
+        if (host !== undefined && own.hostname === host) own.hostname = n.hostname;
+        if (own.name === was) own.name = n.name;
+      }
+      delete own.mac;
+      delete own.macs;
+      if (own.stp) delete own.stp.mac;
+    }
+    spec.nodes.push(n);
+  }
+  for (const l of links) {
+    for (const i of [0,1]) l[i] = l[i].replace(/^[^:]+/, old => rename.get(old));
+    spec.links.push(l);
+  }
+  if (!edit(spec, state.actions, true)) return false;
+  set({selected: name, selCable: null, selNote: null, tool: "select", placementFocus: {name}, ...reset()});
+  return true;
 }
 
 export function moveNode(name, p, save = true) {
@@ -899,8 +998,7 @@ export function deleteConsole(i) {
 export function undoDelete() {
   const undo = state.undoDelete;
   if (!undo) return false;
-  set({pos: undo.pos});
-  if (!edit(undo.spec, undo.actions, true, undo.cut)) return false;
+  if (!travel("past", "future", undo)) return false;
   set({deleteMsg: undo.done ?? "Deletion undone."});
   return true;
 }
@@ -920,7 +1018,7 @@ export const closePicker = () => set({picker: null, serialAsk: null});
 /** Escape, one layer at a time: an open picker or serial question, then cable mode, then a selected cable. True when it did something. */
 export function escape() {
   if (state.picker || state.serialAsk) { closePicker(); return true; }
-  if (state.tool === "cable" || state.tool === "place") { cancelCable(); return true; }
+  if (state.tool === "note" || state.tool === "cable" || state.tool === "place") { cancelCable(); return true; }
   if (state.selCable) { set({selCable: null}); return true; }
   return false;
 }
@@ -990,6 +1088,7 @@ export function changeCable(i, type) {
 }
 
 export function toolHint(S) {
+  if (S.tool === "note") return "Click the map where the note goes, or press + Note again (Esc cancels)";
   if (S.tool === "delete") return "Click a cable or a device to delete it";
   if (S.tool === "place" && S.placing) return `Click the map where the ${S.placing.kind} goes (Esc cancels)`;
   if (S.tool !== "cable") return S.cableMsg || "";
@@ -1569,4 +1668,37 @@ function turnOn(name) {
   syncLive(true);
   autosave({keepDelete: state.undoDelete?.device === name});   // the Undo for the changes dropped when it went off is still good
   touch();
+}
+
+// Single-line paste keeps normal selection editing. A block submits its last line too.
+export function pasteCommands(event, clear, name = state.console, local = null) {
+  const text = event.clipboardData.getData("text/plain");
+  if (!/[\r\n]/.test(text)) return;
+  event.preventDefault();
+  const {value, selectionStart, selectionEnd} = event.currentTarget;
+  const lines = (value.slice(0, selectionStart) + text + value.slice(selectionEnd)).split(/\r\n?|\n/);
+  if (lines.at(-1) === "") lines.pop();
+  clear("");
+  let session = state.sessions.get(name);
+  function drain() {
+    while (lines.length) {
+      if (!local) {
+        if (!session || session !== state.sessions.get(name) || session.cli.closed) return;
+        if (session.cli.busy) {
+          const resume = subscribe(() => {
+            if (session === state.sessions.get(name) && session.cli.busy) return;
+            resume();
+            queueMicrotask(drain);
+          });
+          return;
+        }
+        while (session.more) showPage(session);
+      }
+      const line = lines.shift();
+      if (local) {
+        if (local(line)) { local = null; session = state.sessions.get(name); }
+      } else consoleEnter(line, name);
+    }
+  }
+  drain();
 }

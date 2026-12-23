@@ -183,16 +183,15 @@ export function decodeStep(st, spec) {
 
 /** The engine's decisions for this step, as the playback text shows them: [{node, detail}]. */
 export function decisions(sim, i) {
-  const st = sim.steps[i], a = sim.actions[st.action], next = sim.steps[i + 1];
+  const st = sim.steps[i];
   if (st.frame?.ip?.esp || st.kind === "ESP") return [];
-  return st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
+  return st.notes;
 }
 
 /** The mark on a frame that did not arrive whole. */
 export const lostText = st => st.collided ? "Lost in a collision" : "Lost on arrival";
 
-export function sendingFallback(st, repeated, short = false) {
+export function sendingFallback(st) {
   if (st.frame?.ip?.esp || st.kind === "ESP") return "The contents are encrypted, so the simulator does not show what is inside.";
-  if (!repeated) return "No sending decision was recorded for this frame.";
-  return short ? "Same decision as the frame before." : "Same decision as the frame before: the device sent it out of another port at the same moment.";
+  return "No sending decision was recorded for this frame.";
 }

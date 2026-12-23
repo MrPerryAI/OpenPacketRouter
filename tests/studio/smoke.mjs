@@ -61,6 +61,72 @@ try {
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  await page.goto(BASE+"?lab=srwe-02-vlans");
+  await page.waitForFunction(()=>document.body.dataset.ready);
+  for (const [width,height] of [[911,438],[1366,657]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(250);
+    const map = await page.locator("#map").boundingBox();
+    const readable = await page.evaluate(() => {
+      const ports = [...document.querySelectorAll("#map .port-tag text")];
+      const labels = ports.concat([...document.querySelectorAll("#map .node .name")]);
+      const boxes = labels.map(el => el.getBoundingClientRect());
+      return ports.length === 2 * studio.S.spec.links.length && labels.every((el,i) => {
+        const a = boxes[i];
+        return parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a >= 11 &&
+          boxes.slice(i+1).every(b => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+      });
+    });
+    check(readable, "every device and port label is readable at " + width);
+    check(map.height >= (width===911?210:360) && map.y+map.height<=height, "map fits "+width,JSON.stringify(map));
+  }
+  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  const [picture] = await Promise.all([page.waitForEvent("download"), page.click("#saveMap")]);
+  const svg = fs.readFileSync(await picture.path(), "utf8");
+  check(/\.svg$/.test(picture.suggestedFilename()) && svg.startsWith("<svg") && await page.evaluate(()=>studio.S.spec.nodes.length) === (svg.match(/class="name"/g)||[]).length && !svg.includes("var(--"),
+    "the saved picture names every device and needs no style sheet", picture.suggestedFilename());
+  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  await page.evaluate(()=>{window.print=()=>{window.printed=!!document.querySelector("#printedMap")}});
+  await page.click("#printMap");
+  check(await page.evaluate(()=>window.printed && !document.querySelector("#printedMap")),"print prints the map and leaves the page as it was");
+  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  await page.locator('[data-annotate="note"]').press("Enter");
+  await page.locator('[data-annotate="note"]').press("Enter");
+  check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA" && studio.S.annotations.length===1),"a note from the keyboard, ready for typing");
+  await page.keyboard.press("Escape");
+  await page.click('[data-annotate="note"]');
+  check(await page.evaluate(()=>studio.S.tool==="note"),"wait for note location");
+  await page.click("#map",{position:{x:100,y:80}});
+  check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA"),"note ready for typing");
+  await page.evaluate(()=>{studio.load({version:1,nodes:[],links:[]},[],"test"); studio.addDevice("router")});
+  await page.locator("#newBlank").focus();
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"paste device");
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"delete copy");
+  await page.keyboard.press("Control+z");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"undo device deletion");
+  await page.keyboard.press("Control+y");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"redo device deletion");
+  await page.click('[data-history="undo"]');
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"the Undo button");
+  await page.click('[data-history="redo"]');
+  await page.evaluate(()=>{const name=studio.S.spec.nodes[0].name; studio.select(name); studio.openDeviceWindow(name,"Physical")});
+  await page.locator(".dw-window button, [role=dialog] button").first().focus();
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"Delete inside a device window leaves the device");
+  await page.evaluate(()=>studio.closeDeviceWindow(studio.S.spec.nodes[0].name));
+  await page.evaluate(()=>studio.openConsole(studio.S.spec.nodes[0].name));
+  const paste = (field, text) => field.evaluate((el, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    el.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles:true, cancelable:true}));
+  }, text);
+  await paste(page.locator("#consoleInput"), "enable\r\nconf t\nunknowncommand\nend");
+  check(/config.*unknowncommand[\s\S]*%[\s\S]*config.*end/.test(await page.textContent("#consoleOut")),"paste continues after an error");
+  await page.setViewportSize({width:1440,height:950});
+  await page.evaluate(()=>localStorage.clear());
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready);
   await page.goto(BASE + "?lab=net-02-fix-address-faults"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(labs.every(id => !fs.existsSync(path.join(dist, "examples", id, "answer.cfg"))), "teacher solutions are excluded from Studio");
@@ -294,6 +360,8 @@ try {
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
     await page.evaluate(() => window.studio.advance(window.studio.S.sim.scriptStart + 150));   // the lab comes up and its script runs on the live network
+    check(await page.evaluate(()=>studio.S.sim.steps.every(st=>st.notes.every(n=>
+      (n.node===st.from || n.node===st.to) && (st.kind!=="bpdu" || !/IPv4|IPv6|ARP|ping/.test(n.detail))))), lab+": each frame carries only its own two ends' work on it");
     const r = await page.evaluate(() => { const S = window.studio.S, names = new Set(S.spec.nodes.map(n => n.name));
       const hidden = x => /-(LAN|AP)$/.test(x) && names.has(x.replace(/-(LAN|AP)$/, "")) && names.has(x.replace(/-(LAN|AP)$/, "") + "-LAN") && names.has(x.replace(/-(LAN|AP)$/, "") + "-AP");   // a home router's switch and radio are not drawn
       const group = x => hidden(x) ? x.replace(/-(LAN|AP)$/, "") : names.has(x + "-LAN") && names.has(x + "-AP") ? x : null; return {
@@ -1593,6 +1661,8 @@ try {
   await host.getByRole("button",{name:"Apply settings"}).click();
   check((await page.locator("#device").innerText()).includes("10.0.0.11"), "Desktop address change updates device panel");
   await host.getByRole("button",{name:"Command Prompt"}).click();
+  await paste(host.getByLabel("Prompt command"), "unknowncommand\nipconfig");
+  check(/PC1> unknowncommand[\s\S]*not a command[\s\S]*PC1> ipconfig[\s\S]*10\.0\.0\.11/.test(await host.innerText()), "Desktop paste runs each command and prints errors");
   await host.getByLabel("Prompt command").fill("ping 10.0.0.1");
   await host.getByLabel("Prompt command").press("Enter");
   check((await host.innerText()).includes("Reply from 10.0.0.1"), "Desktop ping prints the engine reply");

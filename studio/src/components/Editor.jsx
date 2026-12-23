@@ -1,8 +1,9 @@
 import {isPlainBox} from "../../../engine/src/models.js";
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useId, useRef, useState} from "react";
-import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoAnnotations, redoAnnotations, addWall} from "../store.js";
+import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoLast, redoLast, addWall} from "../store.js";
 import {MAX_ITEMS} from "../annotations.js";
+import {usePhone} from "../phone.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
@@ -13,6 +14,7 @@ export function Toolbar() {
   const S = useStore();
   const [addOpen, setAddOpen] = useState(false), addToggle = useRef(null);
   const [iot, setIot] = useState("IOT-LAMP"), [radio, setRadio] = useState(false);
+  const phone = usePhone();
   const closeAdd = () => {
     setAddOpen(false);
     if (addToggle.current.getClientRects().length) addToggle.current.focus();
@@ -25,6 +27,11 @@ export function Toolbar() {
     // Native keyboard and assistive-technology activation sends a click without a click count.
     if (event.detail === 0) placeDevice();
   };
+  // On a phone the notes fold away with the devices, so that the map stays on the first screen.
+  const notes = <span className="note-tools" role="group" aria-label="Notes and boxes">
+    {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
+      <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
+  </span>;
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
     <div className="device-tools" onKeyDown={e => {
       if (e.key === "Escape" && addOpen && addToggle.current.getClientRects().length) {
@@ -54,22 +61,18 @@ export function Toolbar() {
             <option value="cable">Cable</option><option value="wifi">Wi-Fi</option>
           </select></span>
         <button data-add="wall" disabled={!S.spec} title="A box of walls that weakens Wi-Fi" onClick={() => { addWall(); if (addOpen) closeAdd(); }}>+ Wall</button>
-        <span className="note-tools" role="group" aria-label="Notes and boxes">
-          {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
-            <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
-          {(S.noteUndo.length > 0 || S.noteRedo.length > 0) && <>
-            <button type="button" data-annotate="undo" disabled={!S.noteUndo.length} title="Undo the last note or box change (Ctrl+Z)" aria-label="Undo note or box change" onClick={undoAnnotations}>Undo</button>
-            <button type="button" data-annotate="redo" disabled={!S.noteRedo.length} title="Redo the note or box change (Ctrl+Y)" aria-label="Redo note or box change" onClick={redoAnnotations}>Redo</button>
-          </>}
-        </span>
+        {phone && notes}
         <span id="placement-help" hidden>Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
       </div>
     </div>
     <div className="tool-group map-tools" role="group" aria-label="Map tools">
       {tool("select", "Select a device to edit it or a cable to see its details", "Select")}
       {tool("delete", "Choose a cable or a device to delete it", "Delete")}
+      <button type="button" data-history="undo" disabled={!S.noteUndo.length && !S.past.length} title="Undo the last change (Ctrl+Z)" onClick={undoLast}>Undo</button>
+      <button type="button" data-history="redo" disabled={!S.noteRedo.length && !S.future.length} title="Redo (Ctrl+Y)" onClick={redoLast}>Redo</button>
     </div>
     <div className="cable-tools"><CablePalette /></div>
+    {!phone && notes}
     <span id="toolHint" className={`toolhint${S.tool === "cable" ? " cabling" : ""}`} role="status">{toolHint(S)}</span>
   </div>;
 }

@@ -1,7 +1,7 @@
 // The multi-tab CLI console: a draggable window running the project's CLI (cli/) on the engine backend, one tab per device.
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {arrowKeys} from "./roving.js";
-import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, consoleAbort} from "../store.js";
+import {useStore, closeConsole, switchTab, closeTab, consoleSession, pasteCommands, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, consoleAbort} from "../store.js";
 
 export function ConsoleBanner({id, device}) {
   return <>{device}{">  "}<span id={id}>Type ? for help. Ctrl+Space completes commands.</span>{"\n\n"}</>;
@@ -67,7 +67,7 @@ export default function Console() {
     </div>
     <pre id="consoleOut" className="console-out" ref={out} role="tabpanel" aria-labelledby={S.console ? `consoleTab-${S.console}` : undefined}>{c && <><ConsoleBanner id="consoleCompleteHint" device={c.cli.device} />{c.log}</>}</pre>
     <div className="console-in"><span id="consolePrompt">{c?.cli.busy ? "" : consolePrompt(c)}</span>
-      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" aria-describedby="consoleCompleteHint" aria-keyshortcuts="Control+Space" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
+      <input onPaste={e => pasteCommands(e, setValue)} id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" aria-describedby="consoleCompleteHint" aria-keyshortcuts="Control+Space" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
       <button className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>
       {c?.cli.busy && <button id="consoleAbort" title="Stop the running ping or traceroute (Ctrl-Shift-6)" onClick={() => { consoleAbort(); input.current?.focus(); }}>Stop (Ctrl-Shift-6)</button>}
     </div>

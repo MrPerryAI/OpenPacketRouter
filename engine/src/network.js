@@ -102,7 +102,7 @@ class Heap {
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 /** The CDP settings of a spec node plus what its frames say about the device (cdp.js), or null when CDP is off. */
 const cdpOpts = n => { const c = cdpConfig(n, !!n.model); return c && {...c, hostname: n.hostname ?? n.name, platform: MODELS[n.model]?.title ?? `OpenPacketRouter ${n.kind}`}; };
-const describe = f => f.type === "ppp" && f.ppp ? `PPP LCP ${f.ppp.code}` : f.type === "pppoed" ? `PPPoE ${f.pppoe.code}` : f.type === "pppoes" && f.ppp ? `PPPoE ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}` : f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
+export const describe = f => f.type === "ppp" && f.ppp ? `PPP LCP ${f.ppp.code}` : f.type === "pppoed" ? `PPPoE ${f.pppoe.code}` : f.type === "pppoes" && f.ppp ? `PPPoE ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}` : f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
   ? (f.arp.op === "request" ? `ARP who-has ${f.arp.tpa} tell ${f.arp.spa}` : `ARP ${f.arp.spa} is-at ${f.arp.sha}`)
   : `IPv4 ${f.ip.src} → ${f.ip.dst} ttl ${f.ip.ttl} ${f.ip.proto === "icmp" ? icmpName(f.ip.icmp) : f.ip.proto === "tcp" ? `TCP ${f.ip.tcp.sport}→${f.ip.tcp.dport} ${tcpName(f.ip.tcp)}${f.ip.tcp.len ? ` ${f.ip.tcp.len}B` : ""}` : `UDP ${f.ip.udp.sport}→${f.ip.udp.dport}`}`;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
@@ -1068,9 +1068,14 @@ export class Network {
     const i = node.ifaces[ifname]; const l = i.link;
     if (node.retired || !l || !l.up) return;
     const generation = l.generation;
-    if (i.shaper) return i.shaper.enqueue(this, frame, f => {
-      if (l.generation === generation) this._wire(node, ifname, f);
-    }, node.name);   // link.js
+    if (i.shaper) {
+      const cause = this._cause();
+      return i.shaper.enqueue(this, frame, f => {   // a queued frame leaves later: it is still the work of what queued it
+        if (l.generation !== generation) return;
+        const before = this.cause; this.cause = {...cause, t: this.time};
+        try { this._wire(node, ifname, f); } finally { this.cause = before; }
+      }, node.name);   // link.js
+    }
     this._wire(node, ifname, frame);
   }
   /** `tx`: the transmission this frame is part of on a half-duplex cable (duplex.js); hubs repeat within the same one. */
@@ -1102,6 +1107,7 @@ export class Network {
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
       if (tx?.lost || l.generation !== generation || peer.node.retired) return;
       countReceived(this, peer.node, peer.name, octets);
+      this._arrival(frame, peer.node.name, peer.name);
       const before = this.repeating; this.repeating = tx;
       try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
@@ -1117,6 +1123,11 @@ export class Network {
     if (quiet) this.quiet++;
     this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, quiet, owner: this.timerOwner});
   }
+  /** What is being done right now: one record per event, so that a front end can put a decision on the frame it was made for. It holds the frame
+   *  that arrived (`frame`, `at`) when the event is a delivery, the decisions logged so far (`notes`) and the frames sent so far (`sent`). Filled in
+   *  by the front end; the engine itself never reads it. Work started outside the queue (an action) shares a record until time moves. */
+  _cause() { return this.cause?.t === this.time ? this.cause : (this.cause = {t: this.time, notes: [], sent: []}); }
+  _arrival(frame, node, ifname) { const c = this._cause(); c.frame = frame; c.at = `${node}:${ifname}`; }
   _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) { if (n.unpowered) n.off = true; else this._forDevice(n, () => n.start()); } this.power.flush(); this.wireless.refresh(); }
 
   _local(node, p) { for (const fn of this.listeners) fn(node, p); }
@@ -1126,7 +1137,7 @@ export class Network {
   run(until = Infinity, stop = null, maxEvents = 5e6, pad = true) {
     let n = 0; this._start();
     while (this.q.size && this.q.peek().t <= until && (until !== Infinity || this.live > 0)) {
-      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; if (e.quiet) this.quiet--; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.events++;
+      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; if (e.quiet) this.quiet--; this.cause = null; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.cause = null; this.events++;
       if (++n >= maxEvents) throw Object.assign(new Error("event limit reached (a loop that never ends?)"), {code: "EVENT_LIMIT"});   // a storm, not a fault in the simulator
       if (stop && stop()) return true;
     }
@@ -1138,7 +1149,7 @@ export class Network {
     this._start();
     if (!this.q.size) return null;
     const e = this.q.pop(); this.time = Math.max(this.time, e.t); if (!e.daemon) this.live--; if (e.quiet) this.quiet--;
-    if (!e.owner?.retired) this._forDevice(e.owner, e.fn);
+    this.cause = null; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.cause = null;
     this.events++; return e.t;
   }
   /** Time of the next pending event, or null. */

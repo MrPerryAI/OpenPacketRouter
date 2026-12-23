@@ -1,9 +1,9 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
+import {useStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
 import Walls, {WallCard} from "./Walls.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
-import {vlanColor} from "../constants.js";
+import {kindName, vlanColor} from "../constants.js";
 import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
@@ -43,8 +43,8 @@ function caption(n) {
 
 /** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
 function footprint(n) {
-  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(deviceLabel(n).length * 7.2, cap.length * 5.6) / 2 + 4;
-  return {hw, hh, lw, labelH: cap ? 30 : 18};
+  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(deviceLabel(n).length * 7.2, cap.length * 5.8) / 2 + 4;
+  return {hw, hh, lw, labelH: cap ? 34 : 18};
 }
 /** Distance from the device center to where the ray (ux, uy) leaves its icon + label, plus a small margin. */
 function exitDist(fp, ux, uy) {
@@ -147,23 +147,54 @@ function ConsoleCable({S, g, c, i}) {
   </g>;
 }
 
+// Keep the labels legible when Fit shrinks the drawing. Prefer a tag right
+// on the cable, then try positions beside its port before moving farther away.
+function portLabels(spec, pos, geometry, scale) {
+  if (!spec) return [];
+  const occupied = [];
+  for (const n of spec.nodes) {
+    if (!pos[n.name] || homeRouterOfPart(spec, n.name)) continue;
+    const {x,y} = pos[n.name], {hw,hh,lw,labelH} = footprint(n);
+    occupied.push({x,y,hw,hh}, {x, y:y+hh+labelH*scale/2, hw:lw*1.25*scale, hh:labelH*scale/2});
+  }
+  const place = (g, side) => {
+    const end = g.info[side], P = side === "a" ? g.A : g.B;
+    const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB;
+    const text = homePortLabel(spec, end.node, end.iface) || shortName(end.iface);
+    const width = text.length * 7.6 + 9, hw = width * scale / 2, hh = 8 * scale;
+    const x0 = P.x + u.x * (ex + 5), y0 = P.y + u.y * (ex + 5);
+    const angle = Math.atan2(u.y,u.x);
+    for (const radius of [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
+      const a = angle + turn * Math.PI / 4;
+      const x = x0 + Math.cos(a)*(hw+8*scale)*radius, y = y0 + Math.sin(a)*(hh+8*scale)*radius;
+      if (occupied.some(b => Math.abs(b.x-x) < hw+b.hw+2*scale && Math.abs(b.y-y) < hh+b.hh+scale)) continue;
+      occupied.push({x,y,hw,hh});
+      return {x,y,x0,y0,width,text};
+    }
+  };
+  return geometry.map(g => g && {a:place(g,"a"), b:place(g,"b")});
+}
+
 const PORT_GLYPH = {blocking: "M-2 -2L2 2M2 -2L-2 2", blocked: "M-2 -2L2 2M2 -2L-2 2", fault: "M-2 -2L2 2M2 -2L-2 2", listening: "M-2.2 0H2.2", learning: "M-2.2 0H2.2", down: "M-2.2 0H2.2"};   // cross: blocked or down, bar: listening, learning or unplugged, none: forwarding
 /** The port light and name tag at one end of a cable, just outside the device. */
-function PortEnd({S, g, end, side}) {
+function PortEnd({S, g, end, side, labelScale, tag}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
   const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx), ls = linkState(linkView(S, g.info.idx)), fault = !ls.up && !cut && !ls.admin;
   const st = ls.admin ? "admin" : cut ? "down" : fault ? "fault" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
-  const tag = homePortLabel(S.spec, end.node, end.iface) || shortName(end.iface), tw = tag.length * 5.6 + 9, lightD = ex + 5;   // Fa0/1, not FastEthernet0/1 (the tag has little room)
-  const tagD = ex + 12 + (tw / 2) * Math.abs(u.x) + 6 * Math.abs(u.y);
-  const show = g.d > ex * 2 + tw * 1.2 + 24;   // a short cable has no room for tags
+  const lightD = ex + 5;
   const label = {fault: `down: ${ls.reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
   const stc = st === "forwarding" && n && n.kind !== "switch" ? "up" : st;
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
       <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
     {PORT_GLYPH[st] && <path className={`port-glyph ${st}`} d={PORT_GLYPH[st]} transform={`translate(${P.x + u.x * lightD},${P.y + u.y * lightD})`} />}   {/* a mark inside the light, so the state is not told by colour alone */}
-    {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
-      <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
+    {tag && <g className="port-tag">
+      <line x1={tag.x0} y1={tag.y0} x2={tag.x} y2={tag.y} stroke="var(--map-tag-line)" />
+      <g transform={`translate(${tag.x},${tag.y}) scale(${labelScale})`}>
+        <rect x={-tag.width/2} y={-8} width={tag.width} height={16} rx={4} />
+        <text y={4} textAnchor="middle">{tag.text}</text>
+      </g>
+    </g>}
   </>;
 }
 
@@ -200,7 +231,7 @@ function startDrag(e, name) {
   window.addEventListener("pointercancel", up);
 }
 
-function Device({S, n}) {
+function Device({S, n, labelScale}) {
   const p = S.pos[n.name]; if (!p) return null;
   const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending && S.pending.node === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
@@ -216,8 +247,8 @@ function Device({S, n}) {
     <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
-    <text className="name" y={fp.hh + 15}>{deviceLabel(n)}</text>
-    {(dead || cap) && <text className="sub" y={fp.hh + 28}>{dead ? "No power" : cap}</text>}
+    <text className="name" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={15}>{deviceLabel(n)}</text>
+    {(dead || cap) && <text className="sub" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={32}>{dead ? "No power" : cap}</text>}
   </g>;
 }
 
@@ -324,11 +355,11 @@ function RubberBand({S, mouse}) {
   if (!A || !n || !mouse) return null;
   const d = Math.hypot(mouse.x - A.x, mouse.y - A.y); if (d < 6) return null;
   const ux = (mouse.x - A.x) / d, uy = (mouse.y - A.y) / d, ex = Math.min(exitDist(footprint(n), ux, uy), d), sx = A.x + ux * ex, sy = A.y + uy * ex;
-  const tag = p.port ? p.port : null, tw = tag ? tag.length * 5.6 + 9 : 0;
+  const tag = p.port ? p.port : null, tw = tag ? tag.length * 7.6 + 9 : 0;
   return <g className={`rubber t-${S.cableType}`} pointerEvents="none">
     <line className="rubber-case" x1={sx} y1={sy} x2={mouse.x} y2={mouse.y} /><line className="rubber-line" x1={sx} y1={sy} x2={mouse.x} y2={mouse.y} />
     <circle className="rubber-dot" cx={sx} cy={sy} r={4.6} />
-    {tag && <g className="port-tag" transform={`translate(${sx + ux * (12 + tw / 2 * Math.abs(ux))},${sy + uy * 12 + (uy >= 0 ? 8 : -8) * Math.abs(uy)})`}><rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
+    {tag && <g className="port-tag" transform={`translate(${sx + ux * (12 + tw / 2 * Math.abs(ux))},${sy + uy * 12 + (uy >= 0 ? 8 : -8) * Math.abs(uy)})`}><rect x={-tw / 2} y={-8} width={tw} height={16} rx={4} /><text y={4} textAnchor="middle">{tag}</text></g>}
     <circle className="rubber-end" cx={mouse.x} cy={mouse.y} r={3} />
   </g>;
 }
@@ -364,7 +395,15 @@ export default function NetMap() {
     return () => observer.disconnect();
   }, [ok]);
 
+  const labelScale = Math.min(2.8, Math.max(1, 1 / tf.k));
   const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
+  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale), [G, labelScale]);
+  // Fit measures the drawing as it is, and labels grow as the drawing shrinks: measure again until the two agree.
+  useLayoutEffect(() => {
+    if (!ok || manualView.current) return;
+    const next = fitView(networkRef.current, size);
+    if (next.k < tf.k - .005) setTf(next);
+  }, [labelScale, tags]);
   useLayoutEffect(() => { manualView.current = false; }, [loadKey, ok]);
   useLayoutEffect(() => {
     if (ok && !manualView.current) setTf(fitView(networkRef.current, size));
@@ -441,9 +480,9 @@ export default function NetMap() {
       window.removeEventListener("pointercancel", up);
       svg.classList.remove("panning");
       if (moved || ev.type !== "pointerup") return;
-      if (S.tool === "place" && S.placing) {
+      if (S.tool === "note" || (S.tool === "place" && S.placing)) {
         const vp = svg.querySelector(".viewport");
-        placeDevice(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
+        (S.tool === "note" ? placeNote : placeDevice)(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
       } else { clearCable(); selectAnnotation(null); selectWall(null); }
     };
     svg.classList.add("panning");
@@ -457,6 +496,7 @@ export default function NetMap() {
     const svg = svgRef.current, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const q = pt.matrixTransform(vp.getScreenCTM().inverse()); setMouse({x: q.x, y: q.y});
   };
+  const current = S.mode === "sim" && S.sim.steps[S.step];
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
@@ -470,8 +510,8 @@ export default function NetMap() {
           <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
             {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
-          <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>
-          <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n => <Device key={n.name} S={S} n={n} />)}</g>
+          <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd labelScale={labelScale} S={S} g={G[i]} tag={tags[i].a} end={G[i].info.a} side="a" /><PortEnd labelScale={labelScale} S={S} g={G[i]} tag={tags[i].b} end={G[i].info.b} side="b" /></g> : null)}</g>
+          <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n => <Device labelScale={labelScale} key={n.name} S={S} n={n} />)}</g>
         </g>
         <PacketLayer S={S} G={G} />
         {S.tool === "cable" && <RubberBand S={S} mouse={mouse} />}
@@ -482,6 +522,7 @@ export default function NetMap() {
       <button id="zoomOut" title="Zoom out" aria-label="Zoom out" onClick={() => updateView(t => zoomAt(t, 1 / 1.25))}>−</button>
       <button id="fit" title="Fit the network to the view" onClick={() => { manualView.current = false; setTf(fitView(networkRef.current, size)); }}>Fit</button>
     </div>
+    {current && <div className="map-event"><b>Frame {current.i + 1} · {kindName(current.kind)}</b> {current.from}:{current.fromIf} → {current.to}:{current.toIf} · {current.desc}</div>}
     <CableCard tf={tf} wrap={wrapRef} />
     <AnnotationCard tf={tf} />
     <WallCard tf={tf} />

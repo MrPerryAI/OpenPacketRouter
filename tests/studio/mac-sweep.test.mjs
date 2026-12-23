@@ -83,3 +83,31 @@ test("a small device that changes between cable and Wi-Fi: the toolbar's Undo pu
   assert.equal(configureDevice("Lamp1", ["wifi ssid Shop psk bright-porch-24"]).error, "");
   assert.equal(table(liveNetwork(), getState().spec)["Lamp1 Wlan0"], radio);
 });
+
+test("copy keeps settings, delete and undo restore the same hardware and cable", () => {
+  const {select, copyDevice, pasteDevice, undoLast, redoLast, moveNode, deleteLink} = store;
+  load(start, [], "copy");
+  select("PC1");
+  assert.ok(copyDevice());
+  assert.ok(pasteDevice());
+  const {spec, selected} = getState();
+  const original = spec.nodes.find(n => n.name === "PC1"), copy = spec.nodes.at(-1);
+  assert.notEqual(selected, original.name);
+  assert.deepEqual(copy.ifaces, original.ifaces);
+  assert.notDeepEqual(copy.macs, original.macs);
+  const old = getState().pos[selected];
+  moveNode(selected, {x: 140, y: 160});
+  deleteLink(0);
+  deleteNode("PC1");
+  assert.ok(undoLast());
+  assert.deepEqual(getState().spec.nodes.find(n => n.name === "PC1"), original);
+  assert.ok(undoLast());
+  assert.deepEqual(getState().spec.links, spec.links);
+  assert.ok(undoLast());
+  assert.deepEqual(getState().pos[selected], old);
+  assert.ok(redoLast());
+  assert.deepEqual(getState().pos[selected], {x: 140, y: 160});
+  assert.ok(redoLast());
+  assert.ok(redoLast());
+  assert.ok(!getState().spec.nodes.some(n => n.name === "PC1"));
+});
