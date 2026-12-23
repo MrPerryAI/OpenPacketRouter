@@ -656,10 +656,11 @@ export const SHOWS = {
   "show.hosts": ctx => {
     const st = ctx.state(), dns = M.services(ctx.model).dns, servers = st.nameServers || [];
     const names = dns && dns.enabled ? {...dns.hosts} : {};
-    const json = {nameServers: servers, dnsService: !!(dns && dns.enabled), names};
+    const records = dns && dns.enabled ? dns.records ?? [] : [];
+    const json = {nameServers: servers, dnsService: !!(dns && dns.enabled), names, ...(records.length ? {records} : {})};
     const text = [servers.length ? "Name servers: " + servers.map(s => `${s.address} (${s.source === "dhcp" ? "from DHCP" : "configured"})`).join(", ")
       : "Name servers: none (ip name-server A.B.C.D, or take one from DHCP)",
-      ...(json.dnsService ? ["This device answers DNS queries for:", ...(Object.keys(names).length ? Object.entries(names).map(([n, a]) => `  ${n}  ${a}`) : ["  (no names yet: ip host NAME ADDRESS)"])] : [])].join("\n");
+      ...(json.dnsService ? ["This device answers DNS queries for:", ...(Object.keys(names).length ? Object.entries(names).map(([n, a]) => `  ${n}  ${a}`) : ["  (no names yet: ip host NAME ADDRESS)"]), ...records.map(r => `  ${r.name}  ${r.type}  ${r.priority !== undefined ? `${r.priority} ` : ""}${r.value}`)] : [])].join("\n");
     return {json, text};
   },
   // The Windows-style IP settings of a PC or server (`ipconfig`, `ipconfig /all`): one block per interface.

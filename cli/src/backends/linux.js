@@ -13,6 +13,7 @@
 
 import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
 import * as M from "../model.js";
+import {dnsrecords} from "../engine-modules.js";
 
 const centis = s => String(Math.round(s * 100));
 
@@ -135,7 +136,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   pushAcl(out, model);
   pushNat(out, model);
   const s = M.services(model);
-  if (s.dns?.enabled) out.push(["dnsmasq --no-resolv --no-hosts", ...Object.entries(s.dns.hosts).map(([n, ip]) => `--host-record=${n},${ip}`)].join(" "));
+  if (s.dns?.enabled) {
+    const quote = text => `'${text.replaceAll("'", "'\\''")}'`;
+    const option = r => ({AAAA: `--host-record=${r.name},${r.value}`, CNAME: `--cname=${r.name},${r.value}`, MX: `--mx-host=${r.name},${r.value},${r.priority}`,
+      PTR: `--ptr-record=${dnsrecords.reverseName(r.name)},${r.value}`, TXT: `--txt-record=${r.name},${quote(r.value)}`})[r.type];
+    out.push(["dnsmasq --no-resolv --no-hosts", ...Object.entries(s.dns.hosts).map(([n, ip]) => `--host-record=${n},${ip}`), ...(s.dns.records ?? []).map(option).filter(Boolean)].join(" "));
+    for (const r of s.dns.records ?? []) if (r.type === "NS") out.push(`# dnsmasq has no NS records: ${r.name} ns ${r.value} is left out`);
+  }
   const pools = Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
   if (pools.length) {
     const first = pools[0], own = Object.entries(ifs).map(([p, i]) => [p, M.addressesOf(i)[0]])

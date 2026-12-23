@@ -1,9 +1,10 @@
 // Simulation mode: step through the recorded run one frame at a time. A controls row, a protocol filter bar (the same
 // `hidden` state as the Show checkboxes), a virtualized event table grouped by action, and a card for the current step.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
+import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, setCapture, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
+import {addressProblem} from "../capture.js";
 import {decisions, sendingFallback, lostText} from "../pdu.js";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
@@ -43,14 +44,24 @@ export function SimControls({S, lead}) {
 export function SimFilters({S}) {
   const count = kindCounts(S), kinds = KINDS.filter(k => count[k]);
   if (!kinds.length) return null;
-  return <div id="simFilters" className="sim-filters" role="group" aria-label="Show these protocols">
+  const {device, address} = S.capture, problem = addressProblem(address);
+  return <><div className="capture-filters" role="group" aria-label="Show frames of one device or address">
+    <label>Device <select id="captureDevice" value={device} onChange={e => setCapture({device: e.target.value})}>
+      <option value="">all devices</option>
+      {S.spec.nodes.map(n => <option key={n.name} value={n.name}>{n.name}</option>)}
+      {device && !S.spec.nodes.some(n => n.name === device) && <option value={device}>{device} (removed)</option>}
+    </select></label>
+    <label>Address <input id="captureAddress" value={address} onChange={e => setCapture({address: e.target.value})} placeholder="IP or MAC" spellCheck={false} autoComplete="off" /></label>
+    {(device || address) && <button type="button" id="captureClear" onClick={() => setCapture({device: "", address: ""})}>Clear</button>}
+    {problem && <span role="status">{problem}</span>}
+  </div><div id="simFilters" className="sim-filters" role="group" aria-label="Show these protocols">
     <span className="sf-title">Protocols</span>
     {kinds.map(k => <label key={k} className={`chip${S.hidden.has(k) ? "" : " on"}`} style={{"--c": pktVar(k)}}>
       <input type="checkbox" data-kind={k} checked={!S.hidden.has(k)} onChange={e => setFilter(k, e.target.checked)} />
       <i />{kindName(k)}<span className="n">{count[k]}</span>
     </label>)}
     <span className="sf-all"><button type="button" id="showAll" onClick={() => setAllFilters(true)}>Show all</button><button type="button" id="showNone" onClick={() => setAllFilters(false)}>Show none</button></span>
-  </div>;
+  </div></>;
 }
 
 /** Group header rows and frame rows, in order. A group is a run of frames of one action (or of the network running on its own, k = -1); an action
@@ -81,7 +92,7 @@ function EventTable({S}) {
   const box = useRef(null), pendingFocus = useRef(null), [active, setActive] = useState(null);
   const [collapsed, setCollapsed] = useState(() => new Set()), [view, setView] = useState({top: 0, h: 300, compact: true});
   const columns = view.compact ? 3 : 6;
-  const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, S.onlyTest, S.followedTest, collapsed]);
+  const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, S.capture, S.onlyTest, S.followedTest, collapsed]);
   const total = S.sim ? S.sim.steps.length : 0, rowsN = items.reduce((n, it) => n + (it.head ? 0 : 1), 0);
   const cur = S.sim && S.sim.steps[S.step];
   useEffect(() => { if (!cur) return; const g = [...collapsed].find(key => { const [k, at] = key.split("@"); return +k === cur.action && at !== "e" && +at <= S.step && !S.sim.steps.slice(+at, S.step + 1).some(s => s.action !== cur.action); }); if (g) setCollapsed(c => { const x = new Set(c); x.delete(g); return x; }); }, [S.step]);   // a jump into a folded group opens it
@@ -195,7 +206,7 @@ function EventTable({S}) {
         })}
       </div>}
     </div>
-    {!items.length && <p className="hint pad">{idle ? "No frames yet." : S.onlyTest ? "No frames shown for this test." : "Every protocol is hidden. Turn some back on above."}</p>}
+    {!items.length && <p className="hint pad">{idle ? "No frames yet." : S.onlyTest ? "No frames shown for this test." : S.capture.device || S.capture.address ? "No frames match the filters above." : "Every protocol is hidden. Turn some back on above."}</p>}
   </div>;
 }
 

@@ -44,6 +44,7 @@ export const CHECK_KINDS = {
   file: {label: "Stored file", fields: [device(), text("name", "File name")]},
   config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
   saved: {label: "Configuration saved", fields: [device()]},
+  register: {label: "Router starts with its saved configuration", fields: [device()]},
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
     number("length", "Length of the run in metres, at least", 0.1, 100000, {optional: true, decimal: true}),
     choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax"], {optional: true}),
@@ -115,6 +116,7 @@ export function checkProblem(check, spec) {
   if (check.type === "trunk" && !blank(check.vlans) && !vlanList(check.vlans)) return "List the VLANs as numbers, such as 10,20.";
   if (check.type === "route" && !isPrefix(String(check.prefix))) return "Write the network with its prefix length, such as 10.2.0.0/24.";
   if (check.type === "saved" && !["router", "switch"].includes(n.kind)) return `${check.device} has no configuration to save.`;
+  if (check.type === "register" && n.kind !== "router") return `${check.device} is not a router, so it has no configuration register.`;
   return "";
 }
 
@@ -402,6 +404,7 @@ const TESTS = {
     // A device that has never been saved has no startup configuration of its own.
     return Object.hasOwn(nodeOf(c.spec, k.device), "startupConfig") && saved.json !== null && saved.text === now ? "" : `The configuration of ${k.device} is not saved. A restart would lose changes.`;
   },
+  register: (c, k) => nodeOf(c.spec, k.device).configRegister === "0x2142" ? `The configuration register of ${k.device} is 0x2142, so it starts without its saved configuration.` : "",
 };
 
 /** What the cable `l` still lacks for the check `k`, in words, or "". */

@@ -106,12 +106,16 @@ export function attachManagement(node, cfg, acl) {
 const clone = value => JSON.parse(JSON.stringify(value));
 const localEnd = (ref, name) => ref.startsWith(name + ":");
 const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
+// What a device keeps apart from its settings: the power switch, the boot monitor, the configuration register and a saved
+// configuration that was renamed aside. None of it belongs to a saved configuration, and a reload leaves it as it is.
+const HARDWARE_STATE = ["powerOff", "bootMonitor", "configRegister", "configOld"];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
   const {name, kind, about, model, media, flash, powerAdapter} = node;   // the power adapter is hardware, not a setting
+  const state = Object.fromEntries(HARDWARE_STATE.filter(key => node[key] !== undefined).map(key => [key, clone(node[key])]));
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {})};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...state};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -131,7 +135,7 @@ export function factoryNode(node, links) {
 
 export function isBareModel(node) {
   return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
-    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash"].includes(key));
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash", ...HARDWARE_STATE].includes(key));
 }
 
 export function withFactoryDefaults(spec) {
@@ -140,7 +144,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, flash, powerAdapter, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;
@@ -162,6 +166,7 @@ export function bootSpec(spec, name, startup) {
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
   if (old.flash !== undefined) config.flash = old.flash;
+  for (const key of HARDWARE_STATE) if (old[key] !== undefined) config[key] = old[key];
   if (old.powerAdapter !== undefined) config.powerAdapter = old.powerAdapter;
   else delete config.powerAdapter;
   if (old.model !== undefined) config.model = old.model;
@@ -222,7 +227,7 @@ export function managementProblems(value, name) {
 
 export function startupProblems(value, kind) {
   if (value === null) return [];
-  if (!object(value) || !object(value.node) || ["startupConfig", "flash"].some(key => Object.hasOwn(value.node, key)) ||
+  if (!object(value) || !object(value.node) || ["startupConfig", "flash", ...HARDWARE_STATE].some(key => Object.hasOwn(value.node, key)) ||
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
     return [["node", "expected a saved node of the same kind without startup or flash storage"]];

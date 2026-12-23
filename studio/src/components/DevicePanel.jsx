@@ -1,5 +1,5 @@
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
-import {useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
+import {switchPower, useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
 import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
@@ -179,9 +179,12 @@ export default function DevicePanel() {
   return <section id="device" className="device">
     <h2>Device</h2>
     <h3>{n.hostname || n.name} <small>{["WLC", "LAP"].includes(n.model) ? MODELS[n.model].title : n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
+    <button onClick={() => switchPower(n.name)}>Turn power {n.powerOff ? "on" : "off"}</button>
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
-    {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
+    {n.powerOff && <p className="hint">{n.hostname || n.name} is turned off.</p>}
+    {n.bootMonitor && <p className="hint">{n.hostname || n.name} stopped while starting and waits at its console.</p>}
+    {d.unpowered && !n.powerOff && !n.bootMonitor && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
     {d.counters && <PortCounters counters={d.counters} />}
     {n.kind === "hub" && <HubPanel S={S} n={n} />}
     {n.kind === "switch" && <SwitchPanel S={S} n={n} d={d} />}

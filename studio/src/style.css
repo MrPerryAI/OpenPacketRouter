@@ -910,3 +910,8 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .note-card label { display: grid; gap: 3px; }
 .note-card textarea { resize: vertical; font: inherit; }
 .note-actions { display: flex; justify-content: space-between; gap: 6px; }
+.power-switch { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.power-switch p { margin: 0; }
+.capture-filters label { display: inline-flex; align-items: center; gap: 4px; }
+.capture-filters input { width: 12rem; font: inherit; padding: 3px 6px; border: 1px solid var(--opr-line); border-radius: 6px; background: var(--opr-body); color: inherit; }
+.capture-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0 0; }

@@ -84,7 +84,7 @@ const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref
 function loadServices(m, n) {
     const sv = n.services || {}, out = M.services(m);
     for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
-    if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
+    if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}, ...(sv.dnsRecords ? {records: clone(sv.dnsRecords)} : {})};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
     for (const p of sv.dhcpRelayTrusted || []) M.iface(m, p)["openpacketrouter:dhcp-relay-trusted"] = true;
@@ -319,7 +319,7 @@ function saveServices(m, n, ifs) {
     const s = M.services(m), svc = {};
     if (s.nameServer) n.nameServer = s.nameServer;
     if (s.dns) {
-      if (s.dns.enabled) svc.dns = {...s.dns.hosts};   // names without the server stay pending in the model
+      if (s.dns.enabled) { svc.dns = {...s.dns.hosts}; if (s.dns.records?.length) svc.dnsRecords = clone(s.dns.records); }   // names without the server stay pending in the model
     }
     if (s.dhcpExcluded) svc.dhcpExcluded = clone(s.dhcpExcluded);
     if (s.dhcpRelayTrustAll) svc.dhcpRelayTrustAll = true;
@@ -685,9 +685,9 @@ function routes6Of(n) {
   const v = n.v6, routes = [];
   for (const a of v.addrs) routes.push({prefix: `${intToIp6(a.net)}/${a.prefix}`, protocol: "connected", interface: a.iface});
   for (const r of v.routes) {
-    const out = r.iface ? {iface: r.iface} : v.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
     // Look up this prefix without letting a more specific network hide it.
-    const active = v.route(intToIp6(r.net), r.prefix)?.route === r;
+    const used = v.route(intToIp6(r.net), r.prefix), active = used?.route === r;
+    const out = r.iface ? {iface: r.iface} : v.addrs.find(a => inSubnet6(r.via, a.net, a.mask)) || (active ? used : null);
     routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out?.iface ?? null,
       ...(!r.learned ? {distance: r.distance ?? 1, active} : {})});
   }
@@ -895,6 +895,53 @@ export function engineBackend(init, opts = {}) {
     }
     return clone(saved);
   };
+  // ---- starting up
+  const boots = new Map();   // device -> {count, interruptible: `break` is still accepted, setup: the setup question is waiting}
+  function bootState(device) {
+    let state = boots.get(device);
+    if (!state) boots.set(device, state = {count: 0, interruptible: false, setup: false, register: undefined});
+    return state;
+  }
+  const managed = n => n.kind === "router" || n.kind === "switch";
+  const skipsStartup = n => n.configRegister === "0x2142";
+  const registerOf = n => n.configRegister ?? "0x2102";
+  /** Change what a device keeps beside its settings (the power switch, the register, a file in flash): `change(node)` returns the new node. */
+  function changeNode(device, change) {
+    const current = exportedSpec(), next = {...current, nodes: current.nodes.map(x => x.name === device ? change(x) : x)};
+    const errors = validateSpec(next).errors;
+    if (errors.length) throw new Error(plain(errors[0].message, device));
+    const issues = install(next);
+    if (issues.length) throw new Error(issues.join("\n"));
+    cache.delete(device);
+  }
+  /** Boot the device from here: the same for the boot monitor's `reset` and `boot`. */
+  function startUp(device) {
+    const {next} = bootPlan(device), booting = next.nodes.find(x => x.name === device);
+    changeNode(device, () => { const {bootMonitor, ...rest} = booting; return rest; });
+    backend.resetClock(device);
+    booted(device, true);
+    network();
+  }
+  /** The spec a device would have after starting now. The saved configuration is never lost by it. */
+  function bootPlan(device) {
+    const saved = startup(device), n = node(device), used = skipsStartup(n) ? null : saved;
+    let current = exportedSpec();
+    if (used !== null && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
+    if (saved !== null) current = {...current, nodes: current.nodes.map(x => x.name === device ? {...x, startupConfig: clone(saved)} : x)};
+    return {next: bootSpec(current, device, used ?? {node: factoryNode(node(device), current.links)}), used};
+  }
+  /** The device has just stopped or started: consoles begin again, and settings that only the console holds are laid back over it. */
+  function booted(device, running) {
+    const state = bootState(device);
+    state.count++;
+    state.interruptible = running;
+    state.setup = false;
+    if (!running) return;
+    state.register = registerOf(node(device));
+    const used = skipsStartup(node(device)) ? null : startup(device);
+    state.setup = used === null;
+    if (used && Object.keys(used.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, used)});
+  }
   function install(next) {
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
@@ -988,7 +1035,7 @@ export function engineBackend(init, opts = {}) {
     return staged;
   }
 
-  return {
+  const backend = {
     name: "engine",
     now,
     startedAt,
@@ -1000,7 +1047,9 @@ export function engineBackend(init, opts = {}) {
     /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
     setRealtime(on) { realtime = !!on; },
     exportSpec: exportedSpec,
-    resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
+    resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); boots.clear(); dropNetwork(); },
+    /** A device was removed from the project: what was remembered about its saved settings goes with it. */
+    forget(device) { initial.delete(device); cache.delete(device); boots.delete(device); },
     saveStartup(device) {
       absorbSticky(device);
       const pending = pendingOf(device), model = cache.get(device)?.model, snapshot = captureStartup(spec(), device);
@@ -1074,7 +1123,11 @@ export function engineBackend(init, opts = {}) {
       const now = captureStartup(spec(), device), pending = pendingOf(device);
       if (Object.keys(pending).length) now.pending = pending;
       const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
-      return JSON.stringify(canon(now)) !== JSON.stringify(canon(base));
+      if (JSON.stringify(canon(now)) === JSON.stringify(canon(base))) return false;
+      // A router told to start without its saved settings, and not changed since, holds nothing that could be lost.
+      if (!skipsStartup(node(device))) return true;
+      const factory = captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
+      return JSON.stringify(canon(now)) !== JSON.stringify(canon(factory));
     },
     showStartup(device) {
       const saved = startup(device);
@@ -1096,8 +1149,70 @@ export function engineBackend(init, opts = {}) {
       if (errs.length) throw new Error(errs.join("\n"));
       return true;
     },
+    /** The power switch. Routers and switches lose what was never written: they are given their saved configuration as the power goes. */
+    power(device, on) {
+      const n = node(device);
+      if (!n) throw new Error(`No device named ${device}`);
+      if (!!n.powerOff === !on) return false;
+      let next = !on && managed(n) ? bootPlan(device).next : exportedSpec();
+      next = {...next, nodes: next.nodes.map(x => {
+        if (x.name !== device) return x;
+        const {powerOff, bootMonitor, ...rest} = x;
+        return on ? rest : {...rest, powerOff: true};
+      })};
+      const errors = validateSpec(next).errors;
+      if (errors.length) throw new Error(`Cannot boot the saved configuration: ${plain(errors[0].message, device)}`);
+      const issues = install(next);
+      if (issues.length) throw new Error(issues.join("\n"));
+      cache.delete(device);
+      this.resetClock(device);
+      booted(device, on && managed(n));
+      network();
+      return true;
+    },
+    /** "off" or "monitor" when the device is not running, else null. */
+    stopped(device) { const n = node(device); return n?.powerOff ? "off" : n?.bootMonitor ? "monitor" : null; },
+    /** How often the device has started or stopped: a console that was open notices and begins again. */
+    bootCount: device => bootState(device).count,
+    bootState,
+    register: device => registerOf(node(device)),
+    /** The configuration register of a router (`config-register`, `confreg`): read at the next start. */
+    setRegister(device, value) {
+      if (node(device).kind !== "router") throw new Error("Only a router has a configuration register");
+      if (value !== "0x2102" && value !== "0x2142") throw new Error("This simulator takes 0x2102 or 0x2142");
+      bootState(device).register ??= registerOf(node(device));
+      changeNode(device, ({configRegister, ...rest}) => value === "0x2142" ? {...rest, configRegister: value} : rest);
+    },
+    /** `break` right after a start: the device stops in its boot monitor. False when it is too late for that. */
+    interrupt(device) {
+      if (!bootState(device).interruptible || backend.unsaved(device)) return false;
+      changeNode(device, x => ({...x, bootMonitor: true}));
+      booted(device, false);
+      network();
+      return true;
+    },
+    resume: startUp,
+    answerSetup(device) { bootState(device).setup = false; },
+    /** The configuration files a switch shows in flash. */
+    configFiles(device) {
+      return [...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
+    },
+    /** A switch's saved configuration is the file config.text: renamed to config.old it is not read at the next start, and is kept. */
+    renameStartup(device, from, to) {
+      const name = ref => /^flash:(config\.text|config\.old)$/.exec(ref)?.[1];
+      const source = name(from), target = name(to);
+      if (!source || !target || source === target) throw new Error("Rename flash:config.text to flash:config.old, or back");
+      const held = {"config.text": startup(device), "config.old": node(device).configOld};
+      if (!held[source]) throw new Error(`There is no file flash:${source}`);
+      if (held[target]) throw new Error(`flash:${target} already exists`);
+      const value = clone(held[source]);
+      changeNode(device, ({configOld, startupConfig, ...rest}) => target === "config.old" ? {...rest, startupConfig: null, configOld: value} : {...rest, startupConfig: value});
+      if (net) net.spec = {...net.spec, nodes: net.spec.nodes.map(n => n.name === device ? {...n, startupConfig: node(device).startupConfig} : n)};
+    },
     reload(device) {
-      const saved = startup(device) ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, saved);
+      const saved = startup(device), used = skipsStartup(node(device)) ? null : saved;
+      if (used === null && saved !== null) storeStartup(device, saved);   // the saved settings stay where they are
+      const boot = used ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, boot);
       const errors = validateSpec(next).errors;
       if (errors.length) throw new Error(`Cannot boot the saved configuration: ${plain(errors[0].message, device)}`);
       if (o.onReload) {
@@ -1107,7 +1222,7 @@ export function engineBackend(init, opts = {}) {
       } else {
         const running = network();
         if (running) {
-          running.reload(device, saved, validateSpec);
+          running.reload(device, used, validateSpec);
           install(next);
           appliedKey = JSON.stringify(spec());
           pendingSettle = Math.max(pendingSettle, reconvergeTime(next));
@@ -1115,7 +1230,7 @@ export function engineBackend(init, opts = {}) {
       }
       this.resetClock(device);
       cache.delete(device);
-      if (Object.keys(saved.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, saved)});
+      booted(device, true);
       return hostnameOf(node(device));
     },
     initClock(device, setting) {
@@ -1174,6 +1289,7 @@ export function engineBackend(init, opts = {}) {
       remember(device);
       const errs = install(next.spec);
       if (errs.length) return errs;
+      Object.assign(bootState(device), {interruptible: false, setup: false});
       if (o.setCut) o.setCut(next.cut); else myCut = next.cut;
       cache.set(device, {key: keyOf(), model: clone(model)});
       // A switch running port security or holding err-disabled ports sees each change at once: `shutdown` then `no shutdown` typed back to back is a
@@ -1267,6 +1383,7 @@ export function engineBackend(init, opts = {}) {
     save: o.save ? () => o.save(exportedSpec()) : undefined,
     spec,
   };
+  return backend;
 }
 
 export {prefixToMask, maskToPrefix};

@@ -71,9 +71,18 @@ export function udpRequest(net, src, dst, dport, payload, {timeout = 2, size, la
   } finally { node.sockets.delete(sport); }   // the client closes its socket once it has its answer
 }
 
-export function dns(net, src, server, name, opts) {
-  const r = udpRequest(net, src, server, 53, {q: name}, opts);
-  return r.ok ? {ok: true, from: r.from, answer: r.payload.a} : r;
+/** The next DNS transaction id on this network. */
+export const dnsId = net => net._dnsId = ((net._dnsId || 0) + 1) & 0xffff;
+/** One DNS question, UDP 53. Without a `type` it is an address lookup: A, then AAAA for a name that has no IPv4 address. */
+export function dns(net, src, server, name, {type, ...opts} = {}) {
+  const ask = t => {
+    const r = udpRequest(net, src, server, 53, {id: dnsId(net), message: "query", q: name, type: t}, opts);
+    return r.ok ? {ok: true, from: r.from, answer: r.payload.a, rcode: r.payload.rcode, records: r.payload.records ?? []} : r;
+  };
+  const first = ask(type ?? "A");
+  if (type || opts.later || !first.ok || first.answer || first.rcode !== "NOERROR") return first;
+  const second = ask("AAAA");
+  return second.ok && second.answer ? second : first;
 }
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -93,13 +102,24 @@ function lookUp(net, src, name, {timeout = 1, tries = 2} = {}) {
   if (!servers.length) return {ok: false, name, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
   let last = null;
   for (const server of servers) for (let k = 0; k < tries; k++) {
-    if (node.owns(server)) { const a = node.services.dns ? node.dnsAnswer(name) : null; return a ? {ok: true, name, address: a, server} : {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`}; }
+    if (node.owns(server)) {
+      if (!node.services.dns) return {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+      let reply = node.dnsAnswer(name);
+      if (!reply.a && reply.rcode === "NOERROR") reply = node.dnsAnswer(name, "AAAA");
+      return addressResult(name, server, {answer: reply.a, records: reply.records});
+    }
     const r = dns(net, src, server, name, {timeout});
-    if (r.ok) return r.answer ? {ok: true, name, address: r.answer, server} : {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+    if (r.ok) return addressResult(name, server, r);
     last = {ok: false, name, server, error: `name server ${server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
     if (r.error !== "timeout") break;   // an ICMP error (port unreachable, no route) will not get better by asking again
   }
   return last;
+}
+/** The result of an address lookup from the server's answer. A CNAME on the way gives the real name (`canonical`). */
+export function addressResult(name, server, {answer, records = []}) {
+  if (!answer) return {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+  const alias = records.filter(r => r.type === "CNAME").at(-1);
+  return {ok: true, name, address: answer, server, ...(alias ? {canonical: alias.value} : {})};
 }
 /** Run `fn(address)` for a destination that may be a host name; a failed lookup comes back as the result, with the resolver's `name`, `server` and `error`. */
 export function byName(net, src, dst, fn, opts) {

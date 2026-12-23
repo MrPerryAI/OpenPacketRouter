@@ -288,6 +288,22 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no ip name-server` | config | routers, hosts, servers | Undo a setting. With `name-server`: Stop using a configured DNS server (one learned from DHCP still applies). |
 | `ip dns server` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `server`: Answer DNS questions for the names set with ip host. |
 | `no ip dns server` | config | routers, hosts, servers | Undo a setting. With `server`: Stop answering DNS questions (and forget the names). |
+| `ip dns record NAME aaaa IPV6` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `aaaa`: The name's IPv6 address. |
+| `ip dns record NAME cname TARGET` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `cname`: Another name for a host. |
+| `ip dns record NAME mx PREFERENCE SERVER` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `mx`: The server that takes this domain's mail. |
+| `ip dns record NAME ns SERVER` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `ns`: The name server of a domain. |
+| `ip dns record NAME ptr TARGET` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `ptr`: The name an address belongs to. |
+| `ip dns record NAME txt TEXT` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `record`: Add a record the DNS server answers; `txt`: A line of text. |
+| `no ip dns record NAME aaaa` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `aaaa`: Remove this type of record. |
+| `no ip dns record NAME cname` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `cname`: Remove this type of record. |
+| `no ip dns record NAME mx` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `mx`: Remove this type of record. |
+| `no ip dns record NAME ns` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `ns`: Remove this type of record. |
+| `no ip dns record NAME ptr` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `ptr`: Remove this type of record. |
+| `no ip dns record NAME txt` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `txt`: Remove this type of record. |
+| `no ip dns record NAME aaaa ADDRESS` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `aaaa`: Remove this type of record |
+| `no ip dns record NAME mx SERVER` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `mx`: Remove this type of record |
+| `no ip dns record NAME ns SERVER` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `ns`: Remove this type of record |
+| `no ip dns record NAME txt TEXT` | config | routers, hosts, servers | Undo a setting. With `record`: Remove records; `txt`: Remove this type of record |
 | `ip host NAME ADDRESS` | config | routers, hosts, servers | A name this device's DNS server answers |
 | `ip host NAME IPV6` | config | routers, hosts, servers | A name this device's DNS server answers |
 | `no ip host NAME` | config | routers, hosts, servers | Forget a name |
@@ -805,6 +821,8 @@ Commands that run something on the device now instead of reading or changing con
 | `ipconfig /all` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/all`: Everything: MAC address, DHCP lease and its timers, DNS servers. |
 | `ipconfig /renew` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/renew`: Renew the DHCP lease (ask for a new one when there is none). |
 | `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
+| `nslookup TYPE NAME` | user, privileged | routers, hosts, servers | Look a name up with the name server |
+| `nslookup TYPE NAME SERVER` | user, privileged | routers, hosts, servers | Look a name up with the name server |
 | `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 | `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 | `portscan HOST` | user, privileged | hosts, servers | Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered |
@@ -1060,6 +1078,12 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `show startup-config` | privileged | all devices | Show the saved settings used at boot |
 | `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
 | `reload` | privileged | all devices | Restart this device and load its saved settings (offers to save changes, then asks to confirm) |
+| `power off` | user, privileged | all devices | The device's power switch. With `off`: Switch it off (offers to save changes first). |
+| `power on` | user, privileged | all devices | The device's power switch. With `on`: Switch it on: it starts with its saved settings. |
+| `config-register VALUE` | config | routers | How the router starts: 0x2102 reads the saved settings, 0x2142 skips them |
+| `no config-register` | config | routers | Undo a setting. With `config-register`: Start with the saved settings again (0x2102). |
+| `rename flash:config.old flash:config.text` | privileged | switches | Rename a file in flash. With `flash:config.old`: A saved configuration set aside; `flash:config.text`: The saved configuration the switch starts with. |
+| `rename flash:config.text flash:config.old` | privileged | switches | Rename a file in flash. With `flash:config.text`: The saved configuration the switch starts with; `flash:config.old`: Set it aside. |
 | `startup-config snapshot DATA` | config | all devices | Restore a saved configuration from exported commands. With `snapshot`: Import a saved snapshot. |
 | `enable secret WORD` | config | all devices | Set a credential for privileged mode. With `secret`: Protect privileged mode. |
 | `enable secret digest VALUE` | config | all devices | Use the exported representation |
@@ -1758,7 +1782,7 @@ R1 uptime is 0 seconds
 System image: none (flash images are practice files)
 2 eth interfaces
 130 bytes startup-config in NVRAM; 64 MB of simulated flash
-Configuration register is 0x2102 (teaching model: the register is shown, not changeable)
+Configuration register is 0x2102
 R1#show ip interface brief
 Interface  Address      Method  Admin  Link
 eth0       10.0.0.1/24  manual  up     up

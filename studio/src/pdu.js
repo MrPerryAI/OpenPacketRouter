@@ -131,6 +131,10 @@ export function decodeStep(st, spec) {
             "Preferred lifetime (s)": d.preferredLifetime, "Valid lifetime (s)": d.validLifetime, "Status": d.status}),
         ]});
       } else if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
+      else if (kind === "dns" && pl.message) out.push({layer: 7, id: "l7", title: `Application · DNS ${pl.message}`, rows: [
+        ["Transaction ID", String(pl.id)], ["Question", `${pl.q}, type ${pl.type}`],
+        ...(pl.message === "response" ? [["Result", pl.rcode === "NOERROR" ? (pl.answers.length ? "found" : "the name has no record of this type") : "no such name"], ...pl.answers.map((line, i) => [`Answer ${i + 1}`, line])] : []),
+      ]});
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }
     else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;

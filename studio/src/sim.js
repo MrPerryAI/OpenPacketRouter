@@ -5,6 +5,7 @@
 // and a snapshot of every device's tables at that moment. The run follows engine/src/spec.js runActions
 // exactly (caches flushed before each action, `settle` after), so frame counts match the CLI.
 
+import {frameAddresses} from "./capture.js";
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
 import {isHalf, duplexOf} from "../../engine/src/duplex.js";
@@ -348,7 +349,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
-      vlan: f.vlan, notes: wireNotes(f, notes()), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
+      vlan: f.vlan, addrs: frameAddresses(f), notes: wireNotes(f, notes()), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
     if (tx) markCollided(net, steps.at(-1), tx);
   }]);

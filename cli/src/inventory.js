@@ -6,7 +6,13 @@ import * as M from "./model.js";
 import {models, files as storage} from "./engine-modules.js";
 
 const SIM_FLASH_BYTES = storage.FLASH_CAPACITY;
-const REGISTER = "0x2102";   // the usual value; changing it (password recovery, boot from ROM) is not modelled
+/** A router's configuration register as `show version` gives it: the value it started with, and the one set for the next start.
+ *  Other devices have none to change and keep the usual value. */
+function registerOf(ctx) {
+  if (ctx.kind !== "router") return {value: "0x2102", next: null};
+  const next = ctx.backend.register?.(ctx.device) ?? "0x2102", value = ctx.backend.bootState?.(ctx.device).register ?? next;
+  return {value, next: next === value ? null : next};
+}
 
 // Hosted simulations use their own clock. Standalone sessions use the backend clock.
 const boots = new WeakMap();
@@ -44,9 +50,9 @@ const startupFile = ctx => {
 
 export const INVENTORY_SHOWS = {
   "show.version": ctx => {
-    const p = platformOf(ctx), up = uptimeSeconds(ctx.backend, ctx.device), fam = families(ctx), startup = startupFile(ctx);
+    const register = registerOf(ctx), p = platformOf(ctx), up = uptimeSeconds(ctx.backend, ctx.device), fam = families(ctx), startup = startupFile(ctx);
     const json = {software: "OpenPacketRouter CLI", license: "Apache-2.0", backend: ctx.backend.name, hostname: ctx.device, kind: ctx.kind,
-      platform: p.title, model: p.model, uptimeSeconds: up, image: null, configRegister: REGISTER, interfaces: fam,
+      platform: p.title, model: p.model, uptimeSeconds: up, image: null, configRegister: register.value, interfaces: fam,
       flashBytes: SIM_FLASH_BYTES, startupConfigBytes: startup?.bytes ?? null};
     const text = [
       "OpenPacketRouter CLI (Apache-2.0), a teaching simulator",
@@ -55,13 +61,14 @@ export const INVENTORY_SHOWS = {
       "System image: none (flash images are practice files)",
       ...fam.map(f => `${f.count} ${f.type} interface${f.count === 1 ? "" : "s"}`),
       `${startup ? `${startup.bytes} bytes` : "No"} startup-config in NVRAM; ${Math.round(SIM_FLASH_BYTES / 1048576)} MB of simulated flash`,
-      `Configuration register is ${REGISTER} (teaching model: the register is shown, not changeable)`,
+      `Configuration register is ${register.value}${register.next ? ` (will be ${register.next} at next reload)` : ""}`,
     ].join("\n");
     return {json, text};
   },
   "show.flash": (ctx, values, where = "flash") => {
     const startup = startupFile(ctx);
     const files = where === "nvram" ? (startup ? [startup] : []) : Object.entries(ctx.backend.flashFiles?.(ctx.device) || storage.flashFiles({kind: ctx.kind, model: platformOf(ctx).model})).map(([name, file]) => ({name, bytes: storage.fileSize(file)}));
+    if (where === "flash" && ctx.backend.configFiles?.(ctx.device).includes("config.old")) files.push({name: "config.old", bytes: 0});
     const total = where === "nvram" ? 256 * 1024 : SIM_FLASH_BYTES, used = files.reduce((n, f) => n + f.bytes, 0);
     const json = {filesystem: `${where}:`, files, totalBytes: total, freeBytes: total - used};
     const rows = files.map((f, i) => `  ${String(i + 1).padStart(2)}  ${String(f.bytes).padStart(10)}  ${f.name}`);

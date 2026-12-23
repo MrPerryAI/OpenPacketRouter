@@ -23,7 +23,8 @@ import {scanAction, parsePorts} from "./scan.js";
 import {validFtp, ftpAction} from "./ftp.js";
 import {validMail, mailSend, mailReceive} from "./mail.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
-import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
+import {reverseName, recordProblems, QUERY_TYPES} from "./dnsrecords.js";
+import {ping, traceroute, dns, addressResult, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isLinkLocal6, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
@@ -42,9 +43,9 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 
 const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
-  common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
+  switch: ["flash", "bootMonitor", "configOld", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -243,7 +244,8 @@ function checkIpv6(n, p, err) {
         if (!out) err(rp, "A link-local next hop needs an exit interface");
       } else if (out && !nets.some(c => c.ifn === out && inSubnet6(via, c.net, c.mask)))
         err(rp, `Next hop ${via} is not on ${out}`);
-      else if (!reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
+      // A router looks a far next hop up in its other routes (and leaves the route out until one reaches it); a host cannot.
+      else if (!(n.kind === "router" || (n.kind === "switch" && n.ipRouting)) && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
     });
   }
 }
@@ -889,6 +891,14 @@ export function validateSpec(spec) {
     if (n.flash !== undefined && (!["router", "switch"].includes(n.kind) || !validFiles(n.flash) ||
       Object.values(n.flash).reduce((total, file) => total + fileSize(file), 0) > FLASH_CAPACITY))
       err(`${p}.flash`, "Flash must map file names to files totaling at most 64 MiB on a router or switch");
+    for (const key of ["powerOff", "bootMonitor"]) if (n[key] !== undefined && typeof n[key] !== "boolean") err(`${p}.${key}`, `node "${n.name}": ${key} is true or false`);
+    if (n.bootMonitor !== undefined && !["router", "switch"].includes(n.kind)) err(`${p}.bootMonitor`, `node "${n.name}": only a router or switch has a boot monitor`);
+    if (n.configRegister !== undefined && (n.kind !== "router" || !["0x2102", "0x2142"].includes(n.configRegister)))
+      err(`${p}.configRegister`, `node "${n.name}": the configuration register is 0x2102 or 0x2142, on a router`);
+    if (n.configOld !== undefined) {
+      if (n.kind !== "switch" || n.configOld === null) err(`${p}.configOld`, `node "${n.name}": configOld is a switch's saved configuration set aside`);
+      else for (const [key, msg] of startupProblems(n.configOld, "switch")) err(`${p}.configOld${key ? "." + key : ""}`, msg);
+    }
     if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
       err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
     const dup = ifaces.has(n.name);
@@ -1233,6 +1243,10 @@ export function validateSpec(spec) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
       else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(a => isIp(a) || isIp6(a))))
         err(`${p}.services.dns`, `node "${n.name}": dns must map names to IPv4 or IPv6 addresses`);
+      if (isObj(n.services) && n.services.dnsRecords !== undefined) {
+        if (n.services.dns === undefined) err(`${p}.services.dnsRecords`, `node "${n.name}": dnsRecords are answered by the DNS server, so services.dns is needed too`);
+        for (const [i, message] of recordProblems(n.services.dnsRecords, n.services)) err(`${p}.services.dnsRecords${i === null ? "" : `[${i}]`}`, `node "${n.name}": ${message}`);
+      }
       if (isObj(n.services) && n.services.tcp !== undefined) {
         const t = n.services.tcp;
         if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "slow", "dialog"].includes(kind)))
@@ -1366,14 +1380,25 @@ export const ACTIONS = {
   // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
   dns: {required: ["src", "name"], run: (net, a) => {
     const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];
-    return server ? dns(net, a.src, server, a.name) : {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    return server ? dns(net, a.src, server, a.name, a.type ? {type: a.type} : {}) : {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
   }},
   // nslookup: the same query as a lookup result {ok, name, address, server, error?}; with `server` it asks that one, else the client's name servers
   nslookup: {required: ["src", "name"], run: (net, a) => {
-    if (a.server === undefined) return resolve(net, a.src, a.name);
-    const r = dns(net, a.src, a.server, a.name);
-    return r.ok ? (r.answer ? {ok: true, name: a.name, address: r.answer, server: a.server} : {ok: false, name: a.name, server: a.server, error: `${a.name}: unknown host (name server ${a.server} has no such name)`})
-      : {ok: false, name: a.name, server: a.server, error: `name server ${a.server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
+    // an address is looked up in reverse (its PTR record)
+    const type = a.type ?? (isIp(a.name) || isIp6(a.name) ? "PTR" : undefined);
+    if (a.server === undefined && !type) return resolve(net, a.src, a.name);
+    const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];
+    if (!server) return {ok: false, name: a.name, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    const name = type === "PTR" && (isIp(a.name) || isIp6(a.name)) ? reverseName(a.name) : a.name;
+    const node = stackOf(net, a.src);
+    let r;
+    if (node.owns(server) && node.services.dns) { const reply = node.dnsAnswer(name, type ?? "A"); r = {ok: true, answer: reply.a, rcode: reply.rcode, records: reply.records}; }
+    else r = dns(net, a.src, server, name, type ? {type} : {});
+    if (!r.ok) return {ok: false, name, server, error: `name server ${server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
+    if (!type) return addressResult(a.name, server, r);
+    if (r.rcode === "NXDOMAIN") return {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+    if (!r.records.some(x => x.type === type)) return {ok: false, name, server, records: r.records, error: `${name}: no ${type} record (name server ${server})`};
+    return {ok: true, name, server, type, address: r.answer, records: r.records};
   }},
   // `clear ip dhcp binding`: the server forgets its bindings (all, or the one for `ip`); the clients keep using their addresses until they renew
   dhcpClear: {required: ["src"], run: (net, a) => ({ok: true, cleared: dhcpClearBindings(net.node(a.src), a.ip ?? null)})},
@@ -1500,6 +1525,7 @@ export function validateActions(actions, spec = null) {
     if (a.do === "ping" && a.size !== undefined && !(Number.isInteger(a.size) && a.size >= 0 && a.size <= 65000)) errors.push({path: `${p}.size`, message: "size is a whole number of payload bytes, 0 to 65000"});
     if (a.do === "ping" && a.source !== undefined && !isIp(a.source)) errors.push({path: `${p}.source`, message: "source is an IPv4 address of the sending device"});
     if (a.do === "scan" && a.ports !== undefined && !(typeof a.ports === "string" && parsePorts(a.ports))) errors.push({path: `${p}.ports`, message: "ports is a list like 22,80,1000-1024 (at most 4096 ports)"});
+    if (["dns", "nslookup"].includes(a.do) && a.type !== undefined && !QUERY_TYPES.includes(a.type)) errors.push({path: `${p}.type`, message: `type is one of ${QUERY_TYPES.join(", ")}`});
     if (a.do === "wait" && !(typeof a.seconds === "number" && a.seconds >= 0)) errors.push({path: `${p}.seconds`, message: "seconds must be a number ≥ 0"});
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});

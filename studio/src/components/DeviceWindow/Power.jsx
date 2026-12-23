@@ -1,9 +1,18 @@
 // Power over Ethernet in the device window: where a phone or access point gets its power, and the setting of one port of a PoE switch.
 import {useState} from "react";
-import {useStore, currentState, configureDevice} from "../../store.js";
+import {useStore, currentState, configureDevice, switchPower} from "../../store.js";
 import {shortName} from "../../../../engine/src/models.js";
 import {POWERED} from "../../../../engine/src/poe.js";
 import {Why} from "./Config.jsx";
+
+/** The device's own power switch. */
+export function PowerSwitch({n}) {
+  return <div className="power-switch">
+    {n.powerOff && <p role="status">{n.name} is turned off.</p>}
+    {n.bootMonitor && <p role="status">{n.name} stopped while starting and waits at its console.</p>}
+    <button type="button" onClick={() => switchPower(n.name)}>Turn power {n.powerOff ? "on" : "off"}</button>
+  </div>;
+}
 
 /** A phone or access point: what powers it, and its own power supply. */
 export function PowerSupply({n}) {
@@ -11,7 +20,7 @@ export function PowerSupply({n}) {
   if (!POWERED[n.model]) return null;
   const own = n.powerAdapter !== false, dead = !!devices[n.name]?.unpowered;
   const from = Object.entries(devices).flatMap(([sw, d]) => (d.poe?.ports || []).filter(p => p.neighbor === n.name && p.status === "on").map(p => ({sw, p})))[0];
-  const status = own ? "On its own power supply." : from ? `On ${from.p.watts.toFixed(1)} W from ${from.sw} ${shortName(from.p.port)}.`
+  const status = n.powerOff ? "Turned off." : own ? "On its own power supply." : from ? `On ${from.p.watts.toFixed(1)} W from ${from.sw} ${shortName(from.p.port)}.`
     : dead ? "No power. Cable it to a port that supplies power, or plug in its own supply." : "Waiting for power.";
   return <div className="fp-details power-supply" data-power={dead ? "off" : "on"}>
     <h3>Power</h3>

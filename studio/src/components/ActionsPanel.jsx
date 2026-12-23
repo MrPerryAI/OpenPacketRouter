@@ -167,8 +167,8 @@ export function Actions() {
 }
 
 const EVENT_CAP = 1500;
-const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest}) {
-  const view = {hidden, followedTest, onlyTest}, rows = sim.steps.filter(st => shown(view, st));
+const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest, mode, capture}) {
+  const view = {hidden, followedTest, onlyTest, mode, capture}, rows = sim.steps.filter(st => shown(view, st));
   return <>
     <div className="ev-head" aria-hidden="true"><span>Frame</span><span>Time</span><span>Summary</span></div>
     <ul className="event-rows" role="list">{rows.slice(-EVENT_CAP).map(st => <li key={st.i}><button type="button" className={`event-button ev${st.i === current ? " current" : ""}`} data-step={st.i}
@@ -200,7 +200,7 @@ export function EventList() {
     <h2>Event list <small id="evCount">{steps.length ? `${count} of ${steps.length}` : ""}</small></h2>
     {count > EVENT_CAP && <p className="hint event-cap">Showing the newest {EVENT_CAP.toLocaleString("en-US")} matching frames. Filter by protocol to find earlier frames.</p>}
     <div id="events" className="events" role="group" aria-label="Frames on the wire" ref={box}>
-      {count ? <Rows sim={S.sim} hidden={S.hidden} current={S.step} followedTest={S.followedTest} onlyTest={S.onlyTest} /> : <p className="hint">No frames shown.</p>}
+      {count ? <Rows sim={S.sim} hidden={S.hidden} current={S.step} followedTest={S.followedTest} onlyTest={S.onlyTest} mode={S.mode} capture={S.capture} /> : <p className="hint">No frames shown.</p>}
     </div>
   </section>;
 }

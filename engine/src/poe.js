@@ -21,6 +21,8 @@ export const POWERED = {                     // models that need power, the port
   AP: {label: "Access point", port: "Ethernet0", class: 3},
   LAP: {label: "Lightweight AP", port: "Ethernet0", class: 4},
 };
+/** Switched off, or stopped in the boot monitor: either way the device passes nothing. */
+export const switchedOff = node => !!(node?.powerOff || node?.bootMonitor);
 export const needsPower = node => !!POWERED[node?.model] && node.powerAdapter === false;
 /** The names of the ports of a model that supply power. */
 export const poePorts = model => MODELS[model]?.poe ? modelPorts(model).filter(p => p.role === "access" && p.media === "copper").map(p => p.name) : [];
@@ -42,13 +44,13 @@ export class Power {
     const {net} = this, nodes = net.spec?.nodes;
     if (!nodes) return;
     const config = new Map(nodes.map(n => [n.name, n])), next = new Map();
-    for (const n of nodes) if (n.kind === "switch" && MODELS[n.model]?.poe) this._allocate(n, config, cut, next);
+    for (const n of nodes) if (!switchedOff(n) && n.kind === "switch" && MODELS[n.model]?.poe) this._allocate(n, config, cut, next);
     this.ports = next;
     let needs = false;
     for (const n of nodes) {
       const node = net.nodes.get(n.name); if (!node) continue;
-      needs ||= needsPower(n);
-      node.unpowered = needsPower(n) && ![...next.values()].some(p => p.device === n.name && p.status === "on");
+      needs ||= switchedOff(n) || needsPower(n);
+      node.unpowered = switchedOff(n) || needsPower(n) && ![...next.values()].some(p => p.device === n.name && p.status === "on");
     }
     this.active = needs || next.size > 0;
     if (net.started) this.flush();
@@ -61,7 +63,7 @@ export class Power {
       let device = null, pd = null;
       if (link && mode !== "never" && !cut.has(link.id) && !link.pulled && !link.noPower && !i.adminDown && !sw.errdisabled.has(name)) {
         const far = config.get(i.peer.node.name);
-        if (needsPower(far) && POWERED[far.model].port === i.peer.name) { device = far.name; pd = POWERED[far.model]; }
+        if (!switchedOff(far) && needsPower(far) && POWERED[far.model].port === i.peer.name) { device = far.name; pd = POWERED[far.model]; }
       }
       const was = this.ports.get(`${n.name}:${name}`);
       const order = device && was?.device === device ? was.order : device ? ++this.order : 0;

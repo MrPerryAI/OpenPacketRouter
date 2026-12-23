@@ -58,6 +58,8 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 - **Simulation event table** groups frames by action. On narrow screens the summary shows the route and protocol, and **Current step** shows the full frame description. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space to select a frame or expand or collapse a group. Tab leaves the table. Use **Inspect frame** in **Current step** to open the inspector.
 - Click a cable to see its details. Choose **Unplug** to disconnect it or **Replug** to reconnect it.
 
+In Simulation the list can be narrowed by **Device**, by **Address** (IPv4, IPv6, MAC, or a network like `10.0.0.0/24`) and by protocol, all at once. The filters are saved with the project.
+
 ## 3. Look inside a device
 
 Click a device on the map. The **Device** section shows its interfaces and MAC addresses, routing table, ARP cache and, depending on
@@ -71,6 +73,10 @@ On an OSPFv3 router, check neighbor states and roles, interface costs and the de
 A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
 ![A router's tables at the last frame](img/studio/3-device-panel.png)
+
+### Power and password recovery
+
+Each device has a power switch, on the device's card and on its **Physical** tab (in a console, `power off` and `power on`). A device that is off has its links down. A router or switch starts again from its saved configuration, so Studio asks first when there are unsaved changes; **Undo** brings them back. To recover lost passwords, turn the device on and type `break` in its console before anything else. The lab **Recover a router whose passwords are lost** walks through it.
 
 ## 4. Use the console
 
@@ -235,7 +241,8 @@ associated project data such as the device position and attached cables.
 
 Studio's `projectToFile(project)` writes a JSON string with `format: "opr-project"`, `version: 1`,
 `spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Notes and
-boxes on the map are an optional `annotations` list. Studio
+boxes on the map are an optional `annotations` list. Simulation's filters are an
+optional `capture` object, `{hide: [protocol], device, address}`. Studio
 can also write an optional `id` to track recovery history across opens. `fileToProject(text)` returns
 `{spec, actions, layout}` or throws an error for invalid input. A standalone spec yields empty actions
 and a null layout so Studio can supply its own.

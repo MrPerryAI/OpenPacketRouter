@@ -28,6 +28,7 @@ import {stormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
+import {frameAddresses} from "../capture.js";
 import {describeFrame, tcpRecovery, httpAware, cloneFrame, wireNotes, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
@@ -150,7 +151,7 @@ export class Live {
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
-      kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : wireNotes(f, notes), state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
+      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: busy ? [] : wireNotes(f, notes), state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
     if (tx) markCollided(net, step, tx);

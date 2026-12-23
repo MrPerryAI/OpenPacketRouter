@@ -647,6 +647,20 @@
    "project": "net-18-cables-and-connectors/net-18-cables-and-connectors.opr"
   },
   {
+   "id": "net-23-password-recovery",
+   "name": "Recover a router whose passwords are lost",
+   "about": "Get back into a working router without its passwords, keep its configuration, and set new ones.",
+   "group": "NET: Password recovery",
+   "tasks": [
+    "wan-faults",
+    "troubleshooting-methodology"
+   ],
+   "spec": "net-23-password-recovery/spec.json",
+   "actions": "net-23-password-recovery/actions.json",
+   "readme": "net-23-password-recovery/README.md",
+   "project": "net-23-password-recovery/net-23-password-recovery.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

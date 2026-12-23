@@ -70,19 +70,38 @@ function Relay({n, sv, run, clients}) {
       : <Why>This router has no addressed interface yet: give one an address on the Config tab first.</Why>}</>;
 }
 
+// Each record type: what its value is called, an example, and what the box for the name holds.
+const RECORDS = {
+  A: {value: "IPv4 address", example: "10.0.0.2"}, AAAA: {value: "IPv6 address", example: "2001:db8::2"}, CNAME: {value: "Real name", example: "web.school.lan"},
+  MX: {value: "Mail server", example: "mail.school.lan"}, NS: {value: "Name server", example: "ns.school.lan"}, PTR: {name: "Address", nameExample: "10.0.0.2", value: "Name", example: "web.school.lan"},
+  TXT: {value: "Text", example: "Room 12 server"},
+};
+
 function Dns({sv, run}) {
-  const [msg, setMsg] = useState("");
-  const rows = Object.entries(sv.hosts);
+  const [msg, setMsg] = useState(""), [type, setType] = useState("A"), what = RECORDS[type];
+  const rows = [...Object.entries(sv.hosts).map(([name, value]) => ({name, type: value.includes(":") ? "AAAA" : "A", shown: value, remove: `no ip host ${name}`})),
+    ...sv.records.map(r => ({name: r.name, type: r.type, shown: r.priority !== undefined ? `${r.value} (preference ${r.priority})` : r.value,
+      remove: `no ip dns record ${r.name} ${r.type.toLowerCase()}${["AAAA", "MX", "NS", "TXT"].includes(r.type) ? ` ${r.value}` : ""}`}))];
+  const submit = e => {
+    e.preventDefault();
+    const f = e.currentTarget.elements, name = f.host.value.trim(), value = f.addr.value.trim(), preference = f.preference?.value.trim();
+    setMsg("");
+    if (!name || !value) return setMsg("Fill in both boxes.");
+    if (type !== "PTR" && !/^[A-Za-z0-9._-]+$/.test(name)) return setMsg("A name is letters, digits, dots and dashes, like www.school.lan.");
+    if (type === "A" && !ipOk(value)) return setMsg("The address must be an IPv4 address like 10.0.0.2.");
+    if (type === "MX" && !(/^\d+$/.test(preference) && +preference <= 65535)) return setMsg("The preference is a number from 0 to 65535. The lowest is tried first.");
+    if (run(type === "A" ? `ip host ${name} ${value}` : `ip dns record ${name} ${type.toLowerCase()} ${type === "MX" ? `${preference} ` : ""}${value}`)) e.currentTarget.reset();
+  };
   return <>
     <p className="dw-note">A DNS server answers questions about the names listed here. Names are kept even while the server is off, but nothing answers until it is on. Turning the server off forgets the names.</p>
     <div className="dw-setting"><span>DNS server: <strong>{sv.dnsOn ? "on" : "off"}</strong></span>
       <button onClick={() => run(sv.dnsOn ? "no ip dns server" : "ip dns server")}>{sv.dnsOn ? "Turn off (forgets the names)" : "Turn on"}</button></div>
-    {rows.length ? <table className="dw-table"><thead><tr><th>Name</th><th>Address</th><th/></tr></thead><tbody>{rows.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{ip}</td><td><button onClick={() => run(`no ip host ${name}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No records yet.</p>}
-    <form className="dw-form row" aria-label="DNS record" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, name = f.host.value.trim(), ip = f.addr.value.trim(); setMsg("");
-      if (!/^[A-Za-z0-9._-]+$/.test(name)) return setMsg("A name is letters, digits, dots and dashes, like www.school.lan.");
-      if (!ipOk(ip)) return setMsg("The address must be an IPv4 address like 10.0.0.2.");
-      if (run(`ip host ${name} ${ip}`)) e.currentTarget.reset(); }}>
-      <label>Name<input name="host" placeholder="www.school.lan" spellCheck={false}/></label><label>IPv4 address<input name="addr" placeholder="10.0.0.2" size="14" spellCheck={false}/></label><button>Add record</button><Why>{msg}</Why></form>
+    {rows.length ? <table className="dw-table"><thead><tr><th>Name</th><th>Type</th><th>Value</th><th/></tr></thead><tbody>{rows.map(r => <tr key={r.remove}><td><code>{r.name}</code></td><td>{r.type}</td><td>{r.shown}</td><td><button onClick={() => run(r.remove)}>Remove</button></td></tr>)}</tbody></table> : <p>No records yet.</p>}
+    <form className="dw-form row" aria-label="DNS record" onSubmit={submit}>
+      <label>Type<select name="type" value={type} onChange={e => { setType(e.target.value); setMsg(""); }}>{Object.keys(RECORDS).map(t => <option key={t}>{t}</option>)}</select></label>
+      <label>{what.name ?? "Name"}<input name="host" placeholder={what.nameExample ?? (type === "MX" || type === "NS" ? "school.lan" : "www.school.lan")} spellCheck={false}/></label>
+      {type === "MX" && <label>Preference<input name="preference" defaultValue="10" size="5" inputMode="numeric"/></label>}
+      <label>{what.value}<input name="addr" placeholder={what.example} size="18" spellCheck={false}/></label><button>Add record</button><Why>{msg}</Why></form>
     {rows.length > 0 && !sv.dnsOn && <Why>These names are saved, but the DNS server is off, so nothing answers queries yet.</Why>}</>;
 }
 

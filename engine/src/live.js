@@ -13,6 +13,7 @@ import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
 import {Network, IpNode, l3Units} from "./network.js";
+import {switchedOff} from "./poe.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {reshape, retune} from "./liveshape.js";
@@ -54,7 +55,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -399,6 +400,14 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
     if (!same([rn(a), rn(b), ...mapped], now)) retuned.push(j);
   }
+  // A device without power takes its new settings without running: nothing it would send leaves it. One that just lost
+  // power goes down as it is first, so its neighbours see the carrier drop and nothing else.
+  const dead = new Set(before.nodes.filter((n, i) => switchedOff(spec.nodes[i]) && !same(n, spec.nodes[i])).map(n => n.name));
+  const dying = new Set(before.nodes.filter((n, i) => dead.has(n.name) && !switchedOff(n)).map(n => n.name));
+  if (dying.size) {
+    net.spec = {...before, nodes: before.nodes.map(n => dying.has(n.name) ? {...n, powerOff: true} : n)};
+    net.syncAdmin(cut, true);
+  }
   const plan = settings.size ? Network.fromSpec(spec) : null;
   const swapped = [], patched = [];
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
@@ -432,8 +441,10 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     device.tftpWrites.clear();
     device.services = now.services || {};
   }
-  const template = changed.size || retuned.length ? plan || Network.fromSpec(spec) : null;
+  for (const name of dead) { changed.delete(name); light.delete(name); }
+  const template = changed.size || dead.size || retuned.length ? plan || Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
+  for (const name of dead) swap(net, template, name, spec, {fresh: true});   // nothing carried over: it starts when power returns
   for (const j of retuned) retune(net, net.links[j], template.links[j]);
   net.spec = spec;
   if (template) net.consoles = template.consoles;
@@ -446,7 +457,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};

@@ -15,7 +15,7 @@ import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import {arrowKeys} from "../roving.js";
 import {portsOf, unpoweredNames} from "../../ports.js";
-import {PowerSupply} from "./Power.jsx";
+import {PowerSupply, PowerSwitch} from "./Power.jsx";
 import {MODELS, nodeModelPorts, isLayer2} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
@@ -170,14 +170,15 @@ function DeviceWindow({S, n, w, depth, front}) {
     }}><DeviceImage n={n} home={home}/><strong>{n.name}</strong><small className={n.kind === "hub" || n.kind === "switch" && !n.model ? "exact" : undefined}>{home ? "Home wireless router" : MODELS[n.model]?.title ?? (n.wlan ? "Access point" : n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
     <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
-      <div hidden={tab!=="Physical"}>{home ? <HomeRouterPanel S={S} n={n}/> : ["AP", "LAP", "WLC"].includes(n.model) ? <AccessPointPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>
-      {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
-      {tab==="Wireless" && (n.model === "WLC" ? <WlanController node={n}/> : <AccessPoint node={n}/>)}
-      {tab==="Controller" && <LapController node={n}/>}
-      {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}
-      {tab==="Services" && <div><Services n={n}/></div>}
+      {n.powerOff && !["Physical", "CLI"].includes(tab) && <p>{n.name} is turned off. Turn it on in the Physical tab.</p>}
+      <div hidden={tab!=="Physical"}><PowerSwitch n={n}/>{home ? <HomeRouterPanel S={S} n={n}/> : ["AP", "LAP", "WLC"].includes(n.model) ? <AccessPointPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>
+      {tabs.includes("Config") && <div hidden={tab!=="Config" || n.powerOff}><Config n={n} ports={ports}/></div>}
+      {tab==="Wireless" && !n.powerOff && (n.model === "WLC" ? <WlanController node={n}/> : <AccessPoint node={n}/>)}
+      {tab==="Controller" && !n.powerOff && <LapController node={n}/>}
+      {tab==="Setup" && !n.powerOff && <div><HomeRouterSetup node={n}/></div>}
+      {tab==="Services" && !n.powerOff && <div><Services n={n}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
-      {tabs.includes("Desktop") && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}
+      {tabs.includes("Desktop") && <div hidden={tab!=="Desktop" || n.powerOff}><Desktop n={n} S={S}/></div>}
     </div></section>;
 }
 export default function DeviceWindows() {

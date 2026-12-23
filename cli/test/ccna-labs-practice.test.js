@@ -2,7 +2,7 @@
 // What cannot be checked is listed here, with the reason.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {loadDefs, freshBackend, applyConfig, answerLines} from "../../tools/ccna-labs/lib.mjs";
+import {loadDefs, freshBackend, prepare, applyConfig, answerLines} from "../../tools/ccna-labs/lib.mjs";
 import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
@@ -31,6 +31,7 @@ const NOT_CHECKABLE = {
   "net-13-port-mirroring": {4: "It reads captured frames."},
   "net-14-server-logins": {5: "A sign-in and a look at the log: neither is kept in a configuration.", 6: TRAFFIC, 7: "The server is unplugged for one sign-in and plugged back.",
     8: "It ends with RADIUS in place of TACACS+ at login; the login check accepts either."},
+  "net-23-password-recovery": {1: OBSERVE, 2: "It interrupts a start; nothing is left behind.", 3: "The register and the empty start are undone by the later tasks."},
   "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 4: "The student may name the new switch anything; the reachability checks still hold.", 5: OBSERVE},
   "net-17-document-a-network": {2: PAPER, 3: DRAWN, 4: DRAWN},
   "srwe-20-layer3-switch-gateways": {5: "Cables are pulled and plugged back."},
@@ -56,6 +57,7 @@ const NOT_NOTICED = [
   ["ensa-08-device-hardening", "no shutdown", DEFAULT],
   ["itn-01-first-config", "no shutdown", DEFAULT],
   ["net-15-port-authentication", "no shutdown", DEFAULT],
+  ["net-23-password-recovery", "login", "The copied configuration already has it."],
   ["srwe-01-switch-basics", "no shutdown", DEFAULT],
   ["srwe-05-svi-intervlan", "no shutdown", DEFAULT],
   ["srwe-05-svi-intervlan", "ip routing", DEFAULT],
@@ -69,7 +71,6 @@ const NOT_NOTICED = [
   ["srwe-16-wlc-wlans", "wlan 2 security open", DEFAULT],
   ["", /^service (ftp|mail)$/, ACCOUNT],
   ["", /^(tacacs service|radius server)$/, ACCOUNT],
-  ["net-14-server-logins", "radius user netadmin privilege 15", "show running-config does not print it, so there is no line to look for."],
 ];
 
 /** Lines that only say where the next lines go; without one the lines after it mean something else. */
@@ -77,8 +78,8 @@ const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip d
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
 const allDone = (def, answer) => {
   const backend = freshBackend(def);
-  backend.recable?.();   // the cables a lab has the student change
-  applyConfig(answer, backend);
+  const {sessions} = prepare(def, backend);   // the cables a lab has the student change, and its console steps
+  applyConfig(answer, backend, sessions);
   if (def.finish) applyConfig(def.finish, backend);
   return runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)}).every(r => r.status === "done");
 };
