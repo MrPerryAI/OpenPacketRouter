@@ -370,7 +370,7 @@ export class Ospf {
     return h;
   }   // a received LSA carries its age; a database entry computes it
   _nextDD(i, n, ms) {
-    const chunk = n.summary.splice(0, Math.floor((this._room(i) - 8) / 20));
+    const chunk = n.summary.splice(0, Math.max(1, Math.floor((this._room(i) - 8) / 20)));
     n.lastDD = {flags: {i: false, m: n.summary.length > 0, ms}, seq: n.ddSeq, headers: chunk};
     this._emitDD(i, n);
     if (ms) this._armDD(i, n);
@@ -529,7 +529,7 @@ export class Ospf {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
       const dst = i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR;
-      const max = Math.floor(this._room(i) / 20);
+      const max = Math.max(1, Math.floor(this._room(i) / 20));
       for (let k = 0; k < hs.length; k += max) { const part = hs.slice(k, k + max); this._send(i, dst, {type: "ack", headers: part}, 24 + 20 * part.length); }
     });
   }

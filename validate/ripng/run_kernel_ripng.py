@@ -305,6 +305,13 @@ def main():
             what = f'ping {ep_["ping"][0]} → {ep_["ping"][1]} at {ep_["t"]:.0f} s'
             rows.append((name, what, ("ok" if e.get("ok") else e.get("error", "?")) + (f' from {e["from"]}' if e.get("from") else ""), "result", "✓" if ok else "✗"))
             if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
+        if name.endswith("-big"):   # more routes than one packet holds: both sides must cut them at the same size
+            fullest = lambda packets: {c: max(len(p["entries"]) for p in packets if p["cable"] == c) for c in sorted({p["cable"] for p in packets})}
+            e, k = fullest(eng["packets"]), fullest(kern[name]["packets"])
+            # on every cable ripngd used (the engine also sends a lone entry towards the host, which ripngd does not)
+            ok = bool(k) and all(e.get(c) == v for c, v in k.items()) and max(e.values()) <= max(k.values())
+            rows.append((name, "(whole run)", f"most entries in a packet: {max(e.values(), default=0)}", "fullest packet on every cable", "✓" if ok else "✗"))
+            if not ok: detail[f"{name}: fullest packets"] = {"engine": e, "linux": k}
     md = ["| Network | Snapshot | Engine RIP tables (same in FRR?) | Checks | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")

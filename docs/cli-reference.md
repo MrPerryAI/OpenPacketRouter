@@ -273,6 +273,12 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport port-security mac-address sticky` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
 | `no switchport port-security mac-address sticky MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
 | `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
+| `errdisable recovery cause dhcp-rate-limit` | config | switches | Too many DHCP messages on a port with a snooping rate limit |
+| `no errdisable recovery cause dhcp-rate-limit` | config | switches | Stop recovering these by themselves |
+| `errdisable recovery cause arp-inspection` | config | switches | ARP inspection shut the port |
+| `no errdisable recovery cause arp-inspection` | config | switches | Stop recovering these by themselves |
+| `errdisable recovery cause security-violation` | config | switches | An 802.1X security violation |
+| `no errdisable recovery cause security-violation` | config | switches | Stop recovering these by themselves |
 | `errdisable recovery cause all` | config | switches | Every cause this switch knows |
 | `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
 | `no errdisable recovery cause all` | config | switches | Every cause |

@@ -5,7 +5,7 @@ the engine with them at each snapshot of `ripng-chain.steps.json`: every router'
 (every RTE in order, metric-255 next-hop entries included), the prefixes newly advertised with metric 16, the cables that carried a
 Request, and ping results. Link-local addresses are random in Linux, so each fe80:: address is replaced by `NODE:iface` on both sides.
 
-`ripng-big` has 200 networks on one router's 802.1Q subinterfaces, so a table takes several packets (72 routes at a 1500-byte MTU).
+`ripng-big` has 200 networks on one router's 802.1Q subinterfaces, so a table takes several packets (72 routes at a 1500-byte MTU); the fullest packet on every cable is as full as ripngd's.
 
 **Not compared:** exact send times and update counts, because ripngd randomises its update timer.
 

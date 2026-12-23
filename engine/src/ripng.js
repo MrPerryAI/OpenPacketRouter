@@ -160,14 +160,14 @@ export class RipNg {
     const all = this.entries(ifname, kind);
     // As many route entries as fit the interface's MTU (72 at 1500 bytes). A next-hop entry is never the last one of a packet, and a packet
     // that starts in the middle of its routes repeats it (FRR ripng_rte_send).
-    const max = Math.floor((ifaceMtu(this.node.ifaces[ifname]) - 40 - 8 - 4) / 20);
+    const max = Math.max(2, Math.floor((ifaceMtu(this.node.ifaces[ifname]) - 40 - 8 - 4) / 20));   // never less than a next hop and one route
     let packet = [], hop = null;
     const flush = () => { if (packet.length) this._send(ifname, to, {command: "response", version: 1, entries: packet}); packet = []; };
     for (const e of all) {
       if (e.metric === 255) { if (packet.length >= max - 1) flush(); hop = e; packet.push(e); continue; }
       if (!packet.length && hop) packet.push(hop);
       packet.push(e);
-      if (packet.length === max) flush();
+      if (packet.length >= max) flush();
     }
     flush();
   }

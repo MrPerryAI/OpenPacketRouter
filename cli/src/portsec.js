@@ -37,7 +37,8 @@ export const PORTSEC_HANDLERS = {
   "portsec.violation": (ctx, args, mode) => { settings(ctx).violation = mode; },
   "portsec.no-violation": ctx => { settings(ctx).violation = "shutdown"; },
   "portsec.mac": (ctx, [mac]) => {
-    const c = settings(ctx); need(!c.addresses?.includes(mac) && !c.stickyAddresses?.includes(mac), `${mac} is already a secure address on this port`);
+    const c = settings(ctx); if (c.addresses?.includes(mac)) return;    // the running configuration entered again
+    need(!c.stickyAddresses?.includes(mac), `${mac} is already a secure address on this port`);
     need(held(c) < c.max, `The port already holds its maximum of ${c.max} secure address(es): raise "switchport port-security maximum" first`);
     (c.addresses ||= []).push(mac);
   },
