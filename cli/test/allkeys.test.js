@@ -49,7 +49,7 @@ test("show interfaces says the delay and loss pattern, and gives them with | jso
 const NO_COMMAND = {"host.mac": "the address an IP phone is made with (engine/src/macs.js); it is hardware, not a setting",
   ...Object.fromEntries(["switch", "router", "host", "server"].map(kind => [`${kind}.macs`, "the MAC addresses the device's ports were made with (engine/src/macs.js); hardware, not a setting"])),
   // The power switch and the boot monitor are what the device is doing, not settings: `power off` sets them, running-config never prints them.
-  ...Object.fromEntries(["switch", "router", "host", "server"].flatMap(kind => ["powerOff", "bootMonitor", "configRegister", "configOld"].map(key => [`${kind}.${key}`, "state of the device or a file it keeps, not a line of its configuration"])))};
+  ...Object.fromEntries(["switch", "router", "host", "server"].flatMap(kind => ["powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted"].map(key => [`${kind}.${key}`, "state of the device or a file it keeps, not a line of its configuration"])))};
 test("every node key of the spec format is used by the fixture, so it has a CLI command", () => {
   for (const kind of ["switch", "router", "host", "server"]) {
     const used = new Set(spec.nodes.filter(n => n.kind === kind).flatMap(n => Object.keys(n)));

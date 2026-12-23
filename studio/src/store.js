@@ -977,7 +977,8 @@ export function editField(n, field, value, key) {
   try {
     if (field === "name") {
       const name = value.trim(), r = ed.renameNode(state.spec, n.name, name, state.actions);
-      set({pos: {...state.pos, [name]: state.pos[n.name]}, selected: name});
+      const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
+      set({pos: {...state.pos, ...pos}, selected: name});
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       return true;
     }

@@ -5,7 +5,7 @@ import {engineBackend} from "../src/backends/engine.js";
 import {createSession} from "../src/session.js";
 import {runPracticeChecks} from "../src/checks.js";
 import {loadDefs, freshBackend, prepare, applyConfig} from "../../tools/ccna-labs/lib.mjs";
-import {newHomeRouter} from "../../studio/src/homeRouter.js";
+import {newHomeRouter, isHomeRouter} from "../../studio/src/homeRouter.js";
 import {addressProblem, matchesCapture, cleanCapture} from "../../studio/src/capture.js";
 import {simulate} from "../../studio/src/sim.js";
 import {runActions} from "../../engine/src/spec.js";
@@ -164,4 +164,106 @@ test("an address the server holds answers a reverse lookup, as dnsmasq does", ()
 test("a plain dns action answers with the address alone", () => {
   const spec = dns(); spec.nodes[1].services = {dns: {"a.lan": "10.0.0.2"}};
   assert.deepEqual(runActions(spec, [{do: "dns", src: "A", server: "10.0.0.2", name: "a.lan"}])[0].result, {ok: true, from: "10.0.0.2", answer: "10.0.0.2"});
+});
+
+// ---- the recheck: resetting a switch, look-alike names, break on a home router, a voice VLAN on a generic switch
+
+const made = () => {
+  const b = engineBackend(sw()), s = createSession(b, "SW", {console: true});
+  enter(s, "enable", "configure terminal", "vlan 10", "name staff", "interface fa0/1", "switchport mode access", "switchport access vlan 10", "end", "write memory");
+  return {b, s};
+};
+const ids = s => [...vlans(s).matchAll(/^(\d+)\s/gm)].map(m => +m[1]);
+const dir = s => s.exec("dir flash:").output;
+const del = (s, command) => {
+  s.exec(command); assert.match(s.prompt(), /^Delete filename \[vlan\.dat\]\? /);
+  s.exec(""); assert.match(s.prompt(), /^Delete flash:vlan\.dat\? \[confirm\]/);
+  assert.match(s.exec("").output, /Deleted/);
+};
+const restart = s => { s.exec("reload"); if (/Save\?/.test(s.prompt())) s.exec("no"); s.exec(""); if (/setup/.test(s.prompt())) s.exec("no"); enter(s, "enable"); };
+
+test("dir flash: lists vlan.dat when there are VLANs", () => {
+  const b = engineBackend(sw()), s = createSession(b, "SW", {console: true});
+  enter(s, "enable");
+  assert.doesNotMatch(dir(s), /vlan\.dat/);
+  enter(s, "configure terminal", "vlan 10", "end");
+  assert.match(dir(s), /vlan\.dat/);
+  assert.match(s.exec("show flash").output, /vlan\.dat/);
+});
+
+for (const erase of ["erase startup-config", "write erase"]) for (const command of ["delete flash:vlan.dat", "delete flash:/vlan.dat", "delete vlan.dat"])
+  test(`resetting a switch: ${erase}, ${command}, reload`, () => {
+    const {b, s} = made();
+    enter(s, erase);
+    del(s, command);
+    assert.doesNotMatch(dir(s), /vlan\.dat/);
+    assert.ok(ids(s).includes(10), "the running VLANs stay until the restart");
+    const again = reopen(b), t = createSession(again, "SW", {console: true});
+    enter(t, "enable");
+    assert.ok(ids(t).includes(10));
+    assert.doesNotMatch(dir(t), /vlan\.dat/);
+    for (const console of [s, t]) {
+      restart(console);
+      assert.deepEqual(ids(console).filter(id => id < 1002), [1]);
+      assert.doesNotMatch(dir(console), /vlan\.dat/);
+    }
+    assert.deepEqual(ids(createSession(reopen(b), "SW", {mode: "priv"})).filter(id => id < 1002), [1]);
+    enter(s, "configure terminal", "vlan 20", "end");
+    assert.match(dir(s), /vlan\.dat/);
+    restart(s);
+    assert.ok(ids(s).includes(20));
+  });
+
+test("vlan.dat deleted without erasing: the VLANs go at the next power on, the port settings stay", () => {
+  const {b, s} = made();
+  del(s, "delete vlan.dat");
+  b.power("SW", false); b.power("SW", true);
+  const t = createSession(b, "SW", {mode: "priv"});
+  assert.ok(!ids(t).includes(10));
+  assert.match(t.exec("show running-config").output, /switchport access vlan 10/);
+});
+
+test("a VLAN made after vlan.dat was deleted brings the file back, and nothing is lost", () => {
+  const {s} = made();
+  del(s, "delete vlan.dat");
+  enter(s, "configure terminal", "vlan 20", "end");
+  assert.match(dir(s), /vlan\.dat/);
+  restart(s);
+  assert.ok(ids(s).includes(10) && ids(s).includes(20));
+});
+
+test("answering no keeps vlan.dat", () => {
+  const {s} = made();
+  s.exec("delete vlan.dat"); s.exec(""); s.exec("no");
+  assert.match(dir(s), /vlan\.dat/);
+});
+
+const own = () => ({version: 1, nodes: [{name: "R1", kind: "router", model: "R2"}, {name: "R1-LAN", kind: "switch", model: "S8"}, {name: "R1-AP", kind: "host", model: "AP"}], links: []});
+
+test("a student's own R1, R1-LAN and R1-AP are three separate devices", () => {
+  assert.equal(isHomeRouter(own(), "R1"), false);
+  const b = engineBackend(own()), s = createSession(b, "R1", {mode: "priv"});
+  enter(s, "write memory", "configure terminal", "hostname CHANGED", "end");
+  assert.doesNotMatch(s.exec("show startup-config").output, /CHANGED/);
+  assert.equal(b.unsaved("R1"), true);
+  b.power("R1-LAN", false);
+  assert.deepEqual(off(b), ["R1-LAN"]);
+});
+
+test("a home router cannot be interrupted with break", () => {
+  const b = engineBackend(home()), s = createSession(b, "WRT1", {console: true});
+  enter(s, "enable"); s.exec("reload"); assert.doesNotMatch(s.exec("").output, /type break/);
+  assert.match(s.exec("break").output, /^% A home router has no boot monitor/);
+  assert.equal(b.unpowered("WRT1"), false);
+});
+
+test("a generic switch keeps a voice VLAN made and not saved, in vlan.dat; the port setting goes", () => {
+  const spec = sw(); delete spec.nodes[0].model; spec.links = [["PC1:eth0", "SW:p1"]];
+  const b = engineBackend(spec), s = createSession(b, "SW", {console: true});
+  enter(s, "enable", "configure terminal", "interface p1", "switchport mode access", "switchport voice vlan 50", "end");
+  assert.ok(ids(s).includes(50));
+  b.power("SW", false); b.power("SW", true);
+  const t = createSession(b, "SW", {mode: "priv"});
+  assert.ok(ids(t).includes(50), vlans(t));
+  assert.doesNotMatch(t.exec("show running-config").output, /voice vlan/);
 });

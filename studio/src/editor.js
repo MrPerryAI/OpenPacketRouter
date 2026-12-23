@@ -174,6 +174,14 @@ export function removeNode(spec, name, actions = []) {
 export function renameNode(spec, old, name, actions = []) {
   if (!name || name.includes(":")) throw new Error("A hostname is not empty and has no ':'");
   if (name !== old && spec.nodes.some(n => n.name === name)) throw new Error(`There is already a device named ${name}`);
+  if (name !== old && isHomeRouter(spec, old)) {   // one box: its switch and radio are renamed with it
+    const from = homeRouterParts(old), to = homeRouterParts(name);
+    for (const part of ["lan", "ap"]) {
+      ({spec, actions} = renameNode(spec, from[part], to[part], actions));
+      const n = spec.nodes.find(x => x.name === to[part]);
+      if (n.about.endsWith(` of ${old}.`)) n.about = `${n.about.slice(0, -old.length - 1)}${name}.`;
+    }
+  }
   const s = clone(spec);
   s.nodes.find(n => n.name === old).name = name;
   s.links = s.links.map(l => l.map((x, i) => i < 2 && x.startsWith(old + ":") ? name + x.slice(old.length) : i === 3 && x && x.dce && x.dce.startsWith(old + ":") ? {...x, dce: name + x.dce.slice(old.length)} : x));

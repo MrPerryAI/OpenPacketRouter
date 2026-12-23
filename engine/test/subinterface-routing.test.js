@@ -92,3 +92,24 @@ test("OSPFv3 goes on after an address is changed on a running router", () => {
   net.run(net.time + 90); live(net, next, 200);
   assert.ok(net.node("A").v6.route("2001:db8:9::10"));
 });
+
+test("OSPFv3 runs once on each interface after a reload", () => {
+  const s = spec(n => ({ospf6: {routerId: n === "A" ? "1.1.1.1" : "2.2.2.2", interfaces: {"g0.10": {}, ...(n === "B" ? {lan: {}} : {})}}}));
+  s.nodes[0].ifaces6 = {"g0.10": "2001:db8:10::1/64"}; s.nodes[1].ifaces6 = {"g0.10": "2001:db8:10::2/64", lan: "2001:db8:9::1/64"};
+  const net = Network.fromSpec(s); let hellos = 0;
+  net.run(net.time + 90);
+  for (let n = 0; n < 3; n++) { net.reload("A"); net.run(net.time + 90); }
+  (net.taps ||= new Set()).add((node, port, f) => { if (node.name === "A" && f.ip6?.ospf6?.type === "hello") hellos++; });
+  net.run(net.time + 100);
+  assert.ok(hellos >= 9 && hellos <= 11, `one hello every 10 s, not ${hellos} in 100 s`);
+  assert.ok(net.node("A").v6.route("2001:db8:9::10"));
+});
+
+test("a BGP session comes back after two short cable pulls", () => {
+  const bgp = n => ({bgp: {asn: n === "A" ? 65001 : 65002, routerId: n === "A" ? "1.1.1.1" : "2.2.2.2", timers: {keepalive: 1, hold: 3, connect: 5},
+    neighbors: [{ip: n === "A" ? "10.0.10.2" : "10.0.10.1", remoteAs: n === "A" ? 65002 : 65001}]}});
+  const net = Network.fromSpec(spec(bgp)), states = () => ["A", "B"].map(n => net.node(n).bgp.neighbors()[0].state);
+  net.run(net.time + 60);
+  for (const [up, wait] of [[false, 1], [true, 0.3], [false, 0.3], [true, 300]]) { net.setLink("A:g0", up); net.run(net.time + wait); }
+  assert.deepEqual(states(), ["Established", "Established"]);
+});

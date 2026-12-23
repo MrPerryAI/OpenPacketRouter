@@ -23,7 +23,7 @@ import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 import {dot1xFromSpec, dot1xToSpec} from "../dot1x.js";
 import {snoopingSpec, snoopingModel} from "../l2sec.js";
-const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
+const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults, hasVlanDat, rewriteVlanDat} = wire;
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
 // engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
@@ -961,8 +961,9 @@ export function engineBackend(init, opts = {}) {
   }
   /** A home router is one box holding a router NAME, a switch NAME-LAN and an access point NAME-AP (studio/src/homeRouter.js). */
   const boxOf = name => {
-    const nodes = spec().nodes, kind = n => nodes.find(x => x.name === n)?.kind, base = name.replace(/-(LAN|AP)$/, "");
-    for (const b of [name, base]) if (kind(b) === "router" && kind(`${b}-LAN`) === "switch" && kind(`${b}-AP`) === "host") return [b, `${b}-LAN`, `${b}-AP`].includes(name) ? [b, `${b}-LAN`, `${b}-AP`] : [name];
+    const nodes = spec().nodes, find = n => nodes.find(x => x.name === n), base = name.replace(/-(LAN|AP)$/, "");
+    const inside = (n, kind) => find(n)?.kind === kind && String(find(n).about ?? "").startsWith("Home router:");   // names alone could be a student's own devices
+    for (const b of [name, base]) if (find(b)?.kind === "router" && inside(`${b}-LAN`, "switch") && inside(`${b}-AP`, "host")) return [b, `${b}-LAN`, `${b}-AP`].includes(name) ? [b, `${b}-LAN`, `${b}-AP`] : [name];
     return [name];
   };
   // A home router keeps its settings as they are changed, so it has no unwritten configuration to lose.
@@ -990,7 +991,7 @@ export function engineBackend(init, opts = {}) {
   function bootPlan(device) {
     const saved = startup(device), n = node(device), used = skipsStartup(n) ? null : saved;
     let current = exportedSpec();
-    if (used !== null && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
+    if (used !== null && !n.vlanDatDeleted && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
     if (saved !== null) current = {...current, nodes: current.nodes.map(x => x.name === device ? {...x, startupConfig: clone(saved)} : x)};
     return {next: bootSpec(current, device, used ?? {node: factoryNode(node(device), current.links)}), used};
   }
@@ -998,7 +999,7 @@ export function engineBackend(init, opts = {}) {
   function booted(device, running) {
     const state = bootState(device);
     state.count++;
-    state.interruptible = running && ["router", "switch"].includes(node(device).kind);   // only these have a boot monitor
+    state.interruptible = running && ["router", "switch"].includes(node(device).kind) && boxOf(device).length === 1;   // only these have a boot monitor
     state.setup = false;
     if (!running) return;
     state.register = registerOf(node(device));
@@ -1009,6 +1010,10 @@ export function engineBackend(init, opts = {}) {
     if (used && Object.keys(used.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, used)});
   }
   function install(next) {
+    if (next.nodes.some(n => n.vlanDatDeleted)) {
+      const before = new Map(spec().nodes.map(n => [n.name, n]));
+      next = {...next, nodes: next.nodes.map(n => before.get(n.name)?.vlanDatDeleted ? rewriteVlanDat(before.get(n.name), n) : n)};
+    }
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
     if (validateSpec(mine).ok) hardware = pinMacs(mine, hardware ?? undefined);   // a new interface gets its address now
@@ -1262,6 +1267,8 @@ export function engineBackend(init, opts = {}) {
       changeNode(device, ({configRegister, ...rest}) => value === "0x2142" ? {...rest, configRegister: value} : rest);
     },
     /** `break` right after a start: the device stops in its boot monitor. False when it is too late for that. */
+    /** True for the router or a part of a home router. */
+    boxed: device => boxOf(device).length > 1,
     interrupt(device) {
       if (!bootState(device).interruptible || backend.unsaved(device)) return false;
       changeNode(device, x => ({...x, bootMonitor: true}));
@@ -1272,8 +1279,12 @@ export function engineBackend(init, opts = {}) {
     resume: startUp,
     answerSetup(device) { bootState(device).setup = false; },
     /** The configuration files a switch shows in flash. */
+    deleteVlanDat(device) {
+      if (!hasVlanDat(node(device))) throw new Error("File not found in flash");
+      changeNode(device, n => ({...n, vlanDatDeleted: true}));
+    },
     configFiles(device) {
-      return [...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
+      return [...(hasVlanDat(node(device)) ? ["vlan.dat"] : []), ...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
     },
     /** A switch's saved configuration is the file config.text: renamed to config.old it is not read at the next start, and is kept. */
     renameStartup(device, from, to) {
