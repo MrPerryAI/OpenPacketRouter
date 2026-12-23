@@ -205,3 +205,9 @@ test("--render linux says that IPsec and GRE are left out", () => {
   assert.match(run.stderr, /--render linux: not rendered: IPsec VPNs$/m);
   assert.match(run.stderr, /--render linux: not rendered: GRE tunnels$/m);
 });
+
+test("linux: a native VLAN that is not allowed is left off the trunk", () => {
+  const out = render("validate/l2/vlan-native-pruned.json", "SW1", linuxCommands).join("\n");
+  assert.match(out, /bridge vlan add dev tr0 vid 10\b/);
+  assert.doesNotMatch(out, /bridge vlan add dev tr0 vid 5\b/);
+});

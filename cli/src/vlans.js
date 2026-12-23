@@ -34,8 +34,8 @@ export const isDynamic = mode => mode === "DYNAMIC_AUTO" || mode === "DYNAMIC_DE
 /** Does this port take part in DTP (its entry in the spec has a `mode`)? See portToSpec in backends/engine.js. */
 export const takesPartInDtp = (m, sv) => M.defaultPortMode(m) !== null || isDynamic(modeOf(m, sv)) || !!sv?.["openpacketrouter:nonegotiate"];
 export const allowedOf = sv => sv?.["trunk-vlans"] ?? ALL;
-/** The native VLAN the engine uses: a port that takes part in DTP defaults to 1 (as a Catalyst does); the older static trunk has none unless set. */
-export const nativeOf = (m, sv) => sv?.["native-vlan"] ?? (takesPartInDtp(m, sv) || !sv?.["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null);
+/** A trunk's native VLAN (1 unless set). Its data crosses only if the allowed list has it. */
+export const nativeOf = sv => sv?.["native-vlan"] ?? 1;
 
 /** Every VLAN the ports (access, native, voice, short allowed lists) and SVIs of the device use, plus VLAN 1. */
 function usedVlans(m) {
@@ -146,7 +146,7 @@ export const VLAN_HANDLERS = {
   "switchport.mode": (ctx, args, mode) => {
     const c = M.switchedVlan(curIface(ctx)), hw = M.defaultPortMode(ctx.model) !== null, was = modeOf(ctx.model, c);
     const keep = hw || isDynamic(was) || c["openpacketrouter:nonegotiate"];   // a port that takes part in DTP keeps the settings of the mode it leaves (as the real switch does)
-    if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; if (!keep) { delete c["trunk-vlans"]; delete c["native-vlan"]; delete c["strict-allowed"]; } }
+    if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; if (!keep) { delete c["trunk-vlans"]; delete c["native-vlan"]; } }
     else if (mode === "trunk") { c["interface-mode"] = "TRUNK"; if (!keep) delete c["access-vlan"]; }
     else {
       need(!c["openpacketrouter:nonegotiate"], "This port has nonegotiate set, which a dynamic mode contradicts: remove it first (no switchport nonegotiate)");
@@ -170,16 +170,10 @@ export const VLAN_HANDLERS = {
     const c = M.switchedVlan(curIface(ctx)), mode = modeOf(ctx.model, c);
     need(mode === "TRUNK" || isDynamic(mode), "Set switchport mode trunk first");
     const current = c["trunk-vlans"] ?? ALL;
-    const wasStrict = c["strict-allowed"];
-    const native = c["native-vlan"];
-    // the list it already has, entered again, changes nothing (a port whose native VLAN is not on its list keeps carrying it)
-    if (!op && !wasStrict && c["trunk-vlans"] && String([...list].sort((a, b) => a - b)) === String([...current].sort((a, b) => a - b))) return;
-    if (op || (native !== undefined && !list.includes(native))) c["strict-allowed"] = true;
-    const allowed = op && !wasStrict && native !== undefined ? [...new Set([...current, native])].sort((a, b) => a - b) : current;
     if (op === "all") c["trunk-vlans"] = [...ALL];
     else if (op === "none") c["trunk-vlans"] = [];
-    else if (op === "add") c["trunk-vlans"] = [...new Set([...allowed, ...list])].sort((a, b) => a - b);
-    else if (op === "remove") { const removed = new Set(list); c["trunk-vlans"] = allowed.filter(id => !removed.has(id)); }
+    else if (op === "add") c["trunk-vlans"] = [...new Set([...current, ...list])].sort((a, b) => a - b);
+    else if (op === "remove") { const removed = new Set(list); c["trunk-vlans"] = current.filter(id => !removed.has(id)); }
     else c["trunk-vlans"] = list;
   },
   "switchport.trunk-native": (ctx, [v]) => {
@@ -222,13 +216,12 @@ export function portView(ctx, port) {
   const admin = modeOf(m, sv), dtp = (ctx.state().dtp || []).find(d => d.port === port);
   const link = (ctx.state().interfaces || []).find(i => i.name === port)?.status === "up";
   const oper = admin === "TRUNK" ? "trunk" : admin === "ACCESS" ? "access" : dtp ? dtp.oper : "access";
-  const access = sv["access-vlan"] ?? 1, voice = sv["openpacketrouter:voice-vlan"] ?? null, native = nativeOf(m, sv), allowed = allowedOf(sv);
-  const strict = !!sv["strict-allowed"], carried = new Set([...allowed, ...(native !== null && !strict ? [native] : [])]);
-  const active = [...carried].filter(v => vlanStatus(m, v) === "active");
+  const access = sv["access-vlan"] ?? 1, voice = sv["openpacketrouter:voice-vlan"] ?? null, native = nativeOf(sv), allowed = allowedOf(sv);
+  const active = [...allowed].filter(v => vlanStatus(m, v) === "active");
   const stp = (ctx.state().stp?.ports || {})[port];
   const forwarding = !ctx.state().stp || !stp || stp.state === "forwarding" ? active : [];
   return {port, link, admin, adminWord: MODE_WORDS[admin], oper, nonegotiate: !!sv["openpacketrouter:nonegotiate"], access, accessStatus: vlanStatus(m, access), voice, native,
-    allowed, strict, active, forwarding, neighbour: dtp?.neighbour ?? null, dtp};
+    allowed, active, forwarding, neighbour: dtp?.neighbour ?? null, dtp};
 }
 const portMode = v => v.nonegotiate ? "nonegotiate" : v.admin === "TRUNK" ? "on" : v.admin === "DYNAMIC_DESIRABLE" ? "desirable" : "auto";
 
@@ -287,9 +280,9 @@ export const VLAN_SHOWS = {
     const list = l => l.length === 4094 ? "1-4094" : formatVlanList(l) || "none";
     const status = v => v.link && v.oper === "trunk" ? "trunking" : "not-trunking";
     const json = rows.map(v => ({port: v.port, mode: portMode(v), encapsulation: "802.1q", status: status(v), native: v.native, nativeVlan: v.native, allowed: v.allowed, active: v.active, forwarding: v.forwarding,
-      ...(v.strict ? {nativeAllowed: v.allowed.includes(v.native)} : {})}));
+      ...(v.allowed.includes(v.native) ? {} : {nativeAllowed: false})}));
     if (!rows.length) return {json, text: "No trunk ports"};
-    const text = [table(["Port", "Mode", "Encapsulation", "Status", "Native vlan"], rows.map(v => [models.shortName(v.port), portMode(v), "802.1q", status(v), v.native ?? "none"])), "",
+    const text = [table(["Port", "Mode", "Encapsulation", "Status", "Native vlan"], rows.map(v => [models.shortName(v.port), portMode(v), "802.1q", status(v), v.native])), "",
       table(["Port", "Vlans allowed on trunk"], rows.map(v => [models.shortName(v.port), list(v.allowed)])), "",
       table(["Port", "Vlans allowed and active in the VLAN database"], rows.map(v => [models.shortName(v.port), list(v.active)])), "",
       table(["Port", "Vlans in spanning tree forwarding state"], rows.map(v => [models.shortName(v.port), list(v.forwarding)]))].join("\n");

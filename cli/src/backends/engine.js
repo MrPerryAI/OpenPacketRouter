@@ -233,8 +233,6 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (!(c.mode && c.mode === defMode)) sv["interface-mode"] = MODES[mode];   // the port's default mode is not a setting
       if (c.access !== undefined) sv["access-vlan"] = c.access; else if (!c.mode) sv["access-vlan"] = 1;
       if (Array.isArray(c.trunk)) sv["trunk-vlans"] = [...c.trunk];
-      else if (c.trunk === "all" && c.strictAllowed) sv["trunk-vlans"] = Array.from({length: 4094}, (_, i) => i + 1);   // "all" is the model's default (no list); with strictAllowed it is the explicit `allowed vlan all`
-      if (c.strictAllowed) sv["strict-allowed"] = true;
       if (c.native !== undefined) sv["native-vlan"] = c.native;
       if (c.nonegotiate) sv["openpacketrouter:nonegotiate"] = true;
       if (c.voice !== undefined) sv["openpacketrouter:voice-vlan"] = c.voice;

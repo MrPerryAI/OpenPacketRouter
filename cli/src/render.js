@@ -173,12 +173,8 @@ export function configLines(model, {kind, ports}) {
         if (sv["access-vlan"] !== undefined && sv["access-vlan"] !== 1 && (mode !== "TRUNK" || bearing)) out.push(` switchport access vlan ${sv["access-vlan"]}`);
         if (sv["openpacketrouter:voice-vlan"] !== undefined) out.push(` switchport voice vlan ${sv["openpacketrouter:voice-vlan"]}`);
         const allowed = sv["trunk-vlans"];
-        if (allowed && !(allowed.length === 4094 && !sv["strict-allowed"]) && (mode === "TRUNK" || bearing)) {   // the default (every VLAN) is not shown, as on real gear
-          if (sv["strict-allowed"] && allowed.length < 4094) {
-            out.push(" switchport trunk allowed vlan none");
-            if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));
-          } else out.push(" switchport trunk allowed vlan " + (allowed.length === 4094 && sv["strict-allowed"] ? "all" : formatVlanList(allowed) || "none"));
-        }
+        if (allowed && allowed.length < 4094 && (mode === "TRUNK" || bearing))   // the default (every VLAN) is not shown, as on real gear
+          out.push(" switchport trunk allowed vlan " + (formatVlanList(allowed) || "none"));
         if (sv["native-vlan"] !== undefined && (mode === "TRUNK" || bearing)) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
         if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }

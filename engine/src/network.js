@@ -267,8 +267,8 @@ export class Switch extends Device {
     const keep = set => { if (this.vlanDb) for (const v of [...set]) if (!this.vlanDb.active(v)) set.delete(v); return set; };
     const oper = this.dtp ? this.dtp.oper(port) : c.admin === "trunk" ? "trunk" : "access";
     if (oper === "access") return {pvid: c.access, member: keep(new Set([c.access, ...(c.voice ? [c.voice] : [])])), untagged: new Set([c.access])};   // a voice VLAN rides the access port tagged
-    const native = c.native, member = new Set(c.trunk || []); if (native !== null && !c.strict) member.add(native);
-    return {pvid: native, member: keep(member), untagged: new Set(native !== null ? [native] : [])};
+    const native = c.native;   // untagged frames belong to the native VLAN; they cross only if it is on the allowed list, like any other VLAN
+    return {pvid: native, member: keep(new Set(c.trunk || [])), untagged: new Set(native !== null ? [native] : [])};
   }
   /** Spanning-tree state of port p (in VLAN vid when the tree is per-VLAN): "forwarding" when there is no tree or it does not cover the port. */
   _stpState(p, vid) { return !this.stp ? "forwarding" : this.stp.perVlan ? this.stp.stateOf(p, vid) : (this.stp.ports.get(p)?.state ?? "forwarding"); }
@@ -354,13 +354,13 @@ export class Switch extends Device {
     if (f.type === "lldp" && !this.forwardLldp) {   // link-local: never forwarded (Linux still learns the sender, br_handle_local_finish)
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
       const state = this._stpState(ifname, vid);
-      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }
+      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }
       return;
     }
     if (this.stp && f.type === "bpdu" && (this.stp.perVlan || f.dst !== PVST_MAC)) {   // STP-enabled bridges consume BPDUs; others flood them like any multicast (a single-tree bridge floods the per-VLAN ones of PVST+)
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
       const state = this.stp.perVlan ? this.stp.stateOf(ifname, vid || 1) : this.stp.ports.get(ifname)?.state;   // Linux still learns the sender's MAC from a BPDU (br_handle_local_finish), in the port's VLAN
-      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }   // nothing is learned from an unauthorized port
+      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }   // nothing is learned from an unauthorized port
       return this.stp.receive(ifname, f);
     }
     // (a per-VLAN tree decides on the frame's VLAN: its state check comes once the VLAN is known, right after the port-security check below)

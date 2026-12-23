@@ -105,3 +105,18 @@ test("EIGRP sends the changes that wait for an acknowledgement together", () => 
   for (const [event, s] of Object.entries(times)) assert.ok(s <= 5, `${event}: ${s} s`);
   assert.ok(Math.max(...sizes) <= 1500, `largest datagram ${Math.max(...sizes)}`);
 });
+
+test("OSPF splits link state requests at the MTU", () => {
+  const o = {networks: ["10.0.0.0/8"]};
+  for (const mtu of [576, 1500]) {
+    const s = spec({routes: statics, ospf: {...o, routerId: "1.1.1.1", redistribute: [{source: "static"}]}}, {ospf: {...o, routerId: "2.2.2.2"}});
+    s.nodes[0].ifaces.Tunnel0 = "10.9.0.1/30"; s.nodes[1].ifaces.Tunnel0 = "10.9.0.2/30";
+    s.nodes[0].tunnels = {Tunnel0: {source: "eth0", destination: "192.0.2.2", mtu}}; s.nodes[1].tunnels = {Tunnel0: {source: "eth0", destination: "192.0.2.1", mtu}};
+    s.nodes[0].ifaces.eth0 = "192.0.2.1/24"; s.nodes[1].ifaces.eth0 = "192.0.2.2/24";
+    const {net, sent: all} = watch(s, 120, f => { const p = f.ip?.gre?.inner; return p?.ospf?.type === "lsr" && {size: 20 + ospfLength(p.ospf)}; });
+    const largest = Math.max(...all.map(x => x.size));
+    assert.ok(all.length > 1 && largest <= mtu, `ip mtu ${mtu}: largest request ${largest} bytes`);
+    assert.ok(largest > mtu - 24 - 12, `ip mtu ${mtu}: requests are filled (${largest} bytes)`);
+    assert.equal(net.node("R2").ospf.describe().filter(r => r.network.startsWith("172.16.")).length, 200);
+  }
+});

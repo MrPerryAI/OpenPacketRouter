@@ -816,7 +816,8 @@ function checkCableKeys(n, p, err, warn, ports) {
   if (n.ethernet !== undefined && !isObj(n.ethernet)) err(p + ".ethernet", "Ethernet settings must map port names to speed and duplex");
   for (const [port, settings] of Object.entries(isObj(n.ethernet) ? n.ethernet : {})) {
     const path = p + ".ethernet." + port;
-    if (!ports.has(port) || n.media?.[port] === "serial" || port.includes(".") || /^(?:vlan|Po)\d+$/.test(port)) err(path, "Speed and duplex require a physical Ethernet port");
+    if (n.media?.[port] === "serial" || port.includes(".") || /^(?:vlan|Po)\d+$/.test(port) || (n.model && !ports.has(port))) err(path, "Speed and duplex require a physical Ethernet port");
+    else if (!ports.has(port)) warn(path, `node "${n.name}": ${port} has speed or duplex set but no cable`);   // without a model, deleting the cable leaves nothing else that names the port
     if (!isObj(settings) || !Object.keys(settings).length || Object.keys(settings).some(k => k !== "speed" && k !== "duplex"))
       err(path, "Use speed, duplex, or both");
     else {
@@ -1001,7 +1002,7 @@ export function validateSpec(spec) {
         if (vlan.mode === undefined && (vlan.access === undefined) === (vlan.trunk === undefined)) err(q, `node "${n.name}": ${port} needs "access" or "trunk" (or a "mode")`);
         if (vlan.trunk !== undefined && vlan.trunk !== "all" && !Array.isArray(vlan.trunk)) err(q + ".trunk", `node "${n.name}": ${port}: trunk is a list of VLAN numbers like [10, 20], or "all" (every VLAN, 1-4094)`);
         if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !(Array.isArray(vlan.trunk) || vlan.trunk === "all")))
-          err(q + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
+          err(q + ".strictAllowed", "Use true with a trunk VLAN list, or leave it out");
         if (vlan.nonegotiate !== undefined && (vlan.nonegotiate !== true || !["access", "trunk"].includes(vlan.mode))) err(q + ".nonegotiate", `node "${n.name}": nonegotiate is true on a port whose mode is access or trunk (a dynamic port has to negotiate)`);
         if (vlan.voice !== undefined && (vlan.mode === "trunk" || (vlan.mode === undefined && vlan.access === undefined))) err(q + ".voice", `node "${n.name}": a voice VLAN belongs to an access port, not a trunk`);
         if (vlan.voice !== undefined && vlan.voice === (vlan.access ?? 1)) err(q + ".voice", `node "${n.name}": the voice VLAN must differ from the access VLAN`);
@@ -1196,7 +1197,7 @@ export function validateSpec(spec) {
       // Layer 3 switch: check SVI names and VLAN membership.
 
       const carried = new Set(); for (const c of Object.values(isObj(n.vlans) ? n.vlans : {})) if (isObj(c))
-        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
+        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.trunk === undefined ? [c.native] : [])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
         if (!m) {   // a routed port (`no switchport`): a physical port that is an IP interface and no longer a bridge port

@@ -2,7 +2,7 @@
 
 Run: `validate/docker/run.sh l2` (privileged Linux container; on a Mac never with sudo on the host). In CI it is the step "Engine L2 (STP + VLANs) vs real Linux" in `.github/workflows/ci.yml`.
 
-Cases: `stp-ring` and `stp-tiebreak` (spanning tree, with their `*.steps.json`), `vlan-trunk` and `vlan-native` (with `*.actions.json`).
+Cases: `stp-ring` and `stp-tiebreak` (spanning tree, with their `*.steps.json`), `vlan-trunk`, `vlan-native` and `vlan-native-pruned` (with `*.actions.json`).
 
 **Compared**
 - Spanning tree: after convergence, after a cable is cut and after it is restored: the root bridge, root path cost, and per port the state, designated root/cost/bridge/port and the derived role (root, designated, blocked), read from the kernel's sysfs; plus ping reachability.
