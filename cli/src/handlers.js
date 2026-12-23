@@ -6,7 +6,7 @@
 import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
 import {DIALER, WAN_HANDLERS, isDialerName} from "./wan.js";
 import {IPSEC_HANDLERS} from "./ipsec.js";
-import {files, dnsrecords} from "./engine-modules.js";
+import {files, dnsrecords, models} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6, acl as aclModule} from "./engine-modules.js";
@@ -316,6 +316,7 @@ export const HANDLERS = {
   // ---- interfaces
   "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   "interface.select": (ctx, [name]) => {
+    if (/^Loopback\d+$/.test(name)) need(!models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model}), "Loopbacks need a router or a Layer 3 switch");
     const ifc = M.iface(ctx.model, name);
     if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation ??= {config: {"lag-type": "LACP"}}; }
     if (ctx.kind === "router" && isTunnelName(name)) ifc[TUNNEL] ||= {};
@@ -836,6 +837,8 @@ export const HANDLERS = {
   "bgp.no-router-id": ctx => { delete bgp(ctx).routerId; },
   "bgp.neighbor": (ctx, [ip, asn]) => { const b = bgp(ctx), p = b.neighbors.find(x => x.ip === ip); if (p) p.remoteAs = +asn; else b.neighbors.push({ip, remoteAs: +asn}); },
   "bgp.no-neighbor": (ctx, [ip]) => { const b = bgp(ctx); bgpPeer(ctx, ip); b.neighbors = b.neighbors.filter(x => x.ip !== ip); },
+  "bgp.source": (ctx, [ip, name]) => { need(M.interfaces(ctx.model)[name], "Create the source interface first"); bgpPeer(ctx, ip).updateSource = name; },
+  "bgp.no-source": (ctx, [ip]) => { delete bgpPeer(ctx, ip).updateSource; },
   "bgp.next-hop-self": (ctx, [ip]) => { bgpPeer(ctx, ip).nextHopSelf = true; },
   "bgp.no-next-hop-self": (ctx, [ip]) => { delete bgpPeer(ctx, ip).nextHopSelf; },
   "bgp.passive": (ctx, [ip]) => { bgpPeer(ctx, ip).passive = true; },

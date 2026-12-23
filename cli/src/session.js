@@ -16,7 +16,7 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
-import {clone, hostname, services, isLagName} from "./model.js";
+import {addressesOf6, clone, hostname, services, isLagName} from "./model.js";
 import {syncBundles} from "./switchport.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
@@ -32,7 +32,7 @@ const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCas
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 /** An interface name typed with a space (`interface port-channel 1`, `int fa 0/1`, `show interfaces g 0/0`) is one word. `interface vlan 1` has its own command. */
 const joinName = words => {
-  const dial = words.findIndex((w, i) => w.toLowerCase() === "dialer" && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1
+  const dial = words.findIndex((w, i) => /^(dialer|lo|loopback)$/i.test(w) && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1
   if (dial >= 0 && words[dial - 1]?.toLowerCase() !== "interface") words = [...words.slice(0, dial), words[dial] + words[dial + 1], ...words.slice(dial + 2)];
   const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));
   return at < 0 || (at === 0 && abbrOf(words[1], "vlan", 1)) ? words : [...words.slice(0, at + 1), words[at + 1] + words[at + 2], ...words.slice(at + 3)];
@@ -537,7 +537,15 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         }
       }
       if (opt.source !== undefined) {   // an interface name stands for its address
-        if (ip.includes(":")) return {out: "% source is for IPv4 pings"};
+        if (ip.includes(":")) {
+          if (!opt.source.includes(":")) {
+            const name = models.resolvePortName(backend.ports(s.device), opt.source);
+            const iface = backend.getConfig(s.device).interfaces.interface[name];
+            const address = iface && addressesOf6(iface)[0]?.ip;
+            if (!address) return {out: "% Choose an interface with an IPv6 address"};
+            opt.source = address;
+          }
+        } else
         if (!/^\d+\.\d+\.\d+\.\d+$/.test(opt.source)) {
           const name = models.resolvePortName(backend.ports(s.device), opt.source), live = (backend.state(s.device).interfaces || []).find(i => i.name === name);
           if (!name) return {out: `% ${opt.source} is neither an IPv4 address nor an interface of ${s.device}`};

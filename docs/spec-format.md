@@ -251,6 +251,8 @@ The action `speedtest` `{src, dst, size?}` sends data each way and returns `{ok,
 
 ## Hardware models
 
+See [loopbacks and course routers](loopbacks.md) for the port sources and configuration examples.
+
 **Teaching model.** Linux has no port that exists with no cable, so this is not validated against Linux. Its tests are `engine/test/models.test.js` (engine), `cli/test/hardware.test.js` (CLI) and `tests/studio/ports.test.mjs` (Studio). A node **without** `model` behaves exactly as before: its ports appear when a cable or an address needs them (`p1`, `p2`... on a switch, `eth0`... elsewhere), and every older example gives byte-identical output.
 
 A node key `"model"` gives a device a real box's fixed set of ports, with industry-standard names, from the moment the network loads, cabled or not. The whole table is one file, [`engine/src/models.js`](../engine/src/models.js): add a model there and the engine, the CLI and the Studio know it. Names and descriptions are our own.
@@ -259,6 +261,9 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 |---|---|---|---|
 | `S8` | switch | `FastEthernet0/1-8` copper, `GigabitEthernet0/1` copper uplink | true |
 | `S24` | switch | `FastEthernet0/1-24` copper, `GigabitEthernet0/1-2` fiber (SFP) | true |
+| `S2960` | switch | 24 Fast Ethernet ports, two copper Gigabit uplinks | true |
+| `R4321` | router | G0/0/0 and G0/0/1 copper, S0/1/0 and S0/1/1 serial | true |
+| `R4331` | router | R4321 ports plus G0/0/2 fiber | true |
 | `L3-24` | switch | `GigabitEthernet1/0/1-24` copper, `GigabitEthernet1/1/1-4` fiber; give it VLAN interfaces or routed ports (`ifaces`) and it routes; it also runs `ospf`, `rip`, `eigrp`, `hsrp`, `vrrp` and serves DHCP (the other switch models cannot) | true |
 | `S8-PoE` | switch | the ports of `S8`; the eight access ports supply power, 67 W in all | true |
 | `S24-PoE` | switch | the ports of `S24`; the access ports supply power, 370 W in all | true |

@@ -72,7 +72,7 @@ export class Eigrp {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  routerId() { return this.cfg.routerId || [...Object.values(this.node.ifaces)].filter(i => i.ip).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0] || "0.0.0.0"; }
+  routerId() { return this.cfg.routerId || this.node.loopbackId() || [...Object.values(this.node.ifaces)].filter(i => i.ip).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0] || "0.0.0.0"; }
   _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.ip && this.node.linkUp(i)); }
   enabled(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return false;
@@ -94,7 +94,7 @@ export class Eigrp {
     const dd = a.parent ? eigrpInterfaceDefaults(parent, parent.link) : d;
     return {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
       hello: o.hello ?? EIGRP_DEFAULTS.hello, hold: o.hold ?? EIGRP_DEFAULTS.hold,
-      passive: this.passive.has(ifname) || !!(this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname))};
+      passive: !!this.node.ifaces[ifname].loopback || this.passive.has(ifname) || !!(this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname))};
   }
   _ifUp(ifname) {
     const i = {...this._params(ifname), nbrs: new Map(), tHello: null};

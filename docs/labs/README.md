@@ -70,6 +70,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Join two offices with a GRE tunnel](ensa-14-gre-tunnel.md) | Site-to-site VPN |
 | [Encrypt the link between two offices with IPsec](ensa-15-ipsec-vpn.md) | Site-to-site VPN |
 | [Repair a broken IPsec VPN](ensa-16-ipsec-faults.md) | Troubleshooting |
+| [Reach a router by its loopback](ensa-17-loopbacks.md) | OSPF |
 
 ### NET: Computer Networking task list
 

@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SPECS = ["fti-routed", "fti-loop", "fti-noreturn", "classic-static"]
+SPECS = ["fti-routed", "fti-loop", "fti-noreturn", "classic-static", "loopback"]
 
 
 def sh(*a, check=True):
@@ -85,6 +85,11 @@ class KernelNet:
             if n["kind"] != "router": continue
             ns = self.ns[n["name"]]
             for ifn in sorted({*(n.get("ifaces") or {}), *(n.get("ifaces6") or {})}):
+                if re.fullmatch(r"Loopback[0-9]+", ifn):
+                    sh("ip", "-n", ns, "link", "add", ifn, "type", "dummy")
+                    no_ipv6(ns, ifn)
+                    sh("ip", "-n", ns, "link", "set", ifn, "up")
+                    continue
                 if "." not in ifn: continue
                 parent, vid = ifn.split(".")
                 sh("ip", "-n", ns, "link", "add", "link", parent, "name", ifn, "type", "vlan", "id", vid); no_ipv6(ns, ifn)

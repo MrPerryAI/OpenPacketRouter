@@ -47,8 +47,8 @@ export class Ospf6 {
   /** cfg: {routerId, interfaces: {ifname: {passive?, priority?, cost?, hello?, dead?, retransmit?}}}   (only the listed interfaces run OSPFv3, in area 0.0.0.0) */
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
-    if (!cfg.routerId) throw new Error(`${node.name}: ospf6 needs a routerId (like 1.1.1.1)`);
-    this.rid = cfg.routerId; this.area = "0.0.0.0";
+    if (!cfg.routerId && !node.loopbackId()) throw new Error(`${node.name}: ospf6 needs a routerId (like 1.1.1.1)`);
+    this.rid = cfg.routerId || node.loopbackId(); this.area = "0.0.0.0";
     this.opts = cfg.interfaces || {};
     this.ifs = new Map();                    // ifname -> interface state
     this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, body, iface?, maxAge}
@@ -70,7 +70,7 @@ export class Ospf6 {
     const i = this.ifs.get(ifname); if (!i || !i.running) return false;
     return group === OSPF6_ALL_SPF || i.state === "DR" || i.state === "Backup";
   }
-  _prefixes(ifname) { return this.v6.addrs.filter(a => a.iface === ifname).map(a => ({net: a.net, len: a.prefix})); }
+  _prefixes(ifname) { return this.v6.addrs.filter(a => a.iface === ifname).map(a => this.node.ifaces[ifname].loopback ? {net: ip6ToInt(a.ip), len: 128} : {net: a.net, len: a.prefix}); }
   _ll(ifname) { return this.v6.linkLocal(ifname); }
 
   // ----- lifecycle -----
@@ -93,7 +93,7 @@ export class Ospf6 {
     const o = this.opts[ifname] || {};
     const i = {name: ifname, ifid: this.ifid(ifname), priority: o.priority ?? OSPF6_DEFAULTS.priority, cost: o.cost ?? OSPF6_DEFAULTS.cost,
       hello: o.hello ?? OSPF6_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF6_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF6_DEFAULTS.retransmit,
-      passive: !!o.passive, state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
+      passive: !!this.node.ifaces[ifname].loopback || !!o.passive, state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
     if (i.priority === 0) i.state = "DROther";
     else if (i.passive) i.state = "Waiting";

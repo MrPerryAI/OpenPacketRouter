@@ -104,7 +104,8 @@ export class Ospf {
   _backboneActive() { return [...this.ifs.values()].some(i => i.area === AREA0 && [...i.nbrs.values()].some(n => n.state === "Full")); }
   routerId() {
     if (this.rid) return this.rid;
-    if (this.cfgRouterId) return (this.rid = this.cfgRouterId);
+    const preferred = this.cfgRouterId || this.node.loopbackId();
+    if (preferred) return (this.rid = preferred);
     const ips = Object.values(this.node.ifaces).filter(i => i.ip).map(i => i.ip).sort(cmpIp);
     return (this.rid = ips[ips.length - 1] || "0.0.0.0");
   }
@@ -146,7 +147,7 @@ export class Ospf {
       txKeyId: ids.includes(o.messageDigestYoungest) ? o.messageDigestYoungest : ids.at(-1), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
-      passive: this.passive.has(ifname)};
+      passive: !!a.loopback || this.passive.has(ifname)};
   }
   _ifUp(ifname) {
     const i = {...this._params(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
@@ -741,7 +742,7 @@ export class Ospf {
       const dn = i.dr === i.ip ? null : i.nbrs.get(i.dr);
       const transit = i.state === "DR" ? [...i.nbrs.values()].some(m => m.state === "Full") : (i.state === "Backup" || i.state === "DROther") && dn && dn.state === "Full";
       if (transit) links.push({type: "transit", id: i.dr, data: i.ip, metric: i.cost});
-      else links.push({type: "stub", id: intToIp(i.net), data: i.mask, metric: i.cost});
+      else links.push(this.node.ifaces[name].loopback ? {type: "stub", id: i.ip, data: "255.255.255.255", metric: i.cost} : {type: "stub", id: intToIp(i.net), data: i.mask, metric: i.cost});
     }
     return {abr: this.isAbr() && this._backboneActive(),
       asbr: this.areaConfig.get(area)?.type !== "stub" && (!!this.defaultOriginate || this.redist.length > 0), links};

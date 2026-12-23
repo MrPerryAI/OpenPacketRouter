@@ -230,6 +230,20 @@
    "project": "ensa-16-ipsec-faults/ensa-16-ipsec-faults.opr"
   },
   {
+   "id": "ensa-17-loopbacks",
+   "name": "Reach a router by its loopback",
+   "about": "Advertise a stable IPv4 address with OSPF.",
+   "group": "ENSA: OSPF",
+   "tasks": [
+    "routing-protocols",
+    "routing-tables-paths"
+   ],
+   "spec": "ensa-17-loopbacks/spec.json",
+   "actions": "ensa-17-loopbacks/actions.json",
+   "readme": "ensa-17-loopbacks/README.md",
+   "project": "ensa-17-loopbacks/ensa-17-loopbacks.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",

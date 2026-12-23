@@ -162,7 +162,20 @@ export const MODELS = {
 
 // The same switches with Power over Ethernet on their access ports (poe.js). `budget` is the watts the whole switch can supply at once.
 const withPoe = (model, budget, title, extra) => ({...MODELS[model], title, poe: {budget}, about: `${MODELS[model].about} ${extra}`});
+const courseRouter = (number, count) => ({
+  ...MODELS.R2, title: 'R' + number + ' course router',
+  about: count + ' Gigabit ports starting at G0/0/0 and two serial ports starting at S0/1/0.',
+  groups: [
+    {...MODELS.R2.groups[0], prefix: "0/0/"},
+    ...(count === 3 ? [{...MODELS.R2.groups[0], prefix: "0/0/", first: 2, count: 1, media: "fiber"}] : []),
+    MODELS.R2.groups[1],
+  ],
+});
 Object.assign(MODELS, {
+  R4321: courseRouter(4321, 2),
+  R4331: courseRouter(4331, 3),
+  S2960: {...MODELS.S24, title: "S2960 course switch", about: "24 Fast Ethernet ports and two copper Gigabit uplinks.",
+    groups: MODELS.S24.groups.map(g => ({...g, media: "copper"}))},
   "S8-PoE": withPoe("S8", 67, "S8-PoE access switch", "Its eight access ports also supply power (802.3af and 802.3at), 67 W in all."),
   "S24-PoE": withPoe("S24", 370, "S24-PoE access switch", "Its access ports also supply power (802.3af and 802.3at), 370 W in all."),
   "L3-24-PoE": withPoe("L3-24", 370, "L3-24-PoE multilayer switch", "Its copper ports also supply power (802.3af and 802.3at), 370 W in all."),

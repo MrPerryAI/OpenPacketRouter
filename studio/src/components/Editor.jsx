@@ -40,7 +40,7 @@ export function Toolbar() {
           ["cloud", "Provider"]].map(([kind, label]) => <span className="add-group" key={kind}>
           <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" && !MODELS[S.placing?.model]?.iot ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
           <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
-            {modelNames(kind).filter(m => !MODELS[m].phone && !MODELS[m].iot).map(m => <option key={m} value={m}>{m}</option>)}
+            {modelNames(kind).filter(m => !MODELS[m].phone && !MODELS[m].iot).map(m => m === "R4321" ? <optgroup key={m} label="Course"><option value={m}>{m}</option></optgroup> : <option key={m} value={m}>{m}</option>)}
             {!isPlainBox(kind) && <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>}
           </select></span>)}
         <button data-add="homerouter" aria-describedby="placement-help" onClick={() => addHomeRouter()}>+ Home router</button>

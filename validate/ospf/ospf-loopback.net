@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Advertise a passive loopback over OSPF",
+  "nodes": [
+    {"name":"R1","kind":"router","ifaces":{"eth0":"10.0.0.1/30","Loopback0":"192.0.2.1/32"},
+     "ospf":{"referenceBandwidth":0,"networks":["eth0","Loopback0"],"passive":["Loopback0"],"interfaces":{"eth0":{"type":"point-to-point"}}}},
+    {"name":"R2","kind":"router","ifaces":{"eth0":"10.0.0.2/30"},
+     "ospf":{"referenceBandwidth":0,"networks":["eth0"],"interfaces":{"eth0":{"type":"point-to-point"}}}}
+  ],
+  "links":[["R1:eth0","R2:eth0"]]
+}

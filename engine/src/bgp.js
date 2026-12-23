@@ -40,7 +40,7 @@ export class Bgp {
     this.peers = new Map();
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
-      this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
+      this.peers.set(n.ip, {ip: n.ip, updateSource: n.updateSource, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
         state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), adjOutFrom: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
@@ -53,7 +53,8 @@ export class Bgp {
   _off(tok) { if (tok) tok.off = true; return null; }
   routerId() {
     if (this.rid) return this.rid;
-    if (this.cfgRouterId) return (this.rid = this.cfgRouterId);
+    const preferred = this.cfgRouterId || this.node.loopbackId();
+    if (preferred) return (this.rid = preferred);
     const ips = Object.values(this.node.ifaces).filter(i => i.ip).map(i => i.ip).sort(cmpIp);
     return (this.rid = ips[ips.length - 1] || "0.0.0.0");
   }
@@ -82,7 +83,7 @@ export class Bgp {
     this.timers = next.timers;
     for (const n of this.networks) if (!next.networks.some(x => x.cidr === n.cidr)) this._removePath(n.cidr, null);
     this.networks = next.networks;
-    for (const p of [...this.peers.values()]) if (next.peers.get(p.ip)?.remoteAs !== p.remoteAs) this._forget(p);
+    for (const p of [...this.peers.values()]) if (next.peers.get(p.ip)?.remoteAs !== p.remoteAs || next.peers.get(p.ip)?.updateSource !== p.updateSource) this._forget(p);
     for (const q of next.peers.values()) {
       const p = this.peers.get(q.ip);
       if (!p) { this.peers.set(q.ip, q); if (this.started) this._enable(q, 0); continue; }
@@ -138,14 +139,15 @@ export class Bgp {
   _retry(p, dt) { if (p.passive) return; this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
   _connect(p) {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
-    p.waitingForRoute = !this.node.route(p.ip, true);
+    const source = this.node.ifaces[p.updateSource];
+    p.waitingForRoute = !this.node.route(p.ip, true) || !!p.updateSource && (!source?.ip || !this.node.linkUp(source));
     if (p.waitingForRoute) {
       if (!p.cands.length) this._setState(p, "Active");
       this._retry(p, p.t.connect);
       return;
     }
     const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
-    c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data));
+    c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data), {address: source?.ip});
     if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect); return; }
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
     this._retry(p, p.t.connect);
@@ -341,7 +343,7 @@ export class Bgp {
     if (!p.ebgp && b.from !== null && !b.ebgp && this.peers.get(b.from) && !this.peers.get(b.from).ebgp) return null;   // iBGP to iBGP: no
     const r = this.node.route(p.ip, true);
     if (!r && (p.ebgp || !p.cur)) return null;
-    const mine = r ? this.node.ifaces[r.iface].ip : p.cur.conn.laddr;   // an iBGP session outlives a cable cut until the hold timer expires: what it was told stays announced, and bgpd keeps using the session's own address
+    const mine = r && !p.updateSource ? this.node.ifaces[r.iface].ip : p.cur.conn.laddr;   // an iBGP session outlives a cable cut until the hold timer expires: what it was told stays announced, and bgpd keeps using the session's own address
     const i = r && this.node.ifaces[r.iface];
     if (p.ebgp) {
       const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && inSubnet(b.nextHop, i.net, i.mask);

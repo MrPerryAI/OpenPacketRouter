@@ -41,7 +41,15 @@ export function freePortPair(spec, a, b, media) {
   if (nodeModelPorts(na).length || nodeModelPorts(nb).length) {
     const lines = na.kind !== "router" && nb.kind !== "router" ? LINE_MEDIA : [];   // a modem meets the provider with its line port
     for (const m of media ? [media] : [...lines, "copper", "fiber", "serial"]) {
-      const pa = freePort(spec, a, m), pb = freePort(spec, b, m);
+      const pick = (n, other) => {
+        if (n.model === "S2960" && other.kind === "router" && m === "copper") {
+          const used = cabledPorts(spec, n.name);
+          const uplink = nodeModelPorts(n).find(p => p.role === "uplink" && !used.includes(p.name));
+          if (uplink) return uplink.name;
+        }
+        return freePort(spec, n.name, m);
+      };
+      const pa = pick(na, nb), pb = pick(nb, na);
       if (pa && pb) return [pa, pb];
     }
     throw new Error(`${a} and ${b} have no free ${media || "matching"} ports left`);

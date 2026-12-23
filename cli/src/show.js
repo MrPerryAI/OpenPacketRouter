@@ -562,9 +562,10 @@ export const SHOWS = {
           clockRate: ifc?.["openpacketrouter:clock-rate"] ?? ser.clockRate ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
+      if (/^Loopback\d+$/.test(p)) { row.loopback = true; row.mac = null; }
       if (live.tunnel) row.tunnel = live.tunnel;
       if (isDialerName(p)) row.dialer = {mtu: ifc?.[DIALER]?.mtu ?? 1492};
-      if (!row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (!row.loopback && !row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
@@ -578,6 +579,7 @@ export const SHOWS = {
     });
     const text = rows.map(r => r.tunnel ? tunnelText(r) : [
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
+      ...(r.loopback ? ["  Loopback interface, no cable required"] : []),
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
       ...(r.dialer ? [`  MTU ${r.dialer.mtu} bytes`, "  Encapsulation PPP"] : []),
