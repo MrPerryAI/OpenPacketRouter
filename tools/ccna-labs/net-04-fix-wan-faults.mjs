@@ -1,10 +1,13 @@
 import {ping} from "./lib.mjs";
 
+const HOP_HINT = "Ping one hop further each time, and compare what each router shows with the plan.";
+
 export default {
   id: "net-04-fix-wan-faults",
   course: "NET",
   topic: "Troubleshooting",
   covers: ["wan-faults", "troubleshooting-methodology", "routing-tables-paths", "wan-technologies"],
+  faultFinding: true,
   title: "Restore a branch office WAN link",
   about: "A branch cannot reach headquarters or its server names. Four faults hide on the serial link address, the routes and the PC's DNS setting.",
   minutes: 45,
@@ -93,10 +96,10 @@ export default {
       ip name-server 10.70.2.53`,
   },
   practice: [
-    {type: "ping", task: 2, text: "The branch PC can reach the HQ end of the WAN", from: "BRPC", to: "10.70.12.2", hint: "Check the serial addresses and the branch default route."},
-    {type: "ping", task: 3, text: "The branch PC can reach the server", from: "BRPC", to: "10.70.2.53", hint: "HQ needs a route back to the branch."},
-    {type: "lookup", task: 4, text: "The branch PC can look up www.hq.test", from: "BRPC", name: "www.hq.test", hint: "Check which DNS server the PC asks."},
-    {type: "config", task: 2, text: "The wrong default route is gone", device: "BR", line: "ip route 0.0.0.0 0.0.0.0 10.70.12.3", absent: true, hint: "Remove the route to the address that is not HQ."},
+    {type: "ping", task: 2, text: "The branch PC can reach the HQ end of the WAN", from: "BRPC", to: "10.70.12.2", hint: HOP_HINT},
+    {type: "config", task: 2, text: "The branch PC can reach the HQ end of the WAN", device: "BR", line: "ip route 0.0.0.0 0.0.0.0 10.70.12.3", absent: true, hint: HOP_HINT},
+    {type: "ping", task: 3, text: "The branch PC can reach the server", from: "BRPC", to: "10.70.2.53", hint: "A ping needs a path there and a path back."},
+    {type: "lookup", task: 4, text: "The branch PC can look up www.hq.test", from: "BRPC", name: "www.hq.test", hint: "Test by address first, then by name, and compare the settings with the plan."},
   ],
   checks: [
     {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /IPv4 address 10\.70\.12\.2\/30/], says: "The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet."},

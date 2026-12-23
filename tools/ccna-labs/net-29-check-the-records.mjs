@@ -17,18 +17,31 @@ const off = range => `
    switchport access vlan 999
    shutdown`;
 
-const SAME = "Compare this with the port map, the policy and the change log.";
 const UNUSED = "interface fa0/2, fa0/6, fa0/7, fa0/8";
-const policy = (text, device, under, line, more = {}) => ({type: "config", task: 3, text, device, ...(under ? {under} : {}), line, exact: true, hint: SAME, ...more});
+const USED = "interface fa0/1, fa0/3, fa0/4, fa0/5, gi0/1";
+const PORTS = "SW1's ports are set as the policy says";
+const DEVICES = "Every computer and the printer has its recorded address and reaches the file server";
+const MANAGE = "R1 is managed as the policy says";
+const SAVED = "Both configurations are saved";
+const HINT = {
+  [PORTS]: "Go through every port with the port map, the policy and the change log.",
+  [DEVICES]: "Compare each device with the port map, and try the file server from each computer.",
+  [MANAGE]: "Read the policy and the change log beside R1's configuration.",
+  [SAVED]: "Save after your last change.",
+};
+const rule = (type, text, more) => ({type, task: text === SAVED ? 4 : 3, text, ...more, hint: HINT[text]});
+const line = (text, device, under, config, more = {}) => rule("config", text, {device, ...(under ? {under} : {}), line: config, exact: true, ...more});
 
 export default {
   id: "net-29-check-the-records",
   course: "NET",
   topic: "Network documentation",
   covers: ["evaluate-documentation", "diagrams-baselines", "device-security"],
+  faultFinding: true,
   title: "Check an office network against its records",
   about: "Compare a working network with its port map, policy and change log, and put right what does not match.",
   minutes: 35,
+  startNote: "Every device is cabled and configured. Some of it does not match the records.",
   goal: "Find every place where the network and the records disagree, correct the network, and save it.",
   scenario: `You look after the network of a small accounting office. Everything seems to work, and the yearly review is tomorrow. You have three records. Where an approved entry in the change log is newer than the port map, the change log wins.
 
@@ -158,23 +171,32 @@ export default {
        ip address 10.29.10.30 255.255.255.0`,
   },
   // One check for each rule, so that the list does not point at the port or device that breaks it.
+  // Few sentences with many tests behind each, so that the list does not point at the port or device that breaks a rule.
   practice: [
-    policy("Every port not in use is shut down", "SW1", UNUSED, "shutdown"),
-    policy("Every port not in use is in VLAN 999", "SW1", UNUSED, "switchport access vlan 999"),
-    policy("No port that is not in use has a description", "SW1", UNUSED, "description", {exact: false, absent: true}),
-    policy("Ben's port is named after his computer", "SW1", "interface fa0/5", "description BEN"),
-    {type: "ping", task: 3, text: "Ben can still reach the file server", from: "BEN", to: "10.29.10.10", hint: "Ben's cable is where the change log says it is."},
-    {type: "address", task: 3, text: "The printer has the recorded address", device: "PRINTER", port: "fa0", address: "10.29.10.30/24", hint: SAME},
-    policy("R1 has no account the policy does not allow", "R1", null, "username vendor", {exact: false, absent: true}),
-    {type: "connect", task: 3, text: "R1 can still be managed over SSH", from: "FILES", to: "10.29.10.1", port: 22, hint: "The policy still needs a way to manage R1."},
-    {type: "connect", task: 3, text: "R1 accepts no other way in", from: "FILES", to: "10.29.10.1", port: 23, reach: false, hint: SAME},
-    {type: "saved", task: 4, text: "R1's configuration is saved", device: "R1", hint: "Save after your last change."},
-    {type: "saved", task: 4, text: "SW1's configuration is saved", device: "SW1", hint: "Save after your last change."},
+    ...["shutdown", "switchport access vlan 999"].map(config => line(PORTS, "SW1", UNUSED, config)),
+    line(PORTS, "SW1", UNUSED, "description", {exact: false, absent: true}),
+    line(PORTS, "SW1", USED, "shutdown", {absent: true}),
+    ...[1, 3, 4, 5].map(n => rule("access", PORTS, {device: "SW1", port: `fa0/${n}`, vlan: 10, set: true})),
+    rule("access", PORTS, {device: "SW1", port: "gi0/1", vlan: 10, set: true}),
+    ...[["fa0/1", "ANNA"], ["fa0/3", "PRINTER"], ["fa0/4", "FILES"], ["fa0/5", "BEN"], ["gi0/1", "R1"]].map(([p, name]) => line(PORTS, "SW1", `interface ${p}`, `description ${name}`)),
+    ...Object.entries(PCS).flatMap(([name, last]) => [
+      rule("address", DEVICES, {device: name, port: name === "FILES" ? "gi0" : "fa0", address: `10.29.10.${last}/24`}),
+      line(DEVICES, name, null, "ip default-gateway 10.29.10.1"),
+      ...(name === "FILES" ? [] : [rule("ping", DEVICES, {from: name, to: "10.29.10.10"})]),
+    ]),
+    rule("address", DEVICES, {device: "R1", port: "g0/0", address: "10.29.10.1/24"}),
+    line(MANAGE, "R1", null, "username vendor", {exact: false, absent: true}),
+    line(MANAGE, "R1", null, "username admin", {exact: false}),
+    line(MANAGE, "R1", "line vty 0 4", "login local"),
+    rule("connect", MANAGE, {from: "FILES", to: "10.29.10.1", port: 22}),
+    rule("connect", MANAGE, {from: "FILES", to: "10.29.10.1", port: 23, reach: false}),
+    rule("saved", SAVED, {device: "R1"}),
+    rule("saved", SAVED, {device: "SW1"}),
   ],
   checks: [
-    {device: "SW1", command: "show vlan brief", expect: [/10\s+OFFICE\s+active\s+Fa0\/1, Fa0\/3, Fa0\/4, Fa0\/5, Gi0\/1\s*$/m, /999\s+UNUSED\s+active\s+Fa0\/2, Fa0\/6, Fa0\/7, Fa0\/8/], says: "The ports in use are in VLAN 10 and all the others are in VLAN 999."},
-    {device: "SW1", command: "show interfaces description", expect: [/Fa0\/2\s+administratively down\s+down\s*$/m, /Fa0\/5\s+up\s+up\s+BEN/, /Fa0\/6\s+administratively down\s+down\s*$/m], says: "Each port in use is named after its device. The others are shut down and have no name."},
-    {device: "PRINTER", command: "show ip interface brief", expect: /10\.29\.10\.30/, says: "The printer has the address in the port map."},
+    {device: "SW1", command: "show vlan brief", expect: [/10\s+OFFICE\s+active\s+Fa0\/1, Fa0\/3, Fa0\/4, Fa0\/5, Gi0\/1\s*$/m, /999\s+UNUSED\s+active\s+Fa0\/2, Fa0\/6, Fa0\/7, Fa0\/8/], says: "Each port is in the VLAN the policy and the approved changes call for."},
+    {device: "SW1", command: "show interfaces description", expect: [/Fa0\/2\s+administratively down\s+down\s*$/m, /Fa0\/5\s+up\s+up\s+BEN/, /Fa0\/6\s+administratively down\s+down\s*$/m], says: "Each port is up or shut down, and named or not, as the policy says."},
+    ...["ANNA", "BEN", "PRINTER"].map(device => ({device, command: "show ip interface brief", expect: new RegExp(`10\\.29\\.10\\.${PCS[device]}\\b`), says: `${device} has the address in the port map.`})),
     {device: "R1", command: "show running-config", expect: /username admin /, reject: /username vendor/, says: "The account list meets the policy.", sample: false},
     {device: "R1", command: "show running-config", expect: /transport input ssh/, reject: /transport input (all|telnet)/, says: "The remote lines meet the policy.", sample: false},
     {device: "R1", command: "show startup-config", expect: /transport input ssh/, reject: /username vendor|transport input all/, says: "The saved configuration is the corrected one.", sample: false},

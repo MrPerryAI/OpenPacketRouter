@@ -61,7 +61,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Check an office network against its records** in the Lab list, or open `examples/net-29-check-the-records/net-29-check-the-records.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Check an office network against its records** in the Lab list, or open `examples/net-29-check-the-records/net-29-check-the-records.opr` with Open project. Every device is cabled and configured. Some of it does not match the records.
 
 ## Run it from a terminal
 
@@ -82,56 +82,41 @@ node cli/bin/opr-cli.mjs examples/net-29-check-the-records/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 SW1> enable
 SW1> show vlan brief
 ```
 
-You should see: The ports in use are in VLAN 10 and all the others are in VLAN 999.
-
-```text
-VLAN  Name                Status  Access ports
-1     default             active  -
-10    OFFICE              active  Fa0/1, Fa0/3, Fa0/4, Fa0/5, Gi0/1
-999   UNUSED              active  Fa0/2, Fa0/6, Fa0/7, Fa0/8
-1002  fddi-default        active  -
-1003  token-ring-default  active  -
-1004  fddinet-default     active  -
-1005  trnet-default       active  -
-```
+You should see: Each port is in the VLAN the policy and the approved changes call for.
 
 ```console
 SW1> show interfaces description
 ```
 
-You should see: Each port in use is named after its device. The others are shut down and have no name.
+You should see: Each port is up or shut down, and named or not, as the policy says.
 
-```text
-Interface  Status                 Protocol  Description
-Fa0/1      up                     up        ANNA
-Fa0/2      administratively down  down
-Fa0/3      up                     up        PRINTER
-Fa0/4      up                     up        FILES
-Fa0/5      up                     up        BEN
-Fa0/6      administratively down  down
-Fa0/7      administratively down  down
-Fa0/8      administratively down  down
-Gi0/1      up                     up        R1
+```console
+ANNA> enable
+ANNA> show ip interface brief
 ```
+
+You should see: ANNA has the address in the port map.
+
+```console
+BEN> enable
+BEN> show ip interface brief
+```
+
+You should see: BEN has the address in the port map.
 
 ```console
 PRINTER> enable
 PRINTER> show ip interface brief
 ```
 
-You should see: The printer has the address in the port map.
-
-```text
-Interface  Address         Method  Admin  Link
-Fa0        10.29.10.30/24  manual  up     up
-```
+You should see: PRINTER has the address in the port map.
 
 ```console
 R1> enable

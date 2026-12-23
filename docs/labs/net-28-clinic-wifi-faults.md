@@ -60,7 +60,7 @@ node cli/bin/opr-cli.mjs examples/net-28-clinic-wifi-faults/spec.json DEVICE
 2. **Compare the access points with the plan.** Run **show wlan** and **show wlan clients** on AP1 and AP2, and `show power inline` and `show vlan brief` on SW1. An access point that does not answer at all is also a finding.
 3. **Fix the reception laptop.** Get LT1 onto Clinic. The access points already use the new passphrase.
 4. **Fix the exam room laptop.** LT2 sits where it always has. Find why it no longer hears the network and correct the cause.
-   Hint: Compare what AP1 reports about itself with where LT2 is on the map. Type `wlan ?` on AP1.
+   Hint: Compare what AP1 reports about itself with where LT2 is on the map. Select AP1 on the map to see how far it reaches, and type `wlan ?` on AP1.
 5. **Fix the treatment room.** Get AP2 running and LT3 onto the records server. There is more than one thing wrong here, and the second shows only after you fix the first.
    Hint: Follow the path from the laptop: access point, its power, its switch port.
 6. **Confirm and close.** Ping RECORDS (10.28.10.10) from all three laptops. Check that both access points still require the new passphrase. For each ticket, write one sentence: what the user saw, the cause, and the fix.
@@ -69,7 +69,7 @@ node cli/bin/opr-cli.mjs examples/net-28-clinic-wifi-faults/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 SW1> enable
@@ -77,20 +77,6 @@ SW1> show power inline
 ```
 
 You should see: Both access points have power.
-
-```text
-Available 67.0 W, used 30.8 W, remaining 36.2 W
-
-Port   Setting  Power  Watts  Device        Class  Max
-Fa0/1  auto     on     15.4   Access point  3      30.0
-Fa0/2  auto     on     15.4   Access point  3      30.0
-Fa0/3  auto     off    0.0    -             -      30.0
-Fa0/4  auto     off    0.0    -             -      30.0
-Fa0/5  auto     off    0.0    -             -      30.0
-Fa0/6  auto     off    0.0    -             -      30.0
-Fa0/7  auto     off    0.0    -             -      30.0
-Fa0/8  auto     off    0.0    -             -      30.0
-```
 
 ```console
 AP1> enable

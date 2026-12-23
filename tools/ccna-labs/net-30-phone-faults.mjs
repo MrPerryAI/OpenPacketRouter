@@ -26,11 +26,16 @@ const ephone = (n, mac) => `
    mac-address ${mac}
    button 1:${n}`;
 
+const PHONES = "Every phone is powered by the switch and set up as the plan says";
+const PHONE_PORTS = "interface fa0/1, fa0/2, fa0/3";
+const phoneRule = (task, check) => ({...check, task, text: PHONES, hint: "Follow each phone from its switch port to the router, and compare each step with the plan."});
+
 export default {
   id: "net-30-phone-faults",
   course: "NET",
   topic: "Voice over IP faults",
   covers: ["unified-communications", "poe-and-vlans", "troubleshooting-methodology"],
+  faultFinding: true,
   title: "Get a restaurant's phones working",
   about: "Three IP phones cannot make calls. Follow each one from power to line number and fix what stops it.",
   minutes: 40,
@@ -101,7 +106,7 @@ export default {
     {title: "Power and VLAN", text: "Fix the phones that are dark or have no address. No power adapters are available, so the switch must power them.", hint: "Compare each phone's switch port with one that gets further."},
     {title: "Call manager", text: "With addresses in place, find why no phone registers.", hint: "**show phone** says which call manager address the phone was given. Compare it with `telephony-service` on R1."},
     {title: "Line numbers", text: "Run `show ephone` on R1. Make sure every phone has its number.", hint: "R1 knows a phone only by its MAC address."},
-    {title: "Test the calls", text: "From FRONT call 1002 and answer on OFFICE, then hang up. Do the same with 1003 and KITCHEN. In the Phone tab of each phone, or with `call`, `answer` and `hangup` at its console."},
+    {title: "Test the calls", text: "From FRONT call 1002 and answer on OFFICE, then hang up. Do the same with 1003 and KITCHEN, then call 1001 from KITCHEN. In the Phone tab of each phone, or with `call`, `answer` and `hangup` at its console."},
   ],
   answer: {
     SW1: `
@@ -117,16 +122,17 @@ export default {
        mac-address ${dotted("KITCHEN")}`,
   },
   practice: [
-    ...["FRONT", "OFFICE"].map(name => ({type: "address", task: 2, text: `The ${name === "FRONT" ? "front desk" : "office"} phone has an address`, device: name, dhcp: true, hint: "Is it powered, and does its port carry the voice VLAN the router serves?"})),
-    {type: "config", task: 2, text: "SW1 has not been told to keep a phone port without power", device: "SW1", under: "interface fa0/1, fa0/2, fa0/3", line: "power inline never", absent: true, exact: true, hint: "Power for the phones comes from the switch."},
-    {type: "config", task: 2, text: "Every phone port carries the voice VLAN in the plan", device: "SW1", under: "interface fa0/1, fa0/2, fa0/3", line: "switchport voice vlan 20", exact: true, hint: "A phone that works in the wrong VLAN is still in the wrong VLAN."},
-    {type: "config", task: 3, text: "The voice pool gives phones the call manager in the plan", device: "R1", under: "ip dhcp pool VOICE", line: "option 150 ip 10.30.20.1", exact: true, hint: "Phones are told where to register when they get an address."},
-    {type: "call", task: 5, text: "The front desk can call the office", from: "FRONT", to: "OFFICE", hint: "Both phones have to be registered with a line number."},
-    {type: "call", task: 4, text: "The front desk can call the kitchen", from: "FRONT", to: "KITCHEN", hint: "Both phones have to be registered with a line number."},
-    {type: "call", task: 5, text: "The kitchen can call the office", from: "KITCHEN", to: "OFFICE", hint: "Both phones have to be registered with a line number."},
+    ...["FRONT", "OFFICE", "KITCHEN"].map(device => phoneRule(2, {type: "address", device, dhcp: true})),
+    phoneRule(2, {type: "config", device: "SW1", under: PHONE_PORTS, line: "power inline never", absent: true, exact: true}),
+    ...["switchport voice vlan 20", "switchport access vlan 10"].map(line => phoneRule(2, {type: "config", device: "SW1", under: PHONE_PORTS, line, exact: true})),
+    phoneRule(3, {type: "config", device: "R1", under: "ip dhcp pool VOICE", line: "option 150 ip 10.30.20.1", exact: true}),
+    ...["range 10.30.10.1 10.30.10.254", "default-router 10.30.10.1"].map(line => phoneRule(3, {type: "config", device: "R1", under: "ip dhcp pool DATA", line, exact: true})),
+    phoneRule(3, {type: "config", device: "R1", under: "interface GigabitEthernet0/0.10", line: "ip address 10.30.10.1 255.255.255.0", exact: true}),
+    ...[[4, "FRONT", "OFFICE", "The front desk can call the office on 1002", "1002"], [4, "FRONT", "KITCHEN", "The front desk can call the kitchen on 1003", "1003"], [5, "KITCHEN", "FRONT", "The kitchen can call the front desk on 1001", "1001"]]
+      .map(([task, from, to, text, number]) => ({type: "call", task, text, from, to, number, hint: "A call needs both phones registered, each with its number."})),
   ],
   checks: [
-    {device: "R1", command: "show ephone", wait: 90, expect: [/1001[^\n]*/, /1002/, /1003/], reject: /not registered|Line: none|No ephone entry/, says: "All three phones are registered, each with its number."},
+    {device: "R1", command: "show ephone", wait: 90, expect: [/1001[^\n]*/, /1002/, /1003/], reject: /not registered|Line: none|No ephone entry/, says: "All three phones are registered, each with its number.", sample: false},
     {device: "FRONT", command: "call 1002", expect: /Calling 1002/, says: "The front desk is calling the office."},
     {device: "OFFICE", command: "answer", expect: /Connected to 1001/, says: "The office takes the call."},
     {device: "FRONT", command: "hangup", wait: 5, expect: /You hung up/, says: "The call ends."},

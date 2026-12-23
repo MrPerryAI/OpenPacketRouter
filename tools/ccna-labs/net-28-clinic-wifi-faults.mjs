@@ -19,11 +19,15 @@ const apSettings = channel => `
   wlan channel ${channel}
   wlan security wpa2-psk ${PASS}`;
 
+const PLAN = "The wireless network and the switch still follow the plan";
+const PLAN_HINT = "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.";
+
 export default {
   id: "net-28-clinic-wifi-faults",
   course: "NET",
   topic: "Wireless faults",
   covers: ["connectivity-faults", "basic-wireless", "wireless-security-setup", "wireless-characteristics"],
+  faultFinding: true,
   title: "Fix the Wi-Fi in a vet clinic",
   about: "Three laptops have stopped reaching the patient records. Find the wireless and wired causes and fix them.",
   minutes: 35,
@@ -96,7 +100,7 @@ export default {
     {title: "Take each ticket", text: "Press +60 s below the map so the switch ports are carrying traffic. Then on each laptop run **show wifi**, then **show ip interface brief**. Note for each one whether it has joined a network, and whether it has an address. These are two different questions.", hint: "No network in range, a refused passphrase and a missing address point to different causes."},
     {title: "Compare the access points with the plan", text: "Run **show wlan** and **show wlan clients** on AP1 and AP2, and `show power inline` and `show vlan brief` on SW1. An access point that does not answer at all is also a finding."},
     {title: "Fix the reception laptop", text: "Get LT1 onto Clinic. The access points already use the new passphrase."},
-    {title: "Fix the exam room laptop", text: "LT2 sits where it always has. Find why it no longer hears the network and correct the cause.", hint: "Compare what AP1 reports about itself with where LT2 is on the map. Type `wlan ?` on AP1."},
+    {title: "Fix the exam room laptop", text: "LT2 sits where it always has. Find why it no longer hears the network and correct the cause.", hint: "Compare what AP1 reports about itself with where LT2 is on the map. Select AP1 on the map to see how far it reaches, and type `wlan ?` on AP1."},
     {title: "Fix the treatment room", text: "Get AP2 running and LT3 onto the records server. There is more than one thing wrong here, and the second shows only after you fix the first.", hint: "Follow the path from the laptop: access point, its power, its switch port."},
     {title: "Confirm and close", text: "Ping RECORDS (10.28.10.10) from all three laptops. Check that both access points still require the new passphrase. For each ticket, write one sentence: what the user saw, the cause, and the fix."},
   ],
@@ -111,10 +115,13 @@ export default {
       wifi ssid Clinic psk ${PASS}`,
   },
   practice: [
-    {type: "ping", task: 3, text: "The reception laptop reaches the records server", from: "LT1", to: "10.28.10.10", hint: "What does show wifi on LT1 say about the network it chose?"},
-    {type: "ping", task: 4, text: "The exam room laptop reaches the records server", from: "LT2", to: "10.28.10.10", hint: "A network that cannot be heard is a matter of distance and signal."},
-    {type: "ping", task: 5, text: "The treatment room laptop reaches the records server", from: "LT3", to: "10.28.10.10", hint: "Joining a network and getting an address are separate steps. Check both."},
-    ...["AP1", "AP2"].map(device => ({type: "config", task: 6, text: `${device} still requires the new passphrase`, device, line: `wlan security wpa2-psk ${PASS}`, exact: true, hint: "Do not open the network or go back to an old passphrase."})),
+    ...[["LT1", 3, "The reception laptop", "Check what the laptop says about its network and its address."], ["LT2", 4, "The exam room laptop", "Select an access point on the map to see how far it reaches."], ["LT3", 5, "The treatment room laptop", "Joining a network and getting an address are separate steps. Check both."]].flatMap(([device, task, who, hint]) => [
+      {type: "ping", task, text: `${who} reaches the records server`, from: device, to: "10.28.10.10", hint},
+      {type: "address", task, text: `${who} reaches the records server`, device, dhcp: true, hint},
+    ]),
+    ...["AP1", "AP2"].flatMap(device => [`wlan ssid Clinic`, `wlan security wpa2-psk ${PASS}`, `wlan channel ${device === "AP1" ? 1 : 11}`].map(line => ({type: "config", task: 6, text: PLAN, device, line, exact: true, hint: PLAN_HINT}))),
+    {type: "config", task: 6, text: PLAN, device: "AP2", line: "wlan range", absent: true, hint: PLAN_HINT},
+    ...["fa0/1", "fa0/3", "gi0/1"].map(port => ({type: "access", task: 6, text: PLAN, device: "SW1", port, vlan: 10, set: true, hint: PLAN_HINT})),
   ],
   checks: [
     {device: "SW1", command: "show power inline", wait: 45, expect: [/Fa0\/1\s+\S+\s+on/, /Fa0\/2\s+\S+\s+on/], says: "Both access points have power."},

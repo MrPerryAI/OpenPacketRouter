@@ -2,7 +2,7 @@
 // (cli/src/checks.js); they are stored in the project under `checks`. A project without checks shows nothing here.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, set, setChecks, specJson, cliState} from "../store.js";
-import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
+import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, mergeRows, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
 import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../checkEdit.js";
 import {radioLayout} from "../wireless.js";
 
@@ -26,9 +26,9 @@ export function Checks() {
   const key = `${S.project} ${listText}`;
   const current = run?.key === key ? run : null;
   const changed = current && (current.spec !== S.spec || current.cut !== S.cut);
-  const rows = current?.results ?? (Array.isArray(list) ? list.slice(0, MAX_CHECKS).map((c, i) => ({
+  const rows = mergeRows(Array.isArray(list) ? list : [], current?.results ?? (Array.isArray(list) ? list.slice(0, MAX_CHECKS).map((c, i) => ({
     text: typeof c?.text === "string" && c.text ? c.text.slice(0, 200) : `Check ${i + 1}`, hint: typeof c?.hint === "string" ? c.hint.slice(0, 500) : "",
-  })) : []);
+  })) : []));
   const check = async () => {
     if (busy) return;
     setBusy(true);
@@ -183,6 +183,7 @@ function Editor({S}) {
             </select></label>
             {Object.hasOwn(CHECK_KINDS, d.type) && CHECK_KINDS[d.type].fields.map(f => <Field key={`${d.type}-${f.key}`} field={f} draft={d} spec={S.spec} id={`check${d.id}`} change={patch => change(d.id, patch)} />)}
             <label>Hint (optional)<input value={d.hint ?? ""} maxLength={500} onChange={e => change(d.id, {hint: e.target.value})} /></label>
+            <label className="check-flag"><input type="checkbox" checked={d.quiet === true} onChange={e => change(d.id, {quiet: e.target.checked})} /> Show only whether it is done. Checks with the same sentence make one line.</label>
           </div>
         </details>
         {results[d.id] && <p className="check-tried" data-status={results[d.id].status}><Result result={results[d.id]} /></p>}

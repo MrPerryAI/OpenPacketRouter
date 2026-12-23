@@ -43,7 +43,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Protect an office server with two firewalls** in the Lab list, or open `examples/net-31-office-server-firewalls/net-31-office-server-firewalls.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Protect an office server with two firewalls** in the Lab list, or open `examples/net-31-office-server-firewalls/net-31-office-server-firewalls.opr` with Open project. Every device is cabled and configured, but nothing yet protects the server.
 
 ## Run it from a terminal
 
@@ -102,22 +102,6 @@ FW> show firewall policy
 ```
 
 You should see: From outside, only the web page is permitted.
-
-```text
-Mode: stateful (replies to permitted connections pass by themselves)
-Zone outside: GigabitEthernet0/1
-Zone inside: GigabitEthernet0/2
-
-From inside to outside
-  10  permit ip any any
-  anything else: dropped
-
-From outside to inside
-  10  permit tcp any 10.31.1.10:80
-  anything else: dropped
-
-Permitted 0, dropped 0 (no rule permits it 0, interface in no zone 0, not part of a known connection 0, blocked source 0)
-```
 
 ```console
 OUTSIDE> enable

@@ -57,7 +57,7 @@ node cli/bin/opr-cli.mjs examples/net-02-fix-address-faults/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 USER> enable
@@ -66,15 +66,6 @@ USER> ipconfig
 
 You should see: USER's default gateway is the router's LAN address.
 
-```text
-IP configuration for USER
-
-Adapter FastEthernet0
-  IPv4 address ..... 10.60.1.10
-  Subnet mask ...... 255.255.255.0
-  Default gateway .. 10.60.1.1
-```
-
 ```console
 R1> enable
 R1> show ip interface brief
@@ -82,26 +73,11 @@ R1> show ip interface brief
 
 You should see: Gi0/1 is up with its address.
 
-```text
-Interface  Address       Method  Admin  Link  Protocol
-Gi0/0      10.60.1.1/24  manual  up     up    up
-Gi0/1      10.60.2.1/24  manual  up     up    up
-Se0/1/0    -             none    down   down  down
-Se0/1/1    -             none    down   down  down
-```
-
 ```console
 R1> show ip route
 ```
 
 You should see: The connected route for the server subnet is a /24.
-
-```text
-Legend: C = connected network, S = static route
-
-C  10.60.1.0/24 on GigabitEthernet0/0 (directly connected)
-C  10.60.2.0/24 on GigabitEthernet0/1 (directly connected)
-```
 
 ```console
 USER> ping 10.60.2.200

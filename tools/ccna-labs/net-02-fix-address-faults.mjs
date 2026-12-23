@@ -1,10 +1,13 @@
 import {ping} from "./lib.mjs";
 
+const USER_HINT = "Work outward from USER one hop at a time, and compare what each device says with the plan.";
+
 export default {
   id: "net-02-fix-address-faults",
   course: "NET",
   topic: "Troubleshooting",
   covers: ["troubleshooting-methodology", "connectivity-faults", "addressing-schemes", "cli-tools"],
+  faultFinding: true,
   title: "Find three addressing faults",
   about: "A user cannot reach a file server. Work from the PC to the server and fix each fault you find.",
   minutes: 40,
@@ -68,8 +71,8 @@ export default {
       ip default-gateway 10.60.1.1`,
   },
   practice: [
-    {type: "port", task: 3, text: "R1's port to the server is up", device: "R1", port: "g0/1", state: "up", hint: "Look for a port that is turned off."},
-    {type: "ping", task: 5, text: "USER can reach the file server", from: "USER", to: "10.60.2.200", hint: "Compare the mask on the router with the server's address, and USER's gateway with the router's address."},
+    {type: "port", task: 3, text: "USER can reach the file server", device: "R1", port: "g0/1", state: "up", hint: USER_HINT},
+    {type: "ping", task: 5, text: "USER can reach the file server", from: "USER", to: "10.60.2.200", hint: USER_HINT},
     {type: "ping", task: 5, text: "The file server can reach USER", from: "FILES", to: "10.60.1.10", hint: "Replies need a working path too."},
   ],
   checks: [

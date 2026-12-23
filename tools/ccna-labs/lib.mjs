@@ -54,7 +54,8 @@ export function startSpec(def) {
     // It also writes down every MAC address; a lab leaves them out, so that they follow the order of its devices (engine/src/macs.js).
     base.nodes = done.nodes.map(({startupConfig, macs, ...n}) => n); base.links = done.links;
   }
-  if (def.practice) base.checks = structuredClone(def.practice);   // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js)
+  // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js). In a fault-finding lab they say only done or not yet.
+  if (def.practice) base.checks = structuredClone(def.practice).map(c => def.faultFinding ? {...c, quiet: true} : c);
   starts.set(def, base);
   return structuredClone(base);
 }

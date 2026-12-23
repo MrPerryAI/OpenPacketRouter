@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- **Check my work** in the fault-finding labs says only whether each thing works, without what it saw, so it does not give the faults away; it also fails when something that worked has been broken. Their guides no longer print the finished output. A teacher can set the same on a check, and a phone call check can require a line number.
 - Four new labs: [fix the Wi-Fi in a vet clinic](docs/labs/net-28-clinic-wifi-faults.md), [check an office network against its records](docs/labs/net-29-check-the-records.md), [get a restaurant's phones working](docs/labs/net-30-phone-faults.md) and [protect an office server with two firewalls](docs/labs/net-31-office-server-firewalls.md).
 - Fixed: `show wifi` no longer lists a channel and access point address for a network the laptop is out of range of.
 - IoT and industrial devices: a smart lamp, door lock, motion sensor, temperature sensor and camera (cabled or Wi-Fi) that speak MQTT to a broker on a server or router, with rules such as "when movement is detected, switch the lamp on"; a PLC with an operator panel over Modbus TCP, which has no sign-in. Each has a **Device** tab. PCs take `mosquitto_pub`, `mosquitto_sub` and `modbus`, and **Check my work** can test a device's state and a topic's last message. MQTT is compared with mosquitto, Modbus with libmodbus and pymodbus. New labs: [an IoT network with a rule](docs/labs/net-24-iot.md) and [protect a PLC](docs/labs/net-25-plant-network.md).

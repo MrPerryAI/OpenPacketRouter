@@ -61,7 +61,7 @@ node cli/bin/opr-cli.mjs examples/net-04-fix-wan-faults/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 HQ> enable
@@ -70,19 +70,6 @@ HQ> show interfaces s0/1/0
 
 You should see: The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet.
 
-```text
-Serial0/1/0 is up, line protocol is up
-  Serial line, point-to-point: no MAC address, no ARP
-  Frames on the cable: 0 sent, 0 received
-  30 second input rate 0 bits/sec, 0 packets/sec
-  30 second output rate 0 bits/sec, 0 packets/sec
-  0 packets input, 0 bytes, 0 input drops
-  0 input errors, 0 CRC, 0 runts, 0 giants
-  0 packets output, 0 bytes, 0 output drops
-  IPv4 address 10.70.12.2/30
-  Encapsulation HDLC, no clock rate set
-```
-
 ```console
 BR> enable
 BR> show ip route
@@ -90,27 +77,11 @@ BR> show ip route
 
 You should see: BR's default route uses HQ as the next hop.
 
-```text
-Legend: C = connected network, S = static route
-
-C  10.70.1.0/24 on GigabitEthernet0/0 (directly connected)
-C  10.70.12.0/30 on Serial0/1/0 (directly connected)
-S  0.0.0.0/0 via 10.70.12.2, out Serial0/1/0
-```
-
 ```console
 HQ> show ip route
 ```
 
 You should see: HQ has a route to the branch LAN.
-
-```text
-Legend: C = connected network, S = static route
-
-C  10.70.2.0/24 on GigabitEthernet0/0 (directly connected)
-C  10.70.12.0/30 on Serial0/1/0 (directly connected)
-S  10.70.1.0/24 via 10.70.12.1, out Serial0/1/0
-```
 
 ```console
 BRPC> enable
@@ -130,12 +101,6 @@ BRPC> nslookup www.hq.test
 ```
 
 You should see: The name resolves through the headquarters DNS server.
-
-```text
-Server:  10.70.2.53
-Name:    www.hq.test
-Address: 10.70.2.53
-```
 
 ## If a check fails
 

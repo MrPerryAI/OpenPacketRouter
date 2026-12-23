@@ -156,74 +156,138 @@
  "checks": [
   {
    "type": "address",
-   "task": 2,
-   "text": "The front desk phone has an address",
    "device": "FRONT",
    "dhcp": true,
-   "hint": "Is it powered, and does its port carry the voice VLAN the router serves?"
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
    "type": "address",
-   "task": 2,
-   "text": "The office phone has an address",
    "device": "OFFICE",
    "dhcp": true,
-   "hint": "Is it powered, and does its port carry the voice VLAN the router serves?"
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "device": "KITCHEN",
+   "dhcp": true,
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
    "type": "config",
-   "task": 2,
-   "text": "SW1 has not been told to keep a phone port without power",
    "device": "SW1",
    "under": "interface fa0/1, fa0/2, fa0/3",
    "line": "power inline never",
    "absent": true,
    "exact": true,
-   "hint": "Power for the phones comes from the switch."
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
    "type": "config",
-   "task": 2,
-   "text": "Every phone port carries the voice VLAN in the plan",
    "device": "SW1",
    "under": "interface fa0/1, fa0/2, fa0/3",
    "line": "switchport voice vlan 20",
    "exact": true,
-   "hint": "A phone that works in the wrong VLAN is still in the wrong VLAN."
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
    "type": "config",
-   "task": 3,
-   "text": "The voice pool gives phones the call manager in the plan",
+   "device": "SW1",
+   "under": "interface fa0/1, fa0/2, fa0/3",
+   "line": "switchport access vlan 10",
+   "exact": true,
+   "task": 2,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "config",
    "device": "R1",
    "under": "ip dhcp pool VOICE",
    "line": "option 150 ip 10.30.20.1",
    "exact": true,
-   "hint": "Phones are told where to register when they get an address."
+   "task": 3,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
-   "type": "call",
-   "task": 5,
-   "text": "The front desk can call the office",
-   "from": "FRONT",
-   "to": "OFFICE",
-   "hint": "Both phones have to be registered with a line number."
+   "type": "config",
+   "device": "R1",
+   "under": "ip dhcp pool DATA",
+   "line": "range 10.30.10.1 10.30.10.254",
+   "exact": true,
+   "task": 3,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "device": "R1",
+   "under": "ip dhcp pool DATA",
+   "line": "default-router 10.30.10.1",
+   "exact": true,
+   "task": 3,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "device": "R1",
+   "under": "interface GigabitEthernet0/0.10",
+   "line": "ip address 10.30.10.1 255.255.255.0",
+   "exact": true,
+   "task": 3,
+   "text": "Every phone is powered by the switch and set up as the plan says",
+   "hint": "Follow each phone from its switch port to the router, and compare each step with the plan.",
+   "quiet": true
   },
   {
    "type": "call",
    "task": 4,
-   "text": "The front desk can call the kitchen",
+   "text": "The front desk can call the office on 1002",
+   "from": "FRONT",
+   "to": "OFFICE",
+   "number": "1002",
+   "hint": "A call needs both phones registered, each with its number.",
+   "quiet": true
+  },
+  {
+   "type": "call",
+   "task": 4,
+   "text": "The front desk can call the kitchen on 1003",
    "from": "FRONT",
    "to": "KITCHEN",
-   "hint": "Both phones have to be registered with a line number."
+   "number": "1003",
+   "hint": "A call needs both phones registered, each with its number.",
+   "quiet": true
   },
   {
    "type": "call",
    "task": 5,
-   "text": "The kitchen can call the office",
+   "text": "The kitchen can call the front desk on 1001",
    "from": "KITCHEN",
-   "to": "OFFICE",
-   "hint": "Both phones have to be registered with a line number."
+   "to": "FRONT",
+   "number": "1001",
+   "hint": "A call needs both phones registered, each with its number.",
+   "quiet": true
   }
  ]
 }

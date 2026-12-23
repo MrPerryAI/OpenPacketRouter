@@ -56,13 +56,13 @@ node cli/bin/opr-cli.mjs examples/net-30-phone-faults/spec.json DEVICE
    Hint: **show phone** says which call manager address the phone was given. Compare it with `telephony-service` on R1.
 4. **Line numbers.** Run `show ephone` on R1. Make sure every phone has its number.
    Hint: R1 knows a phone only by its MAC address.
-5. **Test the calls.** From FRONT call 1002 and answer on OFFICE, then hang up. Do the same with 1003 and KITCHEN. In the Phone tab of each phone, or with `call`, `answer` and `hangup` at its console.
+5. **Test the calls.** From FRONT call 1002 and answer on OFFICE, then hang up. Do the same with 1003 and KITCHEN, then call 1001 from KITCHEN. In the Phone tab of each phone, or with `call`, `answer` and `hangup` at its console.
 
 ## Check your work
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 R1> enable
@@ -71,26 +71,12 @@ R1> show ephone
 
 You should see: All three phones are registered, each with its number.
 
-```text
-Call manager at 10.30.20.1 port 2000
-ephone 1  0200.0000.000d  registered
-  Line: 1001  Name: FRONT  Address: 10.30.20.2  Call: idle
-ephone 2  0200.0000.000f  registered
-  Line: 1002  Name: OFFICE  Address: 10.30.20.3  Call: idle
-ephone 3  0200.0000.0011  registered
-  Line: 1003  Name: KITCHEN  Address: 10.30.20.4  Call: idle
-```
-
 ```console
 FRONT> enable
 FRONT> call 1002
 ```
 
 You should see: The front desk is calling the office.
-
-```text
-Calling 1002
-```
 
 ```console
 OFFICE> enable
@@ -99,33 +85,17 @@ OFFICE> answer
 
 You should see: The office takes the call.
 
-```text
-Connected to 1001, 1 s, 5 voice packets received
-```
-
 ```console
 FRONT> hangup
 ```
 
 You should see: The call ends.
 
-```text
-No call
-Last call: 1002, You hung up after 6 s
-  Voice received 30 of 30 packets, loss 0 %, delay 2.1 ms, jitter 0 ms
-```
-
 ```console
 FRONT> call 1003
 ```
 
 You should see: The front desk is calling the kitchen.
-
-```text
-Calling 1003
-Last call: 1002, You hung up after 6 s
-  Voice received 30 of 30 packets, loss 0 %, delay 2.1 ms, jitter 0 ms
-```
 
 ```console
 KITCHEN> enable
@@ -134,21 +104,11 @@ KITCHEN> answer
 
 You should see: The new kitchen handset takes the call.
 
-```text
-Connected to 1001, 1 s, 5 voice packets received
-```
-
 ```console
 KITCHEN> hangup
 ```
 
 You should see: The call ends.
-
-```text
-No call
-Last call: 1001, You hung up after 6 s
-  Voice received 30 of 30 packets, loss 0 %, delay 2.1 ms, jitter 0 ms
-```
 
 ## If a check fails
 

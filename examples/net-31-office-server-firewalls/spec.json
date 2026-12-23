@@ -170,12 +170,68 @@
    "hint": "A refusal still means the traffic got through. Which rule from outside lets it in?"
   },
   {
+   "type": "connect",
+   "task": 2,
+   "text": "The internet gets no answer from the staff computer's web port",
+   "from": "OUTSIDE",
+   "to": "10.31.1.20",
+   "port": 80,
+   "reach": false,
+   "refusal": true,
+   "hint": "The public rule is for one computer."
+  },
+  {
    "type": "ping",
    "task": 2,
-   "text": "Staff can still reach the internet",
+   "text": "STAFF can still reach the internet",
    "from": "STAFF",
    "to": "198.51.100.50",
    "hint": "Leave the rules from inside to outside."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "text": "ADMIN can still reach the internet",
+   "from": "ADMIN",
+   "to": "198.51.100.50",
+   "hint": "Leave the rules from inside to outside."
+  },
+  {
+   "type": "web",
+   "task": 4,
+   "text": "The web page still says Welcome",
+   "from": "STAFF",
+   "url": "10.31.1.10",
+   "result": "the page loads",
+   "contains": "Welcome",
+   "hint": "The page itself was already working."
+  },
+  {
+   "type": "file",
+   "task": 4,
+   "text": "The server still holds the rates file",
+   "device": "SERVER",
+   "name": "rates.txt",
+   "hint": "Protect the files; do not remove them."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "The administrator's FTP account is still there",
+   "device": "SERVER",
+   "line": "ftp user admin",
+   "hint": "Protect the service; do not remove the account."
+  },
+  {
+   "type": "connect",
+   "task": 4,
+   "text": "Nothing else on the server answers",
+   "from": "STAFF",
+   "to": "10.31.1.10",
+   "port": 8080,
+   "reach": false,
+   "refusal": true,
+   "hint": "A port nobody uses should not even refuse."
   },
   {
    "type": "config",

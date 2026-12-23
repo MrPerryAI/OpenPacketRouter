@@ -1,10 +1,14 @@
 import {ping} from "./lib.mjs";
 
+const VPN = "Both routers are set up for one matching VPN on their links to the provider";
+const VPN_HINT = "Read the state of the negotiation on both routers and compare their settings line by line.";
+
 export default {
   id: "ensa-16-ipsec-faults",
   course: "ENSA",
   topic: "Troubleshooting",
   covers: ["encryption", "access-security", "wan-technologies", "troubleshooting-methodology"],
+  faultFinding: true,
   title: "Repair a broken IPsec VPN",
   about: "Two offices should be joined by an encrypted link. Five faults stop it.",
   minutes: 50,
@@ -148,13 +152,15 @@ export default {
        5 deny ip 10.16.1.0/24 10.16.2.0/24`,
   },
   practice: [
-    {type: "config", task: 1, text: "BRANCH's crypto map is on the port that faces the provider", device: "BRANCH", under: "interface g0/1", line: "crypto map VPN", hint: "`show crypto map` names the interface each map is on."},
-    {type: "config", task: 1, text: "BRANCH's LAN port has no crypto map", device: "BRANCH", under: "interface g0/0", line: "crypto map", absent: true, hint: "Take the map off the port that faces the PC."},
-    {type: "ping", task: 2, text: "HPC can still reach the provider", from: "HPC", to: "203.0.113.2", hint: "The rest of the LAN's traffic must still be translated."},
-    {type: "config", task: 3, text: "BRANCH's policy uses the same group as HQ's", device: "BRANCH", under: "crypto isakmp policy 10", line: "group 14", hint: "Compare `show crypto isakmp policy` on both routers."},
-    {type: "config", task: 4, text: "BRANCH has the right key for HQ", device: "BRANCH", line: "crypto isakmp key Office-Link-16 address 203.0.113.1", hint: "Remove the wrong key, then set the one HQ has."},
-    {type: "config", task: 5, text: "BRANCH's list 110 no longer names a network that is not HQ's", device: "BRANCH", line: "access-list 110 permit ip 10.16.2.0 0.0.0.255 10.16.11.0 0.0.0.255", absent: true, hint: "Remove the wrong line, not only add the right one."},
-    {type: "ping", task: 5, text: "HPC can reach BPC through the tunnel", from: "HPC", to: "10.16.2.10", hint: "Each router's access list 110 must be the mirror image of the other's."},
+    {type: "config", task: 1, text: VPN, device: "BRANCH", under: "interface g0/1", line: "crypto map VPN", hint: VPN_HINT},
+    {type: "config", task: 1, text: VPN, device: "BRANCH", under: "interface g0/0", line: "crypto map", absent: true, hint: VPN_HINT},
+    {type: "config", task: 1, text: VPN, device: "HQ", under: "interface g0/1", line: "crypto map VPN", hint: VPN_HINT},
+    {type: "config", task: 3, text: VPN, device: "BRANCH", under: "crypto isakmp policy 10", line: "group 14", hint: VPN_HINT},
+    {type: "config", task: 4, text: VPN, device: "BRANCH", line: "crypto isakmp key Office-Link-16 address 203.0.113.1", hint: VPN_HINT},
+    {type: "config", task: 5, text: VPN, device: "BRANCH", line: "access-list 110 permit ip 10.16.2.0 0.0.0.255 10.16.11.0 0.0.0.255", absent: true, hint: VPN_HINT},
+    {type: "ping", task: 2, text: "Both offices still reach the provider", from: "HPC", to: "203.0.113.2", hint: "The rest of each office's traffic must still be translated."},
+    {type: "ping", task: 2, text: "Both offices still reach the provider", from: "BPC", to: "198.51.100.2", hint: "The rest of each office's traffic must still be translated."},
+    {type: "ping", task: 5, text: "HPC can reach BPC through the tunnel", from: "HPC", to: "10.16.2.10", hint: "Fix one thing, ping again, and read the state again."},
     {type: "ping", task: 6, text: "BPC can reach HPC through the tunnel", from: "BPC", to: "10.16.1.10", hint: "Fix one thing, ping again, and read the state again."},
   ],
   checks: [

@@ -93,7 +93,18 @@
         "text": "The branch PC can reach the HQ end of the WAN",
         "from": "BRPC",
         "to": "10.70.12.2",
-        "hint": "Check the serial addresses and the branch default route."
+        "hint": "Ping one hop further each time, and compare what each router shows with the plan.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The branch PC can reach the HQ end of the WAN",
+        "device": "BR",
+        "line": "ip route 0.0.0.0 0.0.0.0 10.70.12.3",
+        "absent": true,
+        "hint": "Ping one hop further each time, and compare what each router shows with the plan.",
+        "quiet": true
       },
       {
         "type": "ping",
@@ -101,7 +112,8 @@
         "text": "The branch PC can reach the server",
         "from": "BRPC",
         "to": "10.70.2.53",
-        "hint": "HQ needs a route back to the branch."
+        "hint": "A ping needs a path there and a path back.",
+        "quiet": true
       },
       {
         "type": "lookup",
@@ -109,16 +121,8 @@
         "text": "The branch PC can look up www.hq.test",
         "from": "BRPC",
         "name": "www.hq.test",
-        "hint": "Check which DNS server the PC asks."
-      },
-      {
-        "type": "config",
-        "task": 2,
-        "text": "The wrong default route is gone",
-        "device": "BR",
-        "line": "ip route 0.0.0.0 0.0.0.0 10.70.12.3",
-        "absent": true,
-        "hint": "Remove the route to the address that is not HQ."
+        "hint": "Test by address first, then by name, and compare the settings with the plan.",
+        "quiet": true
       }
     ]
   },

@@ -71,8 +71,9 @@ test("the labs that have practice checks write them into their network files", (
   for (const d of defs.filter(d => d.practice)) {
     const spec = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", d.id, "spec.json"), "utf8"));
     const project = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", d.id, d.id + ".opr"), "utf8"));
-    assert.deepEqual(spec.checks, d.practice, d.id);
-    assert.deepEqual(project.spec.checks, d.practice, d.id);
+    const written = d.faultFinding ? d.practice.map(c => ({...c, quiet: true})) : d.practice;
+    assert.deepEqual(spec.checks, written, d.id);
+    assert.deepEqual(project.spec.checks, written, d.id);
   }
 });
 

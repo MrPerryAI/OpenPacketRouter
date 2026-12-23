@@ -185,7 +185,17 @@
         "text": "The reception laptop reaches the records server",
         "from": "LT1",
         "to": "10.28.10.10",
-        "hint": "What does show wifi on LT1 say about the network it chose?"
+        "hint": "Check what the laptop says about its network and its address.",
+        "quiet": true
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "The reception laptop reaches the records server",
+        "device": "LT1",
+        "dhcp": true,
+        "hint": "Check what the laptop says about its network and its address.",
+        "quiet": true
       },
       {
         "type": "ping",
@@ -193,7 +203,17 @@
         "text": "The exam room laptop reaches the records server",
         "from": "LT2",
         "to": "10.28.10.10",
-        "hint": "A network that cannot be heard is a matter of distance and signal."
+        "hint": "Select an access point on the map to see how far it reaches.",
+        "quiet": true
+      },
+      {
+        "type": "address",
+        "task": 4,
+        "text": "The exam room laptop reaches the records server",
+        "device": "LT2",
+        "dhcp": true,
+        "hint": "Select an access point on the map to see how far it reaches.",
+        "quiet": true
       },
       {
         "type": "ping",
@@ -201,25 +221,120 @@
         "text": "The treatment room laptop reaches the records server",
         "from": "LT3",
         "to": "10.28.10.10",
-        "hint": "Joining a network and getting an address are separate steps. Check both."
+        "hint": "Joining a network and getting an address are separate steps. Check both.",
+        "quiet": true
+      },
+      {
+        "type": "address",
+        "task": 5,
+        "text": "The treatment room laptop reaches the records server",
+        "device": "LT3",
+        "dhcp": true,
+        "hint": "Joining a network and getting an address are separate steps. Check both.",
+        "quiet": true
       },
       {
         "type": "config",
         "task": 6,
-        "text": "AP1 still requires the new passphrase",
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "AP1",
+        "line": "wlan ssid Clinic",
+        "exact": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
         "device": "AP1",
         "line": "wlan security wpa2-psk paws-and-claws-26",
         "exact": true,
-        "hint": "Do not open the network or go back to an old passphrase."
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
       },
       {
         "type": "config",
         "task": 6,
-        "text": "AP2 still requires the new passphrase",
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "AP1",
+        "line": "wlan channel 1",
+        "exact": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "AP2",
+        "line": "wlan ssid Clinic",
+        "exact": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
         "device": "AP2",
         "line": "wlan security wpa2-psk paws-and-claws-26",
         "exact": true,
-        "hint": "Do not open the network or go back to an old passphrase."
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "AP2",
+        "line": "wlan channel 11",
+        "exact": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "AP2",
+        "line": "wlan range",
+        "absent": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "access",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "SW1",
+        "port": "fa0/1",
+        "vlan": 10,
+        "set": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "access",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "SW1",
+        "port": "fa0/3",
+        "vlan": 10,
+        "set": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
+      },
+      {
+        "type": "access",
+        "task": 6,
+        "text": "The wireless network and the switch still follow the plan",
+        "device": "SW1",
+        "port": "gi0/1",
+        "vlan": 10,
+        "set": true,
+        "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+        "quiet": true
       }
     ]
   },

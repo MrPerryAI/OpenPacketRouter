@@ -61,7 +61,7 @@ node cli/bin/opr-cli.mjs examples/net-03-fix-vlan-and-dns-faults/spec.json DEVIC
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 SW2> enable
@@ -70,40 +70,12 @@ SW2> show vlan brief
 
 You should see: VLAN 10 includes Fa0/1, the port of DESIGN.
 
-```text
-VLAN  Name                Status  Access ports
-1     default             active  Fa0/3, Fa0/4, Fa0/5, Fa0/6, Fa0/7, Fa0/8
-10    VLAN0010            active  Fa0/1, Fa0/2
-20    VLAN0020            active  -
-1002  fddi-default        active  -
-1003  token-ring-default  active  -
-1004  fddinet-default     active  -
-1005  trnet-default       active  -
-
-Trunk  Allowed VLANs  Native
-Gi0/1  10             1
-```
-
 ```console
 SW1> enable
 SW1> show interfaces trunk
 ```
 
 You should see: The trunk on SW1 allows VLAN 10.
-
-```text
-Port   Mode  Encapsulation  Status    Native vlan
-Gi0/1  on    802.1q         trunking  1
-
-Port   Vlans allowed on trunk
-Gi0/1  10
-
-Port   Vlans allowed and active in the VLAN database
-Gi0/1  1,10
-
-Port   Vlans in spanning tree forwarding state
-Gi0/1  1,10
-```
 
 ```console
 COUNTER> enable
@@ -130,12 +102,6 @@ COUNTER> nslookup printer.shop.test
 ```
 
 You should see: The name resolves through the correct DNS server.
-
-```text
-Server:  10.61.10.53
-Name:    printer.shop.test
-Address: 10.61.10.53
-```
 
 ## If a check fails
 
