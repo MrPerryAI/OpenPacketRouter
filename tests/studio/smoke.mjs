@@ -49,18 +49,36 @@ const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
   const context = await browser.newContext({viewport: {width: 1440, height: 950}});
-  await context.addInitScript(() => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; window.__oprWarmStart = !/[?&]cold/.test(location.search); });   // checks that are not about start-up open a project settled (the test seam in store.js); the lab loop below and the cold-start checks open it as a learner does   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  const seam = () => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; window.__oprWarmStart = !/[?&]cold/.test(location.search); };   // checks that are not about start-up open a project settled (the test seam in store.js); the lab loop below and the cold-start checks open it as a learner does   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  await context.addInitScript(seam);
   const page = await context.newPage();
   let placedCount = 0;   // palette devices go where the map is clicked: spread the clicks over empty canvas
   const addDev = async kind => { await page.click(`[data-add="${kind}"]`); const i = placedCount++; await page.click("#map", {position: {x: 70 + 110 * (i % 6), y: 40 + 90 * Math.floor(i / 6)}}); };
-  if (!server.listening) await page.route(BASE + "**", route => {
+  const serve = async p => { if (!server.listening) await p.route(BASE + "**", route => {
     const file = asset(route.request().url());
     return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
       : route.fulfill({status: 404, body: ""});
-  });
+  }); };
+  await serve(page);
   const errors = [];
-  page.on("pageerror", e => errors.push(String(e)));
-  page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  const watch = p => {
+    p.on("pageerror", e => errors.push(String(e)));
+    p.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  };
+  watch(page);
+  /** Open every lab of `ids` and call each(page, id), three labs side by side. Each page has a context of its own, so they share no storage. */
+  const eachLab = async (ids, viewport, each) => {
+    const left = [...ids];
+    await Promise.all([1, 2, 3].map(async () => {
+      const own = await browser.newContext({viewport}); await own.addInitScript(seam);
+      const p = await own.newPage(); await serve(p); watch(p);
+      for (let id; (id = left.shift());) {
+        await p.goto(BASE + "?lab=" + id); await p.waitForFunction(() => document.body.dataset.ready === "1");
+        await each(p, id);
+      }
+      await own.close();
+    }));
+  };
   await page.goto(BASE+"?lab=srwe-02-vlans");
   await page.waitForFunction(()=>document.body.dataset.ready);
   for (const [width,height] of [[911,438],[1366,657]]) {
@@ -171,6 +189,7 @@ try {
   const originalSize = page.viewportSize();
   for (const height of [768, 650]) {
     await page.setViewportSize({width:1366, height});
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));   // the map takes its new height in the frame after the resize
     check(await page.locator(".map-controls button").evaluateAll(bs => bs.length === 3 && bs.every(b => {
       const r = b.getBoundingClientRect();
       return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
@@ -1144,8 +1163,7 @@ try {
   const safe = await page.evaluate(() => window.studio.renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R"));
   check(!/<script|href="javascript|href="https/.test(safe) && /href="other.md"/.test(safe) && /data-device="R"/.test(safe), "the guide renderer escapes HTML and keeps only relative links");
   let guideButtons = 0, guideBad = [];
-  for (const lab of labs) {
-    await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await eachLab(labs, {width: 1440, height: 950}, async (page, lab) => {
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => guideBad.push(lab + ": no guide"));
     const guide = await page.textContent("#guideBody");
     if (!guide?.includes("On a device console") || /Run it from a terminal|opr-cli\.mjs|openpacketrouter\.mjs|spec\.json|\|\s*json|--text/i.test(guide)) {
@@ -1158,7 +1176,7 @@ try {
       if (/undefined|\[object|TypeError/.test(out)) guideBad.push(lab + ": " + out.slice(-80));
       guideButtons++;
     }
-  }
+  });
   check(labs.length > 0 && guideBad.length === 0, `every lab guide hides developer instructions and its command buttons reach the console (${labs.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
   // Full guide from docs/labs and the Linux comparisons.
   for (const [lab, feat] of [["acl-lab", /Access lists \(Linux firewall rules\)/], ["loop-with-stp", /Spanning tree \(Linux bridge\)/]]) {
@@ -1455,8 +1473,7 @@ try {
   check(c, "the console fits a phone screen");
   // every lab at phone width: no sideways scrolling, every powered device's console prints its running-config, a console rename reaches the map
   const audit = [];
-  for (const id of await page.evaluate(() => window.studio.S.examples.map(e => e.id))) {
-    await page.goto(BASE + "?lab=" + id); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await eachLab(await page.evaluate(() => window.studio.S.examples.map(e => e.id)), page.viewportSize(), async (page, id) => {
     const r = await page.evaluate(() => { const st = window.studio, bad = [];
       const consoles = st.S.spec.nodes.filter(nd => nd.kind !== "hub");   // a hub has no console
       const locked = nd => !!nd.management?.console?.login;   // a console that asks for a password prints no configuration (lab net-23 starts that way)
@@ -1467,7 +1484,7 @@ try {
       const n0 = consoles.find(nd => !locked(nd)).name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
       return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: [...document.querySelectorAll('#map .node[data-node="' + n0 + '"] text.name')].map(t => t.textContent).join() === "ZZ9"}; });
     if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
-  }
+  });
   check(!audit.length, "every lab at phone width: no sideways scroll, consoles work on every device, rename reaches the map", audit.join("; "));
   await page.setViewportSize({width: 1440, height: 950});
 

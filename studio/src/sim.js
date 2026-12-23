@@ -81,7 +81,11 @@ export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, (k, v
 // Which frame a decision belongs to. The engine keeps one record per event (network.js _cause): what a device decides while it handles an
 // arriving frame belongs to that frame, and to the frames it sends for it. A decision made with nothing arriving (a timer, an action) belongs
 // only to what the same device sends then. So a frame never shows the work done for another one.
+// One exception: a timer that changes a protocol's state (a port starts forwarding, a neighbor is lost) may send nothing. That is told with
+// the next frame the device sends.
+const STATE_EVENT = /^(stp|ospf6?|ospf6?-(nbr|spf|dr|dead)|eigrp|bgp|hsrp|vrrp|rip(ng)?-(timeout|garbage))$/;
 export function attributor(net) {
+  const waiting = new Map();        // device -> state changes no frame has told yet
   const arrivals = new WeakMap();   // the frame on a cable -> {"node:port": [the step that carried it there, the frame]}
   // A switching decision names the frame it was made for. A switch that answers what it has just flooded must not put the flood on its answer.
   const put = ([step, f], entry) => {
@@ -94,6 +98,10 @@ export function attributor(net) {
     sent(step, f) {
       const cause = net._cause(), copy = !!net.node(step.from).mirrorDest?.has(step.fromIf);
       const pair = [step, f];
+      if (!copy) {
+        for (const w of waiting.get(step.from) ?? []) if (w.cause !== cause) put(pair, w.entry);
+        waiting.delete(step.from);
+      }
       if (!copy) { for (const n of cause.notes) if (n.node === step.from) put(pair, n); cause.sent.push(pair); }
       let at = arrivals.get(f);
       if (!at) arrivals.set(f, at = {});
@@ -104,6 +112,10 @@ export function attributor(net) {
       const cause = net._cause(), entry = {t: net.time, node, event, detail};
       cause.notes.push(entry);
       for (const pair of cause.sent) if (pair[0].from === node || (pair[0].to === node && event.startsWith("drop-"))) put(pair, entry);
+      if (!cause.frame && STATE_EVENT.test(event) && !cause.sent.some(([step]) => step.from === node)) {
+        const held = waiting.get(node) ?? [];
+        waiting.set(node, [...held, {cause, entry}].slice(-20));
+      }
       const pair = arrived(cause);
       if (pair && pair[0].to === node) put(pair, entry);
     }

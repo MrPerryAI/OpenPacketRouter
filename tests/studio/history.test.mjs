@@ -105,3 +105,37 @@ test("a switch whose port settings need its cables is refused in plain words", (
   assert.deepEqual(getState().errors, ["SW1 cannot be copied: it has port settings that need its cables."]);
   assert.equal(getState().spec.nodes.length, 2);
 });
+
+test("undo of something else keeps what a device saved, and saving is not a step of its own", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "interface g0/1", "ip address 10.0.5.1 255.255.255.0", "no shutdown", "end"]);
+  const steps = getState().past.length;
+  type("R1", ["enable", "write memory"]);
+  assert.equal(getState().past.length, steps);
+  moveNode("PC1", {x: 120, y: 130});
+  assert.ok(undoLast());
+  while (undoLast());
+  const [running, saved] = shows("R1");
+  assert.doesNotMatch(running, /10\.0\.5\.1/);
+  assert.match(saved, /10\.0\.5\.1/);
+  while (redoLast());
+  assert.match(shows("R1")[0], /10\.0\.5\.1/);
+  assert.match(shows("R1")[1], /10\.0\.5\.1/);
+});
+
+test("a run of nudges is one step, and so is a pasted configuration", () => {
+  load(start, [], "history");
+  moveNode("R1", {x: 300, y: 300});
+  for (let i = 1; i <= 120; i++) moveNode("PC1", {x: 100 + i, y: 130});
+  assert.equal(getState().past.length, 2);
+  assert.ok(undoLast());
+  assert.deepEqual(getState().pos.R1, {x: 300, y: 300});
+  store.openConsole("R1");
+  store.runInConsole("R1", "enable");
+  const before = getState().past.length, text = ["configure terminal", ...Array.from({length: 120}, (_, i) => `ip route 172.16.${i}.0 255.255.255.0 10.0.0.2`), "end", ""].join("\n");
+  store.pasteCommands({clipboardData: {getData: () => text}, preventDefault() {}, currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, "R1");
+  assert.equal(getState().spec.nodes[0].routes.length, 120);
+  assert.equal(getState().past.length, before + 1);
+  assert.ok(undoLast());
+  assert.equal(getState().spec.nodes[0].routes?.length ?? 0, 0);
+});

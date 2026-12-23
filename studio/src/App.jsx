@@ -16,8 +16,8 @@ import {Checks, CheckEditor} from "./components/Checks.jsx";
 function useShortcuts() {
   useEffect(() => {
     // Clicking a blank part of a window leaves the focus on the page itself, so remember where the last click was.
-    let clickedMap = true;
-    const down = e => { clickedMap = !!e.target.closest?.(".stage, .bar"); };
+    let clickedMap = true, clickedWindow = false;
+    const down = e => { clickedMap = !!e.target.closest?.(".stage, .bar"); clickedWindow = !!e.target.closest?.("dialog, [role=dialog]"); };
     window.addEventListener("pointerdown", down, true);
     const on = e => {
       const S = getState();
@@ -37,7 +37,9 @@ function useShortcuts() {
           e.preventDefault();
           return;
         }
-        if (redo ? redoLast() : key === "z" && undoLast()) { e.preventDefault(); return; }
+        // Undo also works from the side panel, but not from the console or a device window: Ctrl+Z means something else there.
+        const elsewhere = e.target === document.body ? clickedWindow : !!e.target.closest?.("dialog, [role=dialog]");
+        if (!elsewhere && (redo ? redoLast() : key === "z" && undoLast())) { e.preventDefault(); return; }
       }
       if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }

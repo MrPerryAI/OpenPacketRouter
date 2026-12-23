@@ -280,3 +280,14 @@ test("a console command that changes a table without sending shows in the next f
   type("Laptop", "ipconfig /renew");
   assert.deepEqual(live.steps[at].state.R.arp, []);
 });
+
+test("a port state that spanning tree changes on a timer is told with the switch's next frame", () => {
+  const {spec} = lab("loop-with-stp"), live = new Live({manual: true});
+  live.build(spec, []); live.advance(60);
+  const told = live.steps.flatMap(s => s.notes.map(n => ({...n, from: s.from, to: s.to})));
+  for (const change of [/→ learning/, /→ forwarding/]) {
+    const found = told.filter(n => change.test(n.detail));
+    assert.ok(found.length, String(change));
+    assert.ok(found.every(n => n.node === n.from || n.node === n.to));
+  }
+});

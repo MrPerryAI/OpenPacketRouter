@@ -779,13 +779,30 @@ function snapshot() {
   const {spec, actions, layout: pos} = currentProject();
   return {spec, actions, pos, cut: state.cut};
 }
+// What a device has saved (its startup configuration, the files in flash) is its own: saving makes no step, and going back does not lose it.
+const SAVED = ["startupConfig", "configOld", "flash"];
 // Devices, cables, places and settings make undo steps. Test packets and other actions do not.
-const shape = ({spec, pos, cut}) => JSON.stringify([spec, pos, [...cut]]);
+const shape = ({spec, pos, cut}) => [JSON.stringify([{...spec, nodes: spec.nodes.map(n => ({...n, ...Object.fromEntries(SAVED.map(k => [k, undefined]))}))}, [...cut]]), JSON.stringify(pos)];
+/** `spec` with what the devices of the present network have saved. */
+function keepSaved(spec) {
+  const now = new Map(state.spec.nodes.map(n => [n.name, n]));
+  return {...spec, nodes: spec.nodes.map(n => {
+    const kept = SAVED.filter(k => now.get(n.name)?.kind === n.kind && Object.hasOwn(now.get(n.name), k));
+    return kept.length ? {...n, ...Object.fromEntries(kept.map(k => [k, now.get(n.name)[k]]))} : n;
+  })};
+}
+let pasted = null, nudge = {at: 0};   // the paste that is running; the last device moved
 function recordEdit() {
   const next = snapshot();
-  if (!restoring && checkpoint && shape(checkpoint) !== shape(next)) {
-    const entry = {...checkpoint, seq: ++changeSeq};
-    set({past: [...state.past, entry].slice(-NOTE_HISTORY), future: [], noteRedo: []});
+  const was = checkpoint && shape(checkpoint), is = shape(next);
+  if (!restoring && was && (was[0] !== is[0] || was[1] !== is[1])) {
+    const last = state.past.at(-1), names = Object.keys(next.pos);
+    const moved = was[0] === is[0] ? names.filter(k => JSON.stringify(next.pos[k]) !== JSON.stringify(checkpoint.pos[k])).join() : null;
+    // one step for a paste, and one for a run of nudges of one device
+    const goesOn = last && ((pasted && last.pasted === pasted) || (moved && nudge.moved === moved && nudge.entry === last && Date.now() - nudge.at < 1000));
+    const entry = goesOn ? last : {...checkpoint, seq: ++changeSeq, pasted};
+    nudge = {moved, entry, at: Date.now()};
+    set({past: goesOn ? state.past : [...state.past, entry].slice(-NOTE_HISTORY), future: [], noteRedo: []});
   }
   checkpoint = next;
 }
@@ -803,7 +820,7 @@ function travel(from, to, target = state[from].at(-1)) {
   restoring = true;
   try {
     set({pos: target.pos, selCable: null, selWall: null});
-    if (!edit(target.spec, actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
+    if (!edit(keepSaved(target.spec), actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
     set({[from]: state[from].slice(0,-1), [to]: [...state[to], reverse]});
     return true;
   } finally { restoring = false; }
@@ -1690,7 +1707,9 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
   if (lines.at(-1) === "") lines.pop();
   clear("");
   let session = state.sessions.get(name);
-  function drain() {
+  const paste = {};
+  function drain() { pasted = paste; try { run(); } finally { pasted = null; } }
+  function run() {
     while (lines.length) {
       if (!local) {
         if (!session || session !== state.sessions.get(name) || session.cli.closed) return;
