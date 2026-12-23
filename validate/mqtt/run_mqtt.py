@@ -148,9 +148,7 @@ def real(directory):
     config = directory / "mosquitto.conf"
     me = pwd.getpwuid(os.getuid()).pw_name
     config.write_text(f"listener {port} 127.0.0.1\nallow_anonymous false\npassword_file {passwords}\nuser {me}\n")
-    log = directory / "mosquitto.log"
-    with log.open("w") as sink:
-        broker = subprocess.Popen(["mosquitto", "-c", str(config)], stdout=sink, stderr=sink)
+    broker = subprocess.Popen(["mosquitto", "-c", str(config)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = []
     try:
         until = time.monotonic() + 60          # a busy machine can take several seconds to start it
@@ -160,7 +158,8 @@ def real(directory):
                 break
             except OSError:
                 if broker.poll() is not None or time.monotonic() > until:
-                    raise SystemExit(f"mosquitto did not start listening:\n{log.read_text()}")
+                    broker.kill()
+                    raise SystemExit(f"mosquitto did not start listening:\n{broker.stdout.read()}")
                 time.sleep(0.05)
         relay = Relay(port)
         for step in STEPS:
@@ -196,7 +195,9 @@ def real(directory):
 def main():
     engine = json.loads(subprocess.run(["node", str(HERE / "engine_mqtt.mjs")], input=json.dumps({"users": USERS, "steps": STEPS}),
                                        text=True, stdout=subprocess.PIPE, check=True, timeout=120).stdout)
-    with tempfile.TemporaryDirectory() as tmp:
+    # Ubuntu 26.04 and later confine mosquitto (AppArmor, in containers too) to the files below /etc/mosquitto
+    allowed = "/etc/mosquitto/conf.d"
+    with tempfile.TemporaryDirectory(dir=allowed if os.access(allowed, os.W_OK) else None) as tmp:
         linux = real(Path(tmp))
     failures = 0
     for e, r in zip(engine, linux, strict=True):
