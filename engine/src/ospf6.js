@@ -78,7 +78,7 @@ export class Ospf6 {
     if (this.started) return; this.started = true;
     const idx = [...this.net.nodes.values()].filter(n => n.ospf6).indexOf(this.node);
     this._after(Math.max(0, idx) * START_GAP, () => {
-      for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
+      for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);   // (after a reload the cable may have come back first)
       this._lsas();
     });
   }
