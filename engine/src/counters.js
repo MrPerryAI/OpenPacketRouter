@@ -8,7 +8,7 @@ import {wireLength} from "./pcap.js";
 
 export const RATE_WINDOW = 30;
 // wireless frames are never in a capture file, so they keep the size the radio model gives them
-function wireOctets(frame) {
+export function wireOctets(frame) {
   // spanning tree and ARP frames are all shorter than the smallest Ethernet frame, and most of what an idle network sends
   if (frame.type === "bpdu" || frame.type === "arp") return 64;
   if (frame.type === "tunnel") return frame.ip.frag ? 20 + frame.ip.frag.bytes : wireLength({type: "ipv4", ip: frame.ip}) - 14;   // a tunnel has no Ethernet header: the packet itself

@@ -14,7 +14,7 @@
 // Not modeled: IPv6 in or around the tunnel, checksum and sequence number fields, path MTU discovery on the outer packet, multipoint tunnels.
 
 import {frameBytes} from "./link.js";
-import {countSent, countReceived} from "./counters.js";
+import {countSent, countReceived, wireOctets} from "./counters.js";
 
 export const GRE_KEEPALIVE = {seconds: 10, retries: 3};
 const GRE_IPV4 = 0x0800, GRE_KEEPALIVE_TYPE = 0, TTL = 255, RECURSION_HOLD = 60, TICK = 1;
@@ -165,7 +165,7 @@ export class Tunnels {
       return this.refresh();
     }
     this.node.log("gre", `GRE from ${p.src}: taken off, ${g.inner.src} → ${g.inner.dst} arrives on ${i.name}`);
-    countReceived(this.net, this.node, i.name, {type: "tunnel", ip: g.inner});
+    countReceived(this.net, this.node, i.name, wireOctets({type: "tunnel", ip: g.inner}));
     this.node.onIp(i.name, g.inner);   // the inner packet is new to this interface: its access list applies
   }
 
