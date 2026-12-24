@@ -9,10 +9,6 @@
   "dst": "2001:db8:1::1"
  },
  {
-  "do": "wait",
-  "seconds": 62
- },
- {
   "do": "ping",
   "src": "A",
   "dst": "2001:db8:2::c"
