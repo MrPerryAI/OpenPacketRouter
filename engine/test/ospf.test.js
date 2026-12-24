@@ -424,3 +424,35 @@ test("a live area type mismatch takes down neighbors and records the reason",()=
  assert.ok(applySpec(net,spec).ok);at(net,85);
  assert.deepEqual(nbrs(net,"R1"),["2.2.2.2 Full/-"]);
 });
+
+// RFC 2328 13 (5)(a): the MinLSArrival rule has no exception for a flushed copy. Seen with ospfd 8.4 in ospf-areas: R4 got back a MaxAge summary
+// and the new instance 0.8 s later, dropped the second without acknowledging it, and took it from the retransmission.
+test("a newer instance that follows a flushed (MaxAge) copy within MinLSArrival is dropped, and taken a second later", () => {
+  const net = Network.fromSpec(load("ospf-p2p"));
+  at(net, 30);
+  const r2 = net.node("R2").ospf, i = r2.ifs.get("eth0"), n = [...i.nbrs.values()][0];
+  const held = () => [...r2.lsdb.values()].find(l => l.type === 1 && l.adv === "1.1.1.1");
+  const copy = {...held()}, send = lsa => r2._onLsu(i, n, {lsas: [lsa]});
+  send({...copy, age: 3600});
+  assert.equal(held().maxAge, true, "the flushed copy is installed");
+  at(net, 30.8);
+  send({...copy, seq: copy.seq + 1, age: 1});
+  assert.equal(held().seq, copy.seq, "too soon: not installed");
+  at(net, 31.1);
+  send({...copy, seq: copy.seq + 1, age: 1});
+  assert.equal(held().seq, copy.seq + 1);
+});
+
+// ospfd sends its delayed acknowledgments on a one second tick that runs from when the interface came up (or left Waiting), not one second
+// after the first LSA to acknowledge. In ospf-areas a cable is cut a few hundred milliseconds after a retransmission: ospfd's ack was already out.
+test("delayed acknowledgments leave on the interface's own one second tick", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), acks = [];
+  at(net, 30);
+  const r2 = net.node("R2").ospf, i = r2.ifs.get("eth0"), n = [...i.nbrs.values()][0];
+  const held = [...r2.lsdb.values()].find(l => l.type === 1 && l.adv === "1.1.1.1");
+  net.taps.add((node, ifname, f) => { if (node.name === "R2" && ifname === "eth0" && f.ip?.ospf?.type === "ack" && f.ip.ospf.headers.some(h => h.adv === "1.1.1.1" && h.seq === held.seq + 1 && h.age === 1)) acks.push(net.time); });
+  at(net, 30.4);
+  r2._onLsu(i, n, {lsas: [{...held, seq: held.seq + 1, age: 1}]});
+  at(net, 33);
+  assert.ok(Math.abs(acks[0] - 31) < 0.01, `acknowledged at ${acks[0]}`);
+});
