@@ -424,3 +424,21 @@ test("a live area type mismatch takes down neighbors and records the reason",()=
  assert.ok(applySpec(net,spec).ok);at(net,85);
  assert.deepEqual(nbrs(net,"R1"),["2.2.2.2 Full/-"]);
 });
+
+// RFC 2328 13 (5)(a): the MinLSArrival rule has no exception for a flushed copy. Seen with ospfd 8.4 in ospf-areas: R4 got back a MaxAge summary
+// and the new instance 0.8 s later, dropped the second without acknowledging it, and took it from the retransmission.
+test("a newer instance that follows a flushed (MaxAge) copy within MinLSArrival is dropped, and taken a second later", () => {
+  const net = Network.fromSpec(load("ospf-p2p"));
+  at(net, 30);
+  const r2 = net.node("R2").ospf, i = r2.ifs.get("eth0"), n = [...i.nbrs.values()][0];
+  const held = () => [...r2.lsdb.values()].find(l => l.type === 1 && l.adv === "1.1.1.1");
+  const copy = {...held()}, send = lsa => r2._onLsu(i, n, {lsas: [lsa]});
+  send({...copy, age: 3600});
+  assert.equal(held().maxAge, true, "the flushed copy is installed");
+  at(net, 30.8);
+  send({...copy, seq: copy.seq + 1, age: 1});
+  assert.equal(held().seq, copy.seq, "too soon: not installed");
+  at(net, 31.1);
+  send({...copy, seq: copy.seq + 1, age: 1});
+  assert.equal(held().seq, copy.seq + 1);
+});

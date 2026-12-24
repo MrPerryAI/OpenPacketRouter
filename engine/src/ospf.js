@@ -485,7 +485,7 @@ export class Ospf {
       if (rMax && !mine && ![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading"))) { this._ack(i, n, rl); continue; }
       const c = mine ? this._cmp(rl, this._hdr(mine)) : 1;
       if (c > 0) {
-        if (mine && !mine.self && this.net.time - mine.t0 < MIN_LS_ARRIVAL && !mine.maxAge) continue;    // MinLSArrival: too soon after the last copy
+        if (mine && !mine.self && this.net.time - mine.t0 < MIN_LS_ARRIVAL) continue;    // MinLSArrival: too soon after the last copy, flushed or not (13, 5a)
         for (const x of this.ifs.values()) for (const m of x.nbrs.values()) m.rxmt.delete(k);       // the old instance needs no more retransmitting
         const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) n.reqList.delete(k);
         const self = this._isSelf(rl);
