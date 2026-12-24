@@ -350,7 +350,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const notes = [];   // a handler may return {out}: a line to tell the user about what it did on its own ("VLAN 30 does not exist: creating it")
     for (const port of each) {
       if (port) sel.iface = port;
-      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}}, values, param); if (r?.out) notes.push(r.out); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}, fromFile: configurationFile}, values, param); if (r?.out) notes.push(r.out); } catch (e) { if (e.badWord) return {out: `% Invalid input detected: ${e.message}`, badWord: e.badWord}; return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     if (m === "config-if" && kind() === "switch" && sel.iface) {
@@ -1034,6 +1034,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       canStream = !pipes.length;
       res = run(c, values, use);
     } catch (e) { return {output: "% " + e.message, changed: null}; } finally { canStream = false; }
+    if (res.badWord) {   // the ^ marker goes under the word the handler refused
+      const token = [...raw.matchAll(/\S+/g)].find(t => t[0].toLowerCase() === res.badWord.toLowerCase());
+      res = {...res, out: " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n" + res.out};
+    }
     // ping and traceroute take the same pipes as show commands: their text and their JSON result.
     const changedByTool = tool ? res.changed : null;
     if (changedByTool && pipes.length) res = {kind: "show", text: res.out, json: res.json};

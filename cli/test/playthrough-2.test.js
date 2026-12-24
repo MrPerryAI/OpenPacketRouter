@@ -45,3 +45,46 @@ test("srwe-21: students turn IPv6 routing on themselves", () => {
   assert.match(lab("srwe-21-dhcpv6").answer.R1, /ipv6 unicast-routing/);
   assert.match(lab("srwe-21-dhcpv6").answer.R2, /ipv6 unicast-routing/);
 });
+
+const {createSession} = await import("../src/session.js");
+
+function standardConsole() {
+  const def = lab("ensa-03-standard-acl"), backend = freshBackend(def), s = createSession(backend, "R1", {mode: "config"});
+  return {backend, s, out: line => s.exec(line).output};
+}
+
+test("a standard access list refuses the extended and /length forms, by name and by number", () => {
+  const {backend, out} = standardConsole();
+  const refused = line => assert.match(out(line), /\^\n% Invalid input detected/, line);
+  refused("access-list 10 permit ip 10.13.1.0 0.0.0.255 any");
+  refused("access-list 10 permit 10.13.1.0/24");
+  assert.equal(out("ip access-list standard HELP-CLIENTS"), "");
+  refused("permit ip 10.13.1.0/24 any");
+  refused("deny ip host 10.13.1.20 any");
+  refused("20 permit ip 10.13.1.0 0.0.0.255 any");
+  refused("permit 10.13.1.0/24");
+  refused("permit 10.13.1.0/24 log");
+  assert.equal(out("permit 10.13.1.0 0.0.0.255"), "");
+  assert.equal(out("exit"), "");
+  assert.equal(out("ip access-list 12"), "");
+  refused("permit ip host 10.13.1.20 any");
+  assert.equal(out("permit host 10.13.1.20"), "");
+  assert.deepEqual(backend.spec().nodes.find(n => n.name === "R1").acl.lists["HELP-CLIENTS"], [{action: "permit", src: "10.13.1.0/24"}]);
+});
+
+test("a saved configuration file with the old standard-list lines still loads", () => {
+  const file = "access-list 10 permit 10.13.1.0/24\nip access-list standard HELP-CLIENTS\n permit ip 10.13.1.0/24 any\nend\n";
+  const def = lab("ensa-03-standard-acl");
+  const loaded = freshBackend({...def, nodes: def.nodes.map(n => n.name === "R1" ? {...n, flash: {"old.cfg": file}} : n)});
+  assert.deepEqual(loaded.flashCopy("R1", {flash: "old.cfg"}, {config: "running-config"}), {ok: true, bytes: file.length});
+  const acl = loaded.spec().nodes.find(n => n.name === "R1").acl.lists;
+  assert.deepEqual(acl["10"], [{action: "permit", src: "10.13.1.0/24"}]);
+  assert.deepEqual(acl["HELP-CLIENTS"], [{action: "permit", src: "10.13.1.0/24"}]);
+});
+
+test("ensa-03 teaches the standard form", () => {
+  const def = lab("ensa-03-standard-acl");
+  assert.doesNotMatch(JSON.stringify(def.tasks) + def.answer.R1, /permit ip|\/24 any/);
+  assert.ok(def.tasks[2].text.includes("`ip access-list standard HELP-CLIENTS`"));
+  assert.ok(def.tasks[2].hint.includes("`permit 10.13.1.0 0.0.0.255`"));
+});

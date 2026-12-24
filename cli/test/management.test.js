@@ -85,7 +85,7 @@ test("running config masks passwords in text and JSON and replays both VTY range
   execute(s, "banner motd #Test  | sign-in#", "enable password enable-pass", "enable secret enable-secret",
     "username student password pass-in", "username operator secret secret-in", "service password-encryption",
     "ip domain-name lab.example", "crypto key generate rsa modulus 3072", "ip ssh version 2", "clock set 01:02:03 10 November 2026",
-    "ip access-list 12", "permit ip 192.0.2.10 any", "exit",
+    "ip access-list 12", "permit host 192.0.2.10", "exit",
     "line console 0", "password line-pass", "login local", "exec-timeout 0", "logging synchronous", "exit",
     "line vty 0 4", "password vty-pass", "login", "transport input telnet", "access-class 12 in", "end",
     "write memory", "configure terminal", "line vty 0 15", "transport input none", "end");

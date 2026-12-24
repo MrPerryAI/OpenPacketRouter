@@ -41,15 +41,15 @@ export default {
   tasks: [
     {title: "Set up routing between the LANs", text: "Use the addressing plan and bring up the router ports. Confirm that both PCs can ping both servers before adding filters."},
     {title: "Protect records with a numbered standard ACL", text: "On R1, add list 10. Deny the guest host 10.13.1.20 first, then permit the 10.13.1.0/24 subnet. Apply the list outbound on Gi0/1.", hint: "Use a wildcard of 0.0.0.255 for the subnet."},
-    {title: "Allow the client subnet to reach the help desk", text: "Create a named list HELP-CLIENTS that permits the 10.13.1.0/24 source subnet and leaves other sources to the implicit deny. Apply it outbound on Gi0/2.", hint: "In a named list, `permit ip 10.13.1.0/24 any` gives a source-only match."},
+    {title: "Allow the client subnet to reach the help desk", text: "Create a standard named list with `ip access-list standard HELP-CLIENTS`. Permit the 10.13.1.0/24 source subnet and leave other sources to the implicit deny. Apply it outbound on Gi0/2.", hint: "A standard list names the source only: `permit 10.13.1.0 0.0.0.255`."},
     {title: "Compare the results", text: "Ping both servers from each PC and look up where each list is applied."},
   ],
   answer: {
     R1: `
       access-list 10 deny host 10.13.1.20
       access-list 10 permit 10.13.1.0 0.0.0.255
-      ip access-list HELP-CLIENTS
-       permit ip 10.13.1.0/24 any
+      ip access-list standard HELP-CLIENTS
+       permit 10.13.1.0 0.0.0.255
        exit
       interface g0/0
        ip address 10.13.1.1 255.255.255.0
@@ -93,7 +93,7 @@ export default {
     noPing("GUEST", "10.13.2.10", "The guest PC cannot reach the records server."),
     ping("STAFF", "10.13.3.10", "The staff PC can reach the help desk."),
     ping("GUEST", "10.13.3.10", "The guest PC can still reach the help desk."),
-    {device: "R1", command: "show access-lists", expect: [/Standard access list 10 \(applied out on GigabitEthernet0\/1\)/, /10\s+deny host 10\.13\.1\.20/, /20\s+permit 10\.13\.1\.0 0\.0\.0\.255/, /Extended access list HELP-CLIENTS \(applied out on GigabitEthernet0\/2\)/, /permit ip 10\.13\.1\.0 0\.0\.0\.255 any/], says: "List 10 and HELP-CLIENTS are attached to the two server-facing ports."},
+    {device: "R1", command: "show access-lists", expect: [/Standard access list 10 \(applied out on GigabitEthernet0\/1\)/, /10\s+deny host 10\.13\.1\.20/, /20\s+permit 10\.13\.1\.0 0\.0\.0\.255/, /Standard access list HELP-CLIENTS \(applied out on GigabitEthernet0\/2\)/, /HELP-CLIENTS[^\n]*\n\s+10\s+permit 10\.13\.1\.0 0\.0\.0\.255/], says: "List 10 and HELP-CLIENTS are attached to the two server-facing ports."},
   ],
   troubleshooting: [
     "If the guest can reach records, check that the host deny precedes the subnet permit.",

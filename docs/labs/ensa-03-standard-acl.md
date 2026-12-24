@@ -57,8 +57,8 @@ node cli/bin/opr-cli.mjs examples/ensa-03-standard-acl/spec.json DEVICE
 1. **Set up routing between the LANs.** Use the addressing plan and bring up the router ports. Confirm that both PCs can ping both servers before adding filters.
 2. **Protect records with a numbered standard ACL.** On R1, add list 10. Deny the guest host 10.13.1.20 first, then permit the 10.13.1.0/24 subnet. Apply the list outbound on Gi0/1.
    Hint: Use a wildcard of 0.0.0.255 for the subnet.
-3. **Allow the client subnet to reach the help desk.** Create a named list HELP-CLIENTS that permits the 10.13.1.0/24 source subnet and leaves other sources to the implicit deny. Apply it outbound on Gi0/2.
-   Hint: In a named list, `permit ip 10.13.1.0/24 any` gives a source-only match.
+3. **Allow the client subnet to reach the help desk.** Create a standard named list with `ip access-list standard HELP-CLIENTS`. Permit the 10.13.1.0/24 source subnet and leave other sources to the implicit deny. Apply it outbound on Gi0/2.
+   Hint: A standard list names the source only: `permit 10.13.1.0 0.0.0.255`.
 4. **Compare the results.** Ping both servers from each PC and look up where each list is applied.
 
 ## Check your work
@@ -106,8 +106,8 @@ Standard access list 10 (applied out on GigabitEthernet0/1)
   20  permit 10.13.1.0 0.0.0.255 (4 matches)
   (implicit deny: anything else is dropped)
 
-Extended access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
-  10  permit ip 10.13.1.0 0.0.0.255 any (8 matches)
+Standard access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
+  10  permit 10.13.1.0 0.0.0.255 (8 matches)
   (implicit deny: anything else is dropped)
 ```
 
