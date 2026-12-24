@@ -18,8 +18,6 @@
 // While a bridge has the flag, its MAC entries expire after one forward delay instead of the aging time (it
 // does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
-import {sharedPort} from "./duplex.js";
-
 /** Loop guard blocking or releasing a port, for the event log and the device's messages. */
 export function loopGuardLog(sw, port, blocked) {
   const text = blocked ? `Loop guard is blocking ${port}: BPDUs stopped arriving` : `Loop guard released ${port}: BPDUs are arriving again`;
@@ -271,8 +269,10 @@ export class Stp {
       if (this._isDesignated(p)) { this.sw.log("stp", `TCN on ${ifname}: acknowledging it`); this._topologyChange(); p.tcAck = true; this._transmit(p); }
       return;
     }
-    // My own BPDU back. On a shared cable (a hub) the port with the lower number wins and the other blocks, as 802.1D says; otherwise it is a reflection.
-    if (cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
+    // My own BPDU back, from another of my ports: a hub, a switch without spanning tree, or a single-tree switch that floods per-VLAN BPDUs
+    // (pvst.js) loops two of my ports together. As on real switches (and Linux) it is compared like any other BPDU, so the higher-numbered port
+    // blocks and the lower one answers. A port hearing exactly what it sends itself is ignored (802.1D-2004 9.3.4).
+    if (cmpId(b.bridge, this.bid) === 0 && b.port === p.id) { this.sw.log("stp", `BPDU from myself on ${ifname}: reflection, ignored`); return; }
     if (p.loopBlocked) { p.loopBlocked = false; loopGuardLog(this.sw, ifname, false); this._portStateSelection(); }
     if (this._supersedes(p, b)) {
       const wasRoot = this.isRoot();

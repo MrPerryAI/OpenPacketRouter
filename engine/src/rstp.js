@@ -143,8 +143,8 @@ export class Rstp {
     const p = this.ports.get(ifname); if (!p || !p.portEnabled) return;
     const b = f.bpdu;
     if (this.bpduGuard[ifname]) { this.sw.log("stp", `BPDU received on guarded port ${ifname}: port err-disabled (bpduguard)`); this.sw.errdisable(ifname, "bpduguard"); return; }
-    // our own BPDU back: loop or reflection, unless it came over a shared cable (a hub) from a lower-numbered port, which makes this one a backup port
-    if (!b.tcn && cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) return;
+    // our own BPDU back from another port makes the higher-numbered one a backup port (stp.js); only what this very port sends is dropped
+    if (!b.tcn && cmpId(b.bridge, this.bid) === 0 && b.port === p.id) return;
     if (!b.tcn && b.age >= b.maxAge) return;                        // message age reached max age
     if (!b.tcn && p.loopBlocked) { loopGuardLog(this.sw, p.name, false); p.loopBlocked = false; p.reselect = true; p.selected = false; }
     p.bpdu = b; p.rcvdBpdu = true; this._run();
