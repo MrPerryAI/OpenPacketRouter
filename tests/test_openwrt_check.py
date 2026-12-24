@@ -1,0 +1,48 @@
+"""The OpenWrt validator's own expectations (no container needed)."""
+import importlib.util
+import pathlib
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("run_openwrt", ROOT / "validate" / "openwrt" / "run_openwrt.py")
+owrt = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(owrt)
+
+
+def sections(*vlans):
+    return {f"network.bvlan{v}": {"_type": "bridge-vlan", "vlan": str(v), "ports": ["p1:t"]} for v in vlans}
+
+
+TRUNK = {"mode": "trunk"}
+
+
+def test_without_a_vlan_database_every_vlan_is_expected():
+    node = {"vlans": {"p1": TRUNK}}
+    every = sections(*range(1, 4095))
+    every["network.bvlan1"]["ports"] = ["p1:u*"]
+    assert owrt.check("x", node, every) == []
+    assert owrt.check("x", node, sections(10))
+
+
+def test_with_a_vlan_database_exactly_its_active_vlans_are_expected():
+    node = {"vlans": {"p1": TRUNK}, "vlanDb": {"10": {}, "20": {"shutdown": True}, "30": {"state": "suspend"}}}
+    want = sections(1, 10, 1002, 1003, 1004, 1005)
+    want["network.bvlan1"]["ports"] = ["p1:u*"]
+    assert owrt.check("x", node, want) == []
+    assert owrt.check("x", node, {**want, **sections(20)})
+    assert owrt.check("x", node, {k: v for k, v in want.items() if k != "network.bvlan10"})
+
+
+def test_a_device_that_hangs_fails_by_name_and_its_container_is_removed(monkeypatch):
+    calls = []
+
+    def hang(args, stdin=None):
+        calls.append(args[1])
+        if args[1] == "run":
+            owrt.deadline(None, None)
+
+    monkeypatch.setattr(owrt, "sh", hang)
+    with pytest.raises(TimeoutError, match="120 seconds"):
+        owrt.apply("")
+    assert calls == ["run", "rm"]

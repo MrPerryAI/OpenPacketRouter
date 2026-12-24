@@ -133,6 +133,7 @@ export class Ospf {
     for (const i of [...this.ifs.values()]) this._ifDown(i);
     for (const [k, l] of this.lsdb) { this._off(l.tRefresh); this.lsdb.delete(k); }
     this.tRedist = this._off(this.tRedist);
+    this.rid = null;
     this.started = false; this.start(); this._spf();
   }
   linkChange(ifname, up) {

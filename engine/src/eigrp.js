@@ -87,6 +87,12 @@ export class Eigrp {
   dist(v) { return eigrpMetric(v, this.k); }
 
   // ----- lifecycle -----
+  restart() {
+    this.shutdown();
+    this.retired = true; // outstanding callbacks belong to the old process
+    this.node.eigrp = new Eigrp(this.node, this.cfg);
+    this.node.eigrp.start();
+  }
   start() {
     if (this.started) return; this.started = true; this.routerId();
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);

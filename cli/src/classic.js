@@ -134,6 +134,7 @@ export function listRule(action, match, standard) {
     if (rule && rule.dst === undefined) return rule;
     throw new Error("This is a standard list: it matches the source address only (permit host ADDRESS, permit ADDRESS WILDCARD, permit any)");
   }
+  if (/^(ospf|eigrp|igmp|ahp|pim)$/i.test(words[0])) throw new Error("That protocol cannot be matched here: a rule can name ip, icmp, tcp, udp, gre or esp.");
   if (!proto) throw new Error("This is an extended list: name the protocol first (ip, icmp, tcp, udp, gre or esp)");
   return extendedRule(action, proto, words.slice(1).join(" "));
 }

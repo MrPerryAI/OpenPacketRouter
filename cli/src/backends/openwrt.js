@@ -1,6 +1,7 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
 // Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; a PPPoE dialer is rendered as a pppoe interface. The rest follows with their working proof (docs/cli-design.md).
 
+import {vlanStatus} from "../vlans.js";
 import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
@@ -48,7 +49,6 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   // Switch VLANs: one bridge device, one bridge-vlan section per VLAN; a port is "name:u*" (untagged, the port VLAN) or "name:t" (tagged).
   const sw = ports.filter(p => { const i = M.iface(model, p, false); return i && M.switchedVlan(i, false)?.["interface-mode"]; });
   if (sw.length) {
-    out.push("set network.br0=device", "set network.br0.name='br0'", "set network.br0.type='bridge'", ...sw.map(p => `add_list network.br0.ports='${p}'`));
     const byVlan = {};
     for (const p of sw) {
       const c = M.switchedVlan(M.iface(model, p, false), false) ?? {};
@@ -60,7 +60,11 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
         if (allowed.includes(native)) (byVlan[native] ||= []).push(`${p}:u*`);   // the native VLAN is untagged, and only if it is allowed
       }
     }
-    for (const [v, members] of Object.entries(byVlan)) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
+    // Only VLANs in the switch's own database forward. A port left with none stays out of the bridge: a bridge with no VLAN sections filters nothing.
+    const carried = Object.entries(byVlan).filter(([v]) => !M.vlanDbExplicit(model) || vlanStatus(model, +v) === "active");
+    const bridged = sw.filter(p => carried.some(([, members]) => members.some(m => m.split(":")[0] === p)));
+    if (bridged.length) out.push("set network.br0=device", "set network.br0.name='br0'", "set network.br0.type='bridge'", ...bridged.map(p => `add_list network.br0.ports='${p}'`));
+    for (const [v, members] of carried) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
   }
   // DHCP server pools (dnsmasq's UCI `dhcp` sections): a pool is bound to the interface whose subnet holds its range.
   // `start` is the offset of the first address from the subnet's network address, `limit` how many addresses.

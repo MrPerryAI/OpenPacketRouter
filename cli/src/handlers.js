@@ -336,6 +336,7 @@ export const HANDLERS = {
   // ---- interfaces
   "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   "interface.select": (ctx, [name]) => {
+    need(!/^lo[a-z]*\d+\./i.test(name), "A loopback cannot have subinterfaces");
     if (/^Loopback\d+$/.test(name)) need(!models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model}), "Loopbacks need a router or a Layer 3 switch");
     const ifc = M.iface(ctx.model, name);
     if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation ??= {config: {"lag-type": "LACP"}}; }

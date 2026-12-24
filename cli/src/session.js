@@ -338,6 +338,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (name.startsWith("session.") || name.startsWith("tools.")) return SESSION[name](values, param, m);
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
+    if (m === "config-if" && c.tokens[0]?.word !== "no" && /^(relay\.add|dhcp6\.(server|use|relay|client|router-client)|ipv6\.nd\.(?!remove)[\w.-]+|hsrp\.version|linkdelay\.set|eigrp\.(hello|hold))$/.test(name)
+        && [s.iface, ...(s.range || [])].some(x => /^Loopback/.test(x)))
+      return {out: "% This setting does not apply to a loopback."};
     if (m === "config-if" && /^(ipv6|ospf6|acl6|dhcp6)\./.test(name) && c.tokens[0]?.word !== "no" && [s.iface, ...(s.range || [])].some(x => /^Tunnel\d+$/.test(x || "")))
       return {out: "% IPv6 over a tunnel is not modeled yet"};
     const before = backend.getConfig(s.device), model = clone(before);
@@ -371,7 +374,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   function flashDone(result, loaded) {
-    if (!result.ok) return {out: `% Copy failed. ${result.error}.`};
+    if (!result.ok) return {out: `% Copy failed. ${result.error.replace(/\.$/, "")}.`};
     return {out: `Copied ${result.bytes} bytes.`, changed: loaded ? "spec" : "actions"};
   }
 
@@ -407,7 +410,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   function finishCopy(copy) {
     if (!backend.copyFile) return {out: "% TFTP is unavailable in this session."};
     const result = backend.copyFile(s.device, copy);
-    if (!result.ok) return {out: `% Copy failed. ${result.error}.`, changed: result.changed ? "spec" : null};
+    if (!result.ok) return {out: `% Copy failed. ${result.error.replace(/\.$/, "")}.`, changed: result.changed ? "spec" : null};
     return {out: `Copied ${result.bytes} bytes.`, changed: result.changed ? "spec" : null};
   }
 
@@ -566,7 +569,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what, values[0]);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], ospf: ["OSPF process", "OSPF processes"], "nat-statistics": ["set of NAT counters", "sets of NAT counters"], neighbors6: ["IPv6 neighbor entry", "IPv6 neighbor entries"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], eigrp: ["EIGRP process", "EIGRP processes"], ospf: ["OSPF process", "OSPF processes"], "nat-statistics": ["set of NAT counters", "sets of NAT counters"], neighbors6: ["IPv6 neighbor entry", "IPv6 neighbor entries"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "session.clear-acl": ([name]) => {
@@ -653,7 +656,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (!r) return {out: "% speedtest is not available in this session."};
       return {out: speed.speedText(r, address), changed: "actions", json: r};
     },
-    "tools.traceroute": ([ip]) => {
+    "tools.traceroute": ([ip, iface]) => {
+      const source = iface && backend.state(s.device).interfaces.find(i => i.name === iface)?.address?.split("/")[0];
+      if (iface && !source) return {out: `% ${iface} needs an IPv4 address.`};
       // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
       const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
       const hopLine = (h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`;
@@ -669,7 +674,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           runStreamed((run, finish) => {
             run.cancel = () => inflight?.cancel?.();
             let inflight = null;
-            const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
+            const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, source, ttl: hops.length + 1, timeout: 1}, r => {
               ended = true; if (running !== run) return;
               const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
               hops.push(h); say(hopLine(h, hops.length - 1));
@@ -680,7 +685,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         } catch (e) { return {out: `% ${e.message}`}; }
         return {out: "", changed: "actions"};
       }
-      let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip, source}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% traceroute is not available in this session."};
       if (r.resolved === false) return {out: `traceroute ${ip}: ${r.error}`, changed: "actions", json: r};
       const hops = r.hops || [];

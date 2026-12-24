@@ -263,6 +263,7 @@ export function managementProblems(value, name) {
   const line = {password, login: v => ["local", "password"].includes(v), authList: word, execList: word,
     execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
   const out = objectProblems(value, {
+    ntpSource: word, loggingSource: word, trapSource: word,
     domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
     banner: message, loginBanner: message, clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),

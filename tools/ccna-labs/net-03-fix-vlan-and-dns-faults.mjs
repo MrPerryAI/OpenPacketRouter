@@ -85,8 +85,8 @@ export default {
     {title: "Test from the counter PC", text: "From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Both fail. A VLAN is a separate broadcast domain, so the fault is in the switches, not in the addresses. The two PCs and the server share one subnet, so there is no router or gateway to check."},
     {title: "Check where each device sits", text: "On SW2 run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan."},
     {title: "Check the trunk", text: "On both switches run `show interfaces trunk`. A trunk carries only the VLANs on its allowed list. Compare the allowed list at each end with the VLAN the devices use."},
-    {title: "Fix the switches", text: "Put the access port in the right VLAN and let the trunk carry VLAN 10 on SW1. Ping DESIGN and SRV from COUNTER."},
-    {title: "Check names", text: "From COUNTER run `nslookup printer.shop.test`. If it fails while ping to SRV works, the problem is the name server address, not the network. Compare `ipconfig /all` on COUNTER with the plan and correct the setting."},
+    {title: "Fix the switches", text: "Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER."},
+    {title: "Check names", text: "From COUNTER run `nslookup printer.shop.test`. If the server answers a ping but the lookup fails, compare `ipconfig /all` with the plan."},
   ],
   answer: {
     SW2: `
@@ -116,8 +116,8 @@ export default {
     {device: "COUNTER", command: "nslookup printer.shop.test", expect: "Address: 10.61.10.53", says: "The name resolves."},
   ],
   troubleshooting: [
-    "If DESIGN still cannot reach the server, check the SW2 port of the server (Fa0/2) with show vlan brief.",
-    "If the ping works but the name does not resolve, run `ipconfig /all` and read the DNS server line.",
+    "If nearby devices cannot reach each other, compare their paths in `show vlan brief`. If only remote devices fail, check `show interfaces trunk` at both ends.",
+    "If a ping by address works, compare the lookup results on two PCs and check their settings against the plan.",
   ],
   further: ["Move the server's port to VLAN 20 and predict which pings fail before you run them."],
 };

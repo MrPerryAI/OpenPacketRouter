@@ -12,7 +12,7 @@ the result back with `uci show network` and compares it with the spec: every int
 every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade, static redirect and source rule, and every DHCP pool on a local subnet (start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
 exactly the engine's configuration. It does not boot netifd (no kernel configuration is applied here).
 """
-import glob, ipaddress, json, os, re, subprocess, sys
+import glob, ipaddress, json, os, re, signal, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IMAGE = os.environ.get("OPENWRT_IMAGE", "openwrt/rootfs:x86_64-23.05.5")
@@ -33,7 +33,11 @@ def render(spec, dev):
 
 def apply(cmds):
     script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/dhcp /etc/config/firewall; uci batch || exit 3; uci show network; uci show dhcp; uci show firewall"
-    r = sh(["docker", "run", "--rm", "-i", IMAGE, "sh", "-c", script], stdin=cmds)
+    name = f"opr-openwrt-{os.getpid()}"
+    try: r = sh(["docker", "run", "--rm", "-i", "--name", name, IMAGE, "sh", "-c", script], stdin=cmds)
+    except TimeoutError:         # stopping the client leaves the container running
+        sh(["docker", "rm", "-f", name])
+        raise
     if r.returncode: return None, r.stderr or r.stdout
     return r.stdout, ""
 
@@ -103,6 +107,11 @@ def check(spec, node, secs):
             elif c.get("access") is not None: want.add((c["access"], p, "u*"))
             # the native VLAN (1 unless set) is untagged, and only if it is allowed
             for v in (trunk if isinstance(trunk, list) else []): want.add((v, p, "u*" if v == native else "t"))
+        if "vlanDb" in node:
+            db = {v: {} for v in (1, 1002, 1003, 1004, 1005)}
+            db.update({int(v): entry for v, entry in node["vlanDb"].items()})
+            active = {v for v, entry in db.items() if not entry.get("shutdown") and entry.get("state", "active") == "active"}
+            want = {row for row in want if row[0] in active}
         have = set()
         for v in secs.values():
             if v.get("_type") == "bridge-vlan":
@@ -165,7 +174,11 @@ def check(spec, node, secs):
             errs.append(f"route {prefix} via {nh} missing (have {routes})")
     return errs
 
+def deadline(signum, frame):
+    raise TimeoutError("device took longer than 120 seconds")
+
 def main():
+    signal.signal(signal.SIGALRM, deadline)
     pull()
     bad = checked = 0
     rows = []
@@ -176,10 +189,13 @@ def main():
             if node["kind"] == "switch" and not any(isinstance(c, str) for c in (node.get("ifaces") or {}).values()) and not node.get("routes") and not node.get("vlans"): continue
             checked += 1
             try:
+                signal.alarm(120)
                 out, err = apply(render(spec, node["name"]))
                 errs = [f"uci refused: {err.strip()[:300]}"] if out is None else check(spec, node, parse(out))
             except Exception as e:       # one bad device is a FAIL with an annotation, not the end of the run
                 errs = [f"{type(e).__name__}: {e}"]
+            finally:
+                signal.alarm(0)
             tag = f"{spec} {node['name']}"
             if errs:
                 bad += 1; print(f"FAIL {tag}: " + "; ".join(errs)); rows.append(f"FAIL {tag}")
@@ -191,4 +207,5 @@ def main():
     note("notice", "OpenWrt results", summary + "\n" + "\n".join(rows))
     sys.exit(1 if bad or not checked else 0)
 
-main()
+if __name__ == "__main__":
+    main()

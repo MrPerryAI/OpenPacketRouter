@@ -54,8 +54,8 @@ node cli/bin/opr-cli.mjs examples/net-03-fix-vlan-and-dns-faults/spec.json DEVIC
 1. **Test from the counter PC.** From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Both fail. A VLAN is a separate broadcast domain, so the fault is in the switches, not in the addresses. The two PCs and the server share one subnet, so there is no router or gateway to check.
 2. **Check where each device sits.** On SW2 run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan.
 3. **Check the trunk.** On both switches run `show interfaces trunk`. A trunk carries only the VLANs on its allowed list. Compare the allowed list at each end with the VLAN the devices use.
-4. **Fix the switches.** Put the access port in the right VLAN and let the trunk carry VLAN 10 on SW1. Ping DESIGN and SRV from COUNTER.
-5. **Check names.** From COUNTER run `nslookup printer.shop.test`. If it fails while ping to SRV works, the problem is the name server address, not the network. Compare `ipconfig /all` on COUNTER with the plan and correct the setting.
+4. **Fix the switches.** Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER.
+5. **Check names.** From COUNTER run `nslookup printer.shop.test`. If the server answers a ping but the lookup fails, compare `ipconfig /all` with the plan.
 
 ## Check your work
 
@@ -105,8 +105,8 @@ You should see: The name resolves.
 
 ## If a check fails
 
-- If DESIGN still cannot reach the server, check the SW2 port of the server (Fa0/2) with show vlan brief.
-- If the ping works but the name does not resolve, run `ipconfig /all` and read the DNS server line.
+- If nearby devices cannot reach each other, compare their paths in `show vlan brief`. If only remote devices fail, check `show interfaces trunk` at both ends.
+- If a ping by address works, compare the lookup results on two PCs and check their settings against the plan.
 
 ## Go further
 

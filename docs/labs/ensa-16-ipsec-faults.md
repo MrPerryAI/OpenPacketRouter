@@ -55,10 +55,10 @@ node cli/bin/opr-cli.mjs examples/ensa-16-ipsec-faults/spec.json DEVICE
 
 ## Tasks
 
-1. **Start a conversation.** Ping from HPC to BPC and from BPC to HPC. Then run `show crypto isakmp sa` and `show crypto ipsec sa` on both routers. Neither router even starts to negotiate. Begin with BRANCH: look at which interface its crypto map is on.
-   Hint: `show crypto map` names the interface each map is on.
-2. **Watch HQ's packets leave.** On HQ, ping from the PC and run `show ip nat translations` and `show access-lists`. A packet that is translated first has a new source address, and the crypto access list no longer matches it. Put a deny line in list 101 ahead of the permit.
-   Hint: `ip access-list extended 101`, then `5 deny ip 10.16.1.0/24 10.16.2.0/24`.
+1. **Start a conversation.** Ping from HPC to BPC and from BPC to HPC. Then run `show crypto isakmp sa` and `show crypto ipsec sa` on both routers. Neither router even starts to negotiate. A router starts only when a packet the tunnel should protect leaves through an interface that has the crypto map. Check on each router that this can happen.
+   Hint: Compare `show crypto map` with `show ip route`: by which interface does a packet for the other office leave?
+2. **Watch HQ's packets leave.** Ping BPC from HPC. On HQ compare `show ip nat translations` and `show access-lists` before and after the ping. Which rules counted that packet? Change what is needed so the tunnel can take it, and leave internet traffic working.
+   Hint: Compare the source address the packet leaves with and the addresses the crypto access list names.
 3. **Read the state of phase 1.** Turn on `debug crypto isakmp` on BRANCH with `terminal monitor`, ping again, and read what BRANCH says. MM_NO_STATE means the two policies have nothing in common.
 4. **Read it again.** When the policies match, the negotiation gets further and stops at MM_KEY_EXCH. Find out why, and set the key on the router that has it wrong.
 5. **Check phase 2.** `show crypto isakmp sa` now says QM_IDLE, but the PCs still cannot talk. Use `debug crypto ipsec` and compare `show access-lists` on both routers.

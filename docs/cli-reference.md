@@ -1000,8 +1000,8 @@ OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 os
 | `no ipv6 ospf dead-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `dead-interval`: Use the default again. |
 | `ipv6 ospf retransmit-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
 | `no ipv6 ospf retransmit-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Use the default again. |
-| `show ipv6 ospf neighbor` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `neighbor`: Routers this one has met through OSPFv3. |
-| `show ipv6 ospf interface` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `interface`: State, cost and designated router of each OSPFv3 interface. |
+| `show ipv6 ospf neighbor` | user, privileged | routers | Show the OSPFv3 router ID. With `neighbor`: Routers this one has met through OSPFv3. |
+| `show ipv6 ospf interface` | user, privileged | routers | Show the OSPFv3 router ID. With `interface`: State, cost and designated router of each OSPFv3 interface. |
 
 ### Cables
 
@@ -2100,6 +2100,15 @@ Command forms that course activities type: further spellings, show commands and 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `show ipv6 ospf` | user, privileged | routers | Show the OSPFv3 router ID |
+| `clear ip eigrp neighbors` | privileged | routers, switches | Restart EIGRP and form neighbor relationships again |
+| `traceroute HOST source IFNAME` | user, privileged | routers, switches | List the routers on the way to an address, one probe per hop. With `source`: Use the IPv4 address of an interface. |
+| `ntp source IFNAME` | config | routers, switches | Choose the source interface |
+| `no ntp source` | config | routers, switches | Use the outgoing interface address |
+| `logging source-interface IFNAME` | config | routers, switches | Choose the source interface |
+| `no logging source-interface` | config | routers, switches | Use the outgoing interface address |
+| `snmp-server trap-source IFNAME` | config | routers, switches | Choose the source interface |
+| `no snmp-server trap-source` | config | routers, switches | Use the outgoing interface address |
 | `no ip domain lookup` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `lookup`: Looking up unrecognized words as host names. |
 | `ip domain lookup` | config | all devices | IPv4 settings. With `domain`: Domain name settings; `lookup`: Looking up unrecognized words as host names. |
 | `ip domain name NAME` | config | all devices | IPv4 settings. With `domain`: Domain name settings; `name`: The domain name. |
@@ -2116,12 +2125,12 @@ Command forms that course activities type: further spellings, show commands and 
 | `no encapsulation dot1q` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs. |
 | `no encapsulation dot1q VLAN` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs |
 | `no password WORD` | line | all devices | Undo a setting. With `password`: Remove this line's password |
-| `clear ip ospf process` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
+| `clear ip ospf process` | privileged | routers, switches | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
 | `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |
 | `clear ipv6 neighbors` | privileged | routers, switches | Empty a table or counter. With `ipv6`: IPv6 settings; `neighbors`: Learned neighbors. |
 | `show ip interface IFNAME` | user, privileged | all devices | Show information. With `ip`: IPv4 settings; `interface`: One interface. |
 | `show ipv6 interface IFNAME` | user, privileged | all devices | Show information. With `ipv6`: IPv6 settings; `interface`: One interface. |
-| `show ip ospf interface IFNAME` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface |
+| `show ip ospf interface IFNAME` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface |
 | `show cdp entry NAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
 | `show cdp entry ALL` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
 | `show lldp entry NAME` | user, privileged | routers, switches | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |

@@ -29,6 +29,8 @@ function tidyLogging(model) {
 const levelWord = n => bus.levelName(n);
 
 export const MANAGEMENT_HANDLERS = {
+  "management.source": ({model}, [port], key) => { ensure(model)[key] = port; },
+  "management.no-source": ({model}, _, key) => { delete ensure(model)[key]; },
   "ntp.server": ({model}, [address]) => {
     const n = ensure(model).ntp ||= {servers: []};
     if (n.servers.includes(address)) return;
@@ -170,6 +172,9 @@ export function managementLines(model) {
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
   out.push(...monitoringLines(m));
+  if (m.ntpSource) out.push(`ntp source ${m.ntpSource}`);
+  if (m.loggingSource) out.push(`logging source-interface ${m.loggingSource}`);
+  if (m.trapSource) out.push(`snmp-server trap-source ${m.trapSource}`);
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.ntpUpdateCalendar) out.push("ntp update-calendar");
   if (m.loginBlock) out.push(`login block-for ${m.loginBlock.seconds} attempts ${m.loginBlock.attempts} within ${m.loginBlock.within}`);

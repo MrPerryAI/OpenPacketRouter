@@ -51,10 +51,10 @@ export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, la
   return later ? {pending: true, id} : r;
 }
 
-export function traceroute(net, src, dst, {maxHops = 12, timeout = 1} = {}) {
+export function traceroute(net, src, dst, {maxHops = 12, timeout = 1, source} = {}) {
   const hops = [];
   for (let ttl = 1; ttl <= maxHops; ttl++) {
-    const r = ping(net, src, dst, {ttl, timeout});
+    const r = ping(net, src, dst, {ttl, timeout, source});
     hops.push(r.from ? {ttl, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl, from: null, kind: "no answer"});
     if (r.ok || (r.from && r.error !== "time exceeded")) break;   // keep probing past silent hops, like real traceroute
   }
@@ -245,7 +245,8 @@ export function startNtpClient(node, cfg) {
         finish(true);
       });
       s.polls++; s.lastPoll = net.time;
-      const sent = node.sendIp({dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: sentAt}}, size: NTP_SIZE}});
+      const port = node.management?.ntpSource, src = node.ifaces[port]?.ip;
+      const sent = (!port || src) && node.sendIp({...(port ? {src} : {}), dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: sentAt}}, size: NTP_SIZE}});
       if (!sent) { finish(false); continue; }
       net._after(NTP_TIMEOUT, () => finish(false), true);
     }

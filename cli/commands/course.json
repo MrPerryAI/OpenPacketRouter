@@ -2,6 +2,15 @@
  "feature": "course",
  "about": "Command forms that course activities type: further spellings, show commands and file work.",
  "commands": [
+  {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show ipv6 ospf", "args": {}, "handler": "show.ospf6", "help": {"ospf": "Show the OSPFv3 router ID"}},
+  {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "clear ip eigrp neighbors", "args": {}, "handler": "session.clear:eigrp", "help": {"neighbors": "Restart EIGRP and form neighbor relationships again"}, "layer3": true},
+  {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "traceroute HOST source IFNAME", "args": {"HOST": "host-or-ipv4", "IFNAME": "ifname"}, "handler": "tools.traceroute", "help": {"source": "Use the IPv4 address of an interface", "IFNAME": "Source interface"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ntp source IFNAME", "args": {"IFNAME": "ifname"}, "handler": "management.source:ntpSource", "help": {"source": "Choose the source interface", "IFNAME": "Interface with an IPv4 address"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ntp source", "args": {}, "handler": "management.no-source:ntpSource", "help": {"source": "Use the outgoing interface address"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "logging source-interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "management.source:loggingSource", "help": {"source-interface": "Choose the source interface", "IFNAME": "Interface with an IPv4 address"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no logging source-interface", "args": {}, "handler": "management.no-source:loggingSource", "help": {"source-interface": "Use the outgoing interface address"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "snmp-server trap-source IFNAME", "args": {"IFNAME": "ifname"}, "handler": "management.source:trapSource", "help": {"trap-source": "Choose the source interface", "IFNAME": "Interface with an IPv4 address"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no snmp-server trap-source", "args": {}, "handler": "management.no-source:trapSource", "help": {"trap-source": "Use the outgoing interface address"}},
   {
    "modes": [
     "config"
@@ -280,8 +289,9 @@
    ],
    "syntax": "clear ip ospf process",
    "handler": "session.clear:ospf",
+   "layer3": true,
    "kinds": [
-    "router"
+    "router", "switch"
    ],
    "help": {
     "clear": "Empty a table or counter",
@@ -363,8 +373,9 @@
    ],
    "syntax": "show ip ospf interface IFNAME",
    "handler": "show.ospf-interface",
+   "layer3": true,
    "kinds": [
-    "router"
+    "router", "switch"
    ],
    "args": {
     "IFNAME": "ifname"

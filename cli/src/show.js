@@ -1,4 +1,4 @@
-import {l2secGlobalLines} from "./l2sec.js";
+import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
@@ -99,6 +99,8 @@ function listUse(l) {
 }
 
 /** A loopback elects nobody: unless it was set to point-to-point, its state and type say what it is. */
+const ospf6Help = ctx => M.services(ctx.model).ospf6?.routerId || ctx.state().interfaces.some(i => i.address && !i.address.includes(":"))
+  ? "Enable OSPFv3 on an interface." : "OSPFv3 needs a router ID. Set router-id under ipv6 router ospf or give an interface an IPv4 address.";
 const asLoopback = i => /^Loopback/.test(i.iface) && i.type !== "point-to-point" ? {...i, state: "Loopback", ...(i.type ? {type: "loopback"} : {}), dr: "-", bdr: "-"} : i;
 
 export const SHOWS = {
@@ -211,8 +213,8 @@ export const SHOWS = {
   "show.dhcp-snooping": ctx => {
     const s = ctx.state().dhcpSnooping, g = ctx.state().l2guard;
     if (!s) {
-      const kept = [...l2secGlobalLines(ctx.model).filter(l => /dhcp snooping/.test(l)), ...Object.entries(M.interfaces(ctx.model)).flatMap(([p, i]) => [
-        ...(i["openpacketrouter:dhcp-snooping-trust"] ? [`${p}: ip dhcp snooping trust`] : []), ...(i["openpacketrouter:dhcp-snooping-limit"] !== undefined ? [`${p}: ip dhcp snooping limit rate ${i["openpacketrouter:dhcp-snooping-limit"]}`] : [])])];
+      const kept = [...l2secGlobalLines(ctx.model), ...Object.entries(M.interfaces(ctx.model)).flatMap(([p, i]) => [
+        ...(i["openpacketrouter:dhcp-snooping-trust"] ? [`${p}: ip dhcp snooping trust`] : []), ...l2secIfaceLines(i).map(line => `${p}:${line}`)])];
       return {json: {enabled: false}, text: ["DHCP snooping is off (ip dhcp snooping).", ...(kept.length ? ["These settings are kept and take effect when it is turned on:", ...kept.map(l => "  " + l)] : [])].join("\n")};
     }
     const o = g?.option82 ?? {insertion: false, allowUntrusted: false, inserted: 0, dropped: 0, removed: 0}, option82 = {...o, modelled: true};
@@ -694,7 +696,7 @@ export const SHOWS = {
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: ifc?.["openpacketrouter:vlan"] ?? +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
-        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? (!sv["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null)} : {accessVlan: sv["access-vlan"] ?? 1})});
+        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? null} : {accessVlan: sv["access-vlan"] ?? 1})});
       if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], ...(sp["openpacketrouter:loop-guard"] ? {loopGuard:true} : {}), rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};
@@ -790,7 +792,13 @@ export const SHOWS = {
     });
     return {json: rows, text: rows.length ? table(["Interface", "Area", "IP address/Mask", "Cost", "State", "Neighbors (full/all)"], rows.map(r => [r.interface, r.area, r.address ?? "-", r.cost, r.state, `${r.full}/${r.neighbors}`])) : "OSPF is running on no interface yet"};
   },
+  "show.ospf6": ctx => {
+    const o = ctx.state().ospf6;
+    if (!o && !M.services(ctx.model).ospf6) return {json: null, text: "OSPFv3 is not running on this router"};
+    return {json: o ?? null, text: o?.routerId ? `OSPFv3 router ID ${o.routerId}` : ospf6Help(ctx)};
+  },
   "show.ospf6-neighbor": ctx => {
+    if (M.services(ctx.model).ospf6 && !ctx.state().ospf6?.routerId) return {json: null, text: ospf6Help(ctx)};
     const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
     return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Interface"], o.neighbors.map(n => [n.routerId, n.state, n.role, n.iface])) : "No OSPFv3 neighbors yet"};
   },

@@ -147,12 +147,14 @@ export class LogBus {
   _toHosts(msg, cfg) {
     const node = this.net.node(msg.device), stack = node.l3 === null ? null : node.l3 || node;
     if (!stack) return;
+    const port = stack.management?.loggingSource, src = stack.ifaces[port]?.ip;
+    if (port && !src) return;
     const sev = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"][msg.severity];
     this.silent++;
     try {
       for (const dst of cfg.hosts) {
         const payload = syslogText(msg.device, msg.t, {message: `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`, tag: msg.facility, facility: "local7", severity: sev}, deviceOffset(stack));
-        this.net._forDevice(stack, () => stack.sendIp({dst, ttl: 64, proto: "udp", udp: {sport: stack.nextPort++, dport: 514, payload}}));
+        this.net._forDevice(stack, () => stack.sendIp({...(port ? {src} : {}), dst, ttl: 64, proto: "udp", udp: {sport: stack.nextPort++, dport: 514, payload}}));
       }
     } finally { this.silent--; }
   }

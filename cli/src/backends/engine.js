@@ -804,7 +804,7 @@ function routingState(n) {
   return {
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
-    ...(n.ospf6 ? {ospf6: {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()}} : {}),
+    ...(n.ospf6 ? {ospf6: {routerId: n.ospf6.rid ?? null, neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()}} : {}),
     ...(n.hsrp ? {hsrp: n.hsrp.describe()} : {}),
     ...(n.rip ? {rip: n.rip.describe()} : {}),
     ...(n.eigrp ? {eigrp: {asn: n.eigrp.asn, routerId: n.eigrp.routerId(), neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()}} : {}),
@@ -1554,7 +1554,12 @@ export function engineBackend(init, opts = {}) {
       const n = running.node(device), stack = n.l3 || n;
       if (what === "nat-statistics") { if (!n.nat) throw new Error("NAT is not configured on this device"); n.nat.hits = n.nat.misses = 0; return 1; }
       if (what === "neighbors6") { const k = stack.v6?.cache?.size || 0; stack.v6?.cache?.clear(); return k; }
-      if (what === "ospf") { if (!n.ospf) throw new Error("OSPF is not running on this device"); n.ospf.restart(); return 1; }
+      if (what === "eigrp") {
+        if (!stack.eigrp) throw new Error("EIGRP is not running on this device");
+        stack.eigrp.restart();
+        return 1;
+      }
+      if (what === "ospf") { if (!stack.ospf) throw new Error("OSPF is not running on this device"); stack.ospf.restart(); return 1; }
       if (what === "arp") { const k = stack.arpEntries?.().length || 0; stack.arp?.clear(); stack.pending?.clear(); stack.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
