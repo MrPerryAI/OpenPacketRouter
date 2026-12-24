@@ -228,7 +228,10 @@ test("the radvd export stays within the values radvd accepts", async () => {
   const {linuxCommands} = await import("../src/backends/linux.js");
   const conf = (...lines) => { const b = engineBackend(itn07()); typed(b, "R1", ...R1, "interface g0/0", ...lines);
     return linuxCommands(b.getConfig("R1"), {kind: "router"}).find(l => /radvd\.conf/.test(l) && /printf/.test(l)); };
-  assert.match(conf("ipv6 nd interval 3"), /MaxRtrAdvInterval 4;/);
+  assert.match(conf("ipv6 nd interval 3"), /MaxRtrAdvInterval 4; MinRtrAdvInterval 3;/);
+  assert.match(conf("ipv6 nd interval 9"), /MaxRtrAdvInterval 9; MinRtrAdvInterval 3;/);
+  assert.doesNotMatch(conf("ipv6 nd interval 10"), /MinRtrAdvInterval/);
+  assert.match(conf("ipv6 nd valid-lifetime 1000"), /AdvValidLifetime 1000; AdvPreferredLifetime 1000;/);
   assert.match(conf("ipv6 nd router-lifetime 300"), /MaxRtrAdvInterval 600; AdvDefaultLifetime 600;/);
   assert.match(conf("ipv6 nd router-lifetime 0"), /AdvDefaultLifetime 0;/);
 });
