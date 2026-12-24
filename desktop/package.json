@@ -24,7 +24,7 @@
     "build:win": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --win",
     "dist": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --mac --win --linux",
     "build:linux": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --linux",
-    "test": "node test/smoke.mjs",
+    "test": "node test/smoke.mjs && node test/close.mjs",
     "prepare:app": "node tools/prepare.mjs",
     "test:unit": "node --test test/*.test.mjs"
   }

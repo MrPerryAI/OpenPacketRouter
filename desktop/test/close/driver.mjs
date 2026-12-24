@@ -1,0 +1,35 @@
+// Runs inside Electron for ../close.mjs: starts the app, leaves work unsaved, closes, quits or reloads, and writes what happened.
+import {app, dialog, BrowserWindow} from "electron";
+import fs from "node:fs";
+const {how, work, answer, result} = JSON.parse(process.env.OPR_CLOSE_CASE), asked = [];
+const reply = (...args) => { const o = args.at(-1), i = o.buttons.indexOf(answer); asked.push(o.message); return i < 0 ? o.cancelId : i; };
+dialog.showMessageBox = async (...args) => ({response: reply(...args)});
+dialog.showMessageBoxSync = reply;
+const write = gone => fs.writeFileSync(result, JSON.stringify({asked, gone}));
+app.on("will-quit", () => write(true));
+await import("../../src/main.mjs");
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Not awaited: the app only becomes ready once this file has loaded.
+app.whenReady().then(async () => {
+  let win; while (!(win = BrowserWindow.getAllWindows()[0])) await wait(50);
+  const js = code => win.webContents.executeJavaScript(code, true);
+  const until = async code => { for (let i = 0; i < 400; i++) { if (await js(`!!(${code})`).catch(() => false)) return; await wait(50); } throw new Error(`Timed out: ${code}`); };
+  await until(`document.body?.dataset.ready === "1"`);
+  await js(`{ const s = document.querySelector("#examples"); s.value = String(window.studio.S.examples.findIndex(e => e.id === "routed-lan-dns")); s.dispatchEvent(new Event("change", {bubbles: true})); }`);
+  await until(`window.studio.S.name === "routed-lan-dns"`);
+  if (work.includes("text")) {
+    await js(`window.studio.openDeviceWindow(window.studio.S.spec.nodes.find(n => n.kind === "host").name, "Desktop"); 1`);
+    await until(`document.querySelector('[data-tool="Text Editor"]')`);
+    await js(`document.querySelector('[data-tool="Text Editor"]').click()`);
+    const box = `document.querySelector('form[aria-label="Text file"] textarea')`;
+    await until(box);
+    await js(`Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(${box}, "only here"); ${box}.dispatchEvent(new Event("input", {bubbles: true})); 1`);
+    await until(`document.querySelector("[data-unsaved]")`);
+  }
+  if (work.includes("project")) { await js(`window.studio.addDevice("host"); 1`); await until("window.studio.S.dirty"); }
+  await wait(300);   // the window hears of the change
+  if (how === "reload") win.webContents.reload(); else if (how === "quit") app.quit(); else win.close();
+  await wait(3000);
+  write(how === "reload" && !await js(`!!document.querySelector("[data-unsaved]")`));
+  process.exit();
+}).catch(error => { console.error(error); process.exit(1); });

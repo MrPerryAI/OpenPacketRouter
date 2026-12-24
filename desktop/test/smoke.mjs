@@ -132,13 +132,11 @@ try {
   assert.equal(await reopened.evaluate(() => localStorage.getItem("opr-smoke")), "persists");
   await reopened.evaluate(() => window.studio.addDevice("host"));
   await titleIs(app, t => t.startsWith("*"));
-  await openMenu(app, "save");
-  await titleIs(app, t => !t.startsWith("*"));
+  const quickly = async (what, act) => { const from = Date.now(); await act(); const took = Date.now() - from; assert.ok(took < 4000, `File > ${what} took ${took} ms`); };
+  await quickly("Save", async () => { await openMenu(app, "save"); await titleIs(app, t => !t.startsWith("*")); });
   assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 1);
-  await openMenu(app, "new");
-  await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
-  await openMenu(app, "open");
-  await reopened.waitForFunction(() => window.studio.S.name === "test.opr");
+  await quickly("New", async () => { await openMenu(app, "new"); await reopened.waitForFunction(() => window.studio.S.name === "Untitled"); });
+  await quickly("Open", async () => { await openMenu(app, "open"); await reopened.waitForFunction(() => window.studio.S.name === "test.opr"); });
   assert.equal((await deviceNames(reopened)).length, names.length + 1);
   const settings = JSON.parse(await fs.readFile(path.join(profile, "desktop.json"), "utf8"));
   assert.deepEqual(settings.recent, [file]);

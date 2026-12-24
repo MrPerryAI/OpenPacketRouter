@@ -14,7 +14,7 @@ npm run studio:build
 npm --prefix desktop test
 ```
 
-The smoke test uses Playwright from the root development dependencies or an existing installation on `NODE_PATH`. It starts Electron with an isolated profile and requires a graphical session where Electron can start. Set `OPR_APP` to a built executable or macOS `.app` to test that build. The test sets `OPR_TEST=1` to redirect the native file dialog and record external links without opening the browser.
+The smoke test uses Playwright from the root development dependencies or an existing installation on `NODE_PATH`. It starts Electron with an isolated profile and requires a graphical session where Electron can start. Set `OPR_APP` to a built executable or macOS `.app` to test that build. The test sets `OPR_TEST=1` to redirect the native file dialog and record external links without opening the browser. `test/close.mjs` then closes, quits and reloads the app with unsaved work; put extra Electron options for it in `OPR_ELECTRON_ARGS`.
 
 Regenerate the original router icon on macOS with `node desktop/tools/make-icons.mjs`. The script uses the existing Playwright and Chromium installation to rasterize `desktop/build/icon.svg`, then uses `sips` and Node to create the platform icons.
 

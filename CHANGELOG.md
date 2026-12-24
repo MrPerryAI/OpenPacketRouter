@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Desktop app: Save, Save As, New, Open and Open Recent in the File menu act at once; they waited ten seconds. Closing the app with unsaved changes works: Save saves and closes, Discard closes, and text not saved in a computer's text editor is asked about.
 - `ipv6 unicast-routing` alone now makes a router or layer 3 switch advertise its connected /64 prefixes, so PCs set to autoconfigure get an address. Older projects behave as before until the command is typed. In a finished copy of lab SRWE-21 saved before this version, type it once on R1 and R2 for **Check my work** to pass again.
 - Fixed: **New** and opening another lab ask first when a computer's text editor holds text that is not saved.
 - `ipconfig /renew` finds a new DHCP server when the old one no longer answers. A saved 802.1X switch no longer lets a wrong password in through critical access while its own ports are starting. `show monitor session N` works, and a Wi-Fi client that is not connected is drawn as a faint dotted line.

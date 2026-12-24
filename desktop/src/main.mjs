@@ -22,11 +22,11 @@ const saveFilters = [{name: "OpenPacketRouter project", extensions: ["opr"]}];
 const {repository} = JSON.parse(fs.readFileSync(path.join(data, "metadata.json"), "utf8"));
 const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 
-let studio, terminalWindow, terminal, settings = {}, initialized = false, quitting = false, allowClose = false;
+let studio, terminalWindow, terminal, settings = {}, initialized = false, quitting = false, allowClose = false, closing = false;
 // The project file format and every Open/Save decision live in Studio (store.js); this process only shows the dialogs and touches the disk.
 // currentFile: the one-file project Save writes to. docName: the name shown in the title. pendingOpen: the file the last Open handed to Studio.
 let dirty = false, currentFile = null, docName = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, ready = false;
-let queued = Promise.resolve(), serial = 0;
+let serial = 0;
 const requests = new Map();
 const pendingFiles = [];
 let pendingMenu = null;
@@ -38,12 +38,19 @@ function report(error) {
   } else console.error(message);
 }
 
-function enqueue(task) {
-  const operation = queued.then(task);
-  queued = operation.catch(report);
-  return operation;
+/** One task after another. */
+function line() {
+  let last = Promise.resolve();
+  return task => {
+    const operation = last.then(task);
+    last = operation.catch(report);
+    return operation;
+  };
 }
-function run(task) { void enqueue(task).catch(() => {}); }
+// Commands ask Studio for something and wait for it; Studio then calls back for the file work. Two lines, or a command would wait for
+// file work that waits for the command.
+const enqueue = line(), command = line();
+function run(task) { void command(task).catch(() => {}); }
 
 function persist() {
   const file = settingsFile();
@@ -106,11 +113,11 @@ function trusted(event, win, origin) {
     frame && frame === event.sender.mainFrame && frame.url.split(/[?#]/, 1)[0] === origin;
 }
 
-function askStudio(action, value) {
+function askStudio(action, value, patience = 10000) {
   if (!ready || !studio || studio.isDestroyed()) return Promise.resolve(null);
   const id = ++serial;
   return new Promise(resolve => {
-    const timer = setTimeout(() => { requests.delete(id); resolve(null); }, 10000);
+    const timer = setTimeout(() => { requests.delete(id); resolve(null); }, patience);
     requests.set(id, reply => { clearTimeout(timer); requests.delete(id); resolve(reply); });
     studio.webContents.send("project:menu", id, action, value);
   });
@@ -176,22 +183,23 @@ function openFile(file) {
 }
 
 /** The window is closing or the app is quitting with unsaved changes: Save asks Studio to save and waits for the file to be written. */
-function saveFromStudio() {
-  return new Promise(resolve => {
-    const timer = setTimeout(() => { saveWaiter = null; resolve(false); }, 120000);
-    saveWaiter = ok => { clearTimeout(timer); saveWaiter = null; resolve(ok); };
-    void askStudio("save").then(() => saveWaiter?.(false));
-  });
+async function saveFromStudio() {
+  let saved = false;
+  saveWaiter = ok => { saved = ok; };
+  // Studio answers once it has noted the save, so its page no longer holds the window. The file dialog may stay open for a while.
+  try { await askStudio("save", undefined, 600000); } finally { saveWaiter = null; }
+  return saved;
 }
 
+/** "save", "discard" or "cancel": what to do with the unsaved changes. A save that failed or was cancelled counts as "cancel". */
 async function confirmClose() {
-  if (!dirty) return true;
   const {response} = await dialog.showMessageBox(studio, {
     type: "warning", message: "Save changes to this project?",
     detail: "Changes since the last save will be lost if you discard them.",
     buttons: ["Save", "Discard", "Cancel"], defaultId: 0, cancelId: 2, noLink: true,
   });
-  return response === 1 || (response === 0 && await saveFromStudio());
+  if (response === 0) return await saveFromStudio() ? "save" : "cancel";
+  return response === 1 ? "discard" : "cancel";
 }
 
 function flushFiles() {
@@ -359,12 +367,25 @@ function createStudio() {
   win.on("close", event => {
     if (allowClose || !dirty) { rememberWindow(); return; }
     event.preventDefault();
-    run(async () => {
+    if (closing) return;   // already asking
+    closing = true;
+    // Not in the queue of file operations: Save has to run there while this waits for it.
+    void confirmClose().then(answer => {
+      closing = false;
       if (win.isDestroyed()) return;
-      if (!await confirmClose()) { quitting = false; return; }
-      allowClose = true;
+      if (answer === "cancel") { quitting = false; return; }
+      allowClose = answer === "discard";   // after a save, text in a computer's editor is still asked about below
       if (quitting) app.quit(); else win.close();
-    });
+    }).catch(error => { closing = false; quitting = false; report(error); });
+  });
+  // Studio holds the page while something is not saved. Electron then keeps the window without a word, so the question is asked here.
+  win.webContents.on("will-prevent-unload", event => {
+    if (!allowClose && dialog.showMessageBoxSync(win, {
+      type: "warning", message: "Discard work that is not saved?",
+      detail: dirty ? "Changes since the last save will be lost." : "Text in the Text Editor of a computer is not saved in a file and will be lost.",
+      buttons: ["Discard", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
+    }) !== 0) { quitting = false; return; }
+    event.preventDefault();   // let the page go
   });
   win.on("closed", () => { studio = null; ready = false; terminalWindow?.close(); });
   if (geometry.x !== undefined && settings.window.maximized === true) win.maximize();
