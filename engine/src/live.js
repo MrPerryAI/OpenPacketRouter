@@ -313,14 +313,28 @@ function patchL3Ifaces(device, target) {
   }
 }
 
+function withdrawAdvertisements(before, after) {
+  for (const [port, r] of Object.entries(before?.ra || {})) {
+    if (!after?.ra[port]) before.announce(port, {...r, routerLifetime: 0});
+  }
+}
+
+function announceChanges(before, after) {
+  for (const [port, r] of Object.entries(after?.ra || {})) {
+    if (!same(before?.ra[port], r)) after.announce(port);
+  }
+}
+
 function patchL3v6(device, target) {
   const ip = device.l3;
+  const before = ip.v6;
   ip.v6 = target.v6;
+  if (device.net.started) withdrawAdvertisements(before, ip.v6);
   if (!ip.v6) return;
   ip.v6.node = ip;
   if (ip.v6.acl) ip.v6.acl.node = ip;
   for (const name of ip.v6.ifaceNames()) if (!ip.ifaces[name]) { device.addL3Iface(name, null); if (!/^vlan\d+$/.test(name)) moveBridgePorts(device, [name]); }
-  if (device.net.started) ip.v6.start();
+  if (device.net.started) { ip.v6.start(); announceChanges(before, ip.v6); }
 }
 
 /** Ports that became routed ports leave the bridge; ones that stopped being routed join it as ports that have just come up. */
@@ -670,6 +684,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   if (fresh) Object.assign(next, {off: true, unpowered: true});
   else carry(old, next, net.spec.nodes[index]);
 
+  if (!fresh && net.started) withdrawAdvertisements(old.l3?.v6 || old.v6, next.l3?.v6 || next.v6);
   releaseRootGuards(old.stp);
   old.retired = true;
   if (old.l3) old.l3.retired = true;
@@ -697,13 +712,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
   if (!fresh) net._forDevice(next, () => { next.start(); next.cdp?.adopt(old.cdp); next.lldp?.adopt(old.lldp); });
-  // Hosts may already have finished soliciting. Announce a newly enabled or changed prefix now.
-  if (!fresh && net.started && next.forwarding && next.v6) {
-    for (const [port, ra] of Object.entries(next.v6.ra)) {
-      if (!same(old.v6?.ra[port], ra) && next.linkUp(next.ifaces[port]))
-        net._forDevice(next, () => next.v6.sendRa(port));
-    }
-  }
+  if (!fresh && net.started) announceChanges(old.l3?.v6 || old.v6, next.l3?.v6 || next.v6);
   for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
   for (const link of cableChanged) net._setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
   if (!fresh) net.log(next.name, "reconfigured", "The device took a new configuration");

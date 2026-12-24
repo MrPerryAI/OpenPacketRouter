@@ -15,8 +15,6 @@ end
 ! ===== R1 (router) =====
 hostname R1
 !
-ipv6 unicast-routing
-!
 interface eth0
  ipv6 address 2001:db8:1::1/64
 !
@@ -34,8 +32,6 @@ end
 ! ===== R2 (router) =====
 hostname R2
 !
-ipv6 unicast-routing
-!
 interface eth0
  ipv6 address 2001:db8:12::2/64
 !
@@ -51,8 +47,6 @@ end
 
 ! ===== R3 (router) =====
 hostname R3
-!
-ipv6 unicast-routing
 !
 interface eth0
  ipv6 address 2001:db8:23::2/64

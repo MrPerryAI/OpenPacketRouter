@@ -45,8 +45,8 @@ node cli/bin/opr-cli.mjs examples/itn-07-ipv6-slaac/spec.json DEVICE
 
 ## Tasks
 
-1. **Set up both router links.** Enable `ipv6 unicast-routing` on R1. Assign R1 its two IPv6 addresses and bring up both ports. Advertise 2001:db8:70:1::/64 on GigabitEthernet0/0.
-   Hint: Use `ipv6 nd prefix` under GigabitEthernet0/0.
+1. **Set up both router links.** Enable `ipv6 unicast-routing` on R1. Assign R1 its two IPv6 addresses and bring up both ports. R1 now advertises both networks.
+   Hint: Check the prefixes with `show ipv6 nd`.
 2. **Set up the archive server.** Give ARCHIVE its static /64 address and add the ::/0 route through the server-side router address in the plan.
 3. **Enable autoconfiguration.** Enable `ipv6 address autoconfig` on EDIT's FastEthernet0. Use `show ipv6 autoconfig` to find the address EDIT built and the gateway it learned. Compare the gateway with R1's link-local address on GigabitEthernet0/0.
 4. **Test the learned route.** Ping the router and then the archive server from EDIT. The second ping uses the default route learned from the advertisement.
@@ -66,7 +66,8 @@ You should see: R1 advertises the editing prefix on GigabitEthernet0/0.
 
 ```text
 Interface           Prefix              Interval  Router lifetime  Valid    Preferred
-GigabitEthernet0/0  2001:db8:70:1::/64  default   default          default  default
+GigabitEthernet0/0  2001:db8:70:1::/64  600       1800             2592000  604800
+GigabitEthernet0/1  2001:db8:70:2::/64  600       1800             2592000  604800
 ```
 
 ```console

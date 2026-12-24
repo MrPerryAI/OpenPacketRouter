@@ -24,7 +24,7 @@ For every device of every example lab that has addresses or static routes:
 - Every interface's address and mask (static), or `proto=dhcp` with no static address for DHCP clients.
 - Every static route: target, mask, gateway.
 - IPv6: `ip6addr` lists and `route6` sections.
-- IPv6 router advertisements: an `ra` router gets an odhcpd `dhcp` section per interface (`ra server`, router lifetime, minimum and maximum interval); a `slaac` interface becomes an advertisement-only `dhcpv6` interface (`reqaddress none`, `reqprefix no`). The prefix's valid and preferred lifetimes have no UCI option and are named on stderr. Checked on `ipv6-ra`.
+- IPv6 router advertisements: a router with `ipv6UnicastRouting` or explicit `ra` settings gets an odhcpd `dhcp` section per interface (`ra server`, router lifetime, minimum and maximum interval); a `slaac` interface becomes an advertisement-only `dhcpv6` interface (`reqaddress none`, `reqprefix no`). The prefix's valid and preferred lifetimes have no UCI option and are named on stderr. The harness covers `ipv6-ra` and `ipv6-connected`.
 - Bridge VLAN sections where the device has VLANs.
 - DHCP server pools on a local subnet (`dhcp` sections): interface, start offset, limit, lease time. The sections must be exactly the ranges left after the excluded addresses and the router's own: none missing, none extra. A pool with no address left fails. A pool for a remote subnet (served via relay) has no section and is skipped, as is a subnet's second pool, which the server never uses. DHCP options are not compared.
 - NAT (`firewall`): the inside and outside zones with their networks, `masq` and `masq_src` for overload, and one `redirect` per static entry (outside address, inside address, protocol, ports).

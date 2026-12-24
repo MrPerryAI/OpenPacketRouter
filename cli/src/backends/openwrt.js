@@ -110,10 +110,13 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   // The advertised prefix is the interface's own IPv6 prefix; the spec's interval is the maximum, the minimum a third of it (at least 3 s).
   let nra = 0;
   for (const p of ports) {
-    const r = M.raOf(M.iface(model, p, false) || {}); if (!r) continue;
+    const r = M.advertisement(model, p); if (!r) continue;
     const mx = r.interval ?? 600, n = `ra_${sec(p)}`;
     out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='1'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
       `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.dhcpv4='disabled'`);
+    if (r.autonomous === false) out.push(`set dhcp.${n}.ra_slaac='0'`);
+    if (r.managed) out.push(`add_list dhcp.${n}.ra_flags='managed-config'`);
+    if (r.other) out.push(`add_list dhcp.${n}.ra_flags='other-config'`);
     nra++;
   }
   // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a

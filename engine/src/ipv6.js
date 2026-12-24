@@ -18,7 +18,7 @@
 // MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as final ping destinations.
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {OSPF6_ALL_SPF, OSPF6_ALL_SPF_MAC, OSPF6_ALL_DR, OSPF6_ALL_DR_MAC} from "./ospf6.js";
-import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
+import {advertisement6, ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
 import {Dhcp6, DHCP6_MAC, DHCP6_GROUP, DHCP6_SERVER, DHCP6_CLIENT} from "./dhcp6.js";
 import {Acl} from "./acl.js";
@@ -34,12 +34,17 @@ export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] |
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, acl6 = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, ipv6UnicastRouting = false, slaac = null, dad = false, acl6 = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null} = {}) {
     this.node = node;
     this.acl = acl6 ? new Acl(acl6, true) : null;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
     this.dadState = new Map();  // "iface|address" -> "tentative" | "failed"; an address with no entry is usable
-    this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
+    this.ipv6UnicastRouting = ipv6UnicastRouting;
+    this.ra = {};
+    for (const [port, address] of Object.entries(ifaces6)) {
+      const r = advertisement6(address, ipv6UnicastRouting, ra?.[port]);
+      if (r) this.ra[port] = r;
+    }
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6, dhcp6Pools) : null;
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.configuredLinkLocal = linkLocal6 || {};   // interfaces whose link-local address is set by hand, not made from the MAC address
@@ -290,20 +295,25 @@ export class Ip6 {
     this.node.send(iface, {src: i.mac, dst: multicastMac(ALL_ROUTERS_GROUP), type: "ipv6",
       ip6: {src: this.linkLocal(iface), dst: ALL_ROUTERS_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.rs, code: 0, slla: i.mac}}});
   }
+  // A frame already on the cable must survive the next command in a pasted configuration.
+  // Keep its delivery separate from the protocol timers retired on device replacement.
+  announce(iface, settings) {
+    this.node.net._forDevice(undefined, () => this.sendRa(iface, null, null, settings));
+  }
   /** A router advertisement for the interface's prefix: to `dst` (the asker's link-local address and MAC) or to all nodes. */
-  sendRa(iface, dst = null, dstMac = null) {
-    const r = this.ra[iface], i = this.node.ifaces[iface], own = !r.prefix && this.addrs.find(a => a.iface === iface && a.prefix === 64);
-    if (!r.prefix && !own) return;   // nothing to advertise until the interface has an address
-    const pf = parseCidr6(r.prefix ?? `${own.ip}/64`);
+  sendRa(iface, dst = null, dstMac = null, r = this.ra[iface]) {
+    const i = this.node.ifaces[iface];
+    if (!r || !i || !this.node.linkUp(i)) return;
+    const pf = parseCidr6(r.prefix);
     this.node.log("ra", `advertising ${pf.cidr} on ${iface}` + (dst ? ` to ${dst}` : ""));
     this.node.send(iface, {src: i.mac, dst: dstMac || multicastMac(ALL_NODES_GROUP), type: "ipv6",
       ip6: {src: this.linkLocal(iface), dst: dst || ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ra, code: 0, curHopLimit: 64, routerLifetime: r.routerLifetime, slla: i.mac,
         ...(r.managed ? {managed: true} : {}), ...(r.other ? {other: true} : {}),
         prefix: {cidr: pf.cidr, onLink: true, autonomous: r.autonomous !== false, validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime}}}});
   }
-  periodicRa(iface) { this.sendRa(iface); this.node.net._after(this.ra[iface].interval, () => this.periodicRa(iface), true); }
+  periodicRa(iface) { if (this.node.v6 !== this) return; this.sendRa(iface); this.node.net._after(this.ra[iface].interval, () => this.periodicRa(iface), true); }
   onRs(iface, p) {
-    if (!this.ra[iface] || !this.node.forwarding) return;
+    if (!this.ra[iface] || (!this.node.forwarding && !this.ipv6UnicastRouting)) return;
     // radvd answers a solicitation from a real address with a unicast advertisement; the engine does the same.
     if (p.src === "::" || !p.icmp.slla) return this.sendRa(iface);
     if (this.dhcp?.config[iface]) this.remember(iface, p.src, p.icmp.slla);
@@ -319,7 +329,7 @@ export class Ip6 {
     if (!this.listeners().includes(iface) || this.node.forwarding || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
     if (c.slla) this.remember(iface, p.src, c.slla);
     const pf = c.prefix;
-    const autonomous = pf?.autonomous && this.slaac.includes(iface);
+    const autonomous = pf?.autonomous && parseCidr6(pf.cidr).prefix === 64 && this.slaac.includes(iface);
     if (pf?.onLink && !autonomous) {
       const r = {...parseCidr6(pf.cidr), iface}, key = `${iface}|${r.cidr}`;
       if (pf.validLifetime === 0) this.onLink.delete(key);

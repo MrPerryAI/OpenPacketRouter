@@ -202,3 +202,23 @@ test("a link-local route can leave through an interface that gets its address au
   bare.links.push(["R1:g2", "H3:eth0"]); bare.nodes.push({name: "H3", kind: "host", ifaces: {eth0: "10.0.0.2/24"}});
   assert.deepEqual(validateSpec(bare).errors.map(e => e.message), ["g2 has no IPv6 address"]);
 });
+
+test("connected advertisements use both ports and honor a per-port prefix, flags and timers", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-connected.json", import.meta.url)));
+  const router = spec.nodes.find(n => n.name === "R");
+  router.ra = {eth0: {prefix: "2001:db8:7::/64", interval: 20, managed: true, other: true, autonomous: false}};
+  const net = loadSpec(spec), sent = [];
+  (net.taps ||= new Set()).add((n, port, frame) => {
+    if (n.name === "R" && frame.ip6?.icmp?.type === 134) sent.push({port, time: net.time, ...frame.ip6.icmp});
+  });
+  net.run(601);
+  const first = sent.find(r => r.port === "eth0" && r.time === 20);
+  assert.equal(first.managed, true);
+  assert.equal(first.other, true);
+  assert.deepEqual(first.prefix, {cidr:"2001:db8:7::/64", autonomous:false, onLink:true, validLifetime:2592000, preferredLifetime:604800});
+  const second = sent.find(r => r.port === "eth1");
+  assert.equal(second.time, 600);
+  assert.equal(second.routerLifetime, 1800);
+  assert.equal(second.prefix.cidr, "2001:db8:2::/64");
+  assert.equal(router.ra.eth1, undefined);
+});

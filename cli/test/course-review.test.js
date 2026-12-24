@@ -32,7 +32,7 @@ for (const fault of ["", "managed", "prefix"]) test("SRWE-21 guide " + fault, ()
     assert.ok(lab.tasks[0].text.includes("hostname " + name));
     const ports = lab.plan.rows.filter(([router]) => router === name)
       .flatMap(([, port, address]) => ["interface " + port, "ipv6 address " + address, "no shutdown", "exit"]);
-    configure(name, "hostname " + name, ...ports, name === "R1"
+    configure(name, "hostname " + name, "ipv6 unicast-routing", ...ports, name === "R1"
       ? "ipv6 route 2001:db8:21:2::/64 2001:db8:21:12::2" : "ipv6 route 2001:db8:21:1::/64 2001:db8:21:12::1");
   }
   configure("R1", "ipv6 dhcp pool OFFICE", "dns-server 2001:db8:21::53", "domain-name shop.example",
