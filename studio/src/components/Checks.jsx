@@ -141,7 +141,7 @@ function Suggestions({S, drafts, room, append}) {
   const existing = new Set(drafts.map(checkKey));
   const offers = candidates?.filter(o => !existing.has(checkKey(o.check)));
   const count = offers?.length;
-  const status = !offers ? message : !count ? "No new checks found."
+  const status = !offers ? message : !count ? (candidates.length || drafts.length ? "No new checks found." : "No checks found.")
     : count === 1 ? "1 check suggested." : `${count} checks suggested.`;
   const selected = offers?.filter(o => o.tick) ?? [];
   return <div className="suggestions">
@@ -242,7 +242,7 @@ function Editor({S}) {
     close();
   };
   const unsaved = instructions !== initial || JSON.stringify(stored()) !== started;
-  return <dialog ref={dialog} data-unsaved={unsaved ? "Instructions and checks" : undefined} className="project-dialog check-editor" aria-labelledby="checkEditorTitle" onKeyDown={e => e.stopPropagation()}
+  return <dialog ref={dialog} data-unsaved={unsaved ? "Changes to the instructions and checks are" : undefined} className="project-dialog check-editor" aria-labelledby="checkEditorTitle" onKeyDown={e => e.stopPropagation()}
     onClose={() => { if (!dialog.current?.open) close(); }} onCancel={e => {
       e.preventDefault();
       if (!dialog.current.querySelector(".suggestions input:checked") && !unsaved) close(); else setMessage("Choose Save, or Cancel to discard your changes.");

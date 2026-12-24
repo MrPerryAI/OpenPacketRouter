@@ -71,7 +71,7 @@ function ProjectDialog({replacement, autosaves, close}) {
     <h2 id="projectDialogTitle">{replacement ? "Replace unsaved project?" : "Restore autosave"}</h2>
     {replacement ? <p id="projectDialogDescription">{[
       replacement.changes && "Changes since your last save will be lost.",
-      replacement.editors.length > 0 && `Text in the Text Editor on ${replacement.editors.join(" and ")} is not saved and will be lost.`].filter(Boolean).join(" ")}</p> :
+      ...replacement.editors.map(what => `${what} not saved and will be lost.`)].filter(Boolean).join(" ")}</p> :
       autosaves.length ? <ul>{autosaves.map((entry, i) => <li key={`${entry.id}:${entry.time}:${i}`}>
         <button type="button" onClick={() => { restoreAutosave(entry); close(false); }}>
           {entry.label} · {entry.draft && <>Unfinished note{entry.preview && ` “${entry.preview}”`} · </>} {new Date(entry.time).toLocaleString()} · {entry.devices} {entry.devices === 1 ? "device" : "devices"}
