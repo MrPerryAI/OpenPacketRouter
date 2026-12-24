@@ -169,3 +169,17 @@ test("a Layer 3 switch: an SVI asks DHCP for its address, and relays DHCP for an
   assert.match(dhcpClientInfo(net.node("PC"))[0].ip, /^10\.0\.20\.10/);   // relayed by the switch from VLAN 20 to the server in VLAN 30
   assert.equal(validateSpec({...spec, nodes: spec.nodes.map(n => n.name === "SW" ? {...n, services: {dhcp: {range: ["10.0.1.1", "10.0.1.2"]}}} : n)}).ok, false);
 });
+
+test("renew: when the leasing server has moved, the client asks again; with no server at all it keeps its lease", () => {
+  const net = live(lan({lease: 600})), pc = net.node("PC1"), before = pc.ifaces.eth0.ip;
+  net.setLink("SRV:eth0", false);
+  assert.equal(ACTIONS.dhcpRenew.run(net, {src: "PC1"}).ok, false);
+  assert.equal(pc.ifaces.eth0.ip, before);
+  assert.equal(dhcpClientInfo(pc)[0].state, "bound");
+  const moved = live(lan({lease: 600}));
+  moved.node("PC1").ifaces.eth0.dhcpLease.server = "10.0.0.9";   // the address it leased from no longer answers
+  const r = ACTIONS.dhcpRenew.run(moved, {src: "PC1"});
+  assert.equal(r.ok, true);
+  assert.equal(r.server, "10.0.0.2");
+  assert.equal(dhcpClientInfo(moved.node("PC1"))[0].state, "bound");
+});

@@ -500,5 +500,15 @@ export function dhcpRenew(net, src, {iface, timeout = 3} = {}) {
   const done = () => c.state === "bound" && i.dhcpLease && i.dhcpLease.bound > before;
   net.run(net.time + timeout, done);
   if (done()) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease, renewed: true};
+  if (c.state === "renewing" && i.dhcpLease) {
+    // Unanswered: the server may be gone or have a new address, so ask any server. The lease is kept until one offers.
+    const {tries, interval, persistent} = c;
+    Object.assign(c, {tries: 3, interval: 1, persistent: false});
+    c.start();
+    net.run(net.time + 5, () => c.res || c.state === "failed");
+    Object.assign(c, {tries, interval});
+    if (c.res) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease};
+    c.gen++; c.persistent = persistent; c.state = "bound"; c.mark("bound");
+  }
   return {ok: false, error: "no answer from the DHCP server", iface: i.name};
 }
