@@ -115,6 +115,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='1'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
       `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.dhcpv4='disabled'`);
     if (r.autonomous === false) out.push(`set dhcp.${n}.ra_slaac='0'`);
+    if (!r.managed && !r.other) out.push(`add_list dhcp.${n}.ra_flags='none'`);   // left out, odhcpd sets other-config
     if (r.managed) out.push(`add_list dhcp.${n}.ra_flags='managed-config'`);
     if (r.other) out.push(`add_list dhcp.${n}.ra_flags='other-config'`);
     nra++;

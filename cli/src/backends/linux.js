@@ -331,8 +331,10 @@ function renderAdvertisements(out, model) {
   for (const port of Object.keys(M.interfaces(model))) {
     const r = M.advertisement(model, port);
     if (!r) continue;
+    // radvd refuses a maximum interval under 4 s, and a router lifetime that is shorter than the interval but not 0
+    const interval = Math.max(4, r.interval), lifetime = r.routerLifetime && Math.max(interval, r.routerLifetime);
     const flag = value => value ? "on" : "off";
-    conf.push(`interface ${port} { AdvSendAdvert on; MaxRtrAdvInterval ${r.interval}; AdvDefaultLifetime ${r.routerLifetime};`,
+    conf.push(`interface ${port} { AdvSendAdvert on; MaxRtrAdvInterval ${interval}; AdvDefaultLifetime ${lifetime};`,
       `AdvManagedFlag ${flag(r.managed)}; AdvOtherConfigFlag ${flag(r.other)};`,
       `prefix ${r.prefix} { AdvOnLink on; AdvAutonomous ${flag(r.autonomous !== false)};`,
       `AdvValidLifetime ${r.validLifetime}; AdvPreferredLifetime ${r.preferredLifetime}; }; };`);

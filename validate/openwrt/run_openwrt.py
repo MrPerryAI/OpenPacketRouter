@@ -164,6 +164,8 @@ def check(spec, node, secs):
             errs.append(f"{name}: the ra section must only turn off DHCPv4 for itself (dhcpv4 disabled, no ignore), have dhcpv4 {g.get('dhcpv4')}, ignore {g.get('ignore')}")
         for opt, want in (("ra_lifetime", r.get("routerLifetime", 1800)), ("ra_maxinterval", mx), ("ra_mininterval", max(3, mx // 3))):
             if g.get(opt) != str(want): errs.append(f"{name}: {opt} want {want}, have {g.get(opt)}")
+        flags = [f for f, k in (("managed-config", "managed"), ("other-config", "other")) if r.get(k)] or ["none"]   # with no list odhcpd sets other-config
+        if sorted(g.get("ra_flags") or []) != sorted(flags): errs.append(f"{name}: ra_flags want {flags}, have {g.get('ra_flags')}")
     for name in node.get("slaac") or []:
         g = secs.get(f"network.{name}") or {}
         if (g.get("proto"), g.get("reqaddress"), g.get("reqprefix")) != ("dhcpv6", "none", "no"): errs.append(f"{name}: want advertisement-only dhcpv6, have {(g.get('proto'), g.get('reqaddress'), g.get('reqprefix'))}")

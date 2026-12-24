@@ -214,3 +214,36 @@ test("an L3 switch told to route after the PC asked advertises its VLAN interfac
   b.advance(5);
   assert.match(learnedBy(b), /2001:db8:9:/);
 });
+
+test("the OpenWrt export says when no advertisement flag is set, since odhcpd would add one", async () => {
+  const {uciCommands} = await import("../src/backends/openwrt.js");
+  const flags = (...lines) => { const b = engineBackend(itn07()); typed(b, "R1", ...R1.filter(l => !/flag/.test(l)), "interface g0/0", ...lines);
+    return uciCommands(b.getConfig("R1"), {ports: b.ports("R1")}).filter(l => /ra_flags/.test(l)).map(l => /'(.*)'/.exec(l)[1]); };
+  assert.deepEqual(flags(), ["none"]);
+  assert.deepEqual(flags("ipv6 nd managed-config-flag"), ["managed-config"]);
+  assert.deepEqual(flags("ipv6 nd other-config-flag"), ["other-config"]);
+});
+
+test("the radvd export stays within the values radvd accepts", async () => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const conf = (...lines) => { const b = engineBackend(itn07()); typed(b, "R1", ...R1, "interface g0/0", ...lines);
+    return linuxCommands(b.getConfig("R1"), {kind: "router"}).find(l => /radvd\.conf/.test(l) && /printf/.test(l)); };
+  assert.match(conf("ipv6 nd interval 3"), /MaxRtrAdvInterval 4;/);
+  assert.match(conf("ipv6 nd router-lifetime 300"), /MaxRtrAdvInterval 600; AdvDefaultLifetime 600;/);
+  assert.match(conf("ipv6 nd router-lifetime 0"), /AdvDefaultLifetime 0;/);
+});
+
+test("no ipv6 unicast-routing is taken on a port that has a prefix to advertise but no address", () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1, "interface g0/0", "ipv6 nd prefix 2001:db8:70:1::/64", "no ipv6 address", "exit", "no ipv6 unicast-routing");
+  assert.match(running(b, "R1"), /^no ipv6 unicast-routing$/m);
+});
+
+test("an L3 switch that advertises answers a solicitation also with ip routing off", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch", model: "L3-24", ipRouting: false, ipv6UnicastRouting: true, ifaces6: {vlan1: "2001:db8:9::1/64"}},
+    {name: "EDIT", kind: "host", model: "PC"}], links: [["S:GigabitEthernet1/0/1", "EDIT:FastEthernet0"]]});
+  b.advance(60);   // its first advertisements are over
+  typed(b, "EDIT", "interface fa0", "ipv6 address autoconfig");
+  b.advance(5);
+  assert.match(learnedBy(b), /2001:db8:9:/);
+});

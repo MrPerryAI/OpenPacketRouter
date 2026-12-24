@@ -197,7 +197,7 @@ function checkRa(n, p, err) {
     const rp = `${p}.ra.${ifn}`;
     if (!isObj(r)) { err(rp, `node "${n.name}": ra.${ifn} must be an object like {"prefix": "2001:db8:1::/64"}`); continue; }
     // without "prefix" the advertisement carries the interface's own /64, and none is sent until it has one
-    if (r.prefix !== undefined && !n.ipv6UnicastRouting && (!isObj(n.ifaces6) || !(ifn in n.ifaces6))) err(rp, `node "${n.name}": ra.${ifn}: the router needs an IPv6 address (ifaces6) on ${ifn}`);
+    if (r.prefix !== undefined && n.ipv6UnicastRouting === undefined && (!isObj(n.ifaces6) || !(ifn in n.ifaces6))) err(rp, `node "${n.name}": ra.${ifn}: the router needs an IPv6 address (ifaces6) on ${ifn}`);
     for (const [k, v] of Object.entries(r)) {
       if (!(k in RA_KEYS)) err(`${rp}.${k}`, `node "${n.name}": unknown router advertisement setting "${k}" (${Object.keys(RA_KEYS).join(", ")})`);
       else if (!RA_KEYS[k](v)) err(`${rp}.${k}`, `node "${n.name}": ra.${ifn}.${k} is not valid` + (k === "prefix" ? " (a /64 prefix, since hosts build 64-bit interface identifiers)" : ""));

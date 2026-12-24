@@ -133,7 +133,7 @@ export class Ip6 {
     if (mac === RIPNG_MAC && this.node.ripng && this.node.ripng.joined(iface)) return true;
     if (this.node.ospf6 && ((mac === OSPF6_ALL_SPF_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_SPF)) || (mac === OSPF6_ALL_DR_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_DR)))) return true;
     if (mac === multicastMac(ALL_NODES_GROUP)) return true;
-    if (mac === multicastMac(ALL_ROUTERS_GROUP) && this.node.forwarding) return true;
+    if (mac === multicastMac(ALL_ROUTERS_GROUP) && (this.node.forwarding || this.ipv6UnicastRouting)) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
   }
   /** confirmed: a solicited advertisement. Anything else leaves an unchanged entry in the state it has. */
