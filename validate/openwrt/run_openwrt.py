@@ -163,6 +163,9 @@ def check(spec, node, secs):
         if g.get("ignore") == "1" or g.get("dhcpv4") != "disabled":
             errs.append(f"{name}: the ra section must only turn off DHCPv4 for itself (dhcpv4 disabled, no ignore), have dhcpv4 {g.get('dhcpv4')}, ignore {g.get('ignore')}")
         bare = name in node.get("linkLocal6", {}) and name not in node.get("ifaces6", {}) and "prefix" not in r
+        net = secs.get(f"network.{name}") or {}
+        if bare and (net.get("proto"), net.get("device"), net.get("ip6addr")) != ("static", name, None):   # netifd brings it up; Linux gives it its link-local address
+            errs.append(f"{name}: want a static interface section with no address on the port, have {net}")
         if bare and g.get("ra_default") != "2": errs.append(f"{name}: with no prefix to announce odhcpd must name itself a router anyway (ra_default 2), have {g.get('ra_default')}")
         for opt, want in (("ra_lifetime", r.get("routerLifetime", 1800)), ("ra_maxinterval", mx), ("ra_mininterval", max(3, mx // 3))):
             if g.get(opt) != str(want): errs.append(f"{name}: {opt} want {want}, have {g.get(opt)}")
@@ -215,7 +218,7 @@ def main():
     pull()
     bad = checked = 0
     rows = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-connected.json"), os.path.join(ROOT, "validate", "openwrt", "dhcp-exclusions.json")]:   # the lab specs, plus the IPv6 validator's own
+    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-connected.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-advert.json"), os.path.join(ROOT, "validate", "openwrt", "dhcp-exclusions.json")]:   # the lab specs, plus the IPv6 validator's own
         spec = os.path.relpath(path, ROOT)
         for node in json.load(open(path))["nodes"]:
             if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("slaac") or node.get("ra") or node.get("vlans") or node.get("nat")): continue

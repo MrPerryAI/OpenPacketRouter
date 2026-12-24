@@ -1,0 +1,121 @@
+{
+ "name": "IPv6 advertisements: link-local only, a second prefix, a switch with no ip routing",
+ "about": "Router R has only a typed link-local address on the cable to A (a gateway and no prefix), and its connected prefix plus one from `ipv6 nd prefix` on the cable to B. Layer 3 switch S has `no ip routing` with `ipv6 unicast-routing`: it advertises to C, and forwards IPv6 but not IPv4 between its two VLANs.",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "dad": true,
+   "slaac": [
+    "eth0"
+   ]
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "dad": true,
+   "slaac": [
+    "eth0"
+   ]
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "dad": true,
+   "slaac": [
+    "eth0"
+   ]
+  },
+  {
+   "name": "R",
+   "kind": "router",
+   "ipv6UnicastRouting": true,
+   "linkLocal6": {
+    "eth0": "fe80::1"
+   },
+   "ifaces6": {
+    "eth1": "2001:db8:2::1/64"
+   },
+   "ra": {
+    "eth1": {
+     "prefix": "2001:db8:9::/64"
+    }
+   }
+  },
+  {
+   "name": "S",
+   "kind": "switch",
+   "ipRouting": false,
+   "ipv6UnicastRouting": true,
+   "vlans": {
+    "p1": {
+     "access": 1
+    },
+    "p2": {
+     "access": 1
+    },
+    "p3": {
+     "access": 2
+    }
+   },
+   "ifaces": {
+    "vlan1": "10.0.1.1/24",
+    "vlan2": "10.0.2.1/24"
+   },
+   "ifaces6": {
+    "vlan1": "2001:db8:3::1/64",
+    "vlan2": "2001:db8:4::1/64"
+   },
+   "linkLocal6": {
+    "vlan1": "fe80::5",
+    "vlan2": "fe80::6"
+   }
+  },
+  {
+   "name": "D",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.1.10/24"
+   },
+   "gw": "10.0.1.1",
+   "ifaces6": {
+    "eth0": "2001:db8:3::d/64"
+   },
+   "gw6": "2001:db8:3::1"
+  },
+  {
+   "name": "E",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.2.10/24"
+   },
+   "gw": "10.0.2.1",
+   "ifaces6": {
+    "eth0": "2001:db8:4::e/64"
+   },
+   "gw6": "2001:db8:4::1"
+  }
+ ],
+ "links": [
+  [
+   "R:eth0",
+   "A:eth0"
+  ],
+  [
+   "R:eth1",
+   "B:eth0"
+  ],
+  [
+   "C:eth0",
+   "S:p1"
+  ],
+  [
+   "D:eth0",
+   "S:p2"
+  ],
+  [
+   "E:eth0",
+   "S:p3"
+  ]
+ ]
+}

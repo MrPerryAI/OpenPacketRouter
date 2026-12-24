@@ -29,7 +29,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
   // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
-  const v6 = (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0 || Object.keys(ifs).some(p => M.advertisement(model, p)));
+  const v6 = (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0 || Object.keys(ifs).some(p => M.linkLocal6(ifs[p]) || M.advertisement(model, p)));
   // A Layer 3 switch with `no ip routing` still routes IPv6 when `ipv6 unicast-routing` is set.
   const forwarding6 = M.services(model).ipRouting === false && model.ipv6UnicastRouting !== true ? 0 : 1;
   const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
@@ -121,11 +121,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       for (const a of M.addressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
       if (labParity) out.push(...parity(p));
+      if (labParity && (M.addressesOf6(ifc || {}).length || M.linkLocal6(ifc || {}))) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
     }
     out.push(...M.staticList(model).map(staticRoute));
     renderLldp(out,M.services(model),ifs);
     const routes6 = svis.length || ports.some(p => ifs[p]?.["openpacketrouter:routed"]);
     if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + forwarding6);
+    renderLinkLocals(out, model, labParity);
     renderAdvertisements(out, model);
     return out;
   }
@@ -206,6 +208,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     out.push(`printf '%s\\n' ${conf.map(l => `'${l}'`).join(" ")} > /etc/keepalived/keepalived.conf`, "keepalived -P -f /etc/keepalived/keepalived.conf");
   }
+  renderLinkLocals(out, model, labParity);
   renderAdvertisements(out, model);
   for (const [port, app] of Object.entries(s.tcp || {})) if (app === "echo") out.push(`socat TCP-LISTEN:${port},fork,reuseaddr EXEC:cat`);
   return out;
@@ -295,12 +298,13 @@ function pushShaper(out, p, ifc) {
  *  advertisements of its own, no redirects, no ICMPv6 rate limit, no re-probing of used neighbors, and an nftables output rule that drops
  *  the interface's own chatter (router solicitations, MLD) so only neighbor discovery and echo are counted. */
 function v6Pins(ifs, kind, dad = false) {
+  const svi = p => kind === "switch" && /^vlan\d+$/.test(p);
   const val = k => k === "accept_dad" && dad ? 1 : 0;   // a `dad` device keeps duplicate address detection on (one probe, Linux's default)
   const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=${val(k)}`, `sysctl -w net.ipv6.conf.default.${k}=${val(k)}`]);
   out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
   // Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each port itself.
-  for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${val(k)}`);
-  for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
+  for (const p of Object.keys(ifs)) if (!/\./.test(p) && !svi(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${val(k)}`);
+  for (const [p, i] of Object.entries(ifs)) if ((M.addressesOf6(i).length || M.linkLocal6(i)) && !/\./.test(p) && !svi(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
   out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
     "nft add rule ip6 opr_quiet out icmpv6 type '{ nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done }' drop");
   return out;
@@ -325,6 +329,15 @@ function renderLldp(out,s,ifs) {
       const tx = i["lldp-transmit"], rx = i["lldp-receive"];
       if (tx || rx) out.push(`lldpcli configure ports ${port} lldp status ${tx && rx ? "disabled" : tx ? "rx-only" : "tx-only"}`);
     }
+  }
+}
+
+/** A typed link-local address takes the place of the one Linux makes from the MAC address, as on the device. */
+function renderLinkLocals(out, model, labParity) {
+  for (const [p, i] of Object.entries(M.interfaces(model))) {
+    const address = M.linkLocal6(i); if (!address) continue;
+    out.push(`sysctl -w net.ipv6.conf.${p.replace(/\./g, "/")}.addr_gen_mode=1`, `ip -6 addr flush dev ${p} scope link`,
+      `ip -6 addr add ${address}/64 dev ${p}${labParity && !M.services(model).dad ? " nodad" : ""}`);
   }
 }
 

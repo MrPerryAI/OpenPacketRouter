@@ -1,0 +1,9 @@
+[
+ {"do": "wait", "seconds": 12},
+ {"do": "ping", "src": "C", "dst": "2001:db8:4::e"},
+ {"do": "ping", "src": "E", "dst": "2001:db8:3::ff:fe00:3"},
+ {"do": "ping", "src": "D", "dst": "2001:db8:4::e"},
+ {"do": "ping", "src": "B", "dst": "2001:db8:2::1"},
+ {"do": "ping", "src": "D", "dst": "10.0.1.1"},
+ {"do": "ping", "src": "D", "dst": "10.0.2.10"}
+]

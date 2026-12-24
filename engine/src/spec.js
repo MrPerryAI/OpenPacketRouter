@@ -1745,7 +1745,7 @@ for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
   ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
 }
 
-export function runActions(spec, actions, {trace = false, delayFirstProbe} = {}) {
+export function runActions(spec, actions, {trace = false, delayFirstProbe, raContent = false} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.
   const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
@@ -1773,6 +1773,7 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe} = {})
   let dhcp6Packets = {}, raFlags = {};
   const withDhcp6 = [...net.nodes.values()].some(n => n.v6?.dhcp);
   let icmp6 = {};   // ICMPv6 message types sent per cable direction during the current action (validate/ipv6 compares them with tcpdump)
+  let adverts = {};   // with `raContent`: what every router advertisement says, per cable direction, in the form validate/ipv6 reads from a capture
   if (withV6) net.taps.add((node, ifname, f) => {
     if (f.type !== "ipv6") return;
     const peer = node.ifaces[ifname].peer, key = `${node.name}:${ifname}>${peer.node.name}:${peer.name}`;
@@ -1780,6 +1781,13 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe} = {})
     if (msg) (dhcp6Packets[key] ||= []).push(DHCP6_TYPE[msg.type]);
     if (f.ip6.proto !== "icmp6") return;
     (icmp6[key] ||= []).push(f.ip6.icmp.type);
+    if (raContent && f.ip6.icmp.type === 134) {
+      const i = f.ip6.icmp, prefixes = [i.prefix, i.extraPrefix].filter(Boolean);
+      (adverts[key] ||= []).push({src: f.ip6.src, dst: f.ip6.dst, hopLimit: f.ip6.hl, curHopLimit: i.curHopLimit, flags: (i.managed ? 0x80 : 0) | (i.other ? 0x40 : 0),
+        routerLifetime: i.routerLifetime, reachable: 0, retrans: 0, slla: i.slla?.toLowerCase() ?? null, options: [...(i.slla ? [1] : []), ...prefixes.map(() => 3)],
+        prefixes: prefixes.map(x => ({cidr: x.cidr, flags: (x.onLink ? 0x80 : 0) | (x.autonomous ? 0x40 : 0), valid: x.validLifetime, preferred: x.preferredLifetime}))
+          .sort((a, b) => a.cidr < b.cidr ? -1 : a.cidr > b.cidr ? 1 : 0)});
+    }
     if (withDhcp6 && f.ip6.icmp.type === 134) {
       const {managed, other, prefix} = f.ip6.icmp;
       (raFlags[key] ||= []).push([!!managed, !!other, !!prefix?.autonomous]);
@@ -1787,7 +1795,7 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe} = {})
   });
   for (const a of actions) {
     mirrored = {};
-    icmp6 = {}; dhcp6Packets = {}; raFlags = {};
+    icmp6 = {}; dhcp6Packets = {}; raFlags = {}; adverts = {};
     if (a.at !== undefined && a.at > net.time) net.run(a.at);   // "at": the action starts at that network time (the same meaning as a step's `at` in engine/tools/run_aging.mjs); without it, where the last one ended
     if (!a.keepCaches) net.flushCaches();   // keepCaches: carry ARP caches and MAC tables over from the last action
     const before = net.snapshot(); const t0 = net.trace.length; const qBefore = queueStats(net);
@@ -1798,6 +1806,7 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe} = {})
     const q = queueStats(net);
     if (Object.keys(q).length) { entry.drops = {}; for (const [k, v] of Object.entries(q)) { const d = v.dropped - (qBefore[k]?.dropped ?? 0); if (d) entry.drops[k] = d; } }
     if (withV6) entry.icmp6 = icmp6;
+    if (raContent) entry.adverts = adverts;
     const autoconf = [...net.nodes.values()].filter(n => n.v6 && n.v6.slaac.length);
     if (autoconf.length) entry.slaac = Object.fromEntries(autoconf.map(n => [n.name, n.v6.learned()]));   // what autoconfiguration built (validate/ipv6 compares it with the kernel)
     const nats = [...net.nodes.values()].filter(n => n.nat);

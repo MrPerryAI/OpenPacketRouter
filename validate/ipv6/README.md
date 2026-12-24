@@ -18,6 +18,10 @@ The `ipv6-connected` case repeats the `ipv6-ra` actions, without the 62 s wait (
 
 For the router-advertisement cases (`ipv6-ra` and `ipv6-connected`), autoconfiguring hosts get `router_solicitation_delay=0` when they come up (and `dad_transmits=1`, one probe, as they have `dad`). Linux otherwise waits a random time (up to 1 s) before a host's first probe and router solicitation, so the order of two hosts' solicitations and the router's advertisement on a cable would differ from run to run. With the delay pinned to zero the engine, which sends at once, can be compared in order. Hosts come up three seconds apart, which keeps one host's probe, solicitation and the answer clear of the next host's. Router R keeps `nodad` there (radvd needs its interface up when it starts).
 
+The `ipv6-advert` case: router R has only a typed link-local address (`fe80::1`) on the cable to A, so A learns a gateway and makes no address; on the cable to B it advertises its connected prefix and the one `ipv6 nd prefix` adds, and B makes an address in each. Layer 3 switch S has `no ip routing` with `ipv6 unicast-routing`: it advertises to C from typed link-local addresses, forwards IPv6 between its two VLANs, and drops IPv4 between them (D still reaches its own gateway). With `IPV6_RENDER=cli` the routers, the switch and the static PCs are configured by the rendered commands, and radvd reads the rendered file; A, B and C are set up from the spec, since the export has no commands for autoconfiguring PCs.
+
+In every case with advertisements, what each one says is compared cable by cable as well: source and destination, hop limits, flags, lifetimes, the source link-layer option and the prefixes.
+
 The `ipv6-dad` case: three hosts probe their addresses at the first action (every cable shows one probe per address, the link-local one included, flooded by the switch), then B is given A's address with the `addr6` action: Linux's A answers the probe with a neighbor advertisement to all nodes, B marks the address `dadfailed` and never uses it, so a ping to that address is answered by A only.
 
 ## Cases (`ipv6-lab`, 9 pings)

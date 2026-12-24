@@ -340,3 +340,18 @@ test("an L3 switch with no ip routing but ipv6 unicast-routing forwards IPv6 and
   assert.match(linux, /net\.ipv4\.ip_forward=0/);
   assert.match(pingFrom(twoVlans({}), "2001:db8:2::10"), / 0 answered/);
 });
+
+test("the Linux export puts a typed link-local address in place of the automatic one", async () => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const text = (b, device, kind, options = {}) => linuxCommands(b.getConfig(device), {kind, ports: b.ports(device), ...options}).join("\n");
+  const router = text(linkLocalOnly({ipv6UnicastRouting: true}), "R", "router");
+  assert.match(router, /sysctl -w net\.ipv6\.conf\.eth0\.addr_gen_mode=1\nip -6 addr flush dev eth0 scope link\nip -6 addr add fe80::1\/64 dev eth0\n/);
+  // also where nothing is advertised, and IPv6 stays on under the validators' settings
+  const quiet = text(linkLocalOnly({}), "R", "router", {labParity: true});
+  assert.match(quiet, /ip -6 addr add fe80::1\/64 dev eth0 nodad/);
+  assert.doesNotMatch(quiet, /disable_ipv6/);
+  const sw = text(twoVlans({ipv6UnicastRouting: true, linkLocal6: {vlan1: "fe80::5"}}), "S", "switch", {labParity: true});
+  assert.ok(sw.indexOf("name vlan1 type vlan") < sw.indexOf("ip -6 addr add fe80::5/64 dev vlan1 nodad"), sw);
+  assert.ok(sw.indexOf("name vlan1 type vlan") < sw.indexOf("net.ipv6.neigh.vlan1."), "a VLAN interface's settings follow its creation");
+  assert.doesNotMatch(sw, /conf\.vlan1\.accept_dad/);
+});
