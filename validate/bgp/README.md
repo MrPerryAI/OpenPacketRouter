@@ -11,6 +11,7 @@ Files carry the `.net` extension so the CLI's round-trip test (which reads every
 | bgp-ibgp | iBGP, next-hop-self, an iBGP session that ends only when its hold timer runs out |
 | bgp-paths | shortest AS path wins; fall back and return |
 | bgp-med | lower MED (same neighbor AS) beats lower router ID; fall back and return |
+| bgp-multihop | eBGP between loopbacks two hops apart with ebgp-multihop 2 (update-source on both); the same between neighbors without it, which stays down |
 | bgp-localpref | a higher local preference beats a shorter AS path |
 
 Not modelled: the IGP metric to the next hop, weight, communities, route maps, multipath, route reflectors, confederations, IPv6, graceful restart.

@@ -190,8 +190,10 @@ export class Nat {
       }
     }
     else if (this.overload && (!this.overload.src || inSubnet(p.src, this.overload.src.net, this.overload.src.mask)) &&
-      (!this.overload.acl || this.node.acl?.checkList(this.overload.acl, p).permit) &&
-      (!this.overload.interface || this.overload.interface === out)) to = this.node.ifaces[out].ip;
+      (!this.overload.acl || this.node.acl?.checkList(this.overload.acl, p).permit)) {
+      const source = this.node.ifaces[this.overload.interface || out];
+      if (source?.loopback ? this.node.linkUp(source) : source === this.node.ifaces[out]) to = source.ip;
+    }
     if (!to) return p;
     const gp = this.freePort(t, to);
     const reply = {proto: t.proto, src: t.dst, sport: t.dport, dst: to, dport: gp};

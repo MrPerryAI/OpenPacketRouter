@@ -1,0 +1,4 @@
+[{"wait":22},{"snapshot":"converged"},{"ping":["R2","192.0.2.1"]},
+ {"shutdown":"R1:Loopback0"},{"wait":15},{"snapshot":"loopback shut"},
+ {"noShutdown":"R1:Loopback0"},{"wait":15},{"snapshot":"loopback back"},
+ {"addLoopback":"R2:Loopback0","address":"198.51.100.1/24"},{"wait":15},{"snapshot":"new loopback"},{"ping":["R1","198.51.100.1"]}]

@@ -63,7 +63,7 @@ function Interface({n, p, run}) {
   const shutdown = n.kind === "switch" ? (n.blocked?.includes(p.name) || (n.shutdown || []).includes(p.name)) : p.state === "admin" || (n.shutdown || []).includes(p.name);
   const isSvi = n.kind === "switch" && p.name in (n.ifaces || {}), switched = n.kind === "switch" && !isSvi;
   const change = (...commands) => run("interface " + p.name, ...commands);
-  const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".") && !/^Dialer/.test(p.name);
+  const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".") && !/^(Dialer|Loopback)/.test(p.name);
   const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
     {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}
@@ -71,10 +71,10 @@ function Interface({n, p, run}) {
       {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
       {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
-      {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
+      {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
         : <p className="dw-note">IPv6 addresses cannot be set on a switch's interfaces here.</p>}
-      {n.kind === "switch" && !/^vlan\d+$/.test(p.name) && <div className="dw-setting"><span>Routed port</span><button onClick={() => change("switchport")}>Make it a switch port</button></div>}</>}
+      {n.kind === "switch" && !/^(vlan|Loopback)\d+$/.test(p.name) && <div className="dw-setting"><span>Routed port</span><button onClick={() => change("switchport")}>Make it a switch port</button></div>}</>}
     {poePorts(n.model).includes(p.name) && <PortPower key={"poe:" + p.name + JSON.stringify(n.poe?.[p.name])} n={n} port={p.name} run={run}/>}
     <div className="dw-setting"><span>Administrative state{shutdown ? " (shut down)" : ""}</span>
       <button disabled={!!shutOff} title={shutOff || undefined} onClick={() => change(shutdown ? "no shutdown" : "shutdown")}>{shutdown ? "Bring up" : "Shut down"}</button></div>
@@ -83,7 +83,7 @@ function Interface({n, p, run}) {
 
 /** Create a switch VLAN interface (SVI): `interface vlanN` and its address, together. */
 function Svis({n, run}) {
-  const svis = Object.entries(n.ifaces || {}), [msg, setMsg] = useState("");
+  const svis = Object.entries(n.ifaces || {}).filter(([name]) => !/^Loopback/.test(name)), [msg, setMsg] = useState("");
   return <>
     <p className="dw-note">{isLayer2(n) ? "This switch does not route. A VLAN interface gives the switch itself an address, so you can manage it over the network."
       : "A multilayer switch routes between VLANs through VLAN interfaces (SVIs): one per VLAN, holding the gateway address of that VLAN."}</p>
@@ -181,7 +181,8 @@ export default function Config({n, ports}) {
   const p = ports.find(p => p.name === iface) || ports[0];
   // routing protocols run on a switch's VLAN interfaces and routed ports
   const routed = n.kind === "switch" ? Object.keys(n.ifaces || {}).map(name => ({name})) : ports, q = routed.find(i => i.name === iface) || routed[0];
-  const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", ...(isLayer2(n) ? ["Default gateway"] : ["Static routes", "Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
+  const loops = Object.keys(n.ifaces || {}).filter(name => /^Loopback\d+$/.test(name));
+  const sections = ["Device", "Interfaces", ...(n.kind === "router" || n.kind === "switch" && !isLayer2(n) ? ["Loopbacks"] : []), ...(n.kind === "switch" ? ["VLAN interfaces", ...(isLayer2(n) ? ["Default gateway"] : ["Static routes", "Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section}</h3>
       {layer2Warning(n, getState().spec) && <p className="dw-note">{layer2Warning(n, getState().spec)}</p>}
@@ -190,6 +191,14 @@ export default function Config({n, ports}) {
         <Interface key={p.name} n={n} p={p} run={run}/></> : <p>No interfaces configured.</p>)}
       {section === "Routing protocols" && (q ? <><label>Interface<select value={q.name} onChange={e => select(e.target.value)}>{routed.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
         <Protocols n={n} p={q} run={run}/></> : <p>{n.kind === "switch" ? "Give a VLAN interface or a routed port an address first." : "No interfaces configured."}</p>)}
+      {section === "Loopbacks" && <>
+        <p>A loopback stays up without a cable. Use its address to reach this device through any working route.</p>
+        <Field label="Loopback number" placeholder="0" action="Add loopback" apply={v => /^\d+$/.test(v) ? run("interface loopback " + v) : setError("Enter a whole number.")}/>
+        {loops.map(name => <section key={name}><h4>{name}</h4>
+          <Interface n={n} p={{name}} run={run}/>
+          <button onClick={() => run("no interface " + name)}>Delete {name}</button>
+        </section>)}
+      </>}
       {section === "VLAN interfaces" && <Svis n={n} run={run}/>}
       {section === "Subinterfaces" && <Subinterfaces n={n} ports={ports} run={run}/>}
       {section === "Default gateway" && <Gateway n={n} run={run}/>}

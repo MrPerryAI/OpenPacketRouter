@@ -24,6 +24,8 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   ports = [...ports];
   const out = [];
   const ifs = M.interfaces(model);
+  const loops = ports.filter(p => /^Loopback\d+$/.test(p));
+  for (const p of loops) out.push(`ip link add ${p} type dummy`);
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
   // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
@@ -39,6 +41,12 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   }
   const isSvi = p => /^vlan\d+$/.test(p);
   if (kind === "switch") {
+    for (const p of loops) {
+      for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+      for (const a of M.addressesOf6(ifs[p])) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+      out.push(`ip link set ${p} ${ifs[p].config.enabled === false ? "down" : "up"}`);
+    }
+    ports = ports.filter(p => !loops.includes(p));
     const svis = ports.filter(isSvi); ports = ports.filter(p => !isSvi(p));
     const g = M.stpGlobal(model), perVlan = M.stpEnabled(model) && ["PVST", "RAPID_PVST"].includes(g["enabled-protocol"][0]), stp = M.stpEnabled(model) && !perVlan;   // (PVST+ has no Linux bridge equivalent: the bridge runs without spanning tree and says so)
     const vlanAware = ports.some(p => ifs[p] && M.switchedVlan(ifs[p], false)?.["interface-mode"]);

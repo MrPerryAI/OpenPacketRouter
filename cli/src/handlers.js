@@ -6,7 +6,7 @@
 import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
 import {DIALER, WAN_HANDLERS, isDialerName} from "./wan.js";
 import {IPSEC_HANDLERS} from "./ipsec.js";
-import {files, dnsrecords} from "./engine-modules.js";
+import {files, dnsrecords, models} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6, acl as aclModule} from "./engine-modules.js";
@@ -47,7 +47,9 @@ const ospf6 = ctx => { need(M.services(ctx.model).ospf6, "OSPFv3 is not running:
 const ospf6Pid = (o, pid, remove = false) => { const cur = o.processId ?? 1; if (!remove && +pid !== 1 && o.processId === undefined && !Object.keys(o).some(k => k !== "interfaces") && !Object.keys(o.interfaces).length) o.processId = +pid; else need(cur === +pid, `OSPFv3 process ${cur} is running: only one process is modelled`); };
 const ospf6If = ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; need(o.interfaces[i], `OSPFv3 is not enabled on ${i}: use ipv6 ospf PID area 0 first`); return o.interfaces[i]; };
 const rip = ctx => { need(ctx.s.router === "rip" && M.services(ctx.model).rip, "Not in RIP configuration"); return M.services(ctx.model).rip; };
+const needCable = ctx => need(!/^Loopback/.test(curIface(ctx).config.name), "A loopback has no cable or neighbors: this setting does not apply to it");
 const hsrpGroup = (ctx, id, make = false) => {
+  needCable(ctx);
   const ifn = curIface(ctx).config.name, sv = M.services(ctx.model), list = (sv.hsrp ||= []);
   let g = list.find(x => x.iface === ifn && x.group === +id);
   if (!g && make) {
@@ -59,6 +61,7 @@ const hsrpGroup = (ctx, id, make = false) => {
   return g;
 };
 const vrrpGroup = (ctx, id, make = false) => {
+  needCable(ctx);
   const ifn = curIface(ctx).config.name, list = (M.services(ctx.model).vrrp ||= []);
   let g = list.find(x => x.iface === ifn && x.vrid === +id);
   if (!g && make) { g = {iface: ifn, vrid: +id}; list.push(g); }
@@ -295,7 +298,7 @@ export const HANDLERS = {
   },
   "classic.ethernet": (ctx, args, setting) => {
     const [key, value] = setting.split("/"), iface = curIface(ctx);
-    need(iface["openpacketrouter:media"] !== "serial" && !/^(?:vlan\d+|Po\d+)|\./.test(iface.config.name), "Speed and duplex settings require a physical Ethernet port");
+    need(iface["openpacketrouter:media"] !== "serial" && !/^(?:Loopback\d+|vlan\d+|Po\d+)|\./.test(iface.config.name), "Speed and duplex settings require a physical Ethernet port");
     const config = iface["openpacketrouter:ethernet"] ||= {};
     if (!value || value === "auto") delete config[key];
     else config[key] = key === "speed" ? +value : value;
@@ -316,6 +319,7 @@ export const HANDLERS = {
   // ---- interfaces
   "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   "interface.select": (ctx, [name]) => {
+    if (/^Loopback\d+$/.test(name)) need(!models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model}), "Loopbacks need a router or a Layer 3 switch");
     const ifc = M.iface(ctx.model, name);
     if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation ??= {config: {"lag-type": "LACP"}}; }
     if (ctx.kind === "router" && isTunnelName(name)) ifc[TUNNEL] ||= {};
@@ -348,6 +352,14 @@ export const HANDLERS = {
     const {ip, p} = cidrOf(args);
     need(p !== null, "That is not a valid network mask");
     need(networkOf(ip, p) !== ip || p >= 31, `${ip}/${p} is the network itself, not a host address on it`);
+    // a router keeps one interface per network
+    if (ctx.kind === "router" || ctx.kind === "switch") for (const [name, other] of Object.entries(M.interfaces(ctx.model))) {
+      if (name === curIface(ctx).config.name) continue;
+      for (const a of M.addressesOf(other)) {
+        const common = Math.min(p, a.prefixLength);
+        need(networkOf(ip, common) !== networkOf(a.ip, common), `${ip}/${p} overlaps the network on ${name}`);
+      }
+    }
     const v4 = M.ipv4(curIface(ctx));
     v4.addresses.address = {[ip]: {config: {ip, "prefix-length": p}}};
     v4.config["dhcp-client"] = false;
@@ -429,7 +441,7 @@ export const HANDLERS = {
     if (hop) delete hops[index];
     if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
-  "ipv4.address.dhcp": ctx => { need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
+  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
@@ -836,6 +848,10 @@ export const HANDLERS = {
   "bgp.no-router-id": ctx => { delete bgp(ctx).routerId; },
   "bgp.neighbor": (ctx, [ip, asn]) => { const b = bgp(ctx), p = b.neighbors.find(x => x.ip === ip); if (p) p.remoteAs = +asn; else b.neighbors.push({ip, remoteAs: +asn}); },
   "bgp.no-neighbor": (ctx, [ip]) => { const b = bgp(ctx); bgpPeer(ctx, ip); b.neighbors = b.neighbors.filter(x => x.ip !== ip); },
+  "bgp.hops": (ctx, [ip, hops]) => { bgpPeer(ctx, ip).ebgpMultihop = Number(hops ?? 255); },
+  "bgp.no-hops": (ctx, [ip]) => { delete bgpPeer(ctx, ip).ebgpMultihop; },
+  "bgp.source": (ctx, [ip, name]) => { need(M.interfaces(ctx.model)[name], "Create the source interface first"); bgpPeer(ctx, ip).updateSource = name; },
+  "bgp.no-source": (ctx, [ip]) => { delete bgpPeer(ctx, ip).updateSource; },
   "bgp.next-hop-self": (ctx, [ip]) => { bgpPeer(ctx, ip).nextHopSelf = true; },
   "bgp.no-next-hop-self": (ctx, [ip]) => { delete bgpPeer(ctx, ip).nextHopSelf; },
   "bgp.passive": (ctx, [ip]) => { bgpPeer(ctx, ip).passive = true; },

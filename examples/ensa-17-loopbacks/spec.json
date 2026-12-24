@@ -1,0 +1,60 @@
+{
+ "version": 1,
+ "name": "Reach a router by its loopback",
+ "about": "Advertise a stable IPv4 address with OSPF.",
+ "nodes": [
+  {
+   "name": "EDGE",
+   "kind": "router",
+   "model": "R4321"
+  },
+  {
+   "name": "CORE",
+   "kind": "router",
+   "model": "R4331"
+  },
+  {
+   "name": "SW",
+   "kind": "switch",
+   "model": "S2960"
+  }
+ ],
+ "links": [
+  [
+   "EDGE:GigabitEthernet0/0/0",
+   "SW:GigabitEthernet0/1"
+  ],
+  [
+   "CORE:GigabitEthernet0/0/0",
+   "SW:GigabitEthernet0/2"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "CORE reaches EDGE",
+   "from": "CORE",
+   "to": "10.0.0.1",
+   "hint": "Bring up both transit interfaces."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "EDGE has the loopback address",
+   "device": "EDGE",
+   "under": "interface Loopback0",
+   "line": "ip address 192.0.2.7 255.255.255.0",
+   "hint": "Use a /24 mask on Loopback0."
+  },
+  {
+   "type": "route",
+   "task": 3,
+   "text": "CORE learns a host route",
+   "device": "CORE",
+   "prefix": "192.0.2.7/32",
+   "protocol": "ospf",
+   "hint": "Include Loopback0 in OSPF on EDGE."
+  }
+ ]
+}

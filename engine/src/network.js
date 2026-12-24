@@ -191,6 +191,7 @@ export class Switch extends Device {
    *  MAC, like a Linux interface outside the bridge. */
   addL3Iface(n, cidr) {
     if (/^vlan\d+$/.test(n)) return this.l3.addAddr(n, cidr, {svi: this, vid: +n.slice(4), mac: this.l3mac});
+    if (/^Loopback\d+$/.test(n)) return this.l3.addAddr(n, cidr);
     this.routed.add(n);
     const i = this.l3.addAddr(n, cidr, {routedOf: this, mac: this._mac(`routed:${n}`)});
     Object.defineProperty(i, "ethernet", {get: () => this.ifaces[n]?.ethernet, set() {}, enumerable: false, configurable: true});   // the port's speed, for routing costs
@@ -577,6 +578,7 @@ export class IpNode extends Device {
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and carries VLAN 10, untagged when configured as native. */
   addAddr(n, cidr, extra = {}) {
+    if (this.kind === "router" && /^Loopback\d+$/.test(n)) extra.loopback = true;
     const addr = cidr === null || cidr === "negotiated" ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
     if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, native: this.nativeSubinterfaces.includes(n), parent: m[1], vid: +m[2], mac: parent.mac}; }
@@ -613,13 +615,17 @@ export class IpNode extends Device {
   owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip && !i.adminDown) || !!(this.vrrp && this.vrrp.owns(ip)) || !!(this.hsrp && this.hsrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
 
+  loopbackId() {
+    return Object.values(this.ifaces).filter(i => i.loopback && i.ip && this.linkUp(i))
+      .map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0];
+  }
   /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
    *  withdraws them, they are back with the cable). */
   /** Does the interface have carrier, as routing protocols and backup gateways see it? A VLAN interface, a subinterface and a routed port of a switch
    *  have no cable of their own; a switch may also name one of its ports (a tracked interface). */
   carrier(name) {
     const i = this.ifaces[name];
-    if (i?.svi || i?.routedOf || i?.tunnel || i?.ppp || i?.parent) return this.linkUp(i);
+    if (i?.loopback || i?.svi || i?.routedOf || i?.tunnel || i?.ppp || i?.parent) return this.linkUp(i);
     if (!i && this.bridge) { const p = this.bridge.ifaces[name]; return !!p?.link && p.link.up !== false && !this.bridge.blocked.has(name); }
     return !!(i?.link && i.link.up);
   }
@@ -628,6 +634,7 @@ export class IpNode extends Device {
     (mac === OSPF_ALL_SPF_MAC && !!this.ospf?.joined(ifname, OSPF_ALL_SPF)) || (mac === OSPF_ALL_DR_MAC && !!this.ospf?.joined(ifname, OSPF_ALL_DR)); }
   linkUp(i) {
     if (!i || i.adminDown || (i.parent && this.ifaces[i.parent]?.adminDown)) return false;   // `shutdown` in the spec: down whatever the cable does
+    if (i.loopback) return true;
     if (i.tunnel) return i.tunnel.up;
     if (i.ppp) return i.ppp.up;
     if (i.serial?.dead) return false;   // PPP keepalives unanswered (lcp-echo.js)

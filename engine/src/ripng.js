@@ -66,6 +66,26 @@ export class RipNg {
   }
 
   // ----- lifecycle -----
+  /** Take changed settings without restarting, as rip.js does: routes of interfaces that no longer run RIPng are poisoned. */
+  reconfigure(next) {
+    const passive = this.passive, split = this.split, update = this.timers.update;
+    for (const k of ["networks", "passive", "split", "timers", "triggeredOn"]) this[k] = next[k];
+    if (!this.started) return true;
+    for (const [ifname, s] of [...this.ifs]) if (!this.enabled(ifname)) {
+      s.wake = this._off(s.wake);
+      this.ifs.delete(ifname);
+      for (const r of this.sorted()) if (r.iface === ifname && r.metric < INFINITY) this._delete(r);
+    }
+    for (const ifname of Object.keys(this.node.ifaces).sort()) {
+      if (!this.enabled(ifname) || !this._up(ifname)) continue;
+      const s = this.ifs.get(ifname);
+      if (!s || (!s.running && !s.wake)) this._ifUp(ifname);
+      else if (s.running && passive.has(ifname) && !this.passive.has(ifname)) { this._request(ifname); this._output(ifname, null, "all"); }
+    }
+    if (this.split !== split) this._updateAll("all");
+    if (this.timers.update !== update) { this._off(this.tUpdate); this.tUpdate = this._after(this.timers.update, () => this._periodic()); }
+    return true;
+  }
   start() {
     if (this.started) return; this.started = true;
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);

@@ -21,7 +21,7 @@ export function layoutPanel(node, ports) {
   if (kind === "router") {
     const copper = ports.filter(p => p.media !== "serial"), serial = ports.filter(p => p.media === "serial");
     let x = EAR + BADGE + 8;
-    copper.forEach((p, i) => { items.push({p, type: "rj45", x: x + i * 46, y: 31, w: 30, h: 24, label: p.short}); });
+    copper.forEach((p, i) => { items.push({p, type: p.media === "fiber" ? "sfp" : "rj45", x: x + i * 46, y: 31, w: 30, h: 24, label: p.short}); });
     x += copper.length * 46 + 4;
     const wanX = x + 6;
     serial.forEach((p, i) => { items.push({p, type: "serial", x: wanX + i * 60, y: 31, w: 46, h: 24, label: p.short}); });

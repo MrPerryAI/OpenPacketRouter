@@ -82,6 +82,13 @@ export const UNDO_HANDLERS = {
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
     const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);
+    if (/^Loopback\d+$/.test(name)) {
+      const svc = M.services(ctx.model);
+      for (const peer of svc.bgp?.neighbors || []) if (peer.updateSource === name) delete peer.updateSource;
+      for (const iface of Object.values(all)) if (iface[TUNNEL]?.source === name) delete iface[TUNNEL].source;
+      delete svc.ospf6?.interfaces?.[name];
+      dropDialerUses(ctx.model, name);
+    }
     if (all[name][TUNNEL]) dropTunnelRoutes(ctx.model, name);
     const used = isDialerName(name) ? dropDialerUses(ctx.model, name) : null;
     for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
