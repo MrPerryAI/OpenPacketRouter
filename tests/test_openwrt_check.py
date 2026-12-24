@@ -54,3 +54,61 @@ def test_a_voice_vlan_is_expected_tagged():
     voice = {"network.bvlan150": {"_type": "bridge-vlan", "vlan": "150", "ports": ["p1:t"]}}
     assert owrt.check("x", node, {**data, **voice}) == []
     assert owrt.check("x", node, data)
+
+
+def pool(start, limit, lease="3600s", interface="eth0"):
+    return {"_type": "dhcp", "interface": interface, "start": str(start), "limit": str(limit), "leasetime": lease}
+
+
+def served(*pools, address="10.0.0.1/24", **dhcp):
+    """A router with one DHCP server, and the sections of an export of it."""
+    node = {"ifaces": {"eth0": address}, "services": {**({"dhcpExcluded": dhcp.pop("excluded")} if "excluded" in dhcp else {}), "dhcp": dhcp}}
+    secs = {"network.eth0": {"_type": "interface", "device": "eth0", "ipaddr": "10.0.0.1", "netmask": "255.255.255.0"}}
+    return owrt.check("x", node, {**secs, **{f"dhcp.pool{i}": p for i, p in enumerate(pools)}})
+
+
+# 10.0.0.1-254 without .1-.10 and .100-.110
+GAPS = {"range": ["10.0.0.1", "10.0.0.254"], "excluded": [["10.0.0.1", "10.0.0.10"], ["10.0.0.100", "10.0.0.110"]]}
+
+
+def test_a_pool_with_exclusions_is_expected_as_the_ranges_that_are_left():
+    assert served(pool(11, 89), pool(111, 144), **GAPS) == []
+    assert served(pool(1, 254), **GAPS)
+
+
+def test_a_missing_range_fails():
+    assert served(pool(11, 89), **GAPS)
+    assert served(**GAPS)
+    assert served(range=["10.0.0.10", "10.0.0.20"])
+
+
+@pytest.mark.parametrize("wrong", [pool(12, 88), pool(11, 90), pool(11, 89, lease="60s"), pool(11, 89, interface="eth1")])
+def test_a_wrong_range_fails(wrong):
+    assert served(wrong, pool(111, 144), **GAPS)
+
+
+def test_a_range_too_many_fails():
+    assert served(pool(11, 89), pool(111, 144), pool(100, 1), **GAPS)
+    assert served(pool(11, 89), pool(111, 144), pool(111, 144), **GAPS)
+
+
+def test_the_routers_own_address_is_not_expected():
+    assert served(pool(2, 19), range=["10.0.0.1", "10.0.0.20"]) == []
+    assert served(pool(1, 20), range=["10.0.0.1", "10.0.0.20"])
+
+
+def test_a_pool_with_nothing_left_still_fails():
+    assert served(range=["10.0.0.10", "10.0.0.20"], excluded=[["10.0.0.1", "10.0.0.254"]])
+
+
+def test_only_the_first_pool_of_a_subnet_is_expected_and_it_keeps_its_own_lease():
+    second = {"range": ["10.0.0.30", "10.0.0.40"]}
+    assert served(pool(10, 11), range=["10.0.0.10", "10.0.0.20"], pools=[second]) == []
+    remote = {"range": ["10.9.0.10", "10.9.0.20"], "lease": 60}
+    assert served(pool(10, 11), range=["10.0.0.10", "10.0.0.20"], pools=[remote]) == []
+    assert served(pool(10, 11, lease="60s"), range=["10.9.0.10", "10.9.0.20"], pools=[{"range": ["10.0.0.10", "10.0.0.20"], "lease": 60}]) == []
+
+
+def test_the_router_advertisement_section_is_not_a_pool():
+    ra = {"_type": "dhcp", "interface": "eth0", "ra": "server", "ignore": "1"}
+    assert served(pool(10, 11), ra, range=["10.0.0.10", "10.0.0.20"]) == []

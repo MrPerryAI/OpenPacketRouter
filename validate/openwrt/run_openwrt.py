@@ -9,7 +9,7 @@ For every device of every example lab that has addresses or static routes, this 
 
 feeds it to `uci batch` inside the official OpenWrt rootfs container (an empty /etc/config/network), then reads
 the result back with `uci show network` and compares it with the spec: every interface address and mask, and
-every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade, static redirect and source rule, and every DHCP pool on a local subnet (start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
+every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade, static redirect and source rule, and the DHCP pools on local subnets as exactly the ranges left to hand out (interface, start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
 exactly the engine's configuration. It does not boot netifd (no kernel configuration is applied here).
 """
 import glob, ipaddress, json, os, re, signal, subprocess, sys
@@ -61,8 +61,40 @@ def pull():
         note("error", "OpenWrt image", f"docker pull {IMAGE} failed: {r.stderr.strip()[-600:]}")
         sys.exit(f"docker pull {IMAGE} failed: {r.stderr.strip()[-600:]}")
 
-def check(spec, node, secs):
+def remaining(first, last, taken):
+    """The addresses of [first, last] outside every `taken` range, as inclusive (first, last) numbers. Worked out here from the spec, not by the engine."""
+    free = [(int(ipaddress.ip_address(first)), int(ipaddress.ip_address(last)))]
+    for t in taken:
+        a, b = (int(ipaddress.ip_address(x)) for x in t)
+        free = [(x, y) for lo, hi in free for x, y in ((lo, min(hi, a - 1)), (max(lo, b + 1), hi)) if x <= y]
+    return free
+
+def check_pools(node, secs):
+    """The exported pool sections are exactly the ranges the server hands out on its own subnets: per interface, the first pool of its
+    subnet, without the excluded addresses and the router's own; one section per range, no more and no fewer."""
     errs = []
+    have = sorted((str(v.get("interface")), str(v.get("start")), str(v.get("limit")), str(v.get("leasetime")))
+                  for v in secs.values() if v.get("_type") == "dhcp" and "ra" not in v)   # (the other dhcp sections are odhcpd's router advertisements)
+    services = node.get("services") or {}
+    d = services.get("dhcp")
+    if not d: return [f"dhcp pool sections without a DHCP server: {have}"] if have else []
+    ifaces = [(name, ipaddress.ip_interface(c)) for name, c in (node.get("ifaces") or {}).items() if isinstance(c, str) and c.lower() not in ("dhcp", "negotiated")]
+    taken = list(services.get("dhcpExcluded") or []) + [[str(i.ip), str(i.ip)] for _, i in ifaces]
+    want, served = [], set()
+    for q in [d, *d.get("pools", [])]:
+        if not q.get("range"): continue
+        lo, hi = q["range"]
+        name, net = next(((n, i.network) for n, i in ifaces if ipaddress.ip_address(lo) in i.network), (None, None))
+        if net is None or name in served: continue      # a remote subnet (relay) has no local section; a subnet's later pools are never used
+        served.add(name)
+        free = remaining(lo, hi, taken)
+        if not free: errs.append(f"dhcp pool {lo}-{hi}: no address is left after the exclusions, and it was not exported")
+        lease = q.get("lease", d.get("lease", 3600))
+        want += [(re.sub(r"[^A-Za-z0-9_]", "_", name), str(a - int(net.network_address)), str(b - a + 1), f"{lease}s") for a, b in free]
+    if sorted(want) != have: errs.append(f"dhcp pools (interface, start, limit, lease): want {sorted(want)}, have {have}")
+    return errs
+
+def check(spec, node, secs):
     errs = []
     got = {v.get("device"): v for v in secs.values() if v.get("_type") == "interface"}
     for name, c in (node.get("ifaces") or {}).items():
@@ -119,18 +151,7 @@ def check(spec, node, secs):
                 for m in v.get("ports", []):
                     port, _, mode = m.partition(":"); have.add((int(v["vlan"]), port, mode))
         if want != have: errs.append(f"bridge-vlan: want {sorted(want)}, have {sorted(have)}")
-    pools = [v for v in secs.values() if v.get("_type") == "dhcp"]
-    d = (node.get("services") or {}).get("dhcp")
-    if d:
-        want = [(d["range"][0], d["range"][1], d.get("lease", 3600))] if d.get("range") else []
-        want += [(q["range"][0], q["range"][1], d.get("lease", 3600)) for q in d.get("pools", []) if q.get("range")]
-        ifaces = [ipaddress.ip_interface(c) for c in (node.get("ifaces") or {}).values() if isinstance(c, str) and c.lower() != "dhcp"]
-        for lo, hi, lease in want:
-            net = next((i.network for i in ifaces if ipaddress.ip_address(lo) in i.network), None)
-            if net is None: continue               # a remote subnet (relay): no local pool section
-            start, limit = int(ipaddress.ip_address(lo)) - int(net.network_address), int(ipaddress.ip_address(hi)) - int(ipaddress.ip_address(lo)) + 1
-            if not any(v.get("start") == str(start) and v.get("limit") == str(limit) and v.get("leasetime") == f"{lease}s" for v in pools):
-                errs.append(f"dhcp pool {lo}-{hi}: want start {start} limit {limit} lease {lease}s, have {[(v.get('start'), v.get('limit'), v.get('leasetime')) for v in pools]}")
+    errs += check_pools(node, secs)
     for name, r in (node.get("ra") or {}).items():
         mx = r.get("interval", 600); g = next((v for k, v in secs.items() if v.get("_type") == "dhcp" and v.get("interface") == name and v.get("ra") == "server"), None)
         if g is None: errs.append(f"{name}: no odhcpd ra server section"); continue
