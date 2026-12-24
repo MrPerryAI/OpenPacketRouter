@@ -12,7 +12,7 @@ export function FtpClient({n}) {
   }
   return <>
     <h3>FTP</h3>
-    <form className="dw-form" onSubmit={submit}>
+    <form className="dw-form ftp-form" onSubmit={submit}>
       <label>Server<input name="server" required spellCheck={false}/></label>
       <label>Username<input name="user" required autoComplete="off"/></label>
       <label>Password<input name="password" type="password" required autoComplete="off"/></label>
