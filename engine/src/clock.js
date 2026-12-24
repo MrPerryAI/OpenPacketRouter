@@ -18,7 +18,8 @@ export class Clock {
   }
   /** Point the clock at another network (the project was rebuilt). */
   setNet(net) { this.net = net; this._last = this.now(); }
-  setScale(scale) { this.tick(); this.scale = Math.max(0, +scale || 0); }
+  setScale(scale) { this.tick(); this._last = this.now();   // time still owed is dropped, not run at the new speed
+    this.scale = Math.max(0, +scale || 0); }
   start() {
     if (this.running) return;
     this.running = true; this._last = this.now();

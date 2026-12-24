@@ -371,3 +371,17 @@ test("a sliced clock yields between batches and spends the rest of its tick in e
   assert.deepEqual(batches, [1, 2, 3, 3]);
   assert.equal(net.time, 0.1);
 });
+
+test("time a sliced clock still owes is not run at a newly chosen speed", () => {
+  const w = fake(); let heavy = true;
+  const net = {time: 0, _start() {}, nextEventTime() { return heavy ? this.time + 0.001 : null; }, stepEvent() { this.time += 0.001; }};
+  const clock = new Clock(net, {now: w.now, setTimer: () => 1, clearTimer: () => {}, resumeLag: true, maxEvents: 0});
+  clock.start();
+  w.wall(1000); clock.tick();
+  assert.equal(clock.lagging, true);
+  heavy = false;
+  const before = net.time;
+  heavy = true; clock.setScale(16); heavy = false;
+  w.wall(100); clock.tick();
+  assert.ok(net.time - before < 1.7, `advanced ${net.time - before} s in 0.1 s at 16 times`);
+});
