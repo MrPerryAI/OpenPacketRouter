@@ -98,6 +98,9 @@ function listUse(l) {
   return ` (${use.join("; ") || "not applied"})`;
 }
 
+/** A loopback elects nobody: unless it was set to point-to-point, its state and type say what it is. */
+const asLoopback = i => /^Loopback/.test(i.iface) && i.type !== "point-to-point" ? {...i, state: "Loopback", ...(i.type ? {type: "loopback"} : {}), dr: "-", bdr: "-"} : i;
+
 export const SHOWS = {
   ...IPSEC_SHOWS,
   "show.dhcp6": ctx => {
@@ -708,9 +711,10 @@ export const SHOWS = {
           clockRate: ifc?.["openpacketrouter:clock-rate"] ?? ser.clockRate ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
+      if (/^Loopback\d+$/.test(p)) { row.loopback = true; row.mac = null; }
       if (live.tunnel) row.tunnel = live.tunnel;
       if (isDialerName(p)) row.dialer = {mtu: ifc?.[DIALER]?.mtu ?? 1492};
-      if (!row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (!row.loopback && !row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
@@ -724,6 +728,7 @@ export const SHOWS = {
     });
     const text = rows.map(r => r.tunnel ? tunnelText(r) : [
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
+      ...(r.loopback ? ["  Loopback interface, no cable required"] : []),
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
       ...(r.dialer ? [`  MTU ${r.dialer.mtu} bytes`, "  Encapsulation PPP"] : []),
@@ -779,7 +784,7 @@ export const SHOWS = {
   },
   "show.ospf-interface-brief": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
-    const rows = o.interfaces.map(i => {
+    const rows = o.interfaces.map(asLoopback).map(i => {
       const ifc = M.iface(ctx.model, i.iface, false), a = ifc && M.addressesOf(ifc)[0], near = o.neighbors.filter(n => n.iface === i.iface);
       return {interface: i.iface, area: i.area, address: a ? `${a.ip}/${a.prefixLength}` : null, cost: i.cost, state: i.state, full: near.filter(n => /^full$/i.test(n.state)).length, neighbors: near.length};
     });
@@ -791,13 +796,15 @@ export const SHOWS = {
   },
   "show.ospf6-interface": ctx => {
     const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
-    return {json: o.interfaces, text: o.interfaces.length ? table(["Interface", "State", "Cost", "Priority", "DR", "BDR"], o.interfaces.map(i => [i.iface, i.state, i.cost, i.priority, i.dr, i.bdr])) : "OSPFv3 is not enabled on any interface"};
+    const rows = o.interfaces.map(asLoopback);
+    return {json: rows, text: rows.length ? table(["Interface", "State", "Cost", "Priority", "DR", "BDR"], rows.map(i => [i.iface, i.state, i.cost, i.priority, i.dr, i.bdr])) : "OSPFv3 is not enabled on any interface"};
   },
   "show.ospf-interface": (ctx, values) => {
     let o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
     const only = values?.[0];
     if (only) { o = {...o, interfaces: o.interfaces.filter(i => i.iface === only)}; if (!o.interfaces.length) return {json: [], text: `OSPF is not running on ${only}`}; }
-    return {json: o.interfaces, text: o.interfaces.length ? table(["Interface", "State", "Type", "Cost", "Priority", "DR", "BDR", "Area", "Authentication"], o.interfaces.map(i => [i.iface, i.state, i.type, i.cost, i.priority, i.dr, i.bdr, i.area + (i.areaType === "stub" ? " stub" : ""), i.authentication === "null" ? "none" : i.authentication])) : "OSPF is running on no interface yet"};
+    const rows = o.interfaces.map(asLoopback);
+    return {json: rows, text: rows.length ? table(["Interface", "State", "Type", "Cost", "Priority", "DR", "BDR", "Area", "Authentication"], rows.map(i => [i.iface, i.state, i.type, i.cost, i.priority, i.dr, i.bdr, i.area + (i.areaType === "stub" ? " stub" : ""), i.authentication === "null" ? "none" : i.authentication])) : "OSPF is running on no interface yet"};
   },
   "show.ospf-route": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};

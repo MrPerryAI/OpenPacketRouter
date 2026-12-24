@@ -136,7 +136,7 @@ export function configLines(model, {kind, ports}) {
     out.push(`interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`);
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${ifc["openpacketrouter:vlan"] ?? name.split(".").pop()}${ifc.native ? " native" : ""}`);   // by default the VLAN is the number in the name; the line is what a student trained on IOS looks for
-      if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
+      if (ifc["openpacketrouter:routed"] && !/^Loopback/.test(name)) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       out.push(...tunnelLines(ifc), ...wanLines(ifc));
@@ -395,6 +395,8 @@ export function configLines(model, {kind, ports}) {
     if (b.routerId) out.push(` bgp router-id ${b.routerId}`);
     for (const x of b.neighbors) {
       out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
+      if (x.ebgpMultihop) out.push(` neighbor ${x.ip} ebgp-multihop ${x.ebgpMultihop}`);
+      if (x.updateSource) out.push(` neighbor ${x.ip} update-source ${x.updateSource}`);
       if (x.nextHopSelf) out.push(` neighbor ${x.ip} next-hop-self`);
       if (x.passive) out.push(` neighbor ${x.ip} passive`);
       if (x.localPref !== undefined) out.push(` neighbor ${x.ip} local-preference ${x.localPref}`);

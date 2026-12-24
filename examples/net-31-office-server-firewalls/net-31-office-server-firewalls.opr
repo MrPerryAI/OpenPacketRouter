@@ -1,0 +1,397 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Protect an office server with two firewalls",
+    "about": "Narrow a network firewall, turn on intrusion prevention, and give a server its own firewall against the computers beside it.",
+    "nodes": [
+      {
+        "name": "FW",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "FW",
+        "shutdown": [
+          "GigabitEthernet0/0",
+          "GigabitEthernet0/3"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/1": "198.51.100.1/24",
+          "GigabitEthernet0/2": "10.31.1.1/24"
+        },
+        "firewall": {
+          "zones": {
+            "GigabitEthernet0/1": "outside",
+            "GigabitEthernet0/2": "inside"
+          },
+          "policy": [
+            {
+              "from": "inside",
+              "to": "outside",
+              "rules": [
+                {
+                  "action": "permit"
+                }
+              ]
+            },
+            {
+              "from": "outside",
+              "to": "inside",
+              "rules": [
+                {
+                  "action": "permit"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8",
+        "hostname": "Switch",
+        "stp": {
+          "mode": "pvst"
+        },
+        "vlanDb": {}
+      },
+      {
+        "name": "SERVER",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.31.1.10/24"
+        },
+        "gw": "10.31.1.1",
+        "services": {
+          "tcp": {
+            "7": "echo",
+            "80": "http"
+          },
+          "http": {
+            "/": "Welcome"
+          },
+          "ftp": {
+            "users": {
+              "admin": "Files-31"
+            },
+            "files": {
+              "rates.txt": "Rates"
+            }
+          }
+        }
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.31.1.5/24"
+        },
+        "gw": "10.31.1.1"
+      },
+      {
+        "name": "STAFF",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.31.1.20/24"
+        },
+        "gw": "10.31.1.1"
+      },
+      {
+        "name": "OUTSIDE",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "198.51.100.50/24"
+        },
+        "gw": "198.51.100.1"
+      }
+    ],
+    "links": [
+      [
+        "OUTSIDE:FastEthernet0",
+        "FW:GigabitEthernet0/1"
+      ],
+      [
+        "FW:GigabitEthernet0/2",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "SERVER:GigabitEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "ADMIN:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "STAFF:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "connect",
+        "task": 2,
+        "text": "The internet can still reach the web page",
+        "from": "OUTSIDE",
+        "to": "10.31.1.10",
+        "port": 80,
+        "hint": "The public page must stay public."
+      },
+      {
+        "type": "connect",
+        "task": 2,
+        "text": "The internet cannot reach the file service",
+        "from": "OUTSIDE",
+        "to": "10.31.1.10",
+        "port": 21,
+        "reach": false,
+        "hint": "Only the web page is for the public."
+      },
+      {
+        "type": "ping",
+        "task": 2,
+        "text": "The internet cannot reach the staff computer",
+        "from": "OUTSIDE",
+        "to": "10.31.1.20",
+        "reach": false,
+        "hint": "Which rule lets this in from outside?"
+      },
+      {
+        "type": "connect",
+        "task": 2,
+        "text": "The internet gets no answer from the staff computer's ports",
+        "from": "OUTSIDE",
+        "to": "10.31.1.20",
+        "port": 445,
+        "reach": false,
+        "refusal": true,
+        "hint": "A refusal still means the traffic got through. Which rule from outside lets it in?"
+      },
+      {
+        "type": "connect",
+        "task": 2,
+        "text": "The internet gets no answer from the staff computer's web port",
+        "from": "OUTSIDE",
+        "to": "10.31.1.20",
+        "port": 80,
+        "reach": false,
+        "refusal": true,
+        "hint": "The public rule is for one computer."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit ip"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit udp"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit icmp"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10:7"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10:21"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10",
+        "exact": true
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10/32",
+        "exact": true
+      },
+      {
+        "type": "ping",
+        "task": 2,
+        "text": "STAFF can still reach the internet",
+        "from": "STAFF",
+        "to": "198.51.100.50",
+        "hint": "Leave the rules from inside to outside."
+      },
+      {
+        "type": "ping",
+        "task": 2,
+        "text": "ADMIN can still reach the internet",
+        "from": "ADMIN",
+        "to": "198.51.100.50",
+        "hint": "Leave the rules from inside to outside."
+      },
+      {
+        "type": "web",
+        "task": 4,
+        "text": "The web page still says Welcome",
+        "from": "STAFF",
+        "url": "10.31.1.10",
+        "result": "the page loads",
+        "contains": "Welcome",
+        "hint": "The page itself was already working."
+      },
+      {
+        "type": "file",
+        "task": 4,
+        "text": "The server still holds the rates file",
+        "device": "SERVER",
+        "name": "rates.txt",
+        "hint": "Protect the files; do not remove them."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The administrator's FTP account is still there",
+        "device": "SERVER",
+        "line": "ftp user admin",
+        "hint": "Protect the service; do not remove the account."
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "Nothing else on the server answers",
+        "from": "STAFF",
+        "to": "10.31.1.10",
+        "port": 8080,
+        "reach": false,
+        "refusal": true,
+        "hint": "A port nobody uses should not even refuse."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "FW blocks a computer that scans",
+        "device": "FW",
+        "line": "ids mode block",
+        "exact": true,
+        "hint": "Reporting is not the same as stopping."
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "Staff can still open the web page",
+        "from": "STAFF",
+        "to": "10.31.1.10",
+        "port": 80,
+        "hint": "The server's own firewall has to let the web page through."
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "Staff cannot use FTP",
+        "from": "STAFF",
+        "to": "10.31.1.10",
+        "port": 21,
+        "reach": false,
+        "hint": "Name the one computer that may."
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "The administrator can still use FTP",
+        "from": "ADMIN",
+        "to": "10.31.1.10",
+        "port": 21,
+        "hint": "Check the address in your rule."
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "STAFF cannot reach the test service",
+        "from": "STAFF",
+        "to": "10.31.1.10",
+        "port": 7,
+        "reach": false,
+        "hint": "What happens to traffic that no rule matches?"
+      },
+      {
+        "type": "connect",
+        "task": 4,
+        "text": "ADMIN cannot reach the test service",
+        "from": "ADMIN",
+        "to": "10.31.1.10",
+        "port": 7,
+        "reach": false,
+        "hint": "What happens to traffic that no rule matches?"
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "OUTSIDE": {
+      "x": 90,
+      "y": 200
+    },
+    "FW": {
+      "x": 260,
+      "y": 200
+    },
+    "SW1": {
+      "x": 430,
+      "y": 200
+    },
+    "SERVER": {
+      "x": 620,
+      "y": 90
+    },
+    "ADMIN": {
+      "x": 620,
+      "y": 220
+    },
+    "STAFF": {
+      "x": 620,
+      "y": 350
+    }
+  }
+}

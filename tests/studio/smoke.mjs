@@ -49,18 +49,138 @@ const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
   const context = await browser.newContext({viewport: {width: 1440, height: 950}});
-  await context.addInitScript(() => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; window.__oprWarmStart = !/[?&]cold/.test(location.search); });   // checks that are not about start-up open a project settled (the test seam in store.js); the lab loop below and the cold-start checks open it as a learner does   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  const seam = () => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; window.__oprWarmStart = !/[?&]cold/.test(location.search); };   // checks that are not about start-up open a project settled (the test seam in store.js); the lab loop below and the cold-start checks open it as a learner does   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  await context.addInitScript(seam);
   const page = await context.newPage();
   let placedCount = 0;   // palette devices go where the map is clicked: spread the clicks over empty canvas
   const addDev = async kind => { await page.click(`[data-add="${kind}"]`); const i = placedCount++; await page.click("#map", {position: {x: 70 + 110 * (i % 6), y: 40 + 90 * Math.floor(i / 6)}}); };
-  if (!server.listening) await page.route(BASE + "**", route => {
+  const serve = async p => { if (!server.listening) await p.route(BASE + "**", route => {
     const file = asset(route.request().url());
     return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
       : route.fulfill({status: 404, body: ""});
-  });
+  }); };
+  await serve(page);
   const errors = [];
-  page.on("pageerror", e => errors.push(String(e)));
-  page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  const watch = p => {
+    p.on("pageerror", e => errors.push(String(e)));
+    p.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  };
+  watch(page);
+  /** Open every lab of `ids` and call each(page, id), three labs side by side. Each page has a context of its own, so they share no storage. */
+  const eachLab = async (ids, viewport, each) => {
+    const left = [...ids];
+    await Promise.all([1, 2, 3].map(async () => {
+      const own = await browser.newContext({viewport}); await own.addInitScript(seam);
+      const p = await own.newPage(); await serve(p); watch(p);
+      for (let id; (id = left.shift());) {
+        await p.goto(BASE + "?lab=" + id); await p.waitForFunction(() => document.body.dataset.ready === "1");
+        await each(p, id);
+      }
+      await own.close();
+    }));
+  };
+  await page.goto(BASE+"?lab=srwe-02-vlans");
+  await page.waitForFunction(()=>document.body.dataset.ready);
+  for (const [width,height] of [[911,438],[1366,657]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(250);
+    const map = await page.locator("#map").boundingBox();
+    const readable = await page.evaluate(() => {
+      const ports = [...document.querySelectorAll("#map .port-tag text")];
+      const labels = ports.concat([...document.querySelectorAll("#map .node .name")]);
+      const boxes = labels.map(el => el.getBoundingClientRect());
+      return ports.length === 2 * studio.S.spec.links.length && labels.every((el,i) => {
+        const a = boxes[i];
+        return parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a >= 11 &&
+          boxes.slice(i+1).every(b => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+      });
+    });
+    check(readable, "every device and port label is readable at " + width);
+    check(map.height >= (width===911?210:360) && map.y+map.height<=height, "map fits "+width,JSON.stringify(map));
+  }
+  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  const [picture] = await Promise.all([page.waitForEvent("download"), page.click("#saveMap")]);
+  const svg = fs.readFileSync(await picture.path(), "utf8");
+  check(/\.svg$/.test(picture.suggestedFilename()) && svg.startsWith("<svg") && await page.evaluate(()=>studio.S.spec.nodes.length) === (svg.match(/class="name"/g)||[]).length && !svg.includes("var(--"),
+    "the saved picture names every device and needs no style sheet", picture.suggestedFilename());
+  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  await page.evaluate(()=>{window.print=()=>{window.printed=!!document.querySelector("#printedMap")}});
+  await page.click("#printMap");
+  check(await page.evaluate(()=>window.printed && !document.querySelector("#printedMap")),"print prints the map and leaves the page as it was");
+  await page.locator('[data-annotate="note"]').press("Enter");
+  await page.locator('[data-annotate="note"]').press("Enter");
+  check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA" && studio.S.annotations.length===1),"a note from the keyboard, ready for typing");
+  await page.keyboard.press("Escape");
+  await page.click('[data-annotate="note"]');
+  check(await page.evaluate(()=>studio.S.tool==="note"),"wait for note location");
+  await page.click("#map",{position:{x:300,y:120}});
+  check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA"),"note ready for typing");
+  const noted = await page.evaluate(()=>{const n=studio.S.annotations.at(-1), at=new DOMPoint(n.x,n.y).matrixTransform(document.querySelector("#map .viewport").getScreenCTM()), m=document.querySelector("#map").getBoundingClientRect(); return [at.x-m.x, at.y-m.y]});
+  check(Math.abs(noted[0]-300)<2 && Math.abs(noted[1]-120)<2, "the note is where the map was clicked", JSON.stringify(noted));
+  await page.evaluate(()=>{studio.load({version:1,nodes:[],links:[]},[],"test"); studio.addDevice("router")});
+  await page.locator("#newBlank").focus();
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"paste device");
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"delete copy");
+  await page.keyboard.press("Control+z");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"undo device deletion");
+  await page.keyboard.press("Control+y");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"redo device deletion");
+  await page.click('[data-history="undo"]');
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"the Undo button");
+  await page.click('[data-history="redo"]');
+  await page.evaluate(()=>{const name=studio.S.spec.nodes[0].name; studio.select(name); studio.openDeviceWindow(name,"Physical")});
+  const pane = await page.locator(".dw-window").boundingBox();
+  await page.mouse.click(pane.x+pane.width/2, pane.y+pane.height-12);   // a blank part of the window: the focus stays on the page
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"Delete after a click in a device window leaves the device");
+  await page.locator(".dw-window button, [role=dialog] button").first().focus();
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"Delete inside a device window leaves the device");
+  await page.evaluate(()=>studio.closeDeviceWindow(studio.S.spec.nodes[0].name));
+  await page.evaluate(()=>studio.openConsole(studio.S.spec.nodes[0].name));
+  const paste = (field, text) => field.evaluate((el, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    el.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles:true, cancelable:true}));
+  }, text);
+  await paste(page.locator("#consoleInput"), "enable\r\nconf t\nunknowncommand\nend");
+  check(/config.*unknowncommand[\s\S]*%[\s\S]*config.*end/.test(await page.textContent("#consoleOut")),"paste continues after an error");
+  await page.setViewportSize({width:1366,height:657});
+  await page.goto(BASE+"?lab=routed-lan-dns"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.evaluate(()=>{studio.setMode("sim"); studio.advance(30); studio.goto(1)});
+  await page.locator(".sim-ev.current").first().evaluate(el=>el.scrollIntoView({block:"center"}));
+  await page.waitForTimeout(300);
+  const together = await page.evaluate(()=>[".sim-ev.current","#map .packet-token",".map-event"].map(sel=>{const el=document.querySelector(sel); if(!el) return sel+" missing"; const r=el.getBoundingClientRect(); return r.top>=0 && r.bottom<=innerHeight && r.height>0 ? "seen" : sel+" "+Math.round(r.top)+".."+Math.round(r.bottom)}));
+  check(together.every(x=>x==="seen"), "the moving packet and its row are on the screen together", JSON.stringify(together));
+  // the bars may wrap to more lines (a wide font, the autosave button after a change): the map gives up the height
+  await page.goto(BASE+"?lab=srwe-02-vlans"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.addStyleTag({content:'*{font-family:"Liberation Sans","DejaVu Sans"!important;letter-spacing:.02em}'});
+  await page.evaluate(()=>studio.addDevice("host")); await page.waitForTimeout(300);
+  check(await page.evaluate(()=>[...document.querySelectorAll(".map-controls button")].every(b=>{const r=b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})),
+    "the zoom buttons stay clear of the playback bar when the bars above wrap");
+  // a text field keeps Delete and Ctrl+Z to itself
+  await page.goto(BASE+"?lab=net-02-fix-address-faults"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.locator("#map .node").first().click();
+  const field = page.locator("input[data-f=name]"), was = await field.inputValue();
+  const devices = () => page.evaluate(()=>studio.S.spec.nodes.map(n=>n.name).join());
+  const all = await devices();
+  await field.click(); await page.keyboard.press("End"); await page.keyboard.type("x");
+  await page.keyboard.press("Home"); await page.keyboard.press("Delete");
+  check(await field.inputValue()===was.slice(1)+"x" && await devices()===all, "Delete in a text field edits the text");
+  await page.keyboard.press("Control+z");
+  check(await field.inputValue()===was+"x" && await devices()===all, "Ctrl+Z in a text field is text undo");
+  // undo while Realtime runs
+  await field.fill(was);
+  await page.goto(BASE+"?lab=net-02-fix-address-faults"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.locator("#map .node").first().click();
+  await page.evaluate(()=>studio.setMode("realtime"));
+  await page.keyboard.press("Delete"); await page.keyboard.press("Control+z");
+  check(await devices()===all && await page.evaluate(()=>studio.S.mode==="realtime" && !studio.S.errors.length), "undo while Realtime runs", await devices());
+  await page.setViewportSize({width:1440,height:950});
+  await page.evaluate(()=>localStorage.clear());
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready);
   await page.goto(BASE + "?lab=net-02-fix-address-faults"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(labs.every(id => !fs.existsSync(path.join(dist, "examples", id, "answer.cfg"))), "teacher solutions are excluded from Studio");
@@ -68,6 +188,7 @@ try {
   const originalSize = page.viewportSize();
   for (const height of [768, 650]) {
     await page.setViewportSize({width:1366, height});
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));   // the map takes its new height in the frame after the resize
     check(await page.locator(".map-controls button").evaluateAll(bs => bs.length === 3 && bs.every(b => {
       const r = b.getBoundingClientRect();
       return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
@@ -294,6 +415,9 @@ try {
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
     await page.evaluate(() => window.studio.advance(window.studio.S.sim.scriptStart + 150));   // the lab comes up and its script runs on the live network
+    check(await page.evaluate(()=>studio.S.past.length === 0), lab+": running the network makes no undo step");
+    check(await page.evaluate(()=>studio.S.sim.steps.every(st=>st.notes.every(n=>
+      (n.node===st.from || n.node===st.to) && (st.kind!=="bpdu" || !/IPv4|IPv6|ARP|ping/.test(n.detail))))), lab+": each frame carries only its own two ends' work on it");
     const r = await page.evaluate(() => { const S = window.studio.S, names = new Set(S.spec.nodes.map(n => n.name));
       const hidden = x => /-(LAN|AP)$/.test(x) && names.has(x.replace(/-(LAN|AP)$/, "")) && names.has(x.replace(/-(LAN|AP)$/, "") + "-LAN") && names.has(x.replace(/-(LAN|AP)$/, "") + "-AP");   // a home router's switch and radio are not drawn
       const group = x => hidden(x) ? x.replace(/-(LAN|AP)$/, "") : names.has(x + "-LAN") && names.has(x + "-AP") ? x : null; return {
@@ -803,6 +927,8 @@ try {
   // hardware models: the palette's model menus (S24 and R2 by default, "Generic" for the old dynamic ports), and the front panel of the Physical tab
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   check(await page.$eval('[data-model=switch]', e => e.value) === "S24" && await page.$eval('[data-model=router]', e => e.value) === "R2", "the palette offers S24 and R2 by default");
+  const course = await page.$$eval('[data-model=router] optgroup[label="Course"] option', o => o.map(x => x.value));
+  check(course.join() === "R4321,R4331", "both course routers are listed under Course", course.join());
   await addDev("switch");
   await page.selectOption('[data-model=switch]', "S8"); await addDev("switch");
   await page.selectOption('[data-model=router]', ""); await addDev("router");
@@ -1038,8 +1164,7 @@ try {
   const safe = await page.evaluate(() => window.studio.renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R"));
   check(!/<script|href="javascript|href="https/.test(safe) && /href="other.md"/.test(safe) && /data-device="R"/.test(safe), "the guide renderer escapes HTML and keeps only relative links");
   let guideButtons = 0, guideBad = [];
-  for (const lab of labs) {
-    await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await eachLab(labs, {width: 1440, height: 950}, async (page, lab) => {
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => guideBad.push(lab + ": no guide"));
     const guide = await page.textContent("#guideBody");
     if (!guide?.includes("On a device console") || /Run it from a terminal|opr-cli\.mjs|openpacketrouter\.mjs|spec\.json|\|\s*json|--text/i.test(guide)) {
@@ -1052,7 +1177,7 @@ try {
       if (/undefined|\[object|TypeError/.test(out)) guideBad.push(lab + ": " + out.slice(-80));
       guideButtons++;
     }
-  }
+  });
   check(labs.length > 0 && guideBad.length === 0, `every lab guide hides developer instructions and its command buttons reach the console (${labs.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
   // Full guide from docs/labs and the Linux comparisons.
   for (const [lab, feat] of [["acl-lab", /Access lists \(Linux firewall rules\)/], ["loop-with-stp", /Spanning tree \(Linux bridge\)/]]) {
@@ -1285,7 +1410,7 @@ try {
   }
   const tools = page.locator('#tools button:visible, .map-controls button');
   const toolSizes = await tools.evaluateAll(els => els.map(el => [el.textContent.trim(), el.offsetWidth, el.offsetHeight]));
-  check(toolSizes.length === 12 && toolSizes.every(([, w, h]) => w >= 24 && h >= 24), "the phone selection, cabling, and map controls all meet the 24 px target size", JSON.stringify(toolSizes));
+  check(toolSizes.length === 14 && toolSizes.every(([, w, h]) => w >= 24 && h >= 24), "the phone selection, cabling, and map controls all meet the 24 px target size", JSON.stringify(toolSizes));
   await tabTo(zoomIn);
   for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
   const zoomed = await viewOf();
@@ -1349,8 +1474,7 @@ try {
   check(c, "the console fits a phone screen");
   // every lab at phone width: no sideways scrolling, every powered device's console prints its running-config, a console rename reaches the map
   const audit = [];
-  for (const id of await page.evaluate(() => window.studio.S.examples.map(e => e.id))) {
-    await page.goto(BASE + "?lab=" + id); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await eachLab(await page.evaluate(() => window.studio.S.examples.map(e => e.id)), page.viewportSize(), async (page, id) => {
     const r = await page.evaluate(() => { const st = window.studio, bad = [];
       const consoles = st.S.spec.nodes.filter(nd => nd.kind !== "hub");   // a hub has no console
       const locked = nd => !!nd.management?.console?.login;   // a console that asks for a password prints no configuration (lab net-23 starts that way)
@@ -1361,7 +1485,7 @@ try {
       const n0 = consoles.find(nd => !locked(nd)).name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
       return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: [...document.querySelectorAll('#map .node[data-node="' + n0 + '"] text.name')].map(t => t.textContent).join() === "ZZ9"}; });
     if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
-  }
+  });
   check(!audit.length, "every lab at phone width: no sideways scroll, consoles work on every device, rename reaches the map", audit.join("; "));
   await page.setViewportSize({width: 1440, height: 950});
 
@@ -1593,6 +1717,8 @@ try {
   await host.getByRole("button",{name:"Apply settings"}).click();
   check((await page.locator("#device").innerText()).includes("10.0.0.11"), "Desktop address change updates device panel");
   await host.getByRole("button",{name:"Command Prompt"}).click();
+  await paste(host.getByLabel("Prompt command"), "unknowncommand\nipconfig");
+  check(/PC1> unknowncommand[\s\S]*not a command[\s\S]*PC1> ipconfig[\s\S]*10\.0\.0\.11/.test(await host.innerText()), "Desktop paste runs each command and prints errors");
   await host.getByLabel("Prompt command").fill("ping 10.0.0.1");
   await host.getByLabel("Prompt command").press("Enter");
   check((await host.innerText()).includes("Reply from 10.0.0.1"), "Desktop ping prints the engine reply");

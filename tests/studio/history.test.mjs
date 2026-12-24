@@ -1,0 +1,152 @@
+// Undo, redo, delete, copy and paste of devices and their settings.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const storage = new Map();
+globalThis.localStorage = new Proxy({getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k)}, {
+  ownKeys: () => [...storage.keys()], getOwnPropertyDescriptor: () => ({enumerable: true, configurable: true})});
+globalThis.window = {addEventListener: () => {}, __oprManualClock: true};
+globalThis.location = {hash: "", pathname: "/", search: "", href: "http://x/"};
+const store = await import("../../studio/src/store.js");
+const {getState, load, deviceCli, rerun, appendAction, deleteNode, moveNode, undoLast, redoLast, select, copyDevice, pasteDevice, newBlankProject, answerReplacement, addDevice, liveNetwork} = store;
+
+const start = {version: 1, name: "history", nodes: [
+  {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.1/24"}},
+  {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
+], links: [["PC1:FastEthernet0", "R1:GigabitEthernet0/0"]]};
+
+const type = (name, lines) => {
+  const cli = deviceCli(name), out = [];
+  for (const line of lines) { const r = cli.exec(line); out.push(r.output || ""); if (r.changed) rerun(); }
+  cli.close();
+  return out;
+};
+const shows = name => type(name, ["enable", "show running-config", "show startup-config"]).slice(1);
+const macs = name => Object.values(liveNetwork().node(name).ifaces).map(i => i.mac).filter(Boolean);
+
+test("a test ping is not an undo step, and undo leaves the actions alone", () => {
+  load(start, [], "history");
+  moveNode("PC1", {x: 120, y: 130});
+  assert.ok(appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"}));
+  assert.equal(getState().past.length, 1);
+  assert.ok(undoLast());
+  assert.notDeepEqual(getState().pos.PC1, {x: 120, y: 130});
+  assert.equal(getState().actions.length, 1);
+  assert.equal(getState().past.length, 0);
+});
+
+test("undoing a delete gives back a configured router: saved and unsaved settings, addresses, cable and actions", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "hostname Edge", "enable secret Tall-ladder-19", "end", "write memory", "configure terminal", "banner motd #Saved later#", "end"]);
+  appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+  appendAction({do: "ping", src: "R1", dst: "10.0.0.2"});
+  const before = {shows: shows("R1"), macs: macs("R1"), links: getState().spec.links, actions: getState().actions};
+  select("R1");
+  deleteNode("R1");
+  assert.equal(getState().spec.nodes.length, 1);
+  assert.ok(undoLast());
+  assert.deepEqual(shows("R1"), before.shows);
+  assert.deepEqual(macs("R1"), before.macs);
+  assert.deepEqual(getState().spec.links, before.links);
+  assert.deepEqual(getState().actions, before.actions);
+  assert.ok(redoLast());
+  assert.equal(getState().spec.nodes.length, 1);
+});
+
+test("a console setting is one undo step, on the running network too", () => {
+  load(start, [], "history");
+  const before = shows("R1")[0];
+  type("R1", ["enable", "configure terminal", "interface GigabitEthernet0/0", "ip address 10.0.0.9 255.255.255.0", "end"]);
+  assert.ok(undoLast());
+  assert.equal(shows("R1")[0], before);
+  assert.ok(redoLast());
+  assert.match(shows("R1")[0], /10\.0\.0\.9/);
+});
+
+test("a pasted router has the settings, its own name and its own hardware addresses, also after a reload", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "banner motd #Copy me#", "end", "write memory"]);
+  select("R1");
+  assert.ok(copyDevice());
+  assert.ok(pasteDevice());
+  const name = getState().selected;
+  assert.notEqual(name, "R1");
+  assert.match(shows(name)[0], /Copy me/);
+  assert.match(shows(name)[1], /Copy me/);
+  assert.ok(!macs(name).some(m => macs("R1").includes(m)));
+  type(name, ["enable", "reload", ""]);
+  assert.ok(!macs(name).some(m => macs("R1").includes(m)));
+  assert.match(shows(name)[0], /Copy me/);
+});
+
+test("New asks first when a change is not saved", () => {
+  load(start, [], "history");
+  addDevice("host");
+  newBlankProject();
+  assert.ok(getState().replacement);
+  answerReplacement(false);
+  assert.equal(getState().spec.nodes.length, 3);
+});
+
+test("a copy of a device whose hostname is its name is called by its new name", () => {
+  load({...start, nodes: [{...start.nodes[0], hostname: "R1"}, start.nodes[1]]}, [], "history");
+  select("R1");
+  assert.ok(copyDevice());
+  assert.ok(pasteDevice());
+  const {spec, selected} = getState();
+  assert.equal(spec.nodes.at(-1).hostname, selected);
+});
+
+test("a switch whose port settings need its cables is refused in plain words", () => {
+  load({version: 1, name: "plain", nodes: [{name: "SW1", kind: "switch", stormControl: {p1: {broadcast: {rate: "8kbit", burst: 400}}}}, start.nodes[1]], links: [["SW1:p1", "PC1:FastEthernet0"]]}, [], "plain");
+  select("SW1");
+  assert.ok(copyDevice());
+  assert.equal(pasteDevice(), false);
+  assert.deepEqual(getState().errors, ["SW1 cannot be copied: it has port settings that need its cables."]);
+  assert.equal(getState().spec.nodes.length, 2);
+});
+
+test("undo of something else keeps what a device saved, and saving is not a step of its own", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "interface g0/1", "ip address 10.0.5.1 255.255.255.0", "no shutdown", "end"]);
+  const steps = getState().past.length;
+  type("R1", ["enable", "write memory"]);
+  assert.equal(getState().past.length, steps);
+  moveNode("PC1", {x: 120, y: 130});
+  assert.ok(undoLast());
+  while (undoLast());
+  const [running, saved] = shows("R1");
+  assert.doesNotMatch(running, /10\.0\.5\.1/);
+  assert.match(saved, /10\.0\.5\.1/);
+  while (redoLast());
+  assert.match(shows("R1")[0], /10\.0\.5\.1/);
+  assert.match(shows("R1")[1], /10\.0\.5\.1/);
+});
+
+test("a run of nudges is one step, and so is a pasted configuration", () => {
+  load(start, [], "history");
+  moveNode("R1", {x: 300, y: 300});
+  for (let i = 1; i <= 120; i++) moveNode("PC1", {x: 100 + i, y: 130});
+  assert.equal(getState().past.length, 2);
+  assert.ok(undoLast());
+  assert.deepEqual(getState().pos.R1, {x: 300, y: 300});
+  store.openConsole("R1");
+  store.runInConsole("R1", "enable");
+  const before = getState().past.length, text = ["configure terminal", ...Array.from({length: 120}, (_, i) => `ip route 172.16.${i}.0 255.255.255.0 10.0.0.2`), "end", ""].join("\n");
+  store.pasteCommands({clipboardData: {getData: () => text}, preventDefault() {}, currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, "R1");
+  assert.equal(getState().spec.nodes[0].routes.length, 120);
+  assert.equal(getState().past.length, before + 1);
+  assert.ok(undoLast());
+  assert.equal(getState().spec.nodes[0].routes?.length ?? 0, 0);
+});
+
+test("undoing a rename keeps what the device saved under its new name", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "banner motd #Room 5#", "end"]);
+  const mac = macs("R1");
+  assert.ok(store.editField(getState().spec.nodes[0], "name", "EDGE"));
+  assert.deepEqual(macs("EDGE"), mac);
+  type("EDGE", ["enable", "write memory"]);
+  assert.ok(undoLast());
+  assert.match(shows("R1")[1], /Room 5/);
+});

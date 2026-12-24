@@ -58,8 +58,9 @@ export default function Inspector() {
   if (!st) return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey}>
     <header onPointerDown={drag}><b>Frame inspector</b><button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button></header>
     <p className="pdu-empty">{S.sim.steps.length ? "No frame selected. Select a frame in the event list or on the map." : "No frames recorded yet."}</p></aside>;
-  const a = S.sim.actions[st.action], notes = decisions(S.sim, idx), prev = S.sim.steps[idx - 1];
+  const a = S.sim.actions[st.action], notes = decisions(S.sim, idx);
   const layers = decodeStep(st, S.spec);
+  const sent = notes.filter(e => e.node === st.from), reached = notes.filter(e => e.node !== st.from);
   return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey} data-step={idx}>
     <header onPointerDown={drag}>
       <span className="pdu-kind" style={{"--c": pktVar(st.kind)}}>{kindName(st.kind)}</span>
@@ -78,8 +79,10 @@ export default function Inspector() {
       <h3>What the devices did with it</h3>
       <Processing st={st} spec={S.spec} />
       <h3>Why it was sent</h3>
-      <div className="pdu-why">{notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
-        : <p>{sendingFallback(st, prev && prev.t === st.t && prev.from === st.from)}</p>}</div>
+      <div className="pdu-why">{sent.length ? <ul>{sent.map((e, i) => <li key={i} className="mine"><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
+        : <p>{sendingFallback(st)}</p>}</div>
+      {reached.length > 0 && <><h3>When it reached {st.to}</h3>
+        <div className="pdu-why"><ul>{reached.map((e, i) => <li key={i}><span className="who">{e.node}</span> {e.detail}</li>)}</ul></div></>}
       <details className="pdu-raw"><summary>Raw frame (JSON)</summary>
         <pre>{st.frame ? JSON.stringify(st.frame, null, 2) : "(no frame recorded)"}</pre></details>
     </div>

@@ -389,7 +389,7 @@ function saveServices(m, n, ifs) {
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
-    if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
+    if (s.ospf6 && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
     if (s.eigrp && s.eigrp.asn !== undefined && s.eigrp.networks.length) {
@@ -466,7 +466,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
-  const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
+  const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^(?:Loopback|vlan)\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
   const ifs = M.interfaces(m);
   const ethernet = Object.fromEntries(Object.entries(ifs).filter(([, i]) => i["openpacketrouter:ethernet"])
     .map(([p, i]) => [p, {...i["openpacketrouter:ethernet"]}]));
@@ -484,7 +484,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   for (const [p, ifc] of Object.entries(ifs)) {
     const a6 = M.addressesOf6(ifc);
     if (a6.length > 1) throw new Error(`${p}: the engine keeps one IPv6 address per interface`);
-    if (a6.length && old.kind === "switch" && !/^vlan\d+$/.test(p) && !ifc["openpacketrouter:routed"])
+    if (a6.length && old.kind === "switch" && !/^(?:Loopback|vlan)\d+$/.test(p) && !ifc["openpacketrouter:routed"])
       throw new Error(`${p}: use a VLAN interface or enter no switchport before assigning an IPv6 address`);
     if (a6.length) ifaces6[p] = `${a6[0].ip}/${a6[0].prefixLength}`;
   }
@@ -499,14 +499,14 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   }
   if (routes6.length) n.routes6 = routes6;
   if (old.kind === "switch") {
-    for (const p of Object.keys(ifs)) if (!ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
+    for (const p of Object.keys(ifs)) if (!/^Loopback\d+$/.test(p) && !ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
     const svis = {};
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
-      if (ifc["openpacketrouter:routed"]) {   // a routed port: listed even without an address
-        if (!isPhysical(p)) throw new Error(`${p}: only a physical port can be a routed port`);
-        if (!ifaces6[p] || addrs.length || M.dhcpClientOf(ifc))
+      if (/^Loopback\d+$/.test(p) || ifc["openpacketrouter:routed"]) {   // a routed port: listed even without an address
+        if (!/^Loopback\d+$/.test(p) && !isPhysical(p)) throw new Error(`${p}: only a physical port can be a routed port`);
+        if (/^Loopback\d+$/.test(p) || !ifaces6[p] || addrs.length || M.dhcpClientOf(ifc))
           svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : addrs.length ? `${addrs[0].ip}/${addrs[0].prefixLength}` : null;
       } else if (addrs.length || M.dhcpClientOf(ifc)) {
         if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) or a routed port (\`no switchport\`) of a switch takes an address`);
@@ -599,7 +599,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (M.dhcpClientOf(ifc)) ifaces[p] = "dhcp";
       else if (addrs.length) ifaces[p] = `${addrs[0].ip}/${addrs[0].prefixLength}`;
       // On a model router, selecting a subinterface creates it even before it has an address.
-      else if (ifc.native || ifc["openpacketrouter:vlan"] !== undefined) ifaces[p] = null;
+      else if (/^Loopback\d+$/.test(p) || ifc.native || ifc["openpacketrouter:vlan"] !== undefined) ifaces[p] = null;
       else if (modeledRouter && /^[^.]+\.\d+$/.test(p) &&
         (old.ifaces?.[p] === null || (!M.addressesOf6(ifc).length && !M.raOf(ifc)))) ifaces[p] = null;
       if (M.switchedVlan(ifc, false)?.["interface-mode"]) throw new Error(`${p}: switchport settings are for switches`);
@@ -871,7 +871,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.ppp ? (i.ppp.up ? "up" : "down") : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.ppp ? (i.ppp.up ? "up" : "down") : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.loopback || i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i), ...(i.tunnel ? {tunnel: tunnelState(n, i)} : {}),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false && !i.serial.dead ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,

@@ -1,3 +1,4 @@
+import {saveMap, printMap} from "../mapPicture.js";
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
 import {usePhone} from "../phone.js";
 import {groupLabs} from "../labGroups.js";
@@ -43,6 +44,8 @@ function ExportMenu() {
   }}>
     <summary className="file" ref={summary}>Network and actions files</summary>
     <div className="export-files">
+      <button id="saveMap" onClick={() => { close(); saveMap(); }}>Save map as picture (SVG)</button>
+      <button id="printMap" onClick={() => { close(); printMap(); }}>Print map</button>
       <button id="saveSpec" type="button" onClick={() => { saveSpec(); close(); }}>Download network (JSON)</button>
       <button id="saveYaml" type="button" onClick={() => { saveYaml(); close(); }}>Download network (YAML)</button>
       <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Download actions (JSON)</button>

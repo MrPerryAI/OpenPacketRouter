@@ -94,10 +94,14 @@ NMS> show netflow
 
 You should see: The server has flow records from R1.
 
+```console
+PC1> show traffic
+```
+
+You should see: PC1 is sending nothing it should not.
+
 ```text
-Top talkers
-Source      Destination  Protocol  Dst port  Packets  Bytes    Reported by
-10.90.0.22  10.90.1.10   UDP       9         8395     8630060  10.90.0.1
+No traffic is being sent
 ```
 
 ```console
@@ -105,7 +109,7 @@ PC2> enable
 PC2> show traffic
 ```
 
-You should see: The copy on PC2 is stopped.
+You should see: PC2 is sending nothing it should not.
 
 ```text
 No traffic is being sent

@@ -100,6 +100,8 @@ test("range is symmetric and movement drops carrier until the station scans agai
   net.run(.3);
   assert.equal(state(), "not in range");
   assert.deepEqual(net.wireless.networks("PC"), []);
+  const unheard = net.wireless.stations()[0];
+  assert.deepEqual([unheard.channel, unheard.bssid, unheard.security], [null, null, null], "nothing is reported about a network that cannot be heard");
   net.wireless.setLayout({PC: {x: 8, y: 0}});
   net.run(.6);
   assert.equal(state(), "associated");

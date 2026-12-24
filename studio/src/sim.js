@@ -1,4 +1,5 @@
 import {isPlainBox} from "../../engine/src/models.js";
+import {describe} from "../../engine/src/network.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
 //
@@ -76,6 +77,50 @@ export function frameKind(f) {
 export const frameJsonValue = (_, value) => typeof value === "bigint" ? String(value) : value;
 // The copy holds only what a capture could show: nothing from inside ESP or an encrypted IKE message (engine/src/ipsec.js).
 export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, (k, v) => wireReplacer(k, frameJsonValue(k, v)))); } catch { return null; } };
+
+// Which frame a decision belongs to. The engine keeps one record per event (network.js _cause): what a device decides while it handles an
+// arriving frame belongs to that frame, and to the frames it sends for it. A decision made with nothing arriving (a timer, an action) belongs
+// only to what the same device sends then. So a frame never shows the work done for another one.
+// One exception: a timer that changes a protocol's state (a port starts forwarding, a neighbor is lost) may send nothing. That is told with
+// the next frame the device sends.
+const STATE_EVENT = /^(stp|ospf6?|ospf6?-(nbr|spf|dr|dead)|eigrp|bgp|hsrp|vrrp|rip(ng)?-(timeout|garbage))$/;
+export function attributor(net) {
+  const waiting = new Map();        // device -> state changes no frame has told yet
+  const arrivals = new WeakMap();   // the frame on a cable -> {"node:port": [the step that carried it there, the frame]}
+  // A switching decision names the frame it was made for. A switch that answers what it has just flooded must not put the flood on its answer.
+  const put = ([step, f], entry) => {
+    if (["forward", "flood", "repeat"].includes(entry.event) && !entry.detail.startsWith(describe(f))) return;
+    step.notes.push(...wireNotes(f, [entry]));
+  };
+  const arrived = cause => cause.frame && arrivals.get(cause.frame)?.[cause.at];
+  return {
+    /** A frame went onto a cable (or into the air) and `step` records it. A monitor copy is a copy: the decisions stay with the original. */
+    sent(step, f) {
+      const cause = net._cause(), copy = !!net.node(step.from).mirrorDest?.has(step.fromIf);
+      const pair = [step, f];
+      if (!copy) {
+        for (const w of waiting.get(step.from) ?? []) if (w.cause !== cause) put(pair, w.entry);
+        waiting.delete(step.from);
+      }
+      if (!copy) { for (const n of cause.notes) if (n.node === step.from) put(pair, n); cause.sent.push(pair); }
+      let at = arrivals.get(f);
+      if (!at) arrivals.set(f, at = {});
+      at[`${step.to}:${step.toIf}`] = pair;
+    },
+    /** A device logged a decision. */
+    noted(node, event, detail) {
+      const cause = net._cause(), entry = {t: net.time, node, event, detail};
+      cause.notes.push(entry);
+      for (const pair of cause.sent) if (pair[0].from === node || (pair[0].to === node && event.startsWith("drop-"))) put(pair, entry);
+      if (!cause.frame && STATE_EVENT.test(event) && !cause.sent.some(([step]) => step.from === node)) {
+        const held = waiting.get(node) ?? [];
+        waiting.set(node, [...held, {cause, entry}].slice(-500));
+      }
+      const pair = arrived(cause);
+      if (pair && pair[0].to === node) put(pair, entry);
+    }
+  };
+}
 
 /** The notes recorded with a frame. With hidden contents, lines that name the addresses inside are left out. */
 export function wireNotes(f, notes) {
@@ -399,29 +444,29 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   if (!va.ok) throw new SpecError("actions", va.errors);
   if (net.wireless.stations().some(s => s.ssid)) net.run(3.5);
   dhcpWarmup(net);
-  const steps = [], tcpState = new Map(), httpConns = new Set(); let traceAt = 0, current = 0, truncated = false;
-  const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
+  const steps = [], tcpState = new Map(), httpConns = new Set(); let current = 0, truncated = false;
+  const cause = attributor(net);
   net.taps = new Set([(node, ifname, f, air, tx) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
-      vlan: f.vlan, addrs: frameAddresses(f), notes: wireNotes(f, notes()), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
+      vlan: f.vlan, addrs: frameAddresses(f), notes: [], state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
+    cause.sent(steps.at(-1), f);
     if (tx) markCollided(net, steps.at(-1), tx);
   }]);
   const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
-  net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };
+  net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); cause.noted(node, event, detail); };
   const out = [];
   for (let k = 0; k < actions.length; k++) {
     current = k; const a = actions[k];
-    net.flushCaches(); notes();
+    net.flushCaches();
     const first = steps.length, before = net.snapshot(), traceFrom = net.trace.length;
     const result = ACTIONS[a.do].run(net, a);
     net.settle(a.settle ?? 1);
-    const tail = notes();
     const lost = net.trace.slice(traceFrom).filter(e => e.event === "netem-loss").length;   // frames a lossy cable dropped (they never reach the wire, so no step)
-    out.push({action: a, result, summary: describeResult(a, result), end: net.time, first, last: steps.length - 1, frames: net.diff(before), tail, lost});
+    out.push({action: a, result, summary: describeResult(a, result), end: net.time, first, last: steps.length - 1, frames: net.diff(before), lost});
   }
   const routes = {}; for (const n of net.nodes.values()) routes[n.name] = routingTable(n);
   return {actions: out, steps, truncated, routes, final: snapshotDevices(net)};

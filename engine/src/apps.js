@@ -29,9 +29,18 @@ export function await_(net, srcName, send, match, timeout, later = null) {
 
 /** One echo request and its answer. Options: ttl, timeout (s), `size` (payload bytes, default 16: it only changes how many bytes the frames occupy on the cables, so shaping
  *  sees it; there is no MTU or fragmentation) and `source` (an IPv4 address of this device to send from; the reply comes back to it). */
+/** An echo to one of the device's own addresses is answered inside the device: nothing goes on a cable. */
+function localEcho(net, dst, later) {
+  const reply = {ok: true, from: dst, rtt_ms: 0};
+  if (!later) return reply;
+  net._after(0, () => later(reply));
+  return {pending: true};
+}
+
 export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, later = null} = {}) {
-  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later});
+  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later, source});
   if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
+  if (stackOf(net, src).owns(dst)) return localEcho(net, dst, later);
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
   const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), ...(df ? {df: true} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp") return null;
@@ -131,9 +140,12 @@ export function byName(net, src, dst, fn, opts) {
 }
 
 /** ICMPv6 echo (ipv6.js): same result shape as ping(); errors are named "no route", "address unreachable", "time exceeded". */
-function ping6(net, src, dst, {ttl, timeout, size, later}) {
+function ping6(net, src, dst, {ttl, timeout, size, later, source}) {
+  const own = stackOf(net, src);
+  if (source && !own.v6?.owns(source)) return {ok: false, error: "Choose a local IPv6 address"};
+  if (own.v6?.addrs.some(a => a.ip === dst && own.v6.usable(a.iface, a.ip) && !own.ifaces[a.iface].adminDown)) return localEcho(net, dst, later);
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  const r = await_(net, src, n => n.v6 && n.v6.sendIp({dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const r = await_(net, src, n => n.v6 && n.v6.sendIp({dst, ...(source ? {src: source} : {}), hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp6") return null;
     if (p.icmp.type === ICMP6.echoReply && p.icmp.id === id) return {ok: true, from: p.src};
     if (p.icmp.type < 128 && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName6(p.icmp)};

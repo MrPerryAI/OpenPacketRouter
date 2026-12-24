@@ -71,6 +71,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Join two offices with a GRE tunnel](ensa-14-gre-tunnel.md) | Site-to-site VPN |
 | [Encrypt the link between two offices with IPsec](ensa-15-ipsec-vpn.md) | Site-to-site VPN |
 | [Repair a broken IPsec VPN](ensa-16-ipsec-faults.md) | Troubleshooting |
+| [Reach a router by its loopback](ensa-17-loopbacks.md) | OSPF |
 
 ### NET: Computer Networking task list
 
@@ -102,6 +103,10 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Protect a PLC from the office network](net-25-plant-network.md) | IoT and industrial devices |
 | [Connect a home and a branch to a provider](net-26-internet-connections.md) | Internet connections |
 | [Survey a floor and fix a slow wireless client](net-27-wireless-survey.md) | Wireless networks |
+| [Fix the Wi-Fi in a vet clinic](net-28-clinic-wifi-faults.md) | Wireless faults |
+| [Check an office network against its records](net-29-check-the-records.md) | Network documentation |
+| [Get a restaurant's phones working](net-30-phone-faults.md) | Voice over IP faults |
+| [Protect an office server with two firewalls](net-31-office-server-firewalls.md) | Firewalls and intrusion prevention |
 
 <!-- ccna-labs:end -->
 

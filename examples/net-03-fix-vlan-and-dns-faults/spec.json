@@ -111,7 +111,30 @@
    "text": "COUNTER can reach DESIGN",
    "from": "COUNTER",
    "to": "10.61.10.12",
-   "hint": "Follow the VLAN from one port to the other, including the trunk."
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 4,
+   "text": "COUNTER can reach DESIGN",
+   "device": "SW1",
+   "port": "fa0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 4,
+   "text": "COUNTER can reach DESIGN",
+   "device": "SW2",
+   "port": "fa0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
   },
   {
    "type": "ping",
@@ -119,7 +142,19 @@
    "text": "COUNTER can reach the server",
    "from": "COUNTER",
    "to": "10.61.10.53",
-   "hint": "Check which VLANs the trunk allows."
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 4,
+   "text": "COUNTER can reach the server",
+   "device": "SW2",
+   "port": "fa0/2",
+   "vlan": 10,
+   "set": true,
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
   },
   {
    "type": "ping",
@@ -127,7 +162,8 @@
    "text": "DESIGN can reach the server",
    "from": "DESIGN",
    "to": "10.61.10.53",
-   "hint": "Check the VLAN of DESIGN's port."
+   "hint": "Follow the path from one device to the other, port by port, and compare each with the plan.",
+   "quiet": true
   },
   {
    "type": "lookup",
@@ -135,7 +171,8 @@
    "text": "COUNTER can look up printer.shop.test",
    "from": "COUNTER",
    "name": "printer.shop.test",
-   "hint": "Check which DNS server COUNTER asks."
+   "hint": "Test by address first, then by name, and compare the settings with the plan.",
+   "quiet": true
   }
  ]
 }

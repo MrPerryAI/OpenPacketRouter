@@ -66,6 +66,8 @@ const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
 const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
 function interfaceName(word, ctx) {
+  const lo = /^(?:lo|loopback)(\d+)$/i.exec(word);
+  if (lo && +lo[1] <= 2147483647 && ["router", "switch"].includes(ctx.kind)) return "Loopback" + Number(lo[1]);
   if (ctx.kind === "router" && tunnelName(word)) return tunnelName(word);   // a tunnel is made by naming it
   if (ctx.kind === "router" && dialerName(word)) return dialerName(word);   // and so is a dialer
   const svi = ctx.kind === "switch" && /^vlan(\d+)$/i.exec(word);

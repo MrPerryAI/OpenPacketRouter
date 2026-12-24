@@ -1,0 +1,518 @@
+{
+ "version": 1,
+ "name": "Check an office network against its records",
+ "about": "Compare a working network with its port map, policy and change log, and put right what does not match.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2",
+   "management": {
+    "domainName": "ledger.example",
+    "rsa": 2048,
+    "sshVersion": 2,
+    "users": {
+     "admin": {
+      "secret": "f4955a388380450209c0ea81c03d2128f6bc9c53545d5e8853bd4a6ddb7ecfde"
+     },
+     "vendor": {
+      "secret": "55cc834b8cae8b57aca881a24c08d36ccb54e692ae9040397abde9872671ae84"
+     }
+    },
+    "vty": {
+     "last": 4,
+     "login": "local",
+     "transport": "all"
+    }
+   },
+   "shutdown": [
+    "GigabitEthernet0/1",
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "10.29.10.1/24"
+   }
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8",
+   "descriptions": {
+    "FastEthernet0/1": "ANNA",
+    "FastEthernet0/2": "BEN",
+    "FastEthernet0/3": "PRINTER",
+    "FastEthernet0/4": "FILES",
+    "GigabitEthernet0/1": "R1"
+   },
+   "blocked": [
+    "FastEthernet0/7",
+    "FastEthernet0/8"
+   ],
+   "vlans": {
+    "FastEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/2": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/3": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/4": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/5": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/6": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/7": {
+     "mode": "access",
+     "access": 999
+    },
+    "FastEthernet0/8": {
+     "mode": "access",
+     "access": 999
+    },
+    "GigabitEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    }
+   },
+   "vlanDb": {
+    "10": {
+     "name": "OFFICE"
+    },
+    "999": {
+     "name": "UNUSED"
+    }
+   },
+   "stp": {
+    "mode": "pvst"
+   }
+  },
+  {
+   "name": "ANNA",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.21/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "BEN",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.22/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "PRINTER",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.40/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "FILES",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.29.10.10/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "LAPTOP",
+   "kind": "host",
+   "model": "LAPTOP",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.66/24"
+   },
+   "gw": "10.29.10.1"
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "ANNA:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "BEN:FastEthernet0",
+   "SW1:FastEthernet0/5"
+  ],
+  [
+   "PRINTER:FastEthernet0",
+   "SW1:FastEthernet0/3"
+  ],
+  [
+   "FILES:GigabitEthernet0",
+   "SW1:FastEthernet0/4"
+  ],
+  [
+   "LAPTOP:FastEthernet0",
+   "SW1:FastEthernet0/6"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "shutdown",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "switchport access vlan 999",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "description",
+   "exact": false,
+   "absent": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/1, fa0/3, fa0/4, fa0/5, gi0/1",
+   "line": "shutdown",
+   "exact": true,
+   "absent": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "port": "fa0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "port": "fa0/3",
+   "vlan": 10,
+   "set": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "port": "fa0/4",
+   "vlan": 10,
+   "set": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "port": "fa0/5",
+   "vlan": 10,
+   "set": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "port": "gi0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/1",
+   "line": "description ANNA",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/3",
+   "line": "description PRINTER",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/4",
+   "line": "description FILES",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface fa0/5",
+   "line": "description BEN",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's ports are set as the policy says",
+   "device": "SW1",
+   "under": "interface gi0/1",
+   "line": "description R1",
+   "exact": true,
+   "hint": "Go through every port with the port map, the policy and the change log.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "ANNA",
+   "port": "fa0",
+   "address": "10.29.10.21/24",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "ANNA",
+   "line": "ip default-gateway 10.29.10.1",
+   "exact": true,
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "from": "ANNA",
+   "to": "10.29.10.10",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "BEN",
+   "port": "fa0",
+   "address": "10.29.10.22/24",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "BEN",
+   "line": "ip default-gateway 10.29.10.1",
+   "exact": true,
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "from": "BEN",
+   "to": "10.29.10.10",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "PRINTER",
+   "port": "fa0",
+   "address": "10.29.10.30/24",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "PRINTER",
+   "line": "ip default-gateway 10.29.10.1",
+   "exact": true,
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "from": "PRINTER",
+   "to": "10.29.10.10",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "FILES",
+   "port": "gi0",
+   "address": "10.29.10.10/24",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "FILES",
+   "line": "ip default-gateway 10.29.10.1",
+   "exact": true,
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "Every computer and the printer has its recorded address and reaches the file server",
+   "device": "R1",
+   "port": "g0/0",
+   "address": "10.29.10.1/24",
+   "hint": "Compare each device with the port map, and try the file server from each computer.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 is managed as the policy says",
+   "device": "R1",
+   "line": "username vendor",
+   "exact": false,
+   "absent": true,
+   "hint": "Read the policy and the change log beside R1's configuration.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 is managed as the policy says",
+   "device": "R1",
+   "line": "username admin",
+   "exact": false,
+   "hint": "Read the policy and the change log beside R1's configuration.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 is managed as the policy says",
+   "device": "R1",
+   "under": "line vty 0 4",
+   "line": "login local",
+   "exact": true,
+   "hint": "Read the policy and the change log beside R1's configuration.",
+   "quiet": true
+  },
+  {
+   "type": "connect",
+   "task": 3,
+   "text": "R1 is managed as the policy says",
+   "from": "FILES",
+   "to": "10.29.10.1",
+   "port": 22,
+   "hint": "Read the policy and the change log beside R1's configuration.",
+   "quiet": true
+  },
+  {
+   "type": "connect",
+   "task": 3,
+   "text": "R1 is managed as the policy says",
+   "from": "FILES",
+   "to": "10.29.10.1",
+   "port": 23,
+   "reach": false,
+   "hint": "Read the policy and the change log beside R1's configuration.",
+   "quiet": true
+  },
+  {
+   "type": "saved",
+   "task": 4,
+   "text": "Both configurations are saved",
+   "device": "R1",
+   "hint": "Save after your last change.",
+   "quiet": true
+  },
+  {
+   "type": "saved",
+   "task": 4,
+   "text": "Both configurations are saved",
+   "device": "SW1",
+   "hint": "Save after your last change.",
+   "quiet": true
+  }
+ ]
+}

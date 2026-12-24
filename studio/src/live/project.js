@@ -30,7 +30,7 @@ import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {isHalf} from "../../../engine/src/duplex.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
 import {frameAddresses} from "../capture.js";
-import {describeFrame, tcpRecovery, httpAware, cloneFrame, wireNotes, snapshotDevices, shareTables, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
+import {describeFrame, tcpRecovery, httpAware, cloneFrame, attributor, snapshotDevices, shareTables, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
 const TRIM = 1000;                // dropped in one go when the ring is full
@@ -87,11 +87,13 @@ export class Live {
     this.steps = []; this.tables = null; this.streamSeen = new Map(); this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
     net.taps = new Set([(node, ifname, f, air, tx) => this._tap(node, ifname, f, air, tx)]);
+    const cause = this.cause = attributor(net);
     const origLog = net.log.bind(net);
     net.log = (node, event, detail) => {   // the frame a `dropOnce` loses was just recorded: mark it
       if (event === "drop-once" && this.steps.length) this.steps[this.steps.length - 1].lost = true;
       if (event === "netem-loss") this.lossAt++;
       origLog(node, event, detail);
+      cause.noted(node, event, detail);
     };
     this.clock = new Clock(net, {scale: this.scale, now: this.now, ...this.timerFns, onTick: () => this._ticked(), onError: e => this.fail(e)});
     net.touched = new Set(); this.tablesTime = null;
@@ -147,15 +149,11 @@ export class Live {
     // not push everything else out. The counters count every one.
     if (f.ip?.udp?.payload?.traffic) {
       const key = `${node.name}/${ifname}`, second = Math.floor(this.net.time);
-      if ((this.streamSeen ||= new Map()).get(key) === second) {   // its notes say the same thing over and over too: the next listed frame gets each once
-        const said = new Set(), kept = this.net.trace.filter(e => { const line = `${e.node}|${e.event}|${e.detail}`; return !said.has(line) && said.add(line); });
-        this.net.trace.splice(0, this.net.trace.length, ...kept);
-        return;
-      }
+      if ((this.streamSeen ||= new Map()).get(key) === second) return;
       this.streamSeen.set(key, second);
     }
     const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
-    const notes = net.trace.splice(0, net.trace.length);
+    net.trace.length = 0;   // each decision is already on its frame (sim.js attributor)
     // A burst (a broadcast storm puts thousands of frames on cables in one simulated millisecond) keeps each frame's line but not a copy of every
     // device's tables and of the frame: the window is simulated time, so the choice is deterministic.
     const win = Math.floor(net.time * 100);
@@ -165,10 +163,11 @@ export class Live {
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
-      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: busy ? [] : wireNotes(f, notes), state: busy ? null : this._tables(node), frame: busy ? null : cloneFrame(f)};
+      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: [], state: busy ? null : this._tables(node), frame: busy ? null : cloneFrame(f)};
     step.wire = step.frame ?? cloneFrame(f);   // the bytes of a saved capture (kept when the tables and the inspector's copy are dropped)
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
+    if (!busy) this.cause.sent(step, f);
     if (tx) markCollided(net, step, tx);
     if (action >= 0 && this.actions[action]) {
       const r = this.actions[action];
@@ -208,7 +207,7 @@ export class Live {
     if (!v.ok) throw new Error(v.errors[0].message);
     net.trace.length = 0; this.current = k;
     const first = this.steps.length, before = net.snapshot(), loss0 = this.lossAt;
-    const rec = {k, action: a, start: net.time, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, tail: [], lost: 0};
+    const rec = {k, action: a, start: net.time, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, lost: 0};
     this.actions.push(rec);
     try {
       rec.result = ACTIONS[a.do].run(net, a);
@@ -218,7 +217,7 @@ export class Live {
       this.actions.pop(); this.fail(e); throw new Error(STOPPED);
     } finally { this.current = -1; }
     rec.summary = describeResult(a, rec.result); rec.end = net.time; rec.last = this.steps.length - 1;
-    rec.frames = net.diff(before); rec.tail = net.trace.splice(0, net.trace.length); rec.lost = this.lossAt - loss0;
+    rec.frames = net.diff(before); net.trace.length = 0; rec.lost = this.lossAt - loss0;
     this.publish();
     return rec.result;
   }
@@ -231,7 +230,7 @@ export class Live {
   inject(a, onEnd = null) {
     const net = this.net, k = this.actions.length, v = validateActions([a], this.spec);
     if (!v.ok) throw new Error(v.errors[0].message);
-    const rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0, pdu: null, tagUntil: 0};
+    const rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0, pdu: null, tagUntil: 0};
     const before = net.snapshot();
     this.actions.push(rec); this.tagging.push(rec); this.current = k;
     try {
@@ -279,7 +278,7 @@ export class Live {
     try {
       if (canPause(a)) this.inject(a, () => after(a.settle ?? 1));
       else if (a.do === "wait") {
-        const k = this.actions.length, rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0};
+        const k = this.actions.length, rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0};
         this.actions.push(rec);
         net._after(a.seconds, () => {
           if (this.net !== net) return;
@@ -389,7 +388,7 @@ export class Live {
     this.dirty = false; this.lastPublish = this.now(); this.tablesTime = null;   // something outside the clock may follow
     const routes = {}; for (const n of this.net.nodes.values()) routes[n.name] = routingTable(n);
     this.sim = {actions: this.actions, steps: this.steps, truncated: false, dropped: this.dropped, routes, final: {}, t: this.net.time, live: true, scheduled: this.queue.length, waiting: this.queue.map(x => ({i: x.i, action: x.a, at: x.a.at ?? null})), scriptStart: this.settleSeconds || 0,
-      background: {action: {do: "background"}, summary: "The network running on its own (timers, protocols, DHCP, spanning tree)", tail: [], first: 0, last: -1}};
+      background: {action: {do: "background"}, summary: "The network running on its own (timers, protocols, DHCP, spanning tree)", first: 0, last: -1}};
     this.onChange();
   }
   onTrim(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }

@@ -130,7 +130,8 @@ Open **Student guide** beside the map for the lab’s exercises. Use the run but
 A lab with practice checks has a **Checks** list at the top of the right side. Choose **Check my work**. Each line then says:
 
 - **Done**: it works.
-- **Not yet**: it does not work yet. The line below says what was seen, such as `No reply from 10.0.2.10`.
+- **Not yet**: it does not work yet. The line below says what was seen, such as `No reply from 10.0.2.10`. Fault-finding labs
+  leave that line out, so that you do the finding.
 - **Settling**: the network had not finished starting. Check again.
 - **Cannot run**: the check itself has a problem, such as a device that is no longer there. Tell your teacher.
 
@@ -152,7 +153,8 @@ also has an **Edit checks** button beside them.
    `show running-config` prints them; `int` may stand for `interface`, and `interface fa0/1, fa0/2` asks for the line under each of
    those ports. You can also require the whole line to match, or the line to be absent. Settings that are on by default are often
    not printed, so they cannot be checked this way.
-3. Add a hint if you like, and use **Move up** and **Move down** to order the list.
+3. Add a hint if you like, and use **Move up** and **Move down** to order the list. In a fault-finding exercise, tick **Show only
+   whether it is done**, so that the result does not say what is wrong.
 4. **Try checks** runs them on the network as it is now. On your finished network they should all pass; on the starting one they should not.
 5. **Save checks**, then **Save project**. The checks are stored in the project file as plain text; students can read them.
 

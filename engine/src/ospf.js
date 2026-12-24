@@ -104,9 +104,15 @@ export class Ospf {
   _backboneActive() { return [...this.ifs.values()].some(i => i.area === AREA0 && [...i.nbrs.values()].some(n => n.state === "Full")); }
   routerId() {
     if (this.rid) return this.rid;
-    if (this.cfgRouterId) return (this.rid = this.cfgRouterId);
+    const preferred = this.cfgRouterId || this.node.loopbackId();
+    if (preferred) return this._takeId(preferred);
     const ips = Object.values(this.node.ifaces).filter(i => i.ip).map(i => i.ip).sort(cmpIp);
-    return (this.rid = ips[ips.length - 1] || "0.0.0.0");
+    return ips.length ? this._takeId(ips[ips.length - 1]) : "0.0.0.0";   // no address yet: chosen when there is one
+  }
+  _takeId(id) {
+    // what a process without any address wrote about itself goes away with its first router ID
+    for (const [k, l] of this.lsdb || []) if (l.adv === "0.0.0.0") { this._off(l.tRefresh); this.lsdb.delete(k); }
+    return (this.rid = id);
   }
   /** Is the NIC/IP layer to accept 224.0.0.5 (every running interface) or 224.0.0.6 (DR and BDR only)? */
   joined(ifname, group) {
@@ -151,15 +157,20 @@ export class Ospf {
     return {name: ifname, area, areaType: settings?.type ?? "normal", bandwidth,
       authType: o.authentication ?? settings?.authentication ?? "null", authKey: o.authenticationKey, md5Keys,
       // the newest MD5 key: the one added last (messageDigestYoungest), else the highest number
-      txKeyId: ids.includes(o.messageDigestYoungest) ? o.messageDigestYoungest : ids.at(-1), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
-      priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
+      txKeyId: ids.includes(o.messageDigestYoungest) ? o.messageDigestYoungest : ids.at(-1), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix,
+      // a serial line (cable.js) and a tunnel (gre.js) are point-to-point; a loopback is its own type unless it is set to point-to-point
+      type: a.loopback && o.type !== "point-to-point" ? "loopback" : o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),
+      priority: o.priority ?? OSPF_DEFAULTS.priority,
+      // as IOS, a loopback costs 1. ospfd advertises one with metric 0 whatever is configured (net.frrLoopback, set by tools/run_ospf.mjs)
+      cost: a.loopback && o.type !== "point-to-point" && this.net.frrLoopback ? 0 : o.cost ?? (a.loopback ? 1 : cost),
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
-      passive: this.passive.has(ifname)};
+      passive: !!a.loopback || this.passive.has(ifname)};
   }
   _ifUp(ifname) {
     const i = {...this._params(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
-    if (i.type === "point-to-point") i.state = "Point-To-Point";
+    if (i.type === "loopback") i.state = "Loopback";          // no neighbors, no designated router
+    else if (i.type === "point-to-point") i.state = "Point-To-Point";
     else if (i.priority === 0) i.state = "DROther";
     else if (i.passive) i.state = "Waiting";                 // nobody to wait for: the election below needs no timer
     else { i.state = "Waiting"; i.tWait = this._after(i.dead, () => { i.tWait = null; this.log("ospf", `${ifname}: wait timer over, electing the DR`); this._elect(i); }); }
@@ -747,6 +758,7 @@ export class Ospf {
         links.push({type: "stub", id: intToIp(i.net), data: i.mask, metric: i.cost});
         continue;
       }
+      if (i.type === "loopback") { links.push({type: "stub", id: i.ip, data: "255.255.255.255", metric: i.cost}); continue; }   // a host route
       const dn = i.dr === i.ip ? null : i.nbrs.get(i.dr);
       const transit = i.state === "DR" ? [...i.nbrs.values()].some(m => m.state === "Full") : (i.state === "Backup" || i.state === "DROther") && dn && dn.state === "Full";
       if (transit) links.push({type: "transit", id: i.dr, data: i.ip, metric: i.cost});
@@ -888,7 +900,10 @@ export class Ospf {
     // a static or connected route to the very same prefix has the better administrative distance: OSPF's route is not installed
     const local = new Set([...this.node.activeStatic().map(({route}) => route).filter(x => (x.distance ?? 1) <= 110).map(x => `${x.net}/${x.prefix}`), ...Object.entries(this.node.ifaces).filter(([n, i]) => i.ip && this._linkUp(n)).map(([, i]) => `${i.net}/${i.prefix}`)]);
     const maskLen = m => [...m.split(".")].reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
-    const out = all.filter(r => !r.direct && r.hops.length && !local.has(`${ipToInt(r.net)}/${maskLen(r.mask)}`)).map(r => {
+    // ospfd also installs the host route of its own loopback when the interface's subnet is wider than it; IOS does not (net.frrLoopback)
+    const own = r => this.net.frrLoopback && r.direct && r.mask === "255.255.255.255" && [...this.ifs.values()].find(i => i.type === "loopback" && i.ip === r.net && i.prefix < 32);
+    for (const r of all) { const i = own(r); if (i) r.hops = [{iface: i.name, gw: null}]; }
+    const out = all.filter(r => (!r.direct || own(r)) && r.hops.length && !local.has(`${ipToInt(r.net)}/${maskLen(r.mask)}`)).map(r => {
       r.hops.sort((a, b) => cmpIp(a.gw || "0.0.0.0", b.gw || "0.0.0.0") || a.iface.localeCompare(b.iface));
       const len = [...r.mask.split(".")].reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
       return {cidr: `${r.net}/${len}`, net: ipToInt(r.net), len, mask: ipToInt(r.mask), cost: r.cost, hops: r.hops, kind: r.kind, area: r.area, dist: r.dist};
@@ -917,7 +932,8 @@ export class Ospf {
   /** [{iface, area, state, type, cost, priority, dr, bdr, passive}]  (dr, bdr: addresses, "0.0.0.0" when none) */
   interfaces() {
     return [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(i => ({iface: i.name, area: i.area, areaType: i.areaType, state: i.state, type: i.type, cost: i.cost, bandwidth: i.bandwidth,
-      authentication: i.authType, ...(i.authType === "md5" ? {keyIds: Object.keys(i.md5Keys).map(Number)} : {}), priority: i.priority, dr: i.dr, bdr: i.bdr, passive: i.passive}));
+      authentication: i.authType, ...(i.authType === "md5" ? {keyIds: Object.keys(i.md5Keys).map(Number)} : {}), priority: i.priority, dr: i.dr, bdr: i.bdr,
+      passive: this.net.frrLoopback && i.type === "loopback" ? this.passive.has(i.name) : i.passive}));   // ospfd calls a loopback passive only when told so
   }
   /** [{network, cost, via: [{gw, iface}], type: "intra" | "inter" | "e1" | "e2"}]; an E2 route's cost is its external metric */
   describe() {

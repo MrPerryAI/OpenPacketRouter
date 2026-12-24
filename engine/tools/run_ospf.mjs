@@ -1,16 +1,28 @@
 // Run OSPF steps on a spec; print the OSPF state at each snapshot and every OSPF packet on every cable.
 //   node tools/run_ospf.mjs spec.json steps.json
 // steps: {"wait": s} run s simulated seconds; {"snapshot": label}; {"ping": [src, dst]};
-//        {"linkDown": "node:iface"} / {"linkUp": "node:iface"} (carrier lost / back on both ends).
+//        {"linkDown": "node:iface"} / {"linkUp": "node:iface"} (carrier lost / back on both ends);
+//        {"shutdown": "node:iface"} / {"noShutdown": "node:iface"} and {"addLoopback": "node:iface", "address": cidr}: configuration
+//        changes made while the network runs.
 // Output: {"steps": [{t, snapshot, routers: {name: {neighbors, interfaces, routes, database}}, packets} | {t, ping, result}],
 //          "packets": [{t, cable: "A:if>B:if", src, dst, ttl, type, routerId, ...hello fields}]}
 // validate/ospf/run_kernel_ospf.py reads this; keep it bare JSON.
 import fs from "node:fs";
-import {Network, ping} from "../src/index.js";
+import {Network, applySpec, ping} from "../src/index.js";
 
 const [specFile, stepsFile, phaseFile] = process.argv.slice(2);
-const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
+let spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
+const net = Network.fromSpec(spec);
+/** One edit of one node's settings, applied live; a device that restarted would not be what is being compared. */
+function change(ref, edit) {
+  const [name, iface] = ref.split(":"), next = JSON.parse(JSON.stringify(spec));
+  edit(next.nodes.find(n => n.name === name), iface);
+  const r = applySpec(net, JSON.parse(JSON.stringify(next)));
+  if (!r.ok || r.swapped.length) throw new Error(`${ref}: not applied live: ${r.reason || "restarted " + r.swapped.join(", ")}`);
+  spec = next;
+}
 net.kernelRoutes = true;   // compared with ospfd on Linux, where the kernel deletes static routes when a cable goes (network.js)
+net.frrLoopback = true;   // and ospfd's loopback: metric 0, and the router installs its own host route (ospf.js)
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
 let clock = 0, linkN = -1;
@@ -42,6 +54,9 @@ for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
   else if (s.linkDown) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkDown, false); cableEvent(); }
   else if (s.linkUp) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkUp, true); cableEvent(); }
+  else if (s.shutdown) change(s.shutdown, (n, i) => { n.shutdown = [...(n.shutdown || []), i]; });
+  else if (s.noShutdown) change(s.noShutdown, (n, i) => { n.shutdown = (n.shutdown || []).filter(x => x !== i); });
+  else if (s.addLoopback) change(s.addLoopback, (n, i) => { n.ifaces[i] = s.address; });
   else if (s.ping) {
     net.flushCaches();
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});

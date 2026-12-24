@@ -46,7 +46,8 @@ const shutdownPatch = (net, before, now) => {
   const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
   const names = new Set([...(before.shutdown || []), ...(now.shutdown || [])]);
   if (!device) return null;
-  // (a VLAN interface that was shut and has just been removed needs nothing)
+  // (a loopback, subinterface or VLAN interface that was shut and has just been removed needs nothing)
+  for (const x of [...names]) if (virtualName(x) && !(now.shutdown || []).includes(x) && !device.ifaces[x] && !device.l3?.ifaces[x]) names.delete(x);
   if (before.kind === "switch") for (const x of [...names]) if (!device.l3?.ifaces[x] && !(now.shutdown || []).includes(x) && !before.channels?.[x]) names.delete(x);
   const iface = x => before.kind === "switch" ? device.l3?.ifaces[x] : device.ifaces[x];
   // a port-channel carries no address: shut, it drops what it is given (its member ports are shut separately, in `blocked`); one without members does not run
@@ -67,8 +68,113 @@ const independent = new Set([
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
 const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "dad", "bandwidth"]);
 
+// A router takes changes to its virtual interfaces (loopbacks and subinterfaces) in place too; the same settings on a physical port restart it.
+const virtualName = name => /^Loopback\d+$|\.\d+$/.test(name);
+const ifaceKeys = ["ifaces", "ifaces6", "linkLocal6", "bandwidth"];   // {interface: value}
+const routerIfaceKeys = new Set([...ifaceKeys, "nativeSubinterfaces"]);
+/** The interfaces whose own settings differ between two versions of a node. */
+function changedIfaces(a, b) {
+  const names = new Set(ifaceKeys.flatMap(key => [...Object.keys(a[key] || {}), ...Object.keys(b[key] || {})]));
+  const was = a.nativeSubinterfaces || [], is = b.nativeSubinterfaces || [];
+  const native = [...was, ...is].filter(n => was.includes(n) !== is.includes(n));
+  return [...new Set([...[...names].filter(n => ifaceKeys.some(key => !same(a[key]?.[n], b[key]?.[n]) || n in (a[key] || {}) !== n in (b[key] || {}))), ...native])];
+}
+
 function canPatch(a, b) {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || (b.kind === "switch" && switchIndependent.has(key)) || same(a[key], b[key]));
+  const virtual = b.kind === "router" && changedIfaces(a, b).every(virtualName);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || (b.kind === "switch" && switchIndependent.has(key)) ||
+    (virtual && routerIfaceKeys.has(key)) || same(a[key], b[key]));
+}
+
+/** A router's loopbacks and subinterfaces come, go and change address while it runs. Only those interfaces are touched: the protocols see
+ *  them go down and come back, and everything else keeps its neighbors, its routes and its router ID. */
+function patchVirtual(device, plan, names, now) {
+  const started = device.net.started, shut = new Set(now.shutdown || []), fresh = [], readdressed = [];
+  device.nativeSubinterfaces = now.nativeSubinterfaces || [];
+  for (const name of names) {
+    let i = device.ifaces[name];
+    const next = plan.ifaces[name];
+    if (!next) {
+      if (!i) continue;
+      if (started) device.linkChange(name, false);
+      forget(device, name);
+      delete device.ifaces[name];
+    } else if (!i) {
+      i = device.addAddr(name, null);
+      copyAddress(i, next);
+      if (shut.has(name)) i.adminDown = true;
+      fresh.push(name);
+    } else if (addressOf(i) !== addressOf(next)) {
+      if (started && i.ip) for (const p of [device.ospf, device.bgp, device.eigrp, device.rip]) p?.linkChange(name, false);
+      forget(device, name);
+      copyAddress(i, next);
+      readdressed.push(name);
+    }
+    const kept = device.ifaces[name];
+    if (kept?.parent) kept.native = device.nativeSubinterfaces.includes(name);
+  }
+  patchVirtual6(device, plan, names);
+  if (!started) return;
+  for (const name of [...fresh, ...readdressed]) {
+    const i = device.ifaces[name];
+    if (i.dhcp && device.net.autoDhcp) startDhcpClients(device);
+    if (!device.linkUp(i)) continue;
+    if (fresh.includes(name)) device.linkChange(name, true);
+    else for (const p of [device.ospf, device.bgp, device.eigrp, device.rip]) p?.linkChange(name, true);
+  }
+  // a redistributed connected route may have changed
+  if (device.ospf?.started) { device.ospf._originateExternals(); device.ospf._gcMaxAge(); }
+}
+
+function copyAddress(i, next) {
+  for (const k of ["ip", "prefix", "net", "mask", "dhcp", "dhcpLease"]) delete i[k];
+  for (const k of ["ip", "prefix", "net", "mask", "dhcp"]) if (next[k] !== undefined) i[k] = next[k];
+}
+
+/** What an interface learned under its old address. */
+function forget(ip, name) {
+  for (const [a, e] of ip.arp) if (e.iface === name) ip.arp.delete(a);
+  for (const [a, q] of ip.pending) if (q.iface === name) ip.pending.delete(a);
+  const c = ip.dhcpClients?.get(name);
+  if (c) { c.gen++; ip.dhcpClients.delete(name); ip.routes = ip.routes.filter(r => r.dhcp !== name); }
+}
+
+/** The IPv6 addresses of the changed virtual interfaces. */
+function patchVirtual6(device, plan, names) {
+  const of = (v6, name) => (v6?.addrs || []).filter(a => a.iface === name);
+  if (!device.v6) {
+    if (!plan.v6) return;
+    device.v6 = plan.v6;
+    device.v6.node = device;
+    if (device.v6.acl) device.v6.acl.node = device;
+    if (device.net.started) device.v6.start();
+    return;
+  }
+  let changed = false;
+  for (const name of names) {
+    const was = of(device.v6, name), next = of(plan.v6, name);
+    const local = device.v6.configuredLinkLocal[name], nextLocal = plan.v6?.configuredLinkLocal[name];
+    if (same(was.map(a => `${a.ip}/${a.prefix}`), next.map(a => `${a.ip}/${a.prefix}`)) && local === nextLocal) continue;
+    changed = true;
+    if (local !== nextLocal) {   // OSPFv3 and RIPng speak from this address: they take the interface up afresh
+      for (const p of [device.ospf6, device.ripng]) if (p?.started && device.ifaces[name]) p.linkChange(name, false);
+      device.v6.configuredLinkLocal = {...device.v6.configuredLinkLocal};
+      if (nextLocal) device.v6.configuredLinkLocal[name] = nextLocal; else delete device.v6.configuredLinkLocal[name];
+      if (device.ripng?.started && device.ifaces[name] && device.linkUp(device.ifaces[name])) device.ripng.linkChange(name, true);
+    }
+    for (const a of was) device.v6.dadState.delete(`${name}|${a.ip}`);
+    device.v6.addrs = [...device.v6.addrs.filter(a => a.iface !== name), ...next];
+    if (device.net.started) for (const a of next) if (device.ifaces[name]) device.v6.startDad(name, a.ip);
+    const rip = device.ripng;
+    if (!rip?.started) continue;
+    for (const r of rip.sorted()) if (r.type === "connected" && r.iface === name && r.metric < 16 && !next.some(a => a.net === r.net && a.prefix === r.len)) rip._delete(r);
+    if (rip.ifs.has(name)) for (const a of next) rip._connected(name, a);
+    else if (device.ifaces[name] && device.linkUp(device.ifaces[name])) rip.linkChange(name, true);
+  }
+  if (changed && device.ospf6?.started) {
+    for (const name of names) if (device.ifaces[name] && device.linkUp(device.ifaces[name])) device.ospf6.linkChange(name, true);
+    device.ospf6._lsas();
+  }
 }
 
 function patchSettings(device, plan, was, now) {
@@ -76,6 +182,9 @@ function patchSettings(device, plan, was, now) {
   const sw = !!device.table;
   if (sw && !device.l3 && plan.l3) addL3(device, plan, now);
   const ip = device.l3 || device, target = plan.l3 || (sw && device.l3 ? emptyL3(device, now) : plan);
+  const virtual = !sw && now.kind === "router" ? changedIfaces(was, now) : [];
+  if (!sw && changed("bandwidth")) ip.bandwidth = target.bandwidth;   // before the interfaces: a new one is costed from it
+  if (virtual.length) patchVirtual(device, plan, virtual, now);
   if (sw && device.l3) {
     if (changed("ifaces") || changed("ifaces6") || changed("linkLocal6")) patchL3Ifaces(device, target);
     if (changed("ifaces6") || changed("linkLocal6") || changed("dad")) patchL3v6(device, target);
@@ -85,8 +194,10 @@ function patchSettings(device, plan, was, now) {
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
   if (device.tunnels && !same(tunnelSettings(was), tunnelSettings(now))) device.tunnels.reconfigure(plan.tunnels);   // first: the protocols below may run over them
   for (const key of protocols) {
-    const routed = sw && (key === "ospf" || key === "rip" || key === "eigrp");
-    if (!(key === "lldp" && changed("lldpPorts")) && !changed(key) && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
+    const routed = (sw || virtual.length) && (key === "ospf" || key === "rip" || key === "eigrp");
+    // a router that just got its first IPv6 address may now have the IPv6 routing it had configured
+    const missing = virtual.length && (key === "ripng" || key === "ospf6") && !device[key] && plan?.[key];
+    if (!(key === "lldp" && changed("lldpPorts")) && !changed(key) && !missing && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
     // on a switch the routing protocols and backup gateways live on its Layer 3 side
     const own = sw && key !== "cdp" && key !== "lldp";
     const host = own ? device.l3 : device, next = own ? plan.l3 : plan;
@@ -185,7 +296,7 @@ function patchL3Ifaces(device, target) {
   for (const [name, next] of Object.entries(target.ifaces)) {
     let i = ip.ifaces[name];
     if (i && addressOf(i) === addressOf(next)) continue;
-    const routed = !/^vlan\d+$/.test(name);
+    const routed = !/^(?:vlan|Loopback)\d+$/.test(name);
     if (!i) { i = device.addL3Iface(name, null); if (routed) moved.push(name); }
     for (const k of ["ip", "prefix", "net", "mask", "dhcp"]) if (next[k] !== undefined) i[k] = next[k];
     i.adminDown = next.adminDown;
@@ -433,7 +544,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     net.syncAdmin(cut, true);
   }
   const plan = settings.size ? Network.fromSpec(spec) : null;
-  const swapped = [], patched = [], subs = [];   // subs: subinterfaces whose own shutdown changed
+  const swapped = [], patched = [], subs = [];   // subs: subinterfaces and loopbacks whose own shutdown changed
+  const readdressed = new Set();   // devices whose interfaces changed by configuration
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
   // neighbours see the carrier change (syncAdmin below), a new banner, password or logging setting just takes effect. Nothing restarts.
   for (const name of light) {
@@ -441,6 +553,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     const i = before.nodes.findIndex(n => n.name === name), was = before.nodes[i], now = spec.nodes[i];
     if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
     if (settings.has(name)) {
+      if (changedIfaces(was, now).length) readdressed.add(name);
       const device = net.node(name);
       net._forDevice(device, () => patchSettings(device, plan.node(name), was, now));
     }
@@ -448,7 +561,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
       for (const x of patch.names) {
-        if (patch.iface(x)?.parent && patch.now.has(x) !== !!patch.iface(x).adminDown) subs.push([patch.device, x]);
+        if ((patch.iface(x)?.parent || patch.iface(x)?.loopback) && patch.now.has(x) !== !!patch.iface(x).adminDown) { subs.push([patch.device, x]); readdressed.add(name); }
         if (!patch.bundle(x)) { if (patch.iface(x)) patch.iface(x).adminDown = patch.now.has(x); }
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);
@@ -477,9 +590,13 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   net.syncAdmin(cut, true);
   // a dialer has no cable: PPPoE hears of its shutdown here
   if (net.started) for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.pppoe) net._forDevice(device, () => device.pppoe.adminSync()); }
-  // a subinterface has no cable to tell its protocols that it went down or came back
+  // a subinterface or a loopback has no cable to tell its protocols that it went down or came back
   for (const [device, x] of subs) { const ip = device.l3 || device; if (net.started && net.nodes.get(device.name) === device) net._forDevice(device, () => ip.linkChange(x, ip.linkUp(ip.ifaces[x]))); }
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
+  if (net.started) for (const name of readdressed) {
+    const device = net.node(renames.get(name) ?? name), ip = device.l3 || device;
+    if (ip.bgp) net._forDevice(device, () => ip.bgp.interfacesChanged());
+  }
   for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }
   net.wireless.sync(spec);
   bounceMoved(net, before.nodes, spec.nodes);

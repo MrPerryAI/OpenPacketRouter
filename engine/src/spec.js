@@ -394,7 +394,13 @@ function checkBgp(n, p, err) {
   b.neighbors.forEach((x, j) => {
     const q = `${p}.bgp.neighbors[${j}]`;
     if (!isObj(x)) return err(q, `node "${n.name}": a neighbor is an object {ip, remoteAs}`);
-    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "med", "nextHopSelf", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, med, nextHopSelf, passive, timers)`);
+    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "med", "nextHopSelf", "updateSource", "ebgpMultihop", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, med, nextHopSelf, updateSource, ebgpMultihop, passive, timers)`);
+    // the interface may have no address (yet): the session then waits for one
+    const source = x.updateSource;
+    if (source !== undefined && !(typeof source === "string" && (Object.hasOwn(n.ifaces || {}, source) || Object.hasOwn(n.ifaces6 || {}, source) || nodeModelPorts(n).some(m => m.name === source) || /^(?:Loopback|vlan|Tunnel|Dialer)\d+$|^[A-Za-z][\w/-]*\.\d+$/.test(source))))
+      err(`${q}.updateSource`, "Choose an interface of this router for the BGP source");
+    if (x.ebgpMultihop !== undefined && !(Number.isInteger(x.ebgpMultihop) && x.ebgpMultihop >= 1 && x.ebgpMultihop <= 255))
+      err(`${q}.ebgpMultihop`, "Choose a hop limit from 1 to 255");
     if (x.passive !== undefined && typeof x.passive !== "boolean") err(`${q}.passive`, `node "${n.name}": passive is true or false`);
     if (!isIp(x.ip)) err(`${q}.ip`, `node "${n.name}": neighbor ip "${x.ip}" is not like 10.0.0.2`);
     if (!Number.isInteger(x.remoteAs) || x.remoteAs < 1 || x.remoteAs > 65535) err(`${q}.remoteAs`, `node "${n.name}": remoteAs must be a 16-bit AS number`);
@@ -733,7 +739,7 @@ function checkOspf6(n, p, err) {
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
   for (const k of Object.keys(o)) if (!["routerId", "processId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
-  if (!isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 needs a routerId like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
+  if (o.routerId != null && !isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 routerId is like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
   if (!isObj(o.interfaces) || !Object.keys(o.interfaces).length) return err(`${p}.ospf6.interfaces`, `node "${n.name}": ospf6.interfaces maps IPv6 interface names to {passive, priority, cost, hello, dead, retransmit}`);
   const KEYS = {passive: v => typeof v === "boolean", priority: v => Number.isInteger(v) && v >= 0 && v <= 255, cost: v => Number.isInteger(v) && v >= 1 && v <= 65535,
     hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
@@ -1046,11 +1052,12 @@ export function validateSpec(spec) {
     const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
     const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {}), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {})])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
+    const loopback = x => /^Loopback\d+$/.test(x) && (n.kind === "router" || n.kind === "switch" && !isLayer2(n));
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
-    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
+    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(names.filter(x => loopback(x) || (n.kind === "switch" ? /^vlan\d+$/.test(x) : subifs.has(x)))), model: mp.length ? n.model : null});
     const tunnel = x => n.kind === "router" && (isObj(n.tunnels) && x in n.tunnels || isObj(n.dialers) && x in n.dialers);   // no port behind a tunnel or dialer interface
-    if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x) && !tunnel(x))
+    if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x) && !tunnel(x) && !loopback(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model, n)})`);
     if (n.supplicant !== undefined) {
       const s = n.supplicant;
@@ -1080,7 +1087,7 @@ export function validateSpec(spec) {
           if (new Set(n.shutdown).size !== n.shutdown.length) err(`${p}.shutdown`, `node "${n.name}": shutdown lists an interface twice`);
           for (const pn of n.shutdown) {
             if (!known(pn)) err(`${p}.shutdown`, `node "${n.name}": shutdown names "${pn}", which is not an interface of this node`);
-            else if (n.kind === "switch" && !/^vlan\d+$/.test(pn) && !(isObj(n.channels) && pn in n.channels)) err(`${p}.shutdown`, `node "${n.name}": on a switch, shutdown is for VLAN interfaces and port-channels; list a port in "blocked" instead`);
+            else if (n.kind === "switch" && !loopback(pn) && !/^vlan\d+$/.test(pn) && !(isObj(n.channels) && pn in n.channels)) err(`${p}.shutdown`, `node "${n.name}": on a switch, shutdown is for VLAN interfaces and port-channels; list a port in "blocked" instead`);
           }
         }
       }
@@ -1298,6 +1305,7 @@ export function validateSpec(spec) {
         for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.trunk === undefined ? [c.native] : [])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
+        if (loopback(x)) continue;
         if (!m) {   // a routed port (`no switchport`): a physical port that is an IP interface and no longer a bridge port
           if (isObj(n.vlans) && x in n.vlans) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port (it has an address): it cannot also have a "vlans" access or trunk setting`);
           if (isObj(n.channels) && Object.values(n.channels).some(c => isObj(c) && Array.isArray(c.ports) && c.ports.includes(x))) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port: it cannot be a member of a channel`);
@@ -1502,6 +1510,7 @@ export function validateSpec(spec) {
       if (typeof ref !== "string" || ref.split(":").length !== 2) { err(p, `"${ref}" is not "node:iface"`); continue; }
       const [node, ifn] = ref.split(":"); const n = ifaces.get(node);
       if (!n) { err(p, `no node named "${node}"`); continue; }
+      if (n.virtual.has(ifn) && /^Loopback/.test(ifn)) { err(p, "A loopback cannot take a cable"); continue; }
       if (n.virtual.has(ifn)) { err(p, `${node}:${ifn} is a virtual interface (${n.kind === "switch" ? "an SVI" : "a VLAN subinterface"}); cable ${n.kind === "switch" ? "a switch port" : ifn.match(SUBIF_RE)[1]} instead`); continue; }
       if (n.model && !n.ifaces.has(ifn)) { err(p, `${node} has no port "${ifn}": a ${n.model} has ${portSummary(n.model)}`); continue; }
       if (n.kind !== "switch" && n.kind !== "hub" && n.kind !== "cloud" && !n.ifaces.has(ifn)) err(p, `${node} has no interface "${ifn}" (it has ${[...n.ifaces].join(", ") || "none"})`);

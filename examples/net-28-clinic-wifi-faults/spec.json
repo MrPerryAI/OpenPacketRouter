@@ -1,0 +1,348 @@
+{
+ "version": 1,
+ "name": "Fix the Wi-Fi in a vet clinic",
+ "about": "Three laptops have stopped reaching the patient records. Find the wireless and wired causes and fix them.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "GigabitEthernet0/1",
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "10.28.10.1/24"
+   },
+   "services": {
+    "dhcp": {
+     "name": "CLINIC",
+     "range": [
+      "10.28.10.1",
+      "10.28.10.254"
+     ],
+     "router": "10.28.10.1"
+    }
+   }
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "hostname": "Switch",
+   "model": "S8-PoE",
+   "vlans": {
+    "FastEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/2": {
+     "mode": "access",
+     "access": 1
+    },
+    "FastEthernet0/3": {
+     "mode": "access",
+     "access": 10
+    },
+    "GigabitEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    }
+   },
+   "poe": {
+    "FastEthernet0/2": {
+     "mode": "never"
+    }
+   },
+   "vlanDb": {
+    "10": {
+     "name": "CLINIC"
+    }
+   },
+   "stp": {
+    "mode": "pvst"
+   }
+  },
+  {
+   "name": "RECORDS",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.28.10.10/24"
+   },
+   "gw": "10.28.10.1"
+  },
+  {
+   "name": "AP1",
+   "kind": "host",
+   "model": "AP",
+   "wlan": {
+    "channel": 1,
+    "security": {
+     "wpa2psk": "paws-and-claws-26"
+    },
+    "ssid": "Clinic"
+   },
+   "range": 20,
+   "pos": [
+    100,
+    30
+   ],
+   "powerAdapter": false
+  },
+  {
+   "name": "AP2",
+   "kind": "host",
+   "model": "AP",
+   "wlan": {
+    "channel": 11,
+    "security": {
+     "wpa2psk": "paws-and-claws-26"
+    },
+    "ssid": "Clinic"
+   },
+   "pos": [
+    100,
+    92.5
+   ],
+   "powerAdapter": false
+  },
+  {
+   "name": "LT1",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "wifi": {
+    "ssid": "Clinic",
+    "psk": "paws-and-claws-25"
+   },
+   "pos": [
+    112.5,
+    42.5
+   ],
+   "ifaces": {
+    "Wlan0": "dhcp"
+   }
+  },
+  {
+   "name": "LT2",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "wifi": {
+    "ssid": "Clinic",
+    "psk": "paws-and-claws-26"
+   },
+   "pos": [
+    130,
+    17.5
+   ],
+   "ifaces": {
+    "Wlan0": "dhcp"
+   }
+  },
+  {
+   "name": "LT3",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "wifi": {
+    "ssid": "Clinic",
+    "psk": "paws-and-claws-26"
+   },
+   "pos": [
+    127.5,
+    92.5
+   ],
+   "ifaces": {
+    "Wlan0": "dhcp"
+   }
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "AP1:Ethernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "AP2:Ethernet0",
+   "SW1:FastEthernet0/2"
+  ],
+  [
+   "RECORDS:GigabitEthernet0",
+   "SW1:FastEthernet0/3"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "config",
+   "task": 4,
+   "text": "The exam room laptop reaches the records server",
+   "device": "AP1",
+   "line": "wlan range 20",
+   "absent": true,
+   "exact": true,
+   "hint": "Select an access point on the map to see how far it reaches.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "The reception laptop reaches the records server",
+   "from": "LT1",
+   "to": "10.28.10.10",
+   "hint": "Check what the laptop says about its network and its address.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "The reception laptop reaches the records server",
+   "device": "LT1",
+   "dhcp": true,
+   "hint": "Check what the laptop says about its network and its address.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 4,
+   "text": "The exam room laptop reaches the records server",
+   "from": "LT2",
+   "to": "10.28.10.10",
+   "hint": "Select an access point on the map to see how far it reaches.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 4,
+   "text": "The exam room laptop reaches the records server",
+   "device": "LT2",
+   "dhcp": true,
+   "hint": "Select an access point on the map to see how far it reaches.",
+   "quiet": true
+  },
+  {
+   "type": "ping",
+   "task": 5,
+   "text": "The treatment room laptop reaches the records server",
+   "from": "LT3",
+   "to": "10.28.10.10",
+   "hint": "Joining a network and getting an address are separate steps. Check both.",
+   "quiet": true
+  },
+  {
+   "type": "address",
+   "task": 5,
+   "text": "The treatment room laptop reaches the records server",
+   "device": "LT3",
+   "dhcp": true,
+   "hint": "Joining a network and getting an address are separate steps. Check both.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP1",
+   "line": "wlan ssid Clinic",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP1",
+   "line": "wlan security wpa2-psk paws-and-claws-26",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP1",
+   "line": "wlan channel 1",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP2",
+   "line": "wlan ssid Clinic",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP2",
+   "line": "wlan security wpa2-psk paws-and-claws-26",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP2",
+   "line": "wlan channel 11",
+   "exact": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "AP2",
+   "line": "wlan range",
+   "absent": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "SW1",
+   "port": "fa0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "SW1",
+   "port": "fa0/3",
+   "vlan": 10,
+   "set": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  },
+  {
+   "type": "access",
+   "task": 6,
+   "text": "The wireless network and the switch still follow the plan",
+   "device": "SW1",
+   "port": "gi0/1",
+   "vlan": 10,
+   "set": true,
+   "hint": "Change only what a ticket needs, and keep the plan's name, passphrase, channels and VLAN.",
+   "quiet": true
+  }
+ ]
+}

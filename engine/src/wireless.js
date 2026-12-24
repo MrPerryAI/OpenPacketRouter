@@ -209,8 +209,9 @@ export class Wireless {
       const info = ap && this.describeAp(ap);
       const link = ap && (this.named(sta, ap) || this.walls.length) ? this.radioLink(sta, ap) : null;
       const named = ap && this.named(sta, ap);
+      const heard = sta.state === "not in range" ? null : info;   // the map still shows which access point is meant
       return {...(link ? {signal: link.signal} : {}), ...(named ? {standard: link.standard, band: `${bandOf(ap.wlan.channel)} GHz`, width: link.width, rate: link.rate} : {}), node: sta.node.name, iface: RADIO, mac: sta.iface.mac, state: sta.state, ssid: sta.wifi?.ssid || null,
-        ap: info?.node ?? null, channel: info?.channel ?? null, bssid: info?.bssid ?? null, security: info?.security ?? null, range: sta.range ?? null};
+        ap: info?.node ?? null, channel: heard?.channel ?? null, bssid: heard?.bssid ?? null, security: heard?.security ?? null, range: sta.range ?? null};
     });
   }
 
@@ -437,8 +438,8 @@ export class Wireless {
   send(node, frame) {
     if (!this.up(node) || !etherTypes[frame.type] || frame.vlan !== undefined) return;
     const sta = this.radios.get(node), ap = sta.ap;
-    this.emit(sta, ap, "Data", snap(etherTypes[frame.type]), {channel: ap.wlan.channel, ds: 1, payload: frame});
-    this.after(sta, this.airDelay(ap, sta, frame), () => { if (this.up(node)) this.bridge(ap, sta, frame); });
+    const sent = this.emit(sta, ap, "Data", snap(etherTypes[frame.type]), {channel: ap.wlan.channel, ds: 1, payload: frame});
+    this.after(sta, this.airDelay(ap, sta, frame), () => { if (this.up(node)) { this.net._arrival(sent, ap.node.name, RADIO); this.bridge(ap, sta, frame); } });
   }
 
   wired(node, port, frame) {
@@ -469,10 +470,10 @@ export class Wireless {
       if (bss.table !== table) continue;
       const recipients = clients.filter(sta => sta.ap === bss && sta !== ingress && (!known || known === sta));
       if (!recipients.length) continue;
-      this.emit(bss, known === recipients[0] ? known : null, "Data",
+      const sent = this.emit(bss, known === recipients[0] ? known : null, "Data",
         snap(etherTypes[frame.type]), {channel: bss.wlan.channel, ds: 2, payload: frame});
       for (const sta of recipients) this.after(sta, this.airDelay(bss, sta, frame), () => {
-        if (this.up(sta.node)) sta.node.receive(RADIO, frame);
+        if (this.up(sta.node)) { this.net._arrival(sent, sta.node.name, RADIO); sta.node.receive(RADIO, frame); }
       });
     }
   }
@@ -494,5 +495,6 @@ export class Wireless {
     this.net.counters.set(key, (this.net.counters.get(key) || 0) + 1);
     this.net.log(from.node.name, "802.11", summary);
     for (const tap of this.net.taps) tap(from.node, RADIO, frame, {peer: to?.radio?.iface ?? to?.iface, delay: AIR_DELAY});
+    return frame;
   }
 }

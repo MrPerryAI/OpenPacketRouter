@@ -230,6 +230,20 @@
    "project": "ensa-16-ipsec-faults/ensa-16-ipsec-faults.opr"
   },
   {
+   "id": "ensa-17-loopbacks",
+   "name": "Reach a router by its loopback",
+   "about": "Advertise a stable IPv4 address with OSPF.",
+   "group": "ENSA: OSPF",
+   "tasks": [
+    "routing-protocols",
+    "routing-tables-paths"
+   ],
+   "spec": "ensa-17-loopbacks/spec.json",
+   "actions": "ensa-17-loopbacks/actions.json",
+   "readme": "ensa-17-loopbacks/README.md",
+   "project": "ensa-17-loopbacks/ensa-17-loopbacks.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
@@ -756,6 +770,66 @@
    "actions": "net-27-wireless-survey/actions.json",
    "readme": "net-27-wireless-survey/README.md",
    "project": "net-27-wireless-survey/net-27-wireless-survey.opr"
+  },
+  {
+   "id": "net-28-clinic-wifi-faults",
+   "name": "Fix the Wi-Fi in a vet clinic",
+   "about": "Three laptops have stopped reaching the patient records. Find the wireless and wired causes and fix them.",
+   "group": "NET: Wireless faults",
+   "tasks": [
+    "connectivity-faults",
+    "basic-wireless",
+    "wireless-security-setup",
+    "wireless-characteristics"
+   ],
+   "spec": "net-28-clinic-wifi-faults/spec.json",
+   "actions": "net-28-clinic-wifi-faults/actions.json",
+   "readme": "net-28-clinic-wifi-faults/README.md",
+   "project": "net-28-clinic-wifi-faults/net-28-clinic-wifi-faults.opr"
+  },
+  {
+   "id": "net-29-check-the-records",
+   "name": "Check an office network against its records",
+   "about": "Compare a working network with its port map, policy and change log, and put right what does not match.",
+   "group": "NET: Network documentation",
+   "tasks": [
+    "evaluate-documentation",
+    "diagrams-baselines",
+    "device-security"
+   ],
+   "spec": "net-29-check-the-records/spec.json",
+   "actions": "net-29-check-the-records/actions.json",
+   "readme": "net-29-check-the-records/README.md",
+   "project": "net-29-check-the-records/net-29-check-the-records.opr"
+  },
+  {
+   "id": "net-30-phone-faults",
+   "name": "Get a restaurant's phones working",
+   "about": "Three IP phones cannot make calls. Follow each one from power to line number and fix what stops it.",
+   "group": "NET: Voice over IP faults",
+   "tasks": [
+    "unified-communications",
+    "poe-and-vlans",
+    "troubleshooting-methodology"
+   ],
+   "spec": "net-30-phone-faults/spec.json",
+   "actions": "net-30-phone-faults/actions.json",
+   "readme": "net-30-phone-faults/README.md",
+   "project": "net-30-phone-faults/net-30-phone-faults.opr"
+  },
+  {
+   "id": "net-31-office-server-firewalls",
+   "name": "Protect an office server with two firewalls",
+   "about": "Narrow a network firewall, turn on intrusion prevention, and give a server its own firewall against the computers beside it.",
+   "group": "NET: Firewalls and intrusion prevention",
+   "tasks": [
+    "security-devices",
+    "firewall-features"
+   ],
+   "spec": "net-31-office-server-firewalls/spec.json",
+   "actions": "net-31-office-server-firewalls/actions.json",
+   "readme": "net-31-office-server-firewalls/README.md",
+   "project": "net-31-office-server-firewalls/net-31-office-server-firewalls.opr"
   },
   {
    "id": "srwe-01-switch-basics",

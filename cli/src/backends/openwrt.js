@@ -10,6 +10,8 @@ const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; retu
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
 
 export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = {}) {
+  const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
+  if (loopback) throw new Error(`The OpenWrt export cannot carry loopback interfaces (${loopback}). Remove them to export this device, or use the Linux or FRRouting export.`);
   const out = [];
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
@@ -197,6 +199,15 @@ export function uciNotRendered(model, opts) {
   return [...found].map(([what, via]) => ({what, via}));
 }
 
+/** FRRouting takes a loopback for an ordinary interface (it is a Linux dummy), so ospfd advertises its whole subnet, not the host route. */
+function loopbackSubnets(model) {
+  const ospf = M.ospf(model);
+  if (!ospf) return [];
+  return Object.entries(M.interfaces(model)).filter(([name, ifc]) => /^Loopback\d+$/.test(name) && M.addressesOf(ifc).some(a => a.prefixLength < 32))
+    .filter(([name]) => M.ospfIf(model, name, false)?.config["network-type"] !== "POINT_TO_POINT_NETWORK")
+    .map(([name]) => ({what: `the single-address route OSPF announces for ${name} (FRRouting announces the whole subnet: give it a /32 address to match)`, via: null}));
+}
+
 /** Parts the Linux renderer leaves out, named as the OpenWrt one names them. */
 export function linuxNotRendered(model, opts) {
   const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels");
@@ -207,5 +218,5 @@ export function linuxNotRendered(model, opts) {
 export function cableNotRendered(model, opts) {
   const found = new Map();
   for (const raw of portLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
-  return [...found].map(([what, via]) => ({what, via}));
+  return [...[...found].map(([what, via]) => ({what, via})), ...loopbackSubnets(model)];
 }

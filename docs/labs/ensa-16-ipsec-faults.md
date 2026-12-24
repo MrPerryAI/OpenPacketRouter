@@ -68,7 +68,7 @@ node cli/bin/opr-cli.mjs examples/ensa-16-ipsec-faults/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 HPC> enable
@@ -89,33 +89,14 @@ BRANCH> enable
 BRANCH> show crypto map
 ```
 
-You should see: BRANCH's crypto map is on the interface that faces the provider.
-
-```text
-Crypto map VPN 10
-  Peer: 203.0.113.1
-  Transform set: SITE
-  Access list: 110
-  Interfaces using map VPN: GigabitEthernet0/1
-```
+You should see: BRANCH's crypto map is applied as the design needs.
 
 ```console
 HQ> enable
 HQ> show access-lists
 ```
 
-You should see: HQ's NAT list leaves traffic for the branch alone.
-
-```text
-Extended access list 101 (used by NAT)
-  5  deny ip 10.16.1.0 0.0.0.255 10.16.2.0 0.0.0.255 (8 matches)
-  10  permit ip 10.16.1.0 0.0.0.255 any
-  (implicit deny: anything else is dropped)
-
-Extended access list 110 (used by crypto map VPN 10)
-  10  permit ip 10.16.1.0 0.0.0.255 10.16.2.0 0.0.0.255 (8 matches)
-  (implicit deny: anything else is dropped)
-```
+You should see: HQ's access lists treat each kind of traffic as the design needs.
 
 ```console
 HQ> show crypto isakmp sa
@@ -123,29 +104,11 @@ HQ> show crypto isakmp sa
 
 You should see: Phase 1 is up.
 
-```text
-Destination   Source       State    Conn-id  Status
-198.51.100.1  203.0.113.1  QM_IDLE  1001     ACTIVE
-```
-
 ```console
 HQ> show crypto ipsec sa
 ```
 
 You should see: Traffic between the offices is being encrypted and decrypted.
-
-```text
-interface: GigabitEthernet0/1
-  Crypto map tag: VPN, local addr 203.0.113.1
-  local ident (address/prefix, protocol):  10.16.1.0/24, ip
-  remote ident (address/prefix, protocol): 10.16.2.0/24, ip
-  current peer 198.51.100.1
-  #pkts encaps: 7, #pkts decaps: 7
-  #send errors: 1, #recv errors: 0
-  inbound ESP SPI:  0x769025FA
-  outbound ESP SPI: 0xAF92A318
-    transform: esp-aes 256 esp-sha256-hmac, tunnel mode, 3597 s of its lifetime left
-```
 
 ```console
 HQ> show running-config

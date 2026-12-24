@@ -1,7 +1,7 @@
 import {isPlainBox} from "../../../engine/src/models.js";
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useId, useRef, useState} from "react";
-import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoAnnotations, redoAnnotations, addWall} from "../store.js";
+import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoLast, redoLast, addWall} from "../store.js";
 import {MAX_ITEMS} from "../annotations.js";
 import {usePhone} from "../phone.js";
 import {cabledPorts} from "../editor.js";
@@ -9,6 +9,17 @@ import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
 import {portVlan} from "../vlanview.js";
 import {LINUX_BRIDGE} from "../constants.js";
+
+/** Undo and Redo: beside Select and Delete, or on a phone with the map's own buttons, so that the map stays on the first screen. */
+export function HistoryButtons() {
+  const S = useStore();
+  return <>
+    <button type="button" data-history="undo" disabled={!S.noteUndo.length && !S.past.length} title="Undo the last change (Ctrl+Z)" onClick={undoLast}>Undo</button>
+    <button type="button" data-history="redo" disabled={!S.noteRedo.length && !S.future.length} title="Redo (Ctrl+Y)" onClick={redoLast}>Redo</button>
+  </>;
+}
+
+const COURSE_ROUTERS = ["R4321", "R4331"];
 
 export function Toolbar() {
   const S = useStore();
@@ -31,10 +42,6 @@ export function Toolbar() {
   const notes = <span className="note-tools" role="group" aria-label="Notes and boxes">
     {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
       <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
-    {(S.noteUndo.length > 0 || S.noteRedo.length > 0) && <>
-      <button type="button" data-annotate="undo" disabled={!S.noteUndo.length} title="Undo the last note or box change (Ctrl+Z)" aria-label="Undo note or box change" onClick={undoAnnotations}>Undo</button>
-      <button type="button" data-annotate="redo" disabled={!S.noteRedo.length} title="Redo the note or box change (Ctrl+Y)" aria-label="Redo note or box change" onClick={redoAnnotations}>Redo</button>
-    </>}
   </span>;
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
     <div className="device-tools" onKeyDown={e => {
@@ -51,7 +58,7 @@ export function Toolbar() {
           ["cloud", "Provider"]].map(([kind, label]) => <span className="add-group" key={kind}>
           <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" && !MODELS[S.placing?.model]?.iot ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
           <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
-            {modelNames(kind).filter(m => !MODELS[m].phone && !MODELS[m].iot).map(m => <option key={m} value={m}>{m}</option>)}
+            {modelNames(kind).filter(m => !MODELS[m].phone && !MODELS[m].iot).map(m => m === "R4321" ? <optgroup key={m} label="Course">{COURSE_ROUTERS.map(c => <option key={c} value={c}>{c}</option>)}</optgroup> : COURSE_ROUTERS.includes(m) ? null : <option key={m} value={m}>{m}</option>)}
             {!isPlainBox(kind) && <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>}
           </select></span>)}
         <button data-add="homerouter" aria-describedby="placement-help" onClick={() => addHomeRouter()}>+ Home router</button>
@@ -72,6 +79,7 @@ export function Toolbar() {
     <div className="tool-group map-tools" role="group" aria-label="Map tools">
       {tool("select", "Select a device to edit it or a cable to see its details", "Select")}
       {tool("delete", "Choose a cable or a device to delete it", "Delete")}
+      {!phone && <HistoryButtons />}
     </div>
     <div className="cable-tools"><CablePalette /></div>
     {!phone && notes}

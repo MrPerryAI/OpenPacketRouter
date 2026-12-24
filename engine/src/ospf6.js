@@ -1,3 +1,4 @@
+import {ipToInt} from "./addr.js";
 // OSPFv3 (RFC 5340) on a router, single area, broadcast networks, written from the RFC and validated against FRRouting's ospf6d in
 // Linux namespaces (validate/ospf6/). It follows ospf.js (OSPFv2) wherever the protocol is the same; the differences are the ones
 // the protocol makes:
@@ -47,8 +48,8 @@ export class Ospf6 {
   /** cfg: {routerId, interfaces: {ifname: {passive?, priority?, cost?, hello?, dead?, retransmit?}}}   (only the listed interfaces run OSPFv3, in area 0.0.0.0) */
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
-    if (!cfg.routerId) throw new Error(`${node.name}: ospf6 needs a routerId (like 1.1.1.1)`);
-    this.rid = cfg.routerId; this.area = "0.0.0.0";
+    this.cfgRouterId = cfg.routerId; this.processId = cfg.processId;
+    this.rid = cfg.routerId; this.area = "0.0.0.0";   // without one in the settings, chosen at start and kept
     this.opts = cfg.interfaces || {};
     this.ifs = new Map();                    // ifname -> interface state
     this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, body, iface?, maxAge}
@@ -63,19 +64,46 @@ export class Ospf6 {
   _linkUp(ifname) { return this.node.carrier(ifname); }
   enabled(ifname) { return Object.prototype.hasOwnProperty.call(this.opts, ifname); }
   /** The interface ID: the order of the node's interfaces after the loopback (Linux numbers them like this in a fresh namespace; the validator compares them by interface name). */
-  ifid(ifname) { return 2 + Object.keys(this.node.ifaces).sort().indexOf(ifname); }
+  ifid(ifname) {
+    // numbered when first asked for, so that an interface added later does not renumber the others
+    this.ids ||= new Map(Object.keys(this.node.ifaces).sort().map((name, i) => [name, i + 2]));
+    if (!this.ids.has(ifname)) this.ids.set(ifname, this.ids.size + 2);
+    return this.ids.get(ifname);
+  }
   ifidMap() { return Object.fromEntries(Object.keys(this.node.ifaces).sort().filter(n => this.enabled(n)).map(n => [this.ifid(n), n])); }
   /** NIC acceptance of ff02::5 (every running interface) and ff02::6 (DR and BDR only). */
   joined(ifname, group) {
     const i = this.ifs.get(ifname); if (!i || !i.running) return false;
     return group === OSPF6_ALL_SPF || i.state === "DR" || i.state === "Backup";
   }
-  _prefixes(ifname) { return this.v6.addrs.filter(a => a.iface === ifname).map(a => ({net: a.net, len: a.prefix})); }
+  _prefixes(ifname) { return this.v6.addrs.filter(a => a.iface === ifname).map(a => this.node.ifaces[ifname].loopback ? {net: ip6ToInt(a.ip), len: 128} : {net: a.net, len: a.prefix}); }
   _ll(ifname) { return this.v6.linkLocal(ifname); }
 
   // ----- lifecycle -----
+  /** Take changed interface settings without restarting; the router ID stays. A new router ID or process ID restarts. */
+  reconfigure(next) {
+    if (next.cfgRouterId !== this.cfgRouterId || next.processId !== this.processId) return false;
+    const was = this.opts;
+    this.opts = next.opts;
+    if (this.waiting) this.start();
+    if (!this.started) return true;
+    for (const i of [...this.ifs.values()]) {
+      const o = this.opts[i.name], old = was[i.name] || {};
+      if (!o || ["passive", "hello", "dead", "retransmit"].some(k => o[k] !== old[k])) { this._ifDown(i); continue; }
+      if ((o.priority ?? OSPF6_DEFAULTS.priority) !== i.priority) { i.priority = o.priority ?? OSPF6_DEFAULTS.priority; if (i.state !== "Waiting") this._elect(i); }
+      i.cost = o.cost ?? OSPF6_DEFAULTS.cost;
+    }
+    for (const name of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(name) && this.enabled(name) && this._linkUp(name)) this._ifUp(name);
+    this._lsas();
+    return true;
+  }
   start() {
-    if (this.started) return; this.started = true;
+    if (this.started) return;
+    // the router ID comes from IPv4: without any such address OSPFv3 does not run until there is one
+    this.rid ||= this.node.loopbackId() || Object.values(this.node.ifaces).filter(i => i.ip && !i.adminDown).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0];
+    this.waiting = !this.rid;
+    if (!this.rid) return;
+    this.started = true;
     const idx = [...this.net.nodes.values()].filter(n => n.ospf6).indexOf(this.node);
     this._after(Math.max(0, idx) * START_GAP, () => {
       for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);   // (after a reload the cable may have come back first)
@@ -83,6 +111,7 @@ export class Ospf6 {
     });
   }
   linkChange(ifname, up) {
+    if (up && this.waiting && this.net.started) this.start();
     if (!this.started || !this.enabled(ifname)) return;
     if (up) { if (!this.ifs.has(ifname)) { this.log("ospf6", `${ifname} is up: OSPFv3 starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
     const i = this.ifs.get(ifname); if (!i) return;
@@ -93,7 +122,7 @@ export class Ospf6 {
     const o = this.opts[ifname] || {};
     const i = {name: ifname, ifid: this.ifid(ifname), priority: o.priority ?? OSPF6_DEFAULTS.priority, cost: o.cost ?? OSPF6_DEFAULTS.cost,
       hello: o.hello ?? OSPF6_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF6_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF6_DEFAULTS.retransmit,
-      passive: !!o.passive, state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
+      passive: !!this.node.ifaces[ifname].loopback || !!o.passive, state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
     if (i.priority === 0) i.state = "DROther";
     else if (i.passive) i.state = "Waiting";
