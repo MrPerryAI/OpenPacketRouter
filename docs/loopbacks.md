@@ -18,7 +18,7 @@ show ip interface brief
 
 A loopback stays up without a cable. Other devices still need a route to it. You can add, change, shut or remove one while routing protocols run: neighbors stay up and the network is announced or withdrawn.
 
-A routing process chooses its router ID when it starts (a configured router ID first, then the highest loopback address, then the highest interface address) and keeps it until it is cleared or the device restarts. A project that is closed and opened again starts fresh, so it can choose a different one.
+A routing process chooses its router ID when it starts (a configured router ID first, then the highest loopback address, then the highest interface address) and keeps it until the device restarts. A project that is closed and opened again starts fresh, so it can choose a different one.
 
 A router refuses an address whose network overlaps one on another of its interfaces.
 

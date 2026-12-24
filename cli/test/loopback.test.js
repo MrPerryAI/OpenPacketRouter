@@ -139,3 +139,12 @@ test("the FRRouting export says when its OSPF route for a loopback differs", () 
   ok(run, ["conf t", "int lo0", "ip ospf network point-to-point", "end"]);
   assert.doesNotMatch(notes(), /Loopback0/);
 });
+
+test("removing a loopback also takes it off the passive interfaces", () => {
+  const {run} = one();
+  ok(run, ["int lo0", "ip address 1.1.1.1 255.255.255.255", "ipv6 address 2001:db8::7/128", "ipv6 ospf 1 area 0", "exit", "router eigrp 1", "network 1.0.0.0", "passive-interface lo0",
+    "exit", "ipv6 router ospf 1", "passive-interface lo0", "exit", "no interface lo0", "end"]);
+  assert.doesNotMatch(run("show running-config"), /Loopback0/);
+  ok(run, ["conf t", "int lo1", "ip address 1.1.1.2 255.255.255.255", "exit", "router eigrp 1", "passive-interface default", "no passive-interface lo1", "exit", "no interface lo1", "end"]);
+  assert.doesNotMatch(run("show running-config"), /Loopback1/);
+});

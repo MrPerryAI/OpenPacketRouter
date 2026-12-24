@@ -87,6 +87,10 @@ export const UNDO_HANDLERS = {
       for (const peer of svc.bgp?.neighbors || []) if (peer.updateSource === name) delete peer.updateSource;
       for (const iface of Object.values(all)) if (iface[TUNNEL]?.source === name) delete iface[TUNNEL].source;
       delete svc.ospf6?.interfaces?.[name];
+      for (const [p, k] of [[svc.eigrp, "passive"], [svc.eigrp, "noPassive"], [svc.ospf6, "passive"]]) if (Array.isArray(p?.[k])) {
+        p[k] = p[k].filter(x => x !== name);
+        if (!p[k].length) delete p[k];
+      }
       dropDialerUses(ctx.model, name);
     }
     if (all[name][TUNNEL]) dropTunnelRoutes(ctx.model, name);
