@@ -6,6 +6,8 @@ const addr = (port, address, gateway) => `
   exit
   ip default-gateway ${gateway}`;
 
+const ONLY_WEB = {type: "config", task: 2, text: "FW permits only the web page from the internet", device: "FW", absent: true, quiet: true, hint: "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?"};
+
 export default {
   id: "net-31-office-server-firewalls",
   course: "NET",
@@ -99,6 +101,9 @@ export default {
     {type: "ping", task: 2, text: "The internet cannot reach the staff computer", from: "OUTSIDE", to: "10.31.1.20", reach: false, hint: "Which rule lets this in from outside?"},
     {type: "connect", task: 2, text: "The internet gets no answer from the staff computer's ports", from: "OUTSIDE", to: "10.31.1.20", port: 445, reach: false, refusal: true, hint: "A refusal still means the traffic got through. Which rule from outside lets it in?"},
     {type: "connect", task: 2, text: "The internet gets no answer from the staff computer's web port", from: "OUTSIDE", to: "10.31.1.20", port: 80, reach: false, refusal: true, hint: "The public rule is for one computer."},
+    // The server's own firewall hides a rule on FW that is too wide, so the rules are read as well.
+    ...["ip", "udp", "icmp", "tcp any 10.31.1.10:7", "tcp any 10.31.1.10:21"].map(line => ({...ONLY_WEB, line: `policy outside to inside permit ${line}`})),
+    ...["10.31.1.10", "10.31.1.10/32"].map(to => ({...ONLY_WEB, line: `policy outside to inside permit tcp any ${to}`, exact: true})),
     ...["STAFF", "ADMIN"].map(from => ({type: "ping", task: 2, text: `${from} can still reach the internet`, from, to: "198.51.100.50", hint: "Leave the rules from inside to outside."})),
     {type: "web", task: 4, text: "The web page still says Welcome", from: "STAFF", url: "10.31.1.10", result: "the page loads", contains: "Welcome", hint: "The page itself was already working."},
     {type: "file", task: 4, text: "The server still holds the rates file", device: "SERVER", name: "rates.txt", hint: "Protect the files; do not remove them."},

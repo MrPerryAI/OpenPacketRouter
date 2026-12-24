@@ -101,6 +101,11 @@ test("net-31: a firewall that lets too much through does not pass", () => {
   assert.deepEqual(run(def.answer).filter(r => r.status !== "done").map(r => r.text), [], "the answer passes");
   const wrong = {
     "web page of every computer open to the internet": {...def.answer, FW: def.answer.FW.replace("any 10.31.1.10:80", "any any:80")},
+    "FW: every protocol to the server": {...def.answer, FW: def.answer.FW.replace("permit tcp any 10.31.1.10:80", "permit ip any 10.31.1.10")},
+    "FW: every TCP port of the server": {...def.answer, FW: def.answer.FW.replace("10.31.1.10:80", "10.31.1.10")},
+    "FW: file service as well": {...def.answer, FW: def.answer.FW + "\npolicy outside to inside permit tcp any 10.31.1.10:21"},
+    "FW: test service as well": {...def.answer, FW: def.answer.FW + "\npolicy outside to inside permit tcp any 10.31.1.10:7"},
+    "FW: UDP as well": {...def.answer, FW: def.answer.FW + "\npolicy outside to inside permit udp any any"},
     "server allows everything but two ports": {...def.answer, SERVER: "firewall allow in tcp port 21 from 10.31.1.5\nfirewall block in tcp port 7\nfirewall block in tcp port 21\nfirewall on"},
   };
   for (const [name, answer] of Object.entries(wrong)) assert.ok(run(answer).some(r => r.status !== "done"), name);

@@ -184,6 +184,78 @@
         "hint": "The public rule is for one computer."
       },
       {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit ip"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit udp"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit icmp"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10:7"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10:21"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10",
+        "exact": true
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "FW permits only the web page from the internet",
+        "device": "FW",
+        "absent": true,
+        "quiet": true,
+        "hint": "`show firewall policy` on FW: does a rule from outside allow more than one port of one computer?",
+        "line": "policy outside to inside permit tcp any 10.31.1.10/32",
+        "exact": true
+      },
+      {
         "type": "ping",
         "task": 2,
         "text": "STAFF can still reach the internet",
