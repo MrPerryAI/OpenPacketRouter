@@ -94,5 +94,5 @@ export default {
     "If a service fails, ping is not a useful test here because the list drops it. Check the port in that service's rule and the address of SRV.",
     "If every test fails, check that the list is applied inbound on Gi0/0 and not outbound.",
   ],
-  further: ["Add a rule for FTP and repeat the `ftp` check. Then read the rule's match count."],
+  further: ["Add a rule for FTP and repeat the `ftp` check. Listing files may still fail, because FTP sends them over a second connection. Then read the rule's match count."],
 };

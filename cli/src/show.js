@@ -499,8 +499,9 @@ export const SHOWS = {
     return {json: rows, text: rows.length ? table(["Port", "Type", "Rate", "Burst (bytes)", "Passed", "Dropped"], rows.filter(r => r.broadcast).map(r => [r.port, "broadcast", r.broadcast.rate, r.broadcast.burst, r.broadcast.passed, r.broadcast.dropped])) : "Storm control is not on for any port (storm-control broadcast rate RATE burst BYTES, on a switch port)"};
   },
 
-  "show.monitor": ctx => {
-    const all = Object.entries(ctx.model.monitor || {});
+  "show.monitor": (ctx, [one]) => {
+    const all = Object.entries(ctx.model.monitor || {}).filter(([n]) => one === undefined || +n === +one);
+    if (!all.length && one !== undefined) return {json: {}, text: `Session ${one} is not set up`};
     if (!all.length) return {json: {}, text: "No monitor sessions (monitor session 1 destination interface p3, monitor session 1 source interface p1 creates one)"};
     const rows = all.map(([n, s]) => [n, s.destination || "(none)", Object.entries(s.sources).map(([p, d]) => `${p}(${d})`).join(" ") || "(none)"]);
     return {json: publicConfig(ctx.model).monitor, text: table(["Session", "Destination", "Sources"], rows)};

@@ -134,4 +134,4 @@ You should see: Each of the four rules has counted matches; FTP has no rule.
 
 ## Go further
 
-- Add a rule for FTP and repeat the `ftp` check. Then read the rule's match count.
+- Add a rule for FTP and repeat the `ftp` check. Listing files may still fail, because FTP sends them over a second connection. Then read the rule's match count.

@@ -90,6 +90,8 @@
      "help": {"storm-control": "Broadcast limits per switch port, and how many frames each let through or dropped"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show monitor", "handler": "show.monitor",
      "help": {"show": "Show device state", "monitor": "Port mirroring sessions: destination and source ports"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show monitor session N", "args": {"N": "uint:1-16"}, "handler": "show.monitor",
+     "help": {"session": "One mirroring session", "N": "Session number"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show etherchannel summary", "handler": "show.etherchannel",
      "help": {"etherchannel": "Port-channels (link aggregation)", "summary": "One line per channel, with the state of each member port"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show lacp neighbor", "handler": "show.lacp-neighbor",

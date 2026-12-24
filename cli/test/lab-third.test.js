@@ -170,6 +170,8 @@ for (const [on, under, command, old, exact, want] of [
   ["itn-07", "router bgp 64512", "neighbor 198.51.100.2 remote-as 64513\n network 192.0.2.0 mask 255.255.255.0", "network 192.0.2.0/25", false, missing],
   ["itn-07", "router rip", "network 10.0.0.0", "network 10.0.0.0", true, found],
   ["itn-07", "router rip", "network 172.16.0.0", "network 172.16.0.0", false, found],
+  ["itn-07", "router rip", "network 10.0.0.0", "network 10.0.0.0/8", true, found],
+  ["itn-07", "router eigrp 1", "network 192.0.2.0 0.0.0.255", "network 192.0.2.0 0.0.0.255", false, found],
   ["itn-07", "router eigrp 1", "network 10.0.0.0", "network 10.0.0.0/8", true, found],
   ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.2.0", false, found],
   ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.3.0 255.255.255.0", true, missing],
@@ -306,4 +308,10 @@ test("net-15 reopened with the server unplugged: critical access is still given,
     const got = reopened(typed("net-15", password).b, {cut: ["SRV:GigabitEthernet0"], seconds: 120});
     assert.deepEqual([got.status, got.via], ["authorized", "critical"]);
   }
+});
+
+test("show monitor session N shows that session, as the course types it", () => {
+  const {sessions} = setup("net-13");
+  assert.match(sessions.S1.exec("show monitor session 1").output, /FastEthernet0\/3/);
+  assert.equal(sessions.S1.exec("show monitor session 2").output, "Session 2 is not set up");
 });

@@ -860,7 +860,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .layer-text { background: none; padding: 4px 0 0; }
 
 .wireless-link { stroke: var(--map-cable); stroke-width: 2.6; stroke-dasharray: 7 5; }
-.wireless-link.down { stroke: #7a8490; }
+.wireless-link.down { stroke: #7a8490; stroke-width: 1.5; stroke-dasharray: 1 8; stroke-linecap: round; opacity: .7; }
 .wireless-range { fill: none; stroke: var(--map-cable); stroke-width: 1.2; pointer-events: none; }
 .dw-form .wireless-clear { background: transparent; color: var(--opr-accent); }
 .dw-form .wireless-clear:hover:not(:disabled) { background: #e5eeef; }
@@ -882,6 +882,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .home-setup label.check input { width: auto; flex: none; margin: 0; }
 .home-setup input:not([type="checkbox"]), .home-setup select { width: 100%; box-sizing: border-box; }
 .home-setup button { align-self: flex-start; background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); padding: 7px 14px; }
+.home-setup button:hover:not(:disabled) { background: var(--opr-accent-hover); border-color: var(--opr-accent-hover); }
 .dw-render{display:block;width:100%;min-height:160px;margin-top:8px;border:1px solid #dae5e4;border-radius:6px;background:#fff}
 
 /* Power over Ethernet: a device with no power is drawn grey; its own-supply tick box sits beside its words. */
