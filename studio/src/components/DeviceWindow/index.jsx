@@ -159,6 +159,7 @@ function DeviceWindow({S, n, w, depth, front}) {
   const [start] = useState(() => startPos(w.slot || 0, !!MODELS[n.model]));
   const ports = portsFor(S, n);
   const close = () => {
+    if (box.current.querySelector("[data-unsaved]") && !window.confirm(`The text editor on ${n.name} has text that is not saved. Close the window and lose it?`)) return;
     closeDeviceWindow(n.name);
     opener.current?.focus();
   };

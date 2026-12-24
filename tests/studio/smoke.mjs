@@ -1983,6 +1983,125 @@ try {
   check(/Hello from the PC/.test(await w.innerText()), "Desktop Email retrieves the message through POP3");
   await closeWin("C");
 
+  // Lab net-32 in the browser window and with Check my work, by mouse and by keyboard only; the text editor keeps a student's text.
+  {
+    const answer = {};
+    let device = null;
+    for (const l of fs.readFileSync(path.join(root, "examples/net-32-http-and-https/answer.cfg"), "utf8").split("\n")) {
+      const m = /^! ===== (\S+)/.exec(l);
+      if (m) { device = m[1]; answer[device] = []; } else if (device && l.trim() && !l.startsWith("!")) answer[device].push(l);
+    }
+    const solve = async () => {
+      await fxLab("net-32-http-and-https");
+      for (const [name, lines] of Object.entries(answer)) await page.evaluate(([n, ls]) => window.studio.configureDevice(n, ls), [name, lines]);
+      await page.evaluate(() => window.studio.advance(60));
+    };
+    /** Tab (or Shift+Tab) until `target` has the focus, without the mouse. */
+    const tabTo = async (target, key = "Tab") => {
+      for (let i = 0; i < 200; i++) { if (await target.evaluate(e => e === document.activeElement)) return true; await page.keyboard.press(key); }
+      return false;
+    };
+    const fetched = async (win, url) => (await win.locator(".dw-page").innerText()).replace(/\s+/g, " ");
+    await solve();
+    w = await fxWin("PC1");
+    await w.getByRole("tab", {name: "Desktop"}).click(); await w.locator('[data-tool="Web Browser"]').click();
+    await w.getByLabel("Address", {exact: true}).fill("https://www.school.lan");
+    await w.getByRole("button", {name: "Fetch"}).click();
+    const byMouse = await fetched(w);
+    check(/HTTPS 200/.test(byMouse) && /Certificate: www\.school\.lan/.test(byMouse) && /Locker code 4821/.test(byMouse), "net-32: the browser window opens the page over HTTPS with the mouse", byMouse.slice(0, 160));
+    await closeWin("PC1");
+    await page.locator("#checkRun").click();
+    await page.getByText("All checks pass.", {exact: false}).waitFor({timeout: 30000}).catch(() => {});
+    check(await page.getByText("All checks pass.", {exact: false}).count() === 1, "net-32: Check my work passes the finished lab, clicked");
+
+    await solve();
+    w = await fxWin("PC1");
+    let reached = await tabTo(w.getByRole("tab", {name: "Physical"}), "Shift+Tab") || await tabTo(w.getByRole("tab", {name: "Physical"}));
+    for (let i = 0; i < 8 && reached && await w.getByRole("tab", {name: "Desktop"}).getAttribute("aria-selected") !== "true"; i++) await page.keyboard.press("ArrowRight");
+    reached = reached && await tabTo(w.locator('[data-tool="Web Browser"]')); await page.keyboard.press("Enter");
+    reached = reached && await tabTo(w.getByLabel("Address", {exact: true})); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.type("https://www.school.lan"); await page.keyboard.press("Enter");
+    const byKeys = await fetched(w);
+    check(reached && /HTTPS 200/.test(byKeys) && /Locker code 4821/.test(byKeys), "net-32: the browser window opens the page over HTTPS with the keyboard only", byKeys.slice(0, 160));
+    await page.keyboard.press("Escape");
+    const onCheck = await tabTo(page.locator("#checkRun")) || await tabTo(page.locator("#checkRun"), "Shift+Tab");
+    await page.keyboard.press("Enter");
+    await page.getByText("All checks pass.", {exact: false}).waitFor({timeout: 30000}).catch(() => {});
+    check(onCheck && await page.getByText("All checks pass.", {exact: false}).count() === 1, "net-32: Check my work runs from the keyboard");
+
+    // The text editor never writes an old copy over a newer file without asking.
+    const asked = []; let answerWith = false;
+    const onDialog = d => { asked.push(d.message()); return answerWith ? d.accept() : d.dismiss(); };
+    page.on("dialog", onDialog);
+    const prompt = line => page.evaluate(l => window.studio.runCli("PC1", l).output, line);
+    w = await fxWin("PC1");
+    await w.getByRole("tab", {name: "Desktop"}).click(); await w.locator('[data-tool="Text Editor"]').click();
+    const form = w.getByRole("form", {name: "Text file"}), box = form.locator("textarea"), saveAs = form.getByLabel("Save as");
+    const save = () => form.getByRole("button", {name: "Save", exact: true}).click();
+    const notice = w.getByRole("alert").filter({hasText: "after you opened it"});
+    await saveAs.fill("n.txt"); await box.fill("first"); await save();
+    check(await notice.count() === 0 && await prompt("type n.txt") === "first", "text editor: saving a new file raises no notice");
+    await prompt("echo from the prompt > n.txt");
+    check(await notice.count() === 1 && /n\.txt changed/.test(await notice.innerText()), "text editor: says so when the open file changed at the Command Prompt");
+    await box.fill("mine"); await save();
+    check(await prompt("type n.txt") === "from the prompt", "text editor: Save does not overwrite the newer file before the student has chosen");
+    await notice.getByRole("button", {name: "Load the new text"}).click();
+    check(await box.inputValue() === "from the prompt" && await notice.count() === 0, "text editor: Load the new text shows the newer file");
+    await box.fill("my version");
+    await prompt("echo newer still > n.txt");
+    await notice.getByRole("button", {name: "Keep my text"}).click();
+    check(await box.inputValue() === "my version" && await notice.count() === 0, "text editor: Keep my text keeps the student's text");
+    await save();
+    check(await prompt("type n.txt") === "my version", "text editor: after choosing, Save writes the student's text");
+    await prompt("ren n.txt moved.txt");
+    check(await notice.count() === 1 && /deleted or renamed/.test(await notice.innerText()), "text editor: says so when the open file was renamed or deleted");
+    await notice.getByRole("button", {name: "Keep my text"}).click();
+    await save();
+    check(await prompt("type n.txt") === "my version" && await prompt("type moved.txt") === "my version", "text editor: kept text can be saved again under its name");
+
+    // Closing a window with unsaved text asks first.
+    await box.fill("not saved yet");
+    await w.getByRole("button", {name: "Close PC1"}).click();
+    check(asked.length === 1 && await w.count() === 1 && await box.inputValue() === "not saved yet", "text editor: the close button asks first and Cancel keeps the window and the text", asked.join(" | "));
+    await box.focus(); await page.keyboard.press("Escape");
+    check(asked.length === 2 && await w.count() === 1, "text editor: Escape asks first too");
+    answerWith = true;
+    await page.keyboard.press("Escape");
+    check(asked.length === 3 && await w.count() === 0, "text editor: OK closes the window");
+    w = await fxWin("PC1");
+    await w.getByRole("button", {name: "Close PC1"}).click();
+    check(asked.length === 3 && await w.count() === 0, "text editor: a window with nothing unsaved closes without a question");
+    page.off("dialog", onDialog);
+
+    // The same notice after FTP fetches over the open file, and after Undo takes a save back.
+    await solve();
+    await page.evaluate(() => window.studio.configureDevice("SRV", ["service ftp", "ftp user ana Secret1"]));
+    w = await fxWin("PC1");
+    await w.getByRole("tab", {name: "Desktop"}).click(); await w.locator('[data-tool="Text Editor"]').click();
+    await saveAs.fill("n.txt"); await box.fill("sent to the server"); await save();
+    const transfer = operation => page.evaluate(o => window.studio.runCli("PC1", `ftp 10.32.0.2 passive ana Secret1 ${o} n.txt`).output, operation);
+    await transfer("put");
+    await box.fill("changed here"); await save();
+    await transfer("get");
+    check(await notice.count() === 1, "text editor: says so when FTP fetched over the open file");
+    await notice.getByRole("button", {name: "Load the new text"}).click();
+    check(await box.inputValue() === "sent to the server", "text editor: the fetched text is what Load shows");
+    await box.fill("saved after the fetch"); await save();
+    await saveAs.fill("u.txt"); await box.fill("one"); await save();
+    await box.fill("two"); await save();
+    await page.getByRole("button", {name: "Undo", exact: true}).evaluate(e => e.click());   // the window covers the toolbar
+    check(await notice.count() === 1 && await prompt("type u.txt") === "one", "text editor: says so when Undo took a save back");
+    await closeWin("PC1");
+
+    // A certificate name the server cannot take is explained in plain words.
+    w = await fxWin("SRV");
+    await w.getByRole("tab", {name: "Services"}).click(); await w.getByRole("button", {name: "HTTP", exact: true}).click();
+    await w.getByLabel("Name on the certificate").fill("my school"); await w.getByRole("button", {name: "Save name"}).click();
+    const panel = await w.locator(".dw-content", {hasText: "Listening on:"}).innerText();
+    check(/letters, numbers, dots and dashes/.test(panel) && !/Invalid input/.test(panel), "Services: a bad certificate name is explained in plain words", (panel.match(/[^\n]*(Invalid|letters)[^\n]*/) || [""])[0]);
+    check(!/encrypted/.test(panel), "Services: the HTTPS description does not call the model encryption");
+    await closeWin("SRV");
+  }
+
   // Simulation authoring
   await fxLab("routed-lan-dns");
   await page.locator("#pduBox summary").click();

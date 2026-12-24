@@ -1,6 +1,7 @@
 // The Services tab: what a server or router serves (DHCP pools and relay, DNS names, HTTP, NTP, syslog).
 // It reads the CLI's own model (servicesOf) and writes by sending the CLI commands a student would type, all or nothing.
 import {wirelessWord} from "../../../../cli/src/wireless.js";
+import {TYPES} from "../../../../cli/src/types.js";
 import {useState} from "react";
 import {fileSize, validFileName} from "../../../../engine/src/files.js";
 import {Monitoring, Traffic} from "./Monitoring.jsx";
@@ -109,20 +110,26 @@ function Dns({sv, run}) {
 }
 
 function Https({sv, run, name}) {
+  const [msg, setMsg] = useState("");
   const ports = Object.entries(sv.tcp).filter(([, k]) => k === "https").map(([port]) => port);
   return <>
     <h4 className="dw-sub">HTTPS</h4>
     <div className="dw-setting"><span>HTTPS: <strong>{ports.length ? `on, port ${ports.join(", ")}` : "off"}</strong></span>
       <button onClick={() => ports.length ? run(...ports.map(p => `no service tcp-https ${p}`)) : run("service tcp-https 443")}>{ports.length ? "Turn off" : "Turn on"}</button></div>
     <Field label="Name on the certificate" value={sv.certificate || ""} placeholder={name} action="Save name"
-      apply={v => !v ? run("no https certificate") : run(`https certificate ${v}`)}/></>;
+      apply={v => {
+        setMsg("");
+        if (v && !TYPES["host-name"].test(v)) { setMsg("A name is letters, numbers, dots and dashes, like www.school.lan."); return false; }
+        return run(v ? `https certificate ${v}` : "no https certificate");
+      }}/>
+    <Why>{msg}</Why></>;
 }
 
 function Http({sv, run, name}) {
   const [msg, setMsg] = useState(""), [edit, setEdit] = useState(null), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http" && k !== "https");
   const pages = Object.entries(sv.http);
   return <>
-    <p className="dw-note">An HTTP listener answers web requests on a TCP port. HTTPS serves the same pages, encrypted. Pages are only served while one of them is on.</p>
+    <p className="dw-note">An HTTP listener answers web requests on a TCP port. HTTPS serves the same pages and keeps their text out of a capture. Pages are only served while one of them is on.</p>
     <p>Listening on: {listeners.length ? listeners.map(p => <span key={p}><code>{p}</code> <button onClick={() => run(`no service tcp-http ${p}`)}>Stop</button> </span>) : <strong>nothing</strong>}</p>
     {others.length > 0 && <p className="dw-note">Other TCP services: {others.map(([p, k]) => `${p} (${k})`).join(", ")}. Set these in the CLI.</p>}
     <form className="dw-form row" aria-label="HTTP listener" onSubmit={e => { e.preventDefault(); const p = e.currentTarget.elements.port.value.trim(); setMsg("");

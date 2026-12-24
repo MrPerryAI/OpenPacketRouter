@@ -47,7 +47,7 @@ export const getState = () => state;
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
 if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
   keepTyping();
-  if (!state.dirty) return;
+  if (!state.dirty && !document.querySelector("[data-unsaved]")) return;
   event.preventDefault();
   event.returnValue = true;
 });

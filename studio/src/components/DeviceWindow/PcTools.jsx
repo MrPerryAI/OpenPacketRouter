@@ -9,6 +9,14 @@ export function TextEditor({n}) {
   const [open, setOpen] = useState(""), [name, setName] = useState(""), [text, setText] = useState(""), [saved, setSaved] = useState({name: "", text: ""});
   const [message, setMessage] = useState({text: "", bad: false});
   const changed = text !== saved.text || name !== saved.name;
+  // The open file is no longer what was read: the prompt, FTP or Undo wrote, renamed or deleted it. The student chooses; nothing is overwritten first.
+  const stale = !open || files[open] === saved.text ? "" : Object.hasOwn(files, open) ? "changed" : "gone";
+  const unsaved = text !== saved.text;   // closing the window or the page asks before this is lost
+  const keep = () => {
+    if (stale === "gone") { setOpen(""); setSaved({name: "", text: ""}); }
+    else setSaved({name: open, text: files[open]});
+    setMessage({text: "", bad: false});
+  };
   const show = (next, file) => { setOpen(next); setName(next); setText(file); setSaved({name: next, text: file}); setMessage({text: "", bad: false}); };
   const pick = next => {
     if (changed && !window.confirm("Discard the changes that are not saved?")) return;
@@ -18,6 +26,7 @@ export function TextEditor({n}) {
   const save = event => {
     event.preventDefault();
     const to = name.trim();
+    if (stale && to === open) return setMessage({text: "Choose what to do about the change above, then save.", bad: true});
     if (!validFileName(to)) return setMessage({text: "A file name has letters, numbers, dots, dashes or underscores, and no spaces.", bad: true});
     if (to !== open && Object.hasOwn(files, to) && !window.confirm(`Replace the file called ${to}?`)) return;
     const problem = savePcFile(n.name, to, text);
@@ -26,6 +35,7 @@ export function TextEditor({n}) {
     setMessage({text: `Saved ${to}.`, bad: false});
   };
   const remove = () => {
+    if (stale) return setMessage({text: "Choose what to do about the change above, then delete.", bad: true});
     if (!window.confirm(`Delete ${open}?`)) return;
     const problem = deletePcFile(n.name, open);
     if (problem) return setMessage({text: problem, bad: true});
@@ -34,7 +44,15 @@ export function TextEditor({n}) {
   };
   return <>
     <h3>Text Editor</h3>
-    <form className="dw-form dw-stack" aria-label="Text file" onSubmit={save}>
+    {stale && <div role="alert" className="dw-note">
+      <p>{stale === "changed" ? `${open} changed after you opened it.` : `${open} was deleted or renamed after you opened it.`}</p>
+      <div className="dw-actions">
+        {stale === "changed" && typeof files[open] === "string" && <button type="button" onClick={() => show(open, files[open])}>Load the new text</button>}
+        <button type="button" onClick={keep}>Keep my text</button>
+        {stale === "gone" && <button type="button" onClick={() => show("", "")}>Discard my text</button>}
+      </div>
+    </div>}
+    <form className="dw-form dw-stack" aria-label="Text file" data-unsaved={unsaved || undefined} onSubmit={save}>
       <label>Open<select value={Object.hasOwn(files, open) ? open : ""} onChange={e => pick(e.target.value)}>
         <option value="">New file</option>{names.map(f => <option key={f}>{f}</option>)}</select></label>
       <label>Save as<input value={name} onChange={e => setName(e.target.value)} placeholder="notes.txt" spellCheck={false} autoComplete="off"/></label>
