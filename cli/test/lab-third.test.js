@@ -276,3 +276,10 @@ test("a PC or server says when a command needs configure terminal", () => {
   assert.match(s.exec("service tcp-http 80").output, /type configure terminal first/);
   assert.doesNotMatch(s.exec("frobnicate now").output, /configure terminal/);
 });
+
+test("net-16: a switch port written short in a check is the same port", () => {
+  const {b} = setup("net-16"), spec = b.exportSpec();
+  spec.checks = [{type: "switchPort", device: "PC1", socket: "fa0/1", text: "PC1"}, {type: "switchPort", device: "PC1", socket: "fa0/2", text: "PC1"}];
+  b.recable?.();
+  assert.deepEqual(runPracticeChecks({...b.exportSpec(), checks: spec.checks}).map(r => r.status), ["done", "no"]);
+});

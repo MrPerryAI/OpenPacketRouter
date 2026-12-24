@@ -87,7 +87,7 @@ test("ports that are err-disabled now are named beside the results", () => {
 });
 
 // Every field of every kind of check, sorted once: it either names a device (and follows a rename) or it never does.
-const NAMES_NO_DEVICE = new Set(["reach", "refusal", "port", "result", "contains", "state", "event", "topic", "value", "name", "address", "dhcp", "vlan", "set", "vlans", "prefix", "protocol", "via", "group", "under", "line", "exact", "absent", "length", "media", "category", "fiber", "connector", "named", "modules", "down", "rate", "alone", "number"]);
+const NAMES_NO_DEVICE = new Set(["reach", "refusal", "port", "result", "contains", "state", "event", "topic", "value", "name", "address", "dhcp", "vlan", "set", "vlans", "prefix", "protocol", "via", "group", "under", "line", "exact", "absent", "length", "media", "category", "fiber", "connector", "named", "modules", "down", "rate", "alone", "number", "socket"]);
 const naming = () => Object.entries(CHECK_KINDS).flatMap(([type, kind]) => kind.fields.filter(f => f.type === "device" || f.names).map(f => [type, f]));
 const written = (f, name) => f.names === "url" ? `http://${name}:8080/page` : name;
 
