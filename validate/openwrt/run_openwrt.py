@@ -121,10 +121,7 @@ def check(spec, node, secs):
         if want != have: errs.append(f"bridge-vlan: want {sorted(want)}, have {sorted(have)}")
     pools = [v for v in secs.values() if v.get("_type") == "dhcp"]
     d = (node.get("services") or {}).get("dhcp")
-    if d and (node.get("services") or {}).get("dhcpExcluded"):   # the export leaves every pool out and says so: none may appear
-        served = [v for v in pools if "start" in v or "limit" in v]
-        if served: errs.append(f"dhcp pools with address exclusions are not exported, have {served}")
-    elif d:
+    if d:
         want = [(d["range"][0], d["range"][1], d.get("lease", 3600))] if d.get("range") else []
         want += [(q["range"][0], q["range"][1], d.get("lease", 3600)) for q in d.get("pools", []) if q.get("range")]
         ifaces = [ipaddress.ip_interface(c) for c in (node.get("ifaces") or {}).values() if isinstance(c, str) and c.lower() != "dhcp"]

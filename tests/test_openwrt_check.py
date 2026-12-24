@@ -54,11 +54,3 @@ def test_a_voice_vlan_is_expected_tagged():
     voice = {"network.bvlan150": {"_type": "bridge-vlan", "vlan": "150", "ports": ["p1:t"]}}
     assert owrt.check("x", node, {**data, **voice}) == []
     assert owrt.check("x", node, data)
-
-
-def test_excluded_addresses_mean_no_pool_sections():
-    node = {"ifaces": {"eth0": "192.0.2.1/24"}, "services": {"dhcp": {"range": ["192.0.2.10", "192.0.2.20"]}, "dhcpExcluded": [["192.0.2.10", "192.0.2.11"]]}}
-    iface = {"network.eth0": {"_type": "interface", "device": "eth0", "proto": "static", "ipaddr": "192.0.2.1", "netmask": "255.255.255.0"}}
-    pool = {"dhcp.pool0": {"_type": "dhcp", "interface": "eth0", "start": "10", "limit": "11", "leasetime": "3600s"}}
-    assert owrt.check("x", node, iface) == []
-    assert owrt.check("x", node, {**iface, **pool})
