@@ -207,10 +207,11 @@ function valueText(b) {
 }
 export const monitoringTools = (backend, device) => ({
   "tools.snmp": ([community, dst, oid], how) => {
-    const walk = how === "walk";
+    const walk = how === "walk", next = how === "next";
     if (oid !== undefined && !snmpMod.toOid(oid)) return {out: `% ${oid} is not a name this simulator knows. Try sysName, sysUpTime, ifDescr, ifOperStatus, ifInOctets, ifOutOctets or ifInErrors.`};
-    let r; try { r = backend.run ? backend.run(device(), {do: "snmp", dst, community, oid: oid ?? "system", walk}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+    let r; try { r = backend.run ? backend.run(device(), {do: "snmp", dst, community, oid: oid ?? "system", walk, ...(next ? {next} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
     if (!r) return {out: "% snmpget is not available in this session."};
+    if (next && r.ok && !r.bindings.length) return {out: `There are no more objects after ${oid}`, changed: "actions", json: r};
     return {out: r.ok ? [...r.bindings.map(b => `${b.name} = ${valueText(b)}`), ...(r.stopped ? [r.stopped] : [])].join("\n") : `% ${r.error}`, changed: "actions", json: r};
   },
 });

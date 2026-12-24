@@ -197,6 +197,11 @@ export function snmpAction(net, a) {
     return got;
   };
   const silent = {ok: false, error: `No answer from ${a.dst}. Check the address, the community name, any access list and the path.`};
+  if (a.next) {   // one step: whatever follows the name given, in this group or a later one
+    const r = ask("get-next-request", oid);
+    if (!r) return silent;
+    return {ok: true, bindings: r.bindings.filter(b => b.type !== "endOfMibView").map(named)};
+  }
   if (!a.walk) {
     let r = ask("get-request", oid);
     if (!r) return silent;

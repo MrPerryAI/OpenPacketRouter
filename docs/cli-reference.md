@@ -2030,6 +2030,7 @@ Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that
 | `no traffic ADDRESS` | user, privileged, config | hosts, servers | Undo a setting. With `traffic`: Stop all the streams |
 | `show traffic` | user, privileged | hosts, servers | Display information. With `traffic`: Streams this computer is sending. |
 | `snmpget -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read one value from a device over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
+| `snmpgetnext -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read the value that follows a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 | `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
 | `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 
