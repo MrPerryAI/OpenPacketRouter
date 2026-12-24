@@ -4,7 +4,8 @@
 // Per-port settings of a VLAN-aware switch (spec `vlans[port]`):
 //   mode: "access" | "trunk" | "dynamic-auto" | "dynamic-desirable"   the administrative mode
 //   nonegotiate: true   a static port (trunk, or access) that sends and reads no DTP
-//   access, trunk, native, strictAllowed, voice   what the port does as an access port / as a trunk / voice VLAN
+//   access, trunk, native, voice   what the port does as an access port / as a trunk / voice VLAN. A trunk carries the native VLAN's data only
+//   when `trunk` lists it; `strictAllowed` in an older file says the same thing and changes nothing
 // An entry without `mode` is the older, static form ({access: 10} or {trunk: [..]}): it never sends DTP, but answers one it hears (so a
 // dynamic neighbour can still negotiate with it) -- scenarios written before DTP keep their frames exactly.
 //
@@ -31,23 +32,23 @@ export const ALL_VLANS = Array.from({length: 4094}, (_, i) => i + 1);
 export const trunkList = t => t === "all" ? ALL_VLANS : t;
 export const STATUS = {access: "access", trunk: "trunk", "dynamic-auto": "auto", "dynamic-desirable": "desirable"};
 
-/** The settings of one port, normalised: {admin, access, trunk, native, strict, nonegotiate, voice, dtp: "active"|"passive"|"off", legacy}.
+/** The settings of one port, normalised: {admin, access, trunk, native, nonegotiate, voice, dtp: "active"|"passive"|"off", legacy}.
  *  entry: the spec's vlans[port] (or undefined); def: the switch's default mode for ports with no entry (a hardware model's, or null). */
 export function portConfig(entry, def = null) {
   const e = entry || {};
-  if (!entry && def) return {admin: def, access: 1, trunk: ALL_VLANS, native: 1, strict: false, nonegotiate: false, voice: null, dtp: "active", legacy: false};
+  if (!entry && def) return {admin: def, access: 1, trunk: ALL_VLANS, native: 1, nonegotiate: false, voice: null, dtp: "active", legacy: false};
   if (!e.mode) {
     const list = trunkList(e.trunk), trunk = Array.isArray(list);
-    return {admin: trunk ? "trunk" : "access", access: e.access ?? 1, trunk: trunk ? list : null, native: trunk ? e.native ?? (list.length === 4094 ? 1 : null) : null,   // a static trunk with every VLAN allowed (what `switchport mode trunk` with no list gives) has the default native VLAN 1; the older explicit lists keep none unless they say
-      strict: !!e.strictAllowed, nonegotiate: false, voice: e.voice ?? null, dtp: "passive", legacy: true};
+    return {admin: trunk ? "trunk" : "access", access: e.access ?? 1, trunk: trunk ? list : null, native: trunk ? e.native ?? 1 : null,
+      nonegotiate: false, voice: e.voice ?? null, dtp: "passive", legacy: true};
   }
-  return {admin: e.mode, access: e.access ?? 1, trunk: trunkList(e.trunk) ?? ALL_VLANS, native: e.native ?? 1, strict: !!e.strictAllowed, nonegotiate: !!e.nonegotiate, voice: e.voice ?? null, dtp: e.nonegotiate ? "off" : "active", legacy: false};
+  return {admin: e.mode, access: e.access ?? 1, trunk: trunkList(e.trunk) ?? ALL_VLANS, native: e.native ?? 1, nonegotiate: !!e.nonegotiate, voice: e.voice ?? null, dtp: e.nonegotiate ? "off" : "active", legacy: false};
 }
 
 /** Do two port settings agree enough to share a port-channel: the same mode and the same VLANs that mode uses (access and voice, or native and allowed list). */
 export function bundleCompatible(a, b, def = null) {
   const used = entry => {
-    const c = portConfig(entry, def), access = [c.access, c.voice], trunk = [c.native, c.strict, [...(c.trunk ?? [])].sort((x, y) => x - y)];
+    const c = portConfig(entry, def), access = [c.access, c.voice], trunk = [c.native, [...(c.trunk ?? [])].sort((x, y) => x - y)];
     return JSON.stringify([c.admin, ...(c.admin === "access" ? [access] : c.admin === "trunk" ? [trunk] : [access, trunk])]);
   };
   return used(a) === used(b);

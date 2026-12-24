@@ -110,10 +110,10 @@ Port  Vlans allowed on trunk
 Po1   10,20
 
 Port  Vlans allowed and active in the VLAN database
-Po1   1,10,20
+Po1   10,20
 
 Port  Vlans in spanning tree forwarding state
-Po1   1,10,20
+Po1   10,20
 ```
 
 ```console

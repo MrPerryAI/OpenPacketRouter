@@ -97,17 +97,12 @@ def check(spec, node, secs):
         want = set()
         every = list(range(1, 4095))
         for p, c in node["vlans"].items():
-            trunk, native = c.get("trunk"), c.get("native")
-            # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN, with native VLAN 1 unless set
-            if trunk == "all" or (c.get("mode") == "trunk" and trunk is None) or (isinstance(trunk, list) and len(trunk) == len(every)):
-                if native is None: native = 1
-                want.update((v, p, "t") for v in every if v != native)
-                want.add((native, p, "u*"))
-                continue
-            if c.get("access") is not None: want.add((c["access"], p, "u*"))
-            for v in (trunk if isinstance(trunk, list) else []):
-                if v != native: want.add((v, p, "t"))
-            if native is not None: want.add((native, p, "u*"))
+            trunk, native = c.get("trunk"), c.get("native", 1)
+            # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN
+            if trunk == "all" or (c.get("mode") == "trunk" and trunk is None): trunk = every
+            elif c.get("access") is not None: want.add((c["access"], p, "u*"))
+            # the native VLAN (1 unless set) is untagged, and only if it is allowed
+            for v in (trunk if isinstance(trunk, list) else []): want.add((v, p, "u*" if v == native else "t"))
         have = set()
         for v in secs.values():
             if v.get("_type") == "bridge-vlan":

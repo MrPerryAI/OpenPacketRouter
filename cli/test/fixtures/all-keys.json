@@ -525,7 +525,7 @@
     "p2": {"mode": "trunk", "trunk": [30, 40], "nonegotiate": true},
     "p3": {"access": 30, "voice": 40},
     "p4": {"trunk": "all"},
-    "p5": {"trunk": "all", "strictAllowed": true, "native": 30}
+    "p5": {"trunk": "all", "native": 30}
    },
    "vlanDb": {
     "30": {"name": "data"},

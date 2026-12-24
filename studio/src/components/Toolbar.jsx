@@ -1,7 +1,8 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
+import {usePhone} from "../phone.js";
 import {groupLabs} from "../labGroups.js";
 import {ms} from "../constants.js";
-import {useEffect, useLayoutEffect, useRef, useState} from "react";
+import {useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
   shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, discardDraft, undoDelete, setLabGrouping, set, answerPower} from "../store.js";
 
@@ -95,13 +96,6 @@ function PowerDialog({name}) {
     <button type="button" onClick={() => answerPower("save")}>Save and turn off</button>{" "}
     <button type="button" onClick={() => answerPower("discard")}>Turn off without saving</button>
   </dialog>;
-}
-
-/** True on phone widths, where the project buttons fold into one "Project" menu so the map starts near the top. */
-function usePhone() {
-  const [phone, setPhone] = useState(() => matchMedia("(max-width: 700px)").matches);
-  useEffect(() => { const m = matchMedia("(max-width: 700px)"), on = () => setPhone(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
-  return phone;
 }
 
 export default function Toolbar() {

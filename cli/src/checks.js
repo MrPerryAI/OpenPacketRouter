@@ -724,6 +724,7 @@ export async function runPracticeChecksSlowly(spec, opts) {
   for (let last = Date.now(); ;) {
     const s = steps.next();
     if (s.done) return s.value;
-    if (Date.now() - last > 40) { await new Promise(resolve => setTimeout(resolve, 0)); last = Date.now(); }
+    // Pieces under what a person notices: shorter ones leave the checks waiting while a large network runs beside them.
+    if (Date.now() - last > 90) { await new Promise(resolve => setTimeout(resolve, 0)); last = Date.now(); }
   }
 }
