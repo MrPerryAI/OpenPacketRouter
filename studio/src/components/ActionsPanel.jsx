@@ -170,7 +170,7 @@ const EVENT_CAP = 1500;
 /** One frame's line. A running network publishes many times a second and most lines stay as they were: only the others are drawn
  *  again. `i`, `lost` and `collided` are the parts of a recorded step that can change after it is recorded. */
 const Row = memo(function Row({st, i, current, followed}) {
-  return <li><button type="button" className={`event-button ev${current ? " current" : ""}`} data-step={i}
+  return <li role="listitem"><button type="button" className={`event-button ev${current ? " current" : ""}`} data-step={i}
     aria-current={current ? "step" : undefined}
     aria-label={`Frame ${i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? `, ${lostText(st).toLowerCase()}` : ""}`}
     onClick={() => browse(st.i)}>
@@ -180,9 +180,22 @@ const Row = memo(function Row({st, i, current, followed}) {
 });
 const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest, mode, capture}) {
   const view = {hidden, followedTest, onlyTest, mode, capture}, rows = sim.steps.filter(st => shown(view, st));
+  // Stable frame ranges keep existing buttons mounted when the oldest row drops out.
+  // The browser tracks visibility once per group instead of once per frame.
+  const visible = rows.slice(-EVENT_CAP), groups = new Map();
+  for (const st of visible) {
+    const key = Math.floor(st.i / 32);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(st);
+  }
+  const recent = visible.at(-30)?.i ?? 0;
   return <>
     <div className="ev-head" aria-hidden="true"><span>Frame</span><span>Time</span><span>Summary</span></div>
-    <ul className="event-rows" role="list">{rows.slice(-EVENT_CAP).map(st => <Row key={st.i} st={st} i={st.i} lost={st.lost} collided={st.collided} current={st.i === current} followed={isFollowedFrame(view, st)} />)}</ul>
+    <div role="list">{[...groups].map(([key, group]) =>
+      <ul key={key} className="event-rows" role="presentation"
+        style={group.at(-1).i < recent ? {contentVisibility: "auto", containIntrinsicBlockSize: `auto ${group.length * 34}px`} : undefined}>
+        {group.map(st => <Row key={st.i} st={st} i={st.i} lost={st.lost} collided={st.collided} current={st.i === current} followed={isFollowedFrame(view, st)} />)}
+      </ul>)}</div>
   </>;
 });
 

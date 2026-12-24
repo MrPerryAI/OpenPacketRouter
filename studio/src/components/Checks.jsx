@@ -8,7 +8,25 @@ import {radioLayout} from "../wireless.js";
 
 const STATE = {done: "Done", no: "Not yet", wait: "Settling", broken: "Cannot run"};
 /** Run `checks` on a copy of the network as it is now (unplugged cables included). */
-const tryOnCopy = (S, checks) => runPracticeChecksSlowly({...JSON.parse(specJson()), checks}, {cut: new Set(S.cut), layout: radioLayout(S.pos)});
+async function tryOnCopy(S, checks) {
+  const spec = {...JSON.parse(specJson()), checks}, options = {cut: new Set(S.cut), layout: radioLayout(S.pos)};
+  // A single check can run thousands of events before yielding. Keep the copy off the UI thread.
+  let worker;
+  try {
+    worker = new Worker(new URL("../checks.worker.js", import.meta.url), {type: "module"});
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = e => { e.preventDefault(); reject(e.error); };
+      worker.onmessageerror = reject;
+      worker.postMessage({spec, options});
+    });
+  } catch {
+    // Some offline hosts cannot load a module worker.
+    return runPracticeChecksSlowly(spec, options);
+  } finally {
+    worker?.terminate();
+  }
+}
 
 function Result({result}) {
   return <>

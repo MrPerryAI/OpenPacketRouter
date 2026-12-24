@@ -1,15 +1,15 @@
 import {usePhone} from "../phone.js";
 import {HistoryButtons} from "./Editor.jsx";
-import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {useMapStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
 import Walls, {WallCard} from "./Walls.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {kindName, vlanColor} from "../constants.js";
-import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
+import {homeRouterOfPart, isInternalLink} from "../homeRouter.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
-import {shortName} from "../../../engine/src/models.js";
+import {portLabels} from "../portLabels.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
@@ -73,13 +73,15 @@ function curve(info, A, B, off, fp) {
 
 /** For each link: end points, a quadratic control point (parallel cables fan out by their index), where it leaves each icon, and point(t).
  *  The array also carries `.consoles`: the same for each console cable (a thin line, bent aside when a data cable joins the same two devices). */
-function useGeometry(S) {
+function useGeometry(S, fixed) {
   return useMemo(() => {
     if (!S.spec) return [];
     const byName = Object.fromEntries(S.spec.nodes.map(n => [n.name, n])), fps = {}, pairs = new Map(), out = [];
     const fp = name => fps[name] ||= footprint(byName[homeRouterOfPart(S.spec, name) || name]), pairKey = (a, b) => [a, b].sort().join("|");
     S.spec.links.forEach((l, i) => { const [a, b] = [l[0], l[1]].map(r => r.split(":")[0]); const k = pairKey(a, b); pairs.set(k, [...(pairs.get(k) || []), i]); });
     S.spec.links.forEach((l, i) => {
+      const old = fixed?.geometry[i];
+      if (old && old.A === S.pos[old.info.a.node] && old.B === S.pos[old.info.b.node]) { out.push(old); return; }
       const info = linkInfo(S.spec, l, i), A = S.pos[info.a.node], B = S.pos[info.b.node];
       if (!A || !B || !byName[info.a.node] || !byName[info.b.node] || isInternalLink(S.spec, l)) { out.push(null); return; }
       const group = pairs.get(pairKey(info.a.node, info.b.node));
@@ -91,20 +93,18 @@ function useGeometry(S) {
       return curve(info, A, B, pairs.has(pairKey(c[0], c[1])) ? FAN * (fanSlot(pairs.get(pairKey(c[0], c[1])).length) || 1) : 0, fp);
     });
     return out;
-  }, [S.spec, S.pos]);
+  }, [S.spec, S.pos, fixed]);
 }
 
 const TYPE_TEXT = {straight: "straight-through", crossover: "crossover", fiber: "fiber", serial: "serial", rollover: "rollover", coax: "coax", dac: "twinax"};
-function Cable({S, g, l, i, flight}) {
+const Cable = memo(function Cable({tool, g, l, i, flight, cut, active, selected, admin, fault, reason}) {
   const {info, path} = g, at = g.at(0.5), type = linkCable(l), typed = type !== "auto";
-  const cut = S.cut.has(i), st = S.sim.steps[S.step], active = !!st && st.link === i, selected = !!S.selCable && S.selCable.kind === "link" && S.selCable.i === i;
-  const state = linkState(linkView(S, i)), admin = !!state.admin, fault = !state.up && !cut && !admin;
   const lossy = info.shape && (info.shape.loss || info.shape.lossBack);
   const cls = ["cable"]; if (typed) cls.push("t-" + type); if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (admin) cls.push("admin"); if (fault) cls.push("fault"); if (lossy) cls.push("lossy"); if (active) cls.push("active"); else if (flight) cls.push("flight");
   const style = cut || typed ? undefined : info.access ? {stroke: vlanColor(info.access)} : info.trunk ? {stroke: "var(--opr-trunk)"} : undefined;
   const title = `${l[0]} — ${l[1]}, ${info.delay} ms` + (typed ? `, ${TYPE_TEXT[type]} cable` : "") + (info.trunk ? `, trunk VLANs ${info.trunk === "all" ? "all" : info.trunk.join(", ")}` : info.access ? `, VLAN ${info.access}` : "") +
-    (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (admin ? " (shut down)" : cut ? " (unplugged)" : fault ? ` (down: ${state.reason})` : "") + (S.tool === "delete" ? " (click to delete)" : " (click for details)");
-  const onClick = () => S.tool === "delete" ? deleteLink(i) : S.tool === "select" ? selectCable({kind: "link", i}) : undefined;
+    (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (admin ? " (shut down)" : cut ? " (unplugged)" : fault ? ` (down: ${reason})` : "") + (tool === "delete" ? " (click to delete)" : " (click for details)");
+  const onClick = () => tool === "delete" ? deleteLink(i) : tool === "select" ? selectCable({kind: "link", i}) : undefined;
   const label = info.trunk ? `trunk ${info.trunk === "all" ? "all" : info.trunk.join(",")}` : info.access > 1 ? `VLAN ${info.access}` : null;
   const lw = label ? label.length * 5.4 + 10 : 0, nx0 = -(g.B.y - g.A.y) / g.d, ny0 = (g.B.x - g.A.x) / g.d, flip = ny0 > 1e-6 || (Math.abs(ny0) <= 1e-6 && nx0 < 0) ? -1 : 1;
   const lx = at.x + nx0 * flip * 13, ly = at.y + ny0 * flip * 13;   // the VLAN tag sits just above the middle of the cable (the paused envelope sits on it)
@@ -133,7 +133,7 @@ function Cable({S, g, l, i, flight}) {
     {dp && !cut && <g className="dce-mark" transform={`translate(${dp.x},${dp.y})`} data-dce={l[3].dce}><title>{`${l[3].dce} is the DCE end: it sets the clock`}</title>
       <rect x={-19} y={-7.5} width={38} height={15} rx={7.5} /><circle cx={-10.5} cy={0} r={4.4} className="dce-face" /><path d="M-10.5 -2.4v2.4l1.8 1.1" className="dce-hands" /><text x={4} y={3.4} textAnchor="middle">DCE</text></g>}
   </g>;
-}
+});
 
 /** A console cable: a thin light-blue dashed line that carries no packets. */
 function ConsoleCable({S, g, c, i}) {
@@ -149,62 +149,16 @@ function ConsoleCable({S, g, c, i}) {
   </g>;
 }
 
-/** Does the line from p to q pass through the box round (x, y)? */
-function crosses(p, q, x, y, hw, hh) {
-  let from = 0, to = 1;
-  for (const [start, step, low, high] of [[p.x, q.x-p.x, x-hw, x+hw], [p.y, q.y-p.y, y-hh, y+hh]]) {
-    if (!step) { if (start < low || start > high) return false; continue; }
-    const a = (low-start)/step, b = (high-start)/step;
-    from = Math.max(from, Math.min(a,b)); to = Math.min(to, Math.max(a,b));
-    if (from > to) return false;
-  }
-  return true;
-}
-
-// Keep the labels legible when Fit shrinks the drawing. Prefer a tag right
-// on the cable, then try positions beside its port before moving farther away.
-function portLabels(spec, pos, geometry, scale) {
-  if (!spec) return [];
-  const occupied = [];
-  for (const n of spec.nodes) {
-    if (!pos[n.name] || homeRouterOfPart(spec, n.name)) continue;
-    const {x,y} = pos[n.name], {hw,hh,lw,labelH} = footprint(n);
-    occupied.push({x,y,hw,hh}, {x, y:y+hh+labelH*scale/2, hw:lw*1.25*scale, hh:labelH*scale/2});
-  }
-  // Each cable as a few straight pieces: a tag on another cable would name the wrong port.
-  const cables = geometry.map(g => g && [0,.25,.5,.75,1].map(g.at));
-  const onCable = (own, x, y, hw, hh) => cables.some((line, k) => line && k !== own && line.some((q, n) => n && crosses(line[n-1], q, x, y, hw, hh)));
-  const place = (g, side, own) => {
-    const end = g.info[side], P = side === "a" ? g.A : g.B;
-    const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB;
-    const text = homePortLabel(spec, end.node, end.iface) || shortName(end.iface);
-    const width = text.length * 7.6 + 9, hw = width * scale / 2, hh = 8 * scale;
-    const x0 = P.x + u.x * (ex + 5), y0 = P.y + u.y * (ex + 5);
-    const angle = Math.atan2(u.y,u.x);
-    for (const [clear, radii] of [[true, [1, 1.3, 1.6, 2.2, 3]], [false, [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]]]) for (const radius of radii) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
-      const a = angle + turn * Math.PI / 4;
-      const x = x0 + Math.cos(a)*(hw+8*scale)*radius, y = y0 + Math.sin(a)*(hh+8*scale)*radius;
-      if (occupied.some(b => Math.abs(b.x-x) < hw+b.hw+2*scale && Math.abs(b.y-y) < hh+b.hh+scale)) continue;
-      if (clear && onCable(own, x, y, hw, hh)) continue;
-      occupied.push({x,y,hw,hh});
-      return {x,y,x0,y0,width,text};
-    }
-  };
-  return geometry.map((g, k) => g && {a:place(g,"a",k), b:place(g,"b",k)});
-}
-
 const PORT_GLYPH = {blocking: "M-2 -2L2 2M2 -2L-2 2", blocked: "M-2 -2L2 2M2 -2L-2 2", fault: "M-2 -2L2 2M2 -2L-2 2", listening: "M-2.2 0H2.2", learning: "M-2.2 0H2.2", down: "M-2.2 0H2.2"};   // cross: blocked or down, bar: listening, learning or unplugged, none: forwarding
 /** The port light and name tag at one end of a cable, just outside the device. */
-function PortEnd({S, g, end, side, labelScale, tag}) {
+const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwitch, fault, admin, reason, cut}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
-  const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx), ls = linkState(linkView(S, g.info.idx)), fault = !ls.up && !cut && !ls.admin;
-  const st = ls.admin ? "admin" : cut ? "down" : fault ? "fault" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
   const lightD = ex + 5;
-  const label = {fault: `down: ${ls.reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
-  const stc = st === "forwarding" && n && n.kind !== "switch" ? "up" : st;
+  const label = {fault: `down: ${reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
+  const stc = st === "forwarding" && !isSwitch ? "up" : st;
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
-      <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
+      <title>{`${end.node} ${end.iface}: ${fault || admin ? label : !isSwitch && !cut ? "up" : label}`}</title></circle>
     {PORT_GLYPH[st] && <path className={`port-glyph ${st}`} d={PORT_GLYPH[st]} transform={`translate(${P.x + u.x * lightD},${P.y + u.y * lightD})`} />}   {/* a mark inside the light, so the state is not told by colour alone */}
     {tag && <g className="port-tag">
       <line className="port-lead" x1={tag.x0} y1={tag.y0} x2={tag.x} y2={tag.y} strokeWidth={labelScale * .7} />
@@ -214,18 +168,18 @@ function PortEnd({S, g, end, side, labelScale, tag}) {
       </g>
     </g>}
   </>;
-}
+});
 
 // ---------------------------------------------------------------- devices
 
 /** Keyboard on a focused device: Enter/Space select, C opens its console, arrows move it (Shift: bigger steps), Escape clears the selection. */
-function nodeKey(e, S, name) {
+function nodeKey(e, tool, name, p) {
   const step = e.shiftKey ? 40 : 10, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
-  if (d) { e.preventDefault(); e.stopPropagation(); const p = S.pos[name];
+  if (d) { e.preventDefault(); e.stopPropagation();
     moveNode(name, {x: Math.max(30, Math.min(870, p.x + d[0])), y: Math.max(30, Math.min(530, p.y + d[1]))}); }
-  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (S.tool === "select") select(name); else toolClick(name, anchorOf(e.currentTarget)); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") select(name); else toolClick(name, anchorOf(e.currentTarget)); }
   else if (e.key === "c" || e.key === "C") { e.preventDefault(); openConsole(name); }
-  else if (e.key === "Escape" && S.tool === "select") clearSelection();
+  else if (e.key === "Escape" && tool === "select") clearSelection();
 }
 
 /** The device's box on screen: where the port picker opens. */
@@ -249,26 +203,26 @@ function startDrag(e, name) {
   window.addEventListener("pointercancel", up);
 }
 
-function Device({S, n, labelScale}) {
-  const p = S.pos[n.name]; if (!p) return null;
-  const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
-  const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending && S.pending.node === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
-  const hw = fp.hw + 9, hh = fp.hh + 9, dead = !!currentState(S)?.[n.name]?.unpowered;
+const Device = memo(function Device({tool, n, labelScale, p, selected, pending, busy, dead}) {
+  if (!p) return null;
+  const fp = footprint(n), cap = caption(n);
+  const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
+  const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
-      if (S.tool === "select") startDrag(e, n.name);
+      if (tool === "select") startDrag(e, n.name);
       else toolClick(n.name, anchorOf(e.currentTarget));
     }}
-    onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, S, n.name)}>
+    onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, tool, n.name, p)}>
     <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
     <text className="name" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={15}>{deviceLabel(n)}</text>
     {(dead || cap) && <text className="sub" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={32}>{dead ? "No power" : cap}</text>}
   </g>;
-}
+});
 
 // ---------------------------------------------------------------- packets
 
@@ -384,7 +338,7 @@ function RubberBand({S, mouse}) {
 
 export default function NetMap() {
   const phone = usePhone();
-  const S = useStore(), svgRef = useRef(null), wrapRef = useRef(null), networkRef = useRef(null), controlsRef = useRef(null);
+  const S = useMapStore(), svgRef = useRef(null), wrapRef = useRef(null), networkRef = useRef(null), controlsRef = useRef(null);
   const [mouse, setMouse] = useState(null);
   const [size, setSize] = useState({width: W, height: H, inset: 48});
   const [tf, setTf] = useState({k: 1, x: 0, y: 0});
@@ -428,11 +382,17 @@ export default function NetMap() {
   }, [ok, S.mode]);
 
   const labelScale = Math.min(2.8, Math.max(1, 1 / tf.k));
-  const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
-  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale), [G, labelScale]);
+  // Keep a single reference to the last complete layout until pointerup.
+  const resting = useRef(null);
+  const fixed = S.dragging && resting.current?.spec === S.spec && resting.current.scale === labelScale ? resting.current : null;
+  const G = useGeometry(S, fixed), loadKey = `${S.name}|${S.labValue}`;
+  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed), [G, labelScale, fixed]);
+  useLayoutEffect(() => {
+    if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags};
+  }, [S.dragging, S.spec, labelScale, G, tags]);
   // Fit measures the drawing as it is, and labels grow as the drawing shrinks: measure again until the two agree.
   useLayoutEffect(() => {
-    if (!ok || manualView.current) return;
+    if (!ok || S.dragging || manualView.current) return;
     const next = fitView(networkRef.current, size);
     if (next.k < tf.k - .005) setTf(next);
   }, [labelScale, tags]);
@@ -528,7 +488,20 @@ export default function NetMap() {
     const svg = svgRef.current, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const q = pt.matrixTransform(vp.getScreenCTM().inverse()); setMouse({x: q.x, y: q.y});
   };
-  const current = S.mode === "sim" && S.sim.steps[S.step];
+  const step = S.sim.steps[S.step], current = S.mode === "sim" && step;
+  // Pass just the visible state to each memoized SVG element. A new clock snapshot
+  // rarely changes more than a few lights or the highlighted packet path.
+  const links = G.map((g, i) => {
+    if (!g) return null;
+    const cut = S.cut.has(i), {up, admin, reason} = linkState(linkView(S, i));
+    return {cut, admin: !!admin, fault: !up && !cut && !admin, reason};
+  });
+  const port = (g, i, side) => {
+    const end = g.info[side], {admin, cut, fault} = links[i];
+    const isSwitch = S.spec.nodes.find(n => n.name === end.node)?.kind === "switch";
+    const st = admin ? "admin" : cut ? "down" : fault ? "fault" : isSwitch ? portState(S, end.node, end.iface) : "forwarding";
+    return <PortEnd {...links[i]} g={g} end={end} side={side} labelScale={labelScale} tag={tags[i][side]} st={st} isSwitch={isSwitch} />;
+  };
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
@@ -541,9 +514,13 @@ export default function NetMap() {
           <Walls />
           <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
-            {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
-          <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd labelScale={labelScale} S={S} g={G[i]} tag={tags[i].a} end={G[i].info.a} side="a" /><PortEnd labelScale={labelScale} S={S} g={G[i]} tag={tags[i].b} end={G[i].info.b} side="b" /></g> : null)}</g>
-          <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n => <Device labelScale={labelScale} key={n.name} S={S} n={n} />)}</g>
+            {S.spec.links.map((l, i) => G[i] ? <Cable key={i} {...links[i]} tool={S.tool} g={G[i]} l={l} i={i}
+              flight={flight.has(i)} active={step?.link === i} selected={S.selCable?.kind === "link" && S.selCable.i === i} /> : null)}</g>
+          <g className="ports">{G.map((g, i) => g && <g key={i}>{port(g, i, "a")}{port(g, i, "b")}</g>)}</g>
+          <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n =>
+            <Device labelScale={labelScale} key={n.name} n={n} p={S.pos[n.name]} tool={S.tool}
+              selected={S.selected === n.name} pending={S.pending?.node === n.name} busy={step?.to === n.name}
+              dead={!!currentState(S)?.[n.name]?.unpowered} />)}</g>
         </g>
         <PacketLayer S={S} G={G} />
         {S.tool === "cable" && <RubberBand S={S} mouse={mouse} />}

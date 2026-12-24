@@ -105,7 +105,28 @@ const regimeOf = rho => rho < TOL ? "TREE" : Math.abs(rho - 1) < TOL ? "CIRCULAT
  * devicesReached, hostsReached (non-switch devices), edges}.
  */
 export function stormAnalysis(net, opts = {}) {
-  const edges = stormEdges(net, opts), adj = nbAdjacency(edges);
+  return analyzeStormEdges(net, stormEdges(net, opts));
+}
+
+/** A live view can reuse the expensive spectral calculation when its entire input is unchanged.
+ * Read the forwarding ports afresh, including STP and channel membership, on every call.
+ * The returned result is shared and must be treated as read-only. */
+export function liveStormAnalysis() {
+  let previous, result;
+  return net => {
+    const edges = stormEdges(net);
+    // Device kinds also determine which reached devices count as hosts.
+    const key = JSON.stringify([edges, Array.from(net.nodes.values(), n => [n.name, n.kind])]);
+    if (key !== previous) {
+      result = analyzeStormEdges(net, edges);
+      previous = key;
+    }
+    return result;
+  };
+}
+
+function analyzeStormEdges(net, edges) {
+  const adj = nbAdjacency(edges);
   const loops = sccs(adj).filter(c => c.length > 1 || adj[c[0]].includes(c[0]));
   const radius = weight => loops.reduce((m, c) => Math.max(m, compRadius(c, adj, weight)), 0);
   const rho = radius(() => 1);

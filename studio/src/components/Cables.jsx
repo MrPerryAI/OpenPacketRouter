@@ -1,6 +1,6 @@
 // Cabling UI: the cable palette, the port picker (a popover at the device), the serial DCE question, and the cable info card.
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {useStore, chooseCable, pickPort, closePicker, confirmSerial, toggleCut, setCableDelay, setCableDetails, changeCable, deleteLink, deleteConsole, clearCable} from "../store.js";
+import {useStore, useMapStore, chooseCable, pickPort, closePicker, confirmSerial, toggleCut, setCableDelay, setCableDetails, changeCable, deleteLink, deleteConsole, clearCable} from "../store.js";
 import {CABLES, LINK_CABLES, cableInfo, portChoices, linkView, linkState, cableName, linkMedia, linkFacts, mediaOf, mediaProblem, kindWord, splitRef} from "../cables.js";
 import {modelOf} from "../../../engine/src/models.js";
 import {CATEGORIES, CONNECTORS, speedText} from "../../../engine/src/cable.js";
@@ -132,7 +132,7 @@ function CableDetails({i, l, media}) {
 
 /** The info card for the selected cable: ends, type, delay, state (and why if it is down), and the explicit actions. */
 export function CableCard({tf, wrap}) {
-  const S = useStore(), sel = S.selCable, ref = useRef(null), [pos, setPos] = useState({left: 12, top: 12}), [menu, setMenu] = useState(false), [more, setMore] = useState(false);
+  const S = useMapStore(), sel = S.selCable, ref = useRef(null), [pos, setPos] = useState({left: 12, top: 12}), [menu, setMenu] = useState(false), [more, setMore] = useState(false);
   useEffect(() => { setMenu(false); setMore(false); }, [sel && sel.i, sel && sel.kind]);
   useLayoutEffect(() => {   // sits next to the middle of the cable, inside the map
     if (!sel || !wrap.current || !ref.current) return;

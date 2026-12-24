@@ -39,6 +39,9 @@ let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: ne
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
+// Pointer previews change only map positions. Keep the previous snapshot for
+// other panels until the next normal update (including release or a clock tick).
+let panelState = state;
 const listeners = new Set();
 export const getState = () => state;
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
@@ -53,9 +56,14 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 export function set(patch) {
   // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
   if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
-  state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
+  state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec);
+  if (!patch.dragging) panelState = state;
+  for (const l of [...listeners]) l();
+}
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
-export const useStore = () => useSyncExternalStore(subscribe, getState);
+const getPanelState = () => panelState;
+export const useStore = () => useSyncExternalStore(subscribe, getPanelState);
+export const useMapStore = () => useSyncExternalStore(subscribe, getState);
 const touch = () => set({tick: state.tick + 1});
 const node = name => state.spec && state.spec.nodes.find(n => n.name === name);
 
@@ -410,7 +418,7 @@ function savedLayout(spec) {
 function rememberLayout() {
   try { localStorage.setItem(layoutKey(state.spec), JSON.stringify(state.pos)); } catch { /* ignore */ }
 }
-export function saveLayout() { rememberLayout(); autosave(); }
+export function saveLayout() { if (state.dragging) set({dragging: false}); rememberLayout(); autosave(); }
 
 // ---------------------------------------------------------------- share link: the network and its actions in the URL hash (no server)
 
@@ -896,7 +904,7 @@ export function pasteDevice() {
 
 export function moveNode(name, p, save = true) {
   const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
-  set({pos: {...state.pos, [name]: p, ...Object.fromEntries(parts.map(x => [x, p]))}});
+  set({dragging: !save, pos: {...state.pos, [name]: p, ...Object.fromEntries(parts.map(x => [x, p]))}});
   live.setLayout(radioLayout(state.pos));
   if (save) saveLayout();
 }
