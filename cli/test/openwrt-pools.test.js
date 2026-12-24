@@ -63,3 +63,16 @@ test("a second pool on the same subnet is never used by the server and is not ex
 test("pool .1-.254 with .1-.10 and .100-.110 excluded", () => {
   assert.deepEqual(render({range: r(1, 254)}, [r(1, 10), r(100, 110)], "10.0.0.1/24").ranges, [[11, 89], [111, 144]]);
 });
+
+test("a pool that runs past its subnet is not served, so the next pool is the one exported", () => {
+  const x = render({range: ["10.0.0.200", "10.0.1.20"], mask: "255.255.255.0", pools: [{range: r(10, 20)}]});
+  assert.deepEqual(x.ranges, [[10, 11]]);
+  assert.ok(x.notes.includes("DHCP pools with no interface on their subnet"), x.notes.join());
+});
+test("every pool that is left out is named", () => {
+  assert.deepEqual(render({range: r(10, 20)}).notes.filter(n => /DHCP/.test(n)), []);
+  assert.deepEqual(render({range: r(10, 20), pools: [{range: ["10.9.0.10", "10.9.0.20"]}]}).notes.filter(n => /DHCP/.test(n)), ["DHCP pools with no interface on their subnet"]);
+  const second = render({range: r(10, 20), pools: [{range: r(30, 40)}]}, [r(35, 36)]);
+  assert.deepEqual(second.ranges, [[10, 11]]);
+  assert.deepEqual(second.notes.filter(n => /DHCP/.test(n)), ["more than one DHCP pool on a subnet"]);
+});

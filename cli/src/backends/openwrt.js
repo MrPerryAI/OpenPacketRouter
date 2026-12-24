@@ -13,19 +13,21 @@ const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
 
 const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
 
-/** The DHCP pools served on a local subnet: {pool, host (its interface), base (the subnet's address as a number), free (the ranges to hand out)}.
- *  A pool is bound to the interface whose subnet holds its range; the server only ever uses the first pool of a subnet; a pool for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out,
- *  and are cut out too: OpenWrt moves a range that starts on one up by one address and keeps its length, past the end. */
-function localPools(model, ports) {
+/** The DHCP pools: {pool, host (its interface, if it has one), base (the subnet's address as a number), spare (another pool of its subnet comes first),
+ *  free (the ranges to export; none for a pool that is not served here)}.
+ *  A pool is bound to the interface whose subnet holds its whole range; the server only ever uses the first pool of a subnet; a pool
+ *  for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out, and are cut out too: OpenWrt moves a range that starts on one up by one address and keeps its length, past the end. */
+function dhcpPools(model, ports) {
   const service = M.services(model), excluded = service.dhcpExcluded || [], out = [];
   const addresses = ports.flatMap(p => M.addressesOf(M.iface(model, p, false) || {}).map(a => [a.ip, a.ip]));
   for (const pool of Object.values(service["dhcp-server"]?.pools || {})) {
     if (!pool.range) continue;
     const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
-      const sh = 32 - a.prefixLength; return Math.floor(toNum(a.ip) / 2 ** sh) === Math.floor(toNum(pool.range[0]) / 2 ** sh); });
-    if (!host || out.some(x => x.host === host)) continue;
+      const net = ip => Math.floor(toNum(ip) / 2 ** (32 - a.prefixLength)); return pool.range.every(ip => net(ip) === net(a.ip)); });
+    if (!host) { out.push({pool, free: []}); continue; }
+    const spare = out.some(x => x.host === host);
     const a = M.addressesOf(M.iface(model, host, false))[0], base = Math.floor(toNum(a.ip) / 2 ** (32 - a.prefixLength)) * 2 ** (32 - a.prefixLength);
-    out.push({pool, host, base, free: dhcp.dhcpFreeRanges(pool.range, [...excluded, ...addresses])});
+    out.push({pool, host, base, spare, free: spare ? [] : dhcp.dhcpFreeRanges(pool.range, [...excluded, ...addresses])});
   }
   return out;
 }
@@ -94,7 +96,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   // many addresses. A section holds one unbroken range, so a pool with excluded addresses is one section per range left. dnsmasq's init script
   // makes a dhcp-range of each and tags it with the interface name; the options go by that tag, and each section repeats them.
   let np = 0;
-  for (const {pool: pl, host, base, free} of localPools(model, ports)) {
+  for (const {pool: pl, host, base, free} of dhcpPools(model, ports)) {
     for (const [first, last] of free) {
       const n = `pool${np++}`;
       out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(host)}'`, `set dhcp.${n}.start='${toNum(first) - base}'`,
@@ -216,11 +218,14 @@ const SKIPPED = [
 
 export function uciNotRendered(model, opts) {
   const found = new Map();
-  // a pool with exclusions that is not exported: it has no address left, or no interface on its subnet
-  const service = M.services(model), local = localPools(model, opts?.ports ?? Object.keys(M.interfaces(model)));
-  const touched = pool => pool.range && (service.dhcpExcluded || []).some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]));
-  if (Object.values(service["dhcp-server"]?.pools || {}).some(pool => touched(pool) && !local.some(x => x.pool === pool && x.free.length)))
-    found.set("DHCP pools with address exclusions", "render them with --render linux");
+  // every DHCP pool that is not exported, and why
+  const excluded = M.services(model).dhcpExcluded || [];
+  for (const {pool, spare, free} of dhcpPools(model, opts?.ports ?? Object.keys(M.interfaces(model)))) {
+    if (free.length) continue;
+    if (spare) found.set("more than one DHCP pool on a subnet", "only the first pool of a subnet hands out addresses");
+    else if (excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))) found.set("DHCP pools with address exclusions", "render them with --render linux");
+    else found.set("DHCP pools with no interface on their subnet", "render them with --render linux");
+  }
   for (const raw of portLines(model, opts)) {
     const line = raw.trim();
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);

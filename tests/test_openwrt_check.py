@@ -123,3 +123,10 @@ def test_a_router_advertisement_section_adds_no_pool_and_keeps_the_ports_own():
     assert advertising(ignore="1")                        # OpenWrt then serves no DHCPv4 on the port at all
     assert advertising()                                  # OpenWrt then adds its default range, .100 to .249
     assert advertising(own_pool=False)
+
+
+def test_a_pool_that_runs_past_its_subnet_is_not_served_so_the_next_one_is_expected():
+    dhcp = {"range": ["10.0.0.200", "10.0.1.20"], "pools": [{"range": ["10.0.0.10", "10.0.0.20"]}]}
+    assert served(pool(10, 11), **dhcp) == []
+    assert served(pool(200, 77), **dhcp)
+    assert served(**dhcp)

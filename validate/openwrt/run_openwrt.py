@@ -84,7 +84,7 @@ def check_pools(node, secs):
     for q in [d, *d.get("pools", [])]:
         if not q.get("range"): continue
         lo, hi = q["range"]
-        name, net = next(((n, i.network) for n, i in ifaces if ipaddress.ip_address(lo) in i.network), (None, None))
+        name, net = next(((n, i.network) for n, i in ifaces if ipaddress.ip_address(lo) in i.network and ipaddress.ip_address(hi) in i.network), (None, None))
         if net is None or name in served: continue      # a remote subnet (relay) has no local section; a subnet's later pools are never used
         served.add(name)
         free = remaining(lo, hi, taken)
