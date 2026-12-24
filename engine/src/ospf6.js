@@ -23,7 +23,7 @@ import {ipToInt} from "./addr.js";
 // IDs, authentication trailers, LSA aging out of the database (only the 30 minute refresh of our own LSAs), checksums, multi-packet
 // LSUs, virtual links, ECMP forwarding.
 
-import {lsaHeader, copyHeader} from "./wire-routing.js";
+import {lsaHeader, copyHeader, newerChecksum} from "./wire-routing.js";
 import {intToIp6, ip6ToInt, parseCidr6, maskOf6} from "./addr6.js";
 
 export const OSPF6_ALL_SPF = "ff02::5", OSPF6_ALL_SPF_MAC = "33:33:00:00:00:05";
@@ -31,7 +31,7 @@ export const OSPF6_ALL_DR = "ff02::6", OSPF6_ALL_DR_MAC = "33:33:00:00:00:06";
 export const OSPF6_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
 const T_ROUTER = 0x2001, T_NETWORK = 0x2002, T_LINK = 0x0008, T_INP = 0x2009;
 const OPTIONS = 0x13;                                       // V6, E, R
-const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MAXAGE_KEEP = 60, REFRESH = 1800, INITIAL_SEQ = 0x80000001, MAX_DD_HEADERS = 80;
+const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, ACK_DELAY = 3, MAXAGE_KEEP = 60, REFRESH = 1800, INITIAL_SEQ = 0x80000001, MAX_DD_HEADERS = 80;
 const SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, LS_INFINITY = 0xffff;
 const START_GAP = 0.03;                                    // ospf6d is started on one router after another (validate/ospf6 does it in node order)
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
@@ -362,11 +362,12 @@ export class Ospf6 {
       if (rMax && !mine && ![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading"))) { this._ack(i, n, rl); continue; }
       const c = mine ? this._cmp(rl, this._hdr(mine)) : 1;
       if (c > 0) {
+        if (mine && this.net.time - mine.t0 < MIN_LS_ARRIVAL) continue;   // MinLSArrival (13, 5a): too soon after the last copy, not acknowledged, so it is sent again
         for (const x of this.ifs.values()) for (const m of x.nbrs.values()) m.rxmt.delete(k);
         const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) n.reqList.delete(k);
         const self = rl.adv === this.rid;
         const inst = this._install({...rl, iface: rl.type === T_LINK ? i.name : null}, false);
-        const back = this._flood(inst, n);
+        const back = !self && this._flood(inst, n);   // one of ours that came back is not passed on: the new instance must not arrive too soon after it
         this.log("ospf6-lsa", `${this._name(rl)} from ${n.rid}: ${mine ? "newer, seq " + rl.seq.toString(16) : "new"}`);
         if (!back && !(i.state === "Backup" && n.rid !== i.dr)) this._delayAck(i, rl);
         if (self) this._fightBack(inst);
@@ -380,8 +381,12 @@ export class Ospf6 {
         if (!(mine.maxAge && mine.seq === 0xffffffff)) this._sendLsu(i, this._to(i, n), [mine]);
       }
     }
-    if (n.state === "Loading" && n.reqList.size === 0) { n.tDD = this._off(n.tDD); this.log("ospf6-nbr", `${n.rid}: everything requested has arrived`); this._setState(n, "Full"); }
+    this._checkLoading(n);
     this._gcMaxAge();
+  }
+  _checkLoading(n) {
+    if (n.state !== "Loading" || n.reqList.size) return;
+    n.tDD = this._off(n.tDD); this.log("ospf6-nbr", `${n.rid}: everything requested has arrived`); this._setState(n, "Full");
   }
   /** Flood lsa out of the interfaces its scope reaches. Returns true when it went back out the interface it arrived on. */
   _flood(lsa, from) {
@@ -393,7 +398,7 @@ export class Ospf6 {
         if (ST[n.state] < ST.Exchange) continue;
         if (n.state === "Exchange" || n.state === "Loading") {
           const req = n.reqList.get(k);
-          if (req) { const c = this._cmp(lsa, req); if (c < 0) continue; n.reqList.delete(k); if (c === 0) continue; }
+          if (req) { const c = this._cmp(lsa, req); if (c < 0) continue; n.reqList.delete(k); this._after(0, () => this._checkLoading(n)); if (c === 0) continue; }   // it came from another neighbor
         }
         if (from && n === from) continue;
         n.rxmt.set(k, lsa); added = true; this._armRxmt(i, n);
@@ -419,7 +424,7 @@ export class Ospf6 {
   _ack(i, n, l) { this._send(i, this._to(i, n), {type: "ack", headers: [this._hdr(l)]}, 16 + 20); }
   _delayAck(i, l) {
     i.acks.push(this._hdr(l));
-    if (!i.tAck) i.tAck = this._after(1, () => {
+    if (!i.tAck) i.tAck = this._after(ACK_DELAY, () => {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
       this._send(i, i.state === "DR" || i.state === "Backup" ? OSPF6_ALL_SPF : OSPF6_ALL_DR, {type: "ack", headers: hs}, 16 + 20 * hs.length);
@@ -452,6 +457,7 @@ export class Ospf6 {
   }
   _cmp(a, b) {
     if (a.seq !== b.seq) return a.seq > b.seq ? 1 : -1;
+    const sum = newerChecksum(3, a, b); if (sum) return sum;
     const aa = a.age ?? this._age(a), ba = b.age ?? this._age(b);
     const am = aa >= MAX_AGE, bm = ba >= MAX_AGE;
     if (am !== bm) return am ? 1 : -1;
