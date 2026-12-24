@@ -5,7 +5,7 @@
 ! ===== SW1 (switch) =====
 hostname SW1
 !
-interface Po1
+interface Port-channel1
 !
 interface p1
 !
@@ -25,7 +25,7 @@ end
 ! ===== SW2 (switch) =====
 hostname SW2
 !
-interface Po1
+interface Port-channel1
  lacp rate fast
 !
 interface p1

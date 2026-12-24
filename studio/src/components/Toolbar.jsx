@@ -42,7 +42,7 @@ function ExportMenu() {
     e.stopPropagation();
     close();
   }}>
-    <summary className="file" ref={summary}>Network and actions files</summary>
+    <summary className="file" ref={summary}>Files</summary>
     <div className="export-files">
       <button id="saveMap" onClick={() => { close(); saveMap(); }}>Save map as picture (SVG)</button>
       <button id="printMap" onClick={() => { close(); printMap(); }}>Print map</button>
