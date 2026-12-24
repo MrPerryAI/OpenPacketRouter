@@ -46,7 +46,7 @@ node cli/bin/opr-cli.mjs examples/ensa-17-loopbacks/spec.json DEVICE
 
 1. **Connect both routers.** Set the transit addresses and bring up both Gigabit ports. Leave SW at its defaults.
 2. **Create a loopback.** On EDGE enter `interface loopback 0` and assign the address in the plan. Check its state with `show ip interface brief`.
-3. **Advertise the addresses.** Start OSPF on both routers in area 0. Include the transit network and the loopback. Compare the mask on EDGE with the learned prefix on CORE.
+3. **Advertise the addresses.** Start OSPF on both routers in area 0. Include the transit network and the loopback. OSPF needs about a minute. Then compare the mask on EDGE with the learned prefix on CORE: a /32, called a host route, is a route to one address.
 
 ## Check your work
 
@@ -80,4 +80,4 @@ You should see: CORE reaches Loopback0.
 
 ## Go further
 
-- Set `ip ospf network point-to-point` on Loopback0 and check the learned mask again.
+- Set `ip ospf network point-to-point` on Loopback0 and check the learned mask again. CORE now learns a /24, so Check my work shows the host route step as not done.

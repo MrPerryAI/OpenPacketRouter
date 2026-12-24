@@ -7,6 +7,8 @@ import {ROOT, loadDefs, freshBackend, applyAnswer, runChecks} from "../../tools/
 
 const defs = await loadDefs();
 const lab = id => defs.find(d => d.id === id);
+const {createSession} = await import("../src/session.js");
+const createSessionOn = (id, device) => createSession(freshBackend(lab(id)), device, {mode: "config"});
 const taskText = (id, n) => lab(id).tasks[n - 1].text;
 
 test("srwe-16: the tasks name the DHCP pools and the access port command the checks look for", () => {
@@ -42,11 +44,10 @@ test("srwe-21: students turn IPv6 routing on themselves", () => {
   assert.ok(text.includes("`ipv6 unicast-routing`"));
   assert.doesNotMatch(text, /on by default/);
   assert.match(text, /Cisco router has it off/);
-  assert.match(lab("srwe-21-dhcpv6").answer.R1, /ipv6 unicast-routing/);
-  assert.match(lab("srwe-21-dhcpv6").answer.R2, /ipv6 unicast-routing/);
+  // the line the task asks for is taken, though this simulator needs no answer to it
+  const s = createSessionOn("srwe-21-dhcpv6", "R1");
+  assert.equal(s.exec("ipv6 unicast-routing").output, "");
 });
-
-const {createSession} = await import("../src/session.js");
 
 function standardConsole() {
   const def = lab("ensa-03-standard-acl"), backend = freshBackend(def), s = createSession(backend, "R1", {mode: "config"});
@@ -147,4 +148,36 @@ test("a blocked connection is described in words, and the engine's result is unc
   assert.match(out, /connection failed: no route to the host, or a filter blocked it\./);
   assert.doesNotMatch(out, /os error/);
   for (const n of [13, 90, 101, 113, 999]) assert.doesNotMatch(describeResult(action, {ok: false, error: `os error ${n}`}), /os error/);
+});
+
+const {inlineCode} = await import("../../studio/src/inline-code.js");
+
+test("hints show commands as code, not between backticks", () => {
+  assert.deepEqual(inlineCode("Use `switchport mode trunk` on each port."), ["Use ", {code: "switchport mode trunk"}, " on each port."]);
+  assert.deepEqual(inlineCode("A lone ` stays."), ["A lone ` stays."]);
+  assert.match(fs.readFileSync(path.join(ROOT, "studio/src/components/Checks.jsx"), "utf8"), /inlineCode\(r\.hint\)/);
+});
+
+test("`?` lists each placeholder once", () => {
+  const acl = standardConsole();
+  acl.out("ip access-list L");
+  const wlc = createSession(freshBackend(lab("srwe-16-wlc-wlans")), "WLC1", {mode: "config"});
+  for (const [s, line, placeholder] of [[acl.s, "?", "<1-2147483647>"], [wlc, "wlan ?", "<1-16>"]])
+    assert.equal(s.exec(line).output.split("\n").filter(l => l.trim().startsWith(placeholder)).length, 1, line);
+});
+
+test("the guides say how long to wait and what the go-further step shows", () => {
+  assert.match(JSON.stringify(lab("ensa-17-loopbacks").tasks), /about a minute/);
+  assert.match(JSON.stringify(lab("ensa-17-loopbacks").tasks), /a route to one address/);
+  assert.match(lab("ensa-17-loopbacks").further[0], /not done/);
+  assert.match(lab("srwe-09-cdp-lldp").troubleshooting[0], /up to a minute/);
+  assert.match(lab("srwe-09-cdp-lldp").further[0], /keeps SW1/);
+});
+
+test("show ip dhcp snooping says nothing about how the simulator is built", () => {
+  const def = lab("net-07-rogue-dhcp-and-arp"), backend = freshBackend(def), {sessions} = applyAnswer(def, backend);
+  const s = sessions.SW1; s.exec("enable");
+  const out = s.exec("show ip dhcp snooping").output;
+  assert.match(out, /Insertion of option 82 is disabled/);
+  assert.doesNotMatch(out, /teaching model/);
 });

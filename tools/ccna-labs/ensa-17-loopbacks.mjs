@@ -16,7 +16,7 @@ export default {
   tasks: [
     {title:"Connect both routers",text:"Set the transit addresses and bring up both Gigabit ports. Leave SW at its defaults."},
     {title:"Create a loopback",text:"On EDGE enter `interface loopback 0` and assign the address in the plan. Check its state with `show ip interface brief`."},
-    {title:"Advertise the addresses",text:"Start OSPF on both routers in area 0. Include the transit network and the loopback. Compare the mask on EDGE with the learned prefix on CORE."},
+    {title:"Advertise the addresses",text:"Start OSPF on both routers in area 0. Include the transit network and the loopback. OSPF needs about a minute. Then compare the mask on EDGE with the learned prefix on CORE: a /32, called a host route, is a route to one address."},
   ],
   answer: {
     EDGE: `interface g0/0/0
@@ -43,5 +43,5 @@ router ospf
     ping("CORE","192.0.2.7","CORE reaches Loopback0."),
   ],
   troubleshooting:["If CORE learns no route, check that both transit ports are in area 0."],
-  further:["Set `ip ospf network point-to-point` on Loopback0 and check the learned mask again."],
+  further:["Set `ip ospf network point-to-point` on Loopback0 and check the learned mask again. CORE now learns a /24, so Check my work shows the host route step as not done."],
 };

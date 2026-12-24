@@ -101,9 +101,11 @@ export function nextChoices(table, mode, cmds, words, ctx) {
     const t = c.tokens[words.length];
     if (t.lit) { if (!rows.has(t.lit)) rows.set(t.lit, {word: t.lit, help: words.length === 0 ? table.helpFor(mode, t.lit) : c.help[t.lit] || table.helpFor(mode, t.lit)}); }
     else if (t.type.complete) for (const p of t.type.complete(ctx)) rows.set(p, rows.get(p) || {word: p, help: c.help[t.arg] || t.type.help, arg: true});
-    else { const k = `${t.type.hint}|${c.help[t.arg] || t.type.help}`; if (!rows.has(k)) rows.set(k, {word: t.type.hint, help: c.help[t.arg] || t.type.help, arg: true}); }
+    else { const k = `${t.type.hint}|${c.help[t.arg] || t.type.help}`; if (!rows.has(k)) rows.set(k, {word: t.type.hint, help: c.help[t.arg] || t.type.help, arg: true, general: !c.help[t.arg]}); }
   }
-  const list = [...rows.values()];
+  // a command with no help of its own for a placeholder does not list it a second time beside one that has
+  const specific = new Set([...rows.values()].filter(x => x.arg && !x.general).map(x => x.word));
+  const list = [...rows.values()].filter(x => !(x.general && specific.has(x.word))).map(({general, ...x}) => x);
   list.sort((a, b) => a.word === "<cr>" ? 1 : b.word === "<cr>" ? -1 : a.word.localeCompare(b.word));
   return {choices: list};
 }
