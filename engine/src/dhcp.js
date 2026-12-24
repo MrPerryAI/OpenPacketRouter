@@ -495,20 +495,25 @@ export function dhcpRenew(net, src, {iface, timeout = 3} = {}) {
   if (!i || !i.dhcp) return {ok: false, error: "no interface in DHCP mode"};
   const c = node.dhcpClients?.get(i.name);
   if (!c || !i.dhcpLease || c.state === "released") return dhcp(net, src, {iface: i.name, tries: 3, interval: 1});
-  const before = i.dhcpLease.bound;
-  c.state = "renewing"; c.mark("renewing"); c.renew();
+  const before = i.dhcpLease.bound, was = c.state;
+  if (was !== "rebinding") { c.state = "renewing"; c.mark("renewing"); c.renew(); }   // past T2 it is already asking every server
   const done = () => c.state === "bound" && i.dhcpLease && i.dhcpLease.bound > before;
   net.run(net.time + timeout, done);
   if (done()) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease, renewed: true};
-  if (c.state === "renewing" && i.dhcpLease) {
-    // Unanswered: the server may be gone or have a new address, so ask any server. The lease is kept until one offers.
-    const {tries, interval, persistent} = c;
-    Object.assign(c, {tries: 3, interval: 1, persistent: false});
-    c.start();
-    net.run(net.time + 5, () => c.res || c.state === "failed");
-    Object.assign(c, {tries, interval});
-    if (c.res) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease};
-    c.gen++; c.persistent = persistent; c.state = "bound"; c.mark("bound");
+  if (i.dhcpLease && ["renewing", "rebinding"].includes(c.state)) {
+    if (c.state === "renewing" && was === "bound" && !(net.time >= i.dhcpLease.t1)) { c.state = was; c.mark(was); }
+    // Unanswered: the server may be gone or have a new address, so a second client asks any server. The first one keeps the
+    // lease and its timers, and stands down only if the second is given an address.
+    const map = node.dhcpClients, probe = new Client(node, i, {tries: 3, interval: 1});
+    map.set(i.name, probe);
+    probe.start();
+    net.run(net.time + 5, () => probe.res || probe.state === "failed");
+    if (probe.res) {
+      c.gen++; c.leaseGen++;
+      Object.assign(probe, {tries: c.tries, interval: c.interval});
+      return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease};
+    }
+    probe.gen++; map.set(i.name, c);
   }
   return {ok: false, error: "no answer from the DHCP server", iface: i.name};
 }

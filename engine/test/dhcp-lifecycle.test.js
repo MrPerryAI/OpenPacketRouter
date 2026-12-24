@@ -183,3 +183,42 @@ test("renew: when the leasing server has moved, the client asks again; with no s
   assert.equal(r.server, "10.0.0.2");
   assert.equal(dhcpClientInfo(moved.node("PC1"))[0].state, "bound");
 });
+
+test("renew: an unanswered renew leaves the lease and its renew, rebind and expiry times as they were", () => {
+  const events = net => net.trace.filter(e => e.node === "PC1" && /^(renewing|rebinding)|lease expired/.test(e.detail)).map(e => `${Math.round(e.t)} ${e.detail}`);
+  for (const at of [100, 400, 560]) {   // bound, renewing (past T1) and rebinding (past T2) of a 600 s lease
+    const [asked, left] = [live(lan({lease: 600})), live(lan({lease: 600}))];
+    for (const net of [asked, left]) { net.setLink("SRV:eth0", false); net.run(at); }
+    const before = dhcpClientInfo(asked.node("PC1"))[0];
+    assert.equal(ACTIONS.dhcpRenew.run(asked, {src: "PC1"}).ok, false);
+    assert.equal(dhcpClientInfo(asked.node("PC1"))[0].ip, before.ip);
+    if (at !== 100) assert.equal(dhcpClientInfo(asked.node("PC1"))[0].state, before.state, `state at ${at}`);
+    for (const net of [asked, left]) net.run(590);
+    const kinds = net => new Set(events(net).map(e => e.replace(/^\d+ /, "").split(" ")[0]));
+    assert.deepEqual(kinds(asked), kinds(left), `at ${at}`);
+    const last = net => events(net).filter(e => e.includes("rebinding")).length;
+    assert.ok(last(asked) >= last(left), `at ${at}: rebinding goes on`);
+    // the server is back before the lease ends: the client keeps its address by itself
+    asked.setLink("SRV:eth0", true);
+    asked.run(603);
+    assert.equal(dhcpClientInfo(asked.node("PC1"))[0].ip, before.ip);
+    for (const net of [left]) { net.run(700); assert.equal(net.node("PC1").ifaces.eth0.ip, undefined, "expires"); }
+  }
+});
+
+test("renew: a new address from another server replaces the old one, its route and its timers", () => {
+  const spec = lan({lease: 600});
+  spec.nodes.push({name: "SRV2", kind: "server", ifaces: {eth0: "10.0.0.3/24"}, services: {dhcp: {range: ["10.0.0.150", "10.0.0.160"], lease: 600, router: "10.0.0.3"}}});
+  spec.links.push(["SRV2:eth0", "SW:p4"]);
+  const net = loadSpec(spec);
+  net.setLink("SRV2:eth0", false); net.run(5);
+  const pc = net.node("PC1"), old = pc.ifaces.eth0.ip;
+  net.setLink("SRV:eth0", false); net.setLink("SRV2:eth0", true); net.run(40);
+  const r = ACTIONS.dhcpRenew.run(net, {src: "PC1"});
+  assert.equal(r.ok, true);
+  assert.notEqual(r.ip, old);
+  assert.equal(pc.ifaces.eth0.ip, r.ip);
+  assert.deepEqual(pc.routes.filter(x => x.dhcp === "eth0").map(x => x.via), ["10.0.0.3"]);
+  net.run(net.time + 250);
+  assert.equal(pc.ifaces.eth0.ip, r.ip, "the old lease's timers do not take the new address away");
+});
