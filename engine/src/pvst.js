@@ -15,7 +15,13 @@
 //     single-instance bridge understands: that is how a PVST+ switch meets a classic one (the classic tree is the native-VLAN tree). Every other
 //     VLAN on a trunk sends a PVST BPDU to the Cisco multicast 01:00:0c:cc:cc:cd, tagged with the VLAN. A bridge not running per-VLAN spanning tree
 //     floods those like any multicast, so the VLAN's tree crosses it transparently. An IEEE BPDU arriving on a port belongs to the instance of that
-//     port's untagged (native) VLAN. (Simplification: real PVST+ also sends a second, SSTP, copy for VLAN 1; not modeled.)
+//     port's untagged (native) VLAN. Each PVST (SSTP) BPDU says which VLAN sent it (`sstp`).
+//   - That is the short form used between per-VLAN switches. A trunk to a switch that does not run per-VLAN spanning tree speaks as real PVST+
+//     does, because there the difference shows: the IEEE BPDU is VLAN 1's tree whatever the native VLAN, and every VLAN, the native one and VLAN 1
+//     included, also sends an SSTP BPDU (untagged in the native VLAN). VLAN 1's SSTP BPDU is only checked, never fed to a tree. What comes back
+//     through such a switch is checked as a Catalyst checks it: an SSTP BPDU on an access port makes the port type-inconsistent, and one whose
+//     VLAN is not the VLAN it arrived in (native VLANs that differ) PVID-inconsistent. The port is blocked in those VLANs until such BPDUs stop for
+//     max age. (Not modeled: these checks between two directly cabled per-VLAN switches.)
 //   - PortFast (`edge`): the port goes straight to forwarding. BPDU guard puts a port that hears any BPDU into err-disable (cause bpduguard).
 //     `bpduGuardDefault` guards every PortFast port (`spanning-tree portfast bpduguard default`); root guard is per port.
 
@@ -39,8 +45,12 @@ class VlanView {
   syncSvis() { this.sw.syncSvis(); }
   errdisable(port, cause) { this.sw.errdisable(port, cause); }
   send(name, frame) {
-    const untagged = !this.sw.vlans || this.sw.vcfg(name).untagged.has(this.vid);
-    this.sw.send(name, untagged ? frame : {...frame, dst: PVST_MAC, vlan: this.vid});
+    const c = this.sw.vlans && this.sw.vcfg(name), tagged = !!c && !c.untagged.has(this.vid);
+    if (c && !c.access && this.owner.relayed(name)) {
+      if (this.vid === 1) this.sw.send(name, frame);
+      return this.sw.send(name, {...frame, dst: PVST_MAC, sstp: this.vid, ...(tagged ? {vlan: this.vid} : {})});
+    }
+    this.sw.send(name, tagged ? {...frame, dst: PVST_MAC, vlan: this.vid} : frame);
   }
 }
 
@@ -66,6 +76,7 @@ export class Pvst {
   constructor(sw, opts = {}) {
     this.sw = sw; this.net = sw.net; this.opts = opts; this.mac = opts.mac; this.mode = opts.mode; this.rapid = opts.mode === "rapid-pvst";
     this.perVlan = true; this.started = false; this.inst = new Map();
+    this.bad = new Map();   // "port|vid" -> {kind: "type"|"pvid"}: ports blocked because a flooded SSTP BPDU showed the cabling is wrong
     this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {}; this.edgeOf = {...(opts.edge || {})};
   }
   /** The VLANs that get an instance: every VLAN some port carries (a switch without VLAN configuration has only VLAN 1). */
@@ -90,7 +101,10 @@ export class Pvst {
       inst.vid = vid; this.inst.set(vid, inst); inst.start();
     }
   }
-  linkChange(name, up) { for (const i of this.inst.values()) i.linkChange(name, up); }
+  linkChange(name, up) {
+    if (!up) for (const [key, x] of this.bad) if (x.port === name) this.bad.delete(key);
+    for (const i of this.inst.values()) i.linkChange(name, up);
+  }
   /** A port that appeared on a running switch (see Stp.addPort): every VLAN instance that carries it gets it, and a VLAN it carries that had no instance gets one. */
   addPort(name) {
     if (!this.started) return;
@@ -108,6 +122,10 @@ export class Pvst {
    * Leave its existing memberships alone, including their timers and roles. */
   syncMembership() {
     if (!this.started) return;
+    for (const [key, x] of this.bad) {
+      const c = this.sw.vcfg(x.port);
+      if (!this.inst.get(x.vid)?.ports.has(x.port) || !c.member.has(x.vid) || c.pvid !== x.native || !!c.access !== (x.kind === "type")) this.bad.delete(key);
+    }
     for (const name of this.sw.bridgePorts()) for (const inst of this.inst.values()) {
       if (inst.ports.has(name) && !inst.sw.carries(name)) {
         inst.linkChange(name, false);
@@ -122,36 +140,94 @@ export class Pvst {
     for (const [vid, inst] of this.inst) if (!carried.has(vid) && !inst.ports.size) { inst.retired = true; this.inst.delete(vid); }
   }
   /** State of port `name` in VLAN `vid`: blocking, listening, learning, forwarding, disabled. A port the VLAN's tree does not include forwards (the VLAN check drops it). */
-  stateOf(name, vid) { const p = this.inst.get(vid || 1)?.ports.get(name); return p ? p.state : FORWARDING; }
+  stateOf(name, vid) { if (this.bad.has(name + "|" + (vid || 1))) return BLOCKING; const p = this.inst.get(vid || 1)?.ports.get(name); return p ? p.state : FORWARDING; }
   /** The instance whose tree decides a port in the single-state views (Studio's link colours): the port's untagged VLAN, else the first VLAN it carries. */
   _primary(name) {
     const pvid = this.sw.vlans ? this.sw.vcfg(name).pvid : 1;
     const own = this.inst.get(pvid); if (own?.ports.has(name)) return own;
     return [...this.inst.values()].find(i => i.ports.has(name));
   }
-  get ports() { return new Map(this.sw.bridgePorts().map(n => [n, this._primary(n)?.ports.get(n)]).filter(([, p]) => p)); }
+  get ports() {
+    return new Map(this.sw.bridgePorts().map(n => { const i = this._primary(n), p = i?.ports.get(n); return [n, p && this.bad.has(n + "|" + i.vid) ? {...p, state: BLOCKING} : p]; }).filter(([, p]) => p));
+  }
   get tc() { return [...this.inst.values()].some(i => i.tc); }
   get curFwd() { return Math.max(0, ...[...this.inst.values()].filter(i => i.tc).map(i => i.curFwd)); }
   isRoot() { return [...this.inst.values()].every(i => i.isRoot()); }
   /** Is a BPDU on `port` to be treated as an attack? (bpduguard on the port, or the global default and the port is PortFast) */
   guarded(port) { return !!this.bpduGuard[port] || (!!this.opts.bpduGuardDefault && !!this.edgeOf[port]); }
+  /** Is the switch at the other end of `port`'s cable one that does not run per-VLAN spanning tree (and so floods SSTP BPDUs)? */
+  relayed(port) {
+    // Follow live cables through repeaters. A neighbour can change mode without losing carrier.
+    const seen = new Set([this.sw]);
+    const reaches = iface => {
+      const far = iface?.link?.up && iface.peer?.node;
+      if (!far || seen.has(far)) return false;
+      if (far.kind === "switch") return !far.stp?.perVlan;
+      if (far.kind !== "hub") return false;
+      seen.add(far);
+      return Object.values(far.ifaces).some(reaches);
+    };
+    return this.sw._cables(port).some(n => reaches(this.sw.ifaces[n]));
+  }
+  /** The VLAN whose tree acts on a BPDU from such a switch's link, or null if none does (and mark the port if the BPDU shows a fault). */
+  _relayedVlan(port, f) {
+    const c = this.sw.vcfg(port), got = f.vlan ?? c.pvid;
+    if (f.sstp === undefined) {
+      // A voice port sends short PVST frames. A relay can strip the tag on native egress.
+      if (f.dst === PVST_MAC) return got;
+      // A switch without spanning tree may have tagged an IEEE BPDU when flooding it onto a trunk. The sender's priority carries its
+      // VLAN: an access port's BPDU of another VLAN says nothing about VLAN 1, but VLAN 1's own is still VLAN 1's.
+      if (f.vlan !== undefined && (f.bpdu.bridge?.[0] & 0xfff) > 1) return null;
+      return c.access ? c.pvid : 1;
+    }
+    if (c.access) { this._inconsistent(port, "type", [...c.member]); return null; }
+    if (got === f.sstp) return f.sstp === 1 ? null : f.sstp;
+    if (f.vlan === undefined || c.member.has(f.vlan)) this._inconsistent(port, "pvid", [got, f.sstp]);
+    return null;
+  }
+  _inconsistent(port, kind, vids) {
+    for (const vid of vids) {
+      if (!this.inst.get(vid)?.ports.has(port)) continue;
+      const key = port + "|" + vid, known = this.bad.get(key);
+      // One timer per blocked VLAN. A fresh BPDU extends its deadline.
+      const age = this.opts.maxAge ?? 20, expires = this.net.time + age;
+      if (known) { known.expires = expires; continue; }
+      const x = {port, vid, kind, native: this.sw.vcfg(port).pvid, expires};
+      const expire = () => {
+        if (this.retired || this.sw.retired || this.bad.get(key) !== x) return;
+        if (x.expires > this.net.time) return this.net._after(x.expires - this.net.time, expire, true);
+        this.bad.delete(key);
+        this.sw.log("stp", `VLAN ${vid}: port ${port} is no longer ${kind}-inconsistent`);
+        this.sw.syncSvis();
+      };
+      this.net._after(age, expire, true);
+      this.bad.set(key, x); this.sw.flushPort(port, vid);
+      const why = kind === "type" ? "a per-VLAN spanning tree BPDU arrived on this access port" : "a spanning tree BPDU from another VLAN arrived (do the native VLANs match?)";
+      const text = `Blocking ${port} in VLAN ${vid}: ${why}`;
+      this.sw.log("stp", text);
+      this.net.logbus?.emit(this.sw.name, {facility: "SPANTREE", severity: 2, mnemonic: kind === "type" ? "TYPE_BLOCK" : "PVID_BLOCK", text});
+      this.sw.syncSvis();
+    }
+  }
   receive(ifname, f) {
     if (!this.started) return;
     if (this.guarded(ifname) && this.sw.ifaces[ifname]?.link) {
       this.sw.log("stp", `BPDU received on guarded port ${ifname}: port err-disabled (bpduguard)`);
       this.sw.errdisable(ifname, "bpduguard"); return;
     }
-    const vid = f.dst === PVST_MAC && f.vlan !== undefined ? f.vlan : this.sw.vlans ? this.sw.vcfg(ifname).pvid : 1;
+    const vid = this.sw.vlans && this.relayed(ifname) ? this._relayedVlan(ifname, f)
+      : f.dst === PVST_MAC && f.vlan !== undefined ? f.vlan : this.sw.vlans ? this.sw.vcfg(ifname).pvid : 1;
     if (vid === null || vid === undefined) return;
     const inst = this.inst.get(vid); if (inst && inst.ports.has(ifname)) inst.receive(ifname, f);
   }
   /** Port roles and states per VLAN, like `show spanning-tree`: the first VLAN's fields at the top (what single-tree consumers read), every VLAN under `vlans`. */
   describe() {
     const trees = [...this.inst].map(([v, i]) => [v, i.describe(), i.priority - v]), names = this.sw.bridgePorts(), primary = names.map(n => this._primary(n)?.vid);
-    return unchanged(this, [this.mode, ...trees.flat(), ...names, ...primary], () => this._describe(trees, names, primary));
+    return unchanged(this, [this.mode, ...trees.flat(), ...names, ...primary, ...this.bad.values()], () => this._describe(trees, names, primary));
   }
   _describe(trees, names, primary) {
-    const vlans = Object.fromEntries(trees.map(([v, told, priority]) => [v, {...told, mode: this.mode, vlan: v, priority}]));
+    const marked = (v, ports) => Object.fromEntries(Object.entries(ports).map(([n, x]) => { const bad = this.bad.get(n + "|" + v); return [n, bad ? {...x, state: this.rapid ? "discarding" : BLOCKING, inconsistent: bad.kind} : x]; }));
+    const vlans = Object.fromEntries(trees.map(([v, told, priority]) => [v, {...told, mode: this.mode, vlan: v, priority, ports: marked(v, told.ports)}]));
     const first = vlans[Math.min(...this.inst.keys())] || {};
     const ports = Object.fromEntries(names.map((n, i) => [n, vlans[primary[i]]?.ports[n]]).filter(([, x]) => x));
     return {...first, mode: this.mode, perVlan: true, vlans, ports};

@@ -13,7 +13,7 @@
 // Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
 import {sharedPort} from "./duplex.js";
-import {STP_MAC, loopGuardLog, unchanged} from "./stp.js";
+import {STP_MAC, rootGuardState, loopGuardLog, unchanged} from "./stp.js";
 
 const BLOCKING = "blocking", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 const ROLE = {disabled: 0, alternate: 1, backup: 1, root: 2, designated: 3};
@@ -297,7 +297,13 @@ export class Rstp {
       else if (betterOrSame(p.portPri, 0, p.designatedPri, 0)) { p.selectedRole = cmpId(p.portPri.bridge, this.bid) !== 0 ? "alternate" : "backup"; p.updtInfo = false; }
       else { p.selectedRole = "designated"; p.updtInfo = true; }
     }
-    for (const p of this.ports.values()) { p.reselect = false; p.selected = true; }
+    for (const p of this.ports.values()) {
+      // An ordinary alternate path can also be on a guarded port.
+      const blocked = !!this.rootGuard[p.name] && !p.loopBlocked && p.selectedRole === "alternate" &&
+        betterOrSame({...p.portPri, cost: p.portPri.cost + p.cost}, p.id, this.rootPri, this.rootPortId);
+      rootGuardState(this.sw, p, blocked);
+      p.reselect = false; p.selected = true;
+    }
     return true;
   }
 
@@ -466,14 +472,14 @@ export class Rstp {
   /** What an engineer would read off `show spanning-tree`. */
   describe() {
     const key = [this.bid[0], this.bid[1], this.rootPri.root[0], this.rootPri.root[1], this.tcActive, this.rootPri.cost, this.rootPort];
-    for (const p of this.ports.values()) key.push(p.name, p.loopBlocked, p.role, p.state, p.no, p.id, p.cost, p.operEdge, p.operP2P,
+    for (const p of this.ports.values()) key.push(p.name, p.rootBlocked, p.loopBlocked, p.role, p.state, p.no, p.id, p.cost, p.operEdge, p.operP2P,
       p.portPri.root[0], p.portPri.root[1], p.portPri.cost, p.portPri.bridge[0], p.portPri.bridge[1], p.portPri.port);
     return unchanged(this, key, () => this._describe());
   }
   _describe() {
     const state = {blocking: "discarding"};
     return {mode: "rstp", bridgeId: idStr(this.bid), root: idStr(this.rootPri.root), isRoot: this.isRoot(), topologyChange: this.tcActive, rootCost: this.rootPri.cost, rootPort: this.rootPort,
-      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.loopBlocked ? "loop-inconsistent" : p.role, state: state[p.state] ?? p.state, no: p.no, id: p.id, cost: p.cost, edge: p.operEdge, pointToPoint: p.operP2P,
+      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {...(p.rootBlocked ? {inconsistent: "root"} : p.loopBlocked ? {inconsistent: "loop"} : {}), role: p.loopBlocked ? "loop-inconsistent" : p.role, state: state[p.state] ?? p.state, no: p.no, id: p.id, cost: p.cost, edge: p.operEdge, pointToPoint: p.operP2P,
         designatedRoot: idStr(p.portPri.root), designatedCost: p.portPri.cost, designatedBridge: idStr(p.portPri.bridge), designatedPort: p.portPri.port}]))};
   }
 }

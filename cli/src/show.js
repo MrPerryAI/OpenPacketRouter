@@ -22,7 +22,7 @@ import {CDP_SHOWS} from "./cdp.js";
 import {FIREWALL_SHOWS} from "./firewall.js";
 import {WEB_SHOWS} from "./webservices.js";
 import {IOT_SHOWS} from "./iot.js";
-import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
+import {guardMark, PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 import {POE_SHOWS} from "./poe.js";
 import {DOT1X_SHOWS} from "./dot1x.js";
@@ -510,7 +510,7 @@ export const SHOWS = {
     if (!d.isRoot) lines.push(`Path cost to root ${d.rootCost}, through port ${d.rootPort}`);
     lines.push(`Topology change: ${d.topologyChange ? "in progress" : "none"}${d.topologyChangeDetected ? " (detected by this switch)" : ""}`);
     lines.push(`Priority ${timers.priority}, hello ${timers.helloTime} s, max age ${timers.maxAge} s, forward delay ${timers.forwardDelay} s`);
-    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge ? "yes" : "no"] : [])])));
+    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.inconsistent ? `BKN* ${guardMark(x)}` : x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge ? "yes" : "no"] : [])])));
     return {json: {...d, mode: d.mode ?? "stp", timers}, text: lines.join("\n")};
   },
 
@@ -697,7 +697,7 @@ export const SHOWS = {
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: ifc?.["openpacketrouter:vlan"] ?? +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
-        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? null} : {accessVlan: sv["access-vlan"] ?? 1})});
+        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? 1} : {accessVlan: sv["access-vlan"] ?? 1})});
       if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], ...(sp["openpacketrouter:loop-guard"] ? {loopGuard:true} : {}), rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};
@@ -746,7 +746,7 @@ export const SHOWS = {
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),
       ...(r.linkLocal6 ? [`  IPv6 link-local address ${r.linkLocal6}`] : []),
       ...(r.dhcpClient && !r.addresses.length ? ["  IPv4 address from DHCP (none yet)"] : []),
-      ...(r.vlanMode === "trunk" ? [`  Trunk, allowed VLANs ${formatVlanList(r.trunkVlans)}, ${r.nativeVlan === null ? "no native VLAN (untagged frames are dropped)" : `native VLAN ${r.nativeVlan}`}`] : r.vlanMode ? [`  Access port in VLAN ${r.accessVlan}`] : []),
+      ...(r.vlanMode === "trunk" ? [`  Trunk, allowed VLANs ${formatVlanList(r.trunkVlans)}, native VLAN ${r.nativeVlan}`] : r.vlanMode ? [`  Access port in VLAN ${r.accessVlan}`] : []),
       ...(r.stp ? [`  Spanning tree cost ${r.stp.cost ?? "default"}, port priority ${r.stp.portPriority ?? "default"}${r.stp.bpduGuard ? ", BPDU guard" : ""}${r.stp.rootGuard ? ", root guard" : ""}`] : []),
       ...(r.delay !== undefined ? [`  Cable delay ${r.delay} ms`] : []),
       ...(r.loss ? [`  Loss pattern: to-bad ${r.loss.toBad}, to-good ${r.loss.toGood}, in-bad ${r.loss.inBad}, in-good ${r.loss.inGood}`] : []),

@@ -1303,6 +1303,7 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 | `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
 | `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
 | `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: Remove root guard or loop guard from this port. |
+| `show spanning-tree inconsistentports` | user, privileged | switches | Root bridge, port roles and states. With `inconsistentports`: List ports held by a guard or a VLAN mismatch. |
 | `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
 | `show spanning-tree summary` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. |
 | `show spanning-tree root` | user, privileged | switches | Root bridge, port roles and states. With `root`: The root bridge of each VLAN and the way to it. |

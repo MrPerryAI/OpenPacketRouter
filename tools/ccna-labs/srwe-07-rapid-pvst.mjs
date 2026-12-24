@@ -111,7 +111,7 @@ export default {
     {type: "config", task: 4, text: "TENANT asks to be the VLAN 70 root", device: "TENANT", line: "spanning-tree vlan 70 priority 0", hint: "Set the priority on TENANT."},
   ],
   checks: [
-    {device: "EAST", command: "show spanning-tree vlan 70 detail", expect: [/this switch is the root/i, /Fa0\/8\s+Altn\s+BLK/, /Designated root has priority 70,/], says: "EAST is the VLAN 70 root and its tenant port is held by root guard."},
+    {device: "EAST", command: "show spanning-tree vlan 70 detail", expect: [/this switch is the root/i, /Fa0\/8\s+Altn\s+BKN\*.*\*ROOT_Inc/, /Designated root has priority 70,/], says: "EAST is the VLAN 70 root and its tenant port is held by root guard."},
     {device: "WEST", command: "show spanning-tree vlan 80", expect: /this switch is the root/i, says: "WEST is the VLAN 80 root."},
     {device: "EAST", command: "show running-config", expect: [/spanning-tree portfast\n\s+spanning-tree bpdu-guard/, /spanning-tree root-guard/], says: "The PC port has PortFast and BPDU guard, and the tenant port has root guard."},
     ping("LAB1", "10.27.70.12", "VLAN 70 still connects the two lab PCs."),
