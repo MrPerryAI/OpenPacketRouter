@@ -327,11 +327,14 @@ function patchL3Ifaces(device, target) {
 // Wait for carrier and the final interface table before announcing the replacement.
 function prepareAdvertisements(device, target, was, now, pending) {
   const before = (device.l3 || device).v6, after = (target.l3 || target).v6;
-  const down = (n, port) => n.shutdown?.includes(port) || n.blocked?.includes(port);
+  const down = (n, port, ip) => n.shutdown?.includes(port) || n.blocked?.includes(port) ||
+    n.shutdown?.includes(ip?.node.ifaces[port]?.parent);
   for (const port of new Set([...Object.keys(before?.ra || {}), ...Object.keys(after?.ra || {})])) {
-    const old = !down(was, port) && before?.ra[port], next = !down(now, port) && after?.ra[port];
+    const old = !down(was, port, before) && before?.ra[port], next = !down(now, port, after) && after?.ra[port];
     const moved = before?.configuredLinkLocal[port] !== after?.configuredLinkLocal[port];
     if (old && (!next || moved)) before.announce(port, {...old, routerLifetime: 0});
+    // linkChange announces when a routed interface or its parent comes back up.
+    if (after?.ipv6UnicastRouting && down(was, port, before)) continue;
     if (next && (moved || !same(old, next))) pending.push([now.name, port]);
   }
 }

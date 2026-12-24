@@ -150,7 +150,9 @@ for (const port of ["eth0", "vlan1", "p1"]) {
     const key = port === "p1" ? "blocked" : "shutdown";
     edit({[key]: [port]});
     assert.deepEqual(gateways(), []);
+    frames.length = 0;
     edit({[key]: []});
+    assert.deepEqual(frames, [["fe80::3", 1800]]);
     assert.deepEqual(gateways(), ["fe80::3"]);
   });
 }
@@ -184,4 +186,41 @@ test("removing an explicit prefix and readdressing a routed port retain valid SL
   assert.deepEqual(prefixes(), ["1", "2", "3"]);
   net.run(net.time + 105);
   assert.deepEqual(prefixes(), ["3"]);
+});
+
+test("parent shutdown withdraws the VLAN gateway and bringing it up announces once", () => {
+  const spec = {nodes: [
+    {name: "R", kind: "router", ipv6UnicastRouting: true, subifVlan: {"eth0.10": 10},
+      ifaces: {"eth0.10": "10.0.10.1/24"}, ifaces6: {"eth0.10": "2001:db8:a::1/64"}, linkLocal6: {"eth0.10": "fe80::1"}},
+    {name: "S", kind: "switch", vlans: {p1: {mode: "trunk"}, p2: {mode: "access", access: 10}}},
+    {name: "H", kind: "host", slaac: ["eth0"]}],
+    links: [["R:eth0", "S:p1"], ["S:p2", "H:eth0"]]};
+  const net = start(clone(spec)), host = net.node("H").v6;
+  const gateways = () => host.learned().routes.map(r => r.via);
+  const frames = [], receive = host.onRa.bind(host);
+  host.onRa = (iface, packet) => {
+    frames.push(packet.icmp.routerLifetime);
+    return receive(iface, packet);
+  };
+  assert.deepEqual(gateways(), ["fe80::1"]);
+  for (const shutdown of [["eth0"], []]) {
+    spec.nodes[0].shutdown = shutdown;
+    assert.ok(applySpec(net, clone(spec)).ok);
+    net.run(net.time + 20);
+    assert.deepEqual(gateways(), shutdown.length ? [] : ["fe80::1"]);
+  }
+  assert.deepEqual(frames, [0, 1800]);
+});
+
+test("a changed gateway waits for duplicate address detection", () => {
+  const {net, edit, frames} = raLab("vlan1", {dad: true});
+  const at = net.time, times = [];
+  const host = net.node("H").v6, receive = host.onRa.bind(host);
+  host.onRa = (iface, packet) => {
+    times.push(net.time - at);
+    return receive(iface, packet);
+  };
+  edit({linkLocal6: {vlan1: "fe80::2"}});
+  assert.deepEqual(frames, [["fe80::1", 0], ["fe80::2", 1800]]);
+  assert.ok(times[1] >= 1);
 });

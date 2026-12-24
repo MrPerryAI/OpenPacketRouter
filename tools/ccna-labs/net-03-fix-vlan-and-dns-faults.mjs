@@ -11,7 +11,7 @@ export default {
   title: "Restore connectivity in the print shop",
   about: "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
   minutes: 40,
-  goal: "Trace a connectivity fault through access ports, a trunk and the name server, and fix each fault with evidence from show commands.",
+  goal: "Find out why the print shop cannot connect. Use show commands to check each suspected fault before you fix it.",
   scenario: "A print shop has a front-counter PC on SW1, and a design PC and a server on SW2. The two switches are joined by a trunk. All three devices belong to VLAN 10. After a switch replacement, the counter PC can reach nothing, and the design PC cannot reach the server either.",
   roles: {SW1: "Counter switch", SW2: "Design switch", COUNTER: "Front-counter PC", DESIGN: "Design PC", SRV: "Print server and DNS"},
   nodes: [
