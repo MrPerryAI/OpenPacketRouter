@@ -116,7 +116,7 @@ Open **Topology devices and ports** below the map to select a device or read its
 
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
-Under **Network and actions files**, use **Download network (JSON)** or **Download network (YAML)** to download the network, or **Download actions (JSON)** to download the list of actions.
+Under **Files**, use **Download network (JSON)** or **Download network (YAML)** to download the network, or **Download actions (JSON)** to download the list of actions.
 **Open network file…** and **Open actions file…** load those files again. **Share link** copies a link that opens the network and its actions. If the network is too large to share as a link, use **Save project** and share the file. **Restore autosave…** brings back a project saved in this browser.
 
 ## 6. The student guide
@@ -143,7 +143,7 @@ graded or sent anywhere.
 
 ## 6c. Practice checks (teachers)
 
-To add checks to your own network, open **Network and actions files** and choose **Edit checks**. A project that already has checks
+To add checks to your own network, open **Files** and choose **Edit checks**. A project that already has checks
 also has an **Edit checks** button beside them.
 
 1. **Add check** and write the sentence the student reads, such as "PC1 can reach the file server".
@@ -217,7 +217,7 @@ switch are one tab stop: use Left and Right (Home and End on the tab strips) to 
 
 ## Import an action script
 
-Under **Network and actions files**, choose **Open network file…** to open a JSON or YAML network. Then choose its script with
+Under **Files**, choose **Open network file…** to open a JSON or YAML network. Then choose its script with
 **Open actions file…**. Studio confirms how many actions it loaded and starts a new
 run from the beginning with that script. The Actions panel lists the scheduled
 actions. Let the Realtime clock run or use **+10 s** or **+60 s** to advance the
@@ -226,7 +226,7 @@ clock and see the results.
 ## Save and recover a Studio project
 
 **Save project** writes one `<name>.opr` file with the network spec, actions, and map positions (the file is JSON; the older `.opr-project.json` name still opens).
-**Open project…** reads a `.opr` file and also accepts a standalone JSON or YAML network file. Use **Network and actions files** when you need individual network or actions files.
+**Open project…** reads a `.opr` file and also accepts a standalone JSON or YAML network file. Use **Files** when you need individual network or actions files.
 
 **New**, the example picker, and opening a project or network file ask before replacing unsaved changes.
 **Restore autosave…** asks the same question when you select a recovery point. The confirmation opens

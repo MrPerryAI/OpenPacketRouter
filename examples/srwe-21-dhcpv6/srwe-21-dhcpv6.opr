@@ -1,0 +1,304 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Hand out IPv6 settings with DHCPv6",
+    "about": "Run a stateless and a stateful DHCPv6 pool on one router and relay requests from a second router.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "R2",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PRESS",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "OFFICE:FastEthernet0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "R2:GigabitEthernet0/1"
+      ],
+      [
+        "R2:GigabitEthernet0/0",
+        "PRESS:FastEthernet0"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The office link is enabled",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "no shutdown",
+        "hint": "Enable the office port with no shutdown."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R1 g0/0 has its address",
+        "device": "R1",
+        "port": "g0/0",
+        "address": "2001:db8:21:1::1/64",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R1 g0/1 has its address",
+        "device": "R1",
+        "port": "g0/1",
+        "address": "2001:db8:21:12::1/64",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R2 g0/1 has its address",
+        "device": "R2",
+        "port": "g0/1",
+        "address": "2001:db8:21:12::2/64",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R2 g0/0 has its address",
+        "device": "R2",
+        "port": "g0/0",
+        "address": "2001:db8:21:2::1/64",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 has its name",
+        "device": "R1",
+        "line": "hostname R1",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 routes IPv6",
+        "device": "R1",
+        "line": "ipv6 unicast-routing",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R2 has its name",
+        "device": "R2",
+        "line": "hostname R2",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R2 routes IPv6",
+        "device": "R2",
+        "line": "ipv6 unicast-routing",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 has a route to the press room",
+        "device": "R1",
+        "line": "ipv6 route 2001:db8:21:2::/64 2001:db8:21:12::2",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R2 has a route to the office",
+        "device": "R2",
+        "line": "ipv6 route 2001:db8:21:1::/64 2001:db8:21:12::1",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "OFFICE provides settings only",
+        "device": "R1",
+        "under": "ipv6 dhcp pool OFFICE",
+        "line": "address prefix",
+        "absent": true,
+        "hint": "Office PCs form their own addresses."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Office PCs choose their own addresses",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "ipv6 nd managed-config-flag",
+        "absent": true,
+        "hint": "Review which information the router asks office PCs to request."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The OFFICE pool names the DNS server",
+        "device": "R1",
+        "under": "ipv6 dhcp pool OFFICE",
+        "line": "dns-server 2001:db8:21::53",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The OFFICE pool names the domain",
+        "device": "R1",
+        "under": "ipv6 dhcp pool OFFICE",
+        "line": "domain-name shop.example",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Office hosts are told to ask for settings",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "ipv6 nd other-config-flag",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 serves the OFFICE pool",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "ipv6 dhcp server OFFICE",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The PRESS pool has its prefix",
+        "device": "R1",
+        "under": "ipv6 dhcp pool PRESS",
+        "line": "address prefix 2001:db8:21:2::/64",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The PRESS pool names the DNS server",
+        "device": "R1",
+        "under": "ipv6 dhcp pool PRESS",
+        "line": "dns-server 2001:db8:21::53",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1 serves PRESS toward R2",
+        "device": "R1",
+        "under": "interface g0/1",
+        "line": "ipv6 dhcp server PRESS",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Press-room hosts are told to ask for an address",
+        "device": "R2",
+        "under": "interface g0/0",
+        "line": "ipv6 nd managed-config-flag",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "R2 relays to R1",
+        "device": "R2",
+        "under": "interface g0/0",
+        "line": "ipv6 dhcp relay destination 2001:db8:21:12::1",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "OFFICE takes its prefix from the router",
+        "device": "OFFICE",
+        "under": "interface fa0",
+        "line": "ipv6 address autoconfig",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "OFFICE asks DHCPv6",
+        "device": "OFFICE",
+        "under": "interface fa0",
+        "line": "ipv6 dhcp client",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "PRESS takes its prefix from the router",
+        "device": "PRESS",
+        "under": "interface fa0",
+        "line": "ipv6 address autoconfig",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "PRESS asks DHCPv6",
+        "device": "PRESS",
+        "under": "interface fa0",
+        "line": "ipv6 dhcp client",
+        "hint": "See the addressing plan and the task."
+      },
+      {
+        "type": "ping",
+        "task": 5,
+        "text": "PRESS can reach the office router port",
+        "from": "PRESS",
+        "to": "2001:db8:21:1::1",
+        "hint": "PRESS needs its address and default route."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 377,
+      "y": 225
+    },
+    "R2": {
+      "x": 523,
+      "y": 335
+    },
+    "OFFICE": {
+      "x": 512,
+      "y": 70
+    },
+    "PRESS": {
+      "x": 388,
+      "y": 490
+    }
+  }
+}

@@ -26,7 +26,7 @@
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 import {resolve} from "./apps.js";
-import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine, revealPassword} from "./management.js";
+import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCredential, remoteLine, revealPassword} from "./management.js";
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
@@ -468,7 +468,7 @@ function managementServer(conn, request, line) {
       return authenticate(conn.node, {line: "vty", username: username ?? "", password}, outcome => {
         if (conn.dead) return;
         if (outcome.ok) respond({...result, level: outcome.level}, "Signed in.\r\n");
-        else respond({ok: false, error: outcome.reason === "not authorized" ? "not authorized" : "credentials refused"}, "Credentials refused.\r\n");
+        else loginFailed(conn.node), respond({ok: false, error: outcome.reason === "not authorized" ? "not authorized" : "credentials refused"}, "Credentials refused.\r\n");
       });
     }
     if (action.stage === "authenticate") {
@@ -476,6 +476,7 @@ function managementServer(conn, request, line) {
       const username = action.protocol === "ssh" ? action.username : (line.login === "local" ? first : undefined);
       const digest = action.protocol === "ssh" ? action.digest : credentialDigest(line.login === "local" ? second ?? "" : first);
       if (!matchesCredential(lineCredential(m, line, username), digest)) {
+        loginFailed(conn.node);
         result = {ok: false, error: "credentials refused"};
         reply = "Credentials refused.\r\n";
       } else {

@@ -36,7 +36,7 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
 
 - **Pasting commands**. Paste several lines into the console, the CLI tab or the Desktop Command Prompt to run them in order. Check each prompt and error before continuing.
 - **Editing the map**. Select a device and use Ctrl+C and Ctrl+V to duplicate it. The copy gets new hardware addresses. Check its IP settings before connecting it. Delete removes the selected cable or device. Undo with Ctrl+Z and redo with Ctrl+Y or Ctrl+Shift+Z. On a Mac, use Command in place of Ctrl.
-  Choose *+ Note*, click where the text belongs and type. Under *Network and actions files*, choose *Save map as picture (SVG)* or *Print map* for the entire drawing.
+  Choose *+ Note*, click where the text belongs and type. Under *Files*, choose *Save map as picture (SVG)* or *Print map* for the entire drawing.
 - **Topology editor**: *New* starts an empty project. The toolbar above the map adds a switch, router, host or server at factory defaults: choose the device, then click the map where it goes (Esc cancels). As a teaching model, router ports start administratively down with no IP address. Enable each port explicitly with `no shutdown`. Hosts and servers start with their primary NIC in DHCP mode. The *Cables* palette joins two devices without assigning addresses; the *Delete* tool removes a cable or a device (with its
   cables); *Select* is the usual mode. The device panel has an *Edit* form: hostname (cables follow a rename),
   interface addresses (`10.0.0.1/24` or `dhcp`), default gateway, and for a switch the VLAN of each port (`10` for

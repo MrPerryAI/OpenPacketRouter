@@ -982,7 +982,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .tools { margin: 3px 0; }
   .tools button, .tools select { padding-block: 2px; }
   .bar :empty:is(span) { display:none; }
-  .bar label:has(#examples) { flex: 1 1 265px; max-width: 27em; }   /* gives way first, so that the bar stays one row with a wide font: a second row comes off the map */
+  .bar label:has(#examples) { flex: 1 1 230px; max-width: 27em; }   /* gives way first, so that the bar stays one row with a wide font: a second row comes off the map */
   .bar #examples { min-width: 0; width: 100%; max-width: none; }
   .bar button, .bar summary { padding-inline: 8px; }
   .player { padding: 4px 0; gap: 4px 6px; }

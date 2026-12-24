@@ -47,7 +47,7 @@ export class Rip {
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
     this.version = cfg.version ?? 2;
-    this.networks = (cfg.networks || []).map(x => x.includes("/") || /^\d+\.\d+\.\d+\.\d+$/.test(x) ? parseCidr(x) : x);
+    this.networks = (cfg.networks || []).map(x => /^\d+\./.test(x) ? parseCidr(x) : x);
     this.passive = new Set(cfg.passive || []);
     this.split = cfg.splitHorizon ?? "simple";
     if (!SPLIT.includes(this.split)) throw new Error(`${node.name}: splitHorizon must be one of ${SPLIT.join(", ")}`);

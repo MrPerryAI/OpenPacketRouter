@@ -72,6 +72,15 @@
    "hint": "It matches anything with no better route."
   },
   {
+   "type": "address",
+   "task": 1,
+   "text": "OPS has its address on the link to HUB",
+   "device": "OPS",
+   "port": "g0/1",
+   "address": "10.32.0.10/30",
+   "hint": "Use the address in the plan."
+  },
+  {
    "type": "config",
    "task": 3,
    "text": "OPS keeps a backup route through HUB",

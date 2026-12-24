@@ -98,11 +98,11 @@ Moving between modes, the device name, saving.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
+| `enable` | user, privileged | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -172,8 +172,8 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
 | `no ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route |
-| `ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Exit interface, required for a link-local next hop |
-| `ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Exit interface, required for a link-local next hop |
+| `ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | ipv6. With `route`: route |
+| `ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | ipv6. With `route`: route |
 | `no ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
@@ -455,54 +455,57 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `ip access-group NAME in` | interface | routers, switches | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
 | `ip access-group NAME out` | interface | routers, switches | Packets this router forwards out of this interface |
 | `no ip access-group in` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
+| `no ip access-group NAME in` | interface | routers, switches | The list to take off |
 | `no ip access-group out` | interface | routers, switches | The outbound list |
-| `permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
-| `permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
-| `permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `permit tcp SRC DST` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. |
-| `permit tcp SRC DST established` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `permit udp SRC DST` | config-acl | routers, switches | Let matching packets through. With `udp`: UDP. |
-| `deny ip SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
-| `deny icmp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
-| `deny icmp SRC DST type TYPE` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
-| `deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
-| `no permit ip SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
-| `no permit icmp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
-| `no permit icmp SRC DST type TYPE` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this |
-| `no permit tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
-| `no permit tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this |
-| `no permit udp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
-| `no deny ip SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
-| `no deny icmp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
-| `no deny icmp SRC DST type TYPE` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
-| `no deny tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
-| `no deny tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
-| `no deny udp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
-| `SEQ permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
-| `SEQ permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
-| `SEQ permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `SEQ permit tcp SRC DST` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. |
-| `SEQ permit tcp SRC DST established` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `SEQ permit udp SRC DST` | config-acl | routers, switches | Let matching packets through. With `udp`: UDP. |
-| `SEQ deny ip SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
-| `SEQ deny icmp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
-| `SEQ deny icmp SRC DST type TYPE` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `SEQ deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
-| `SEQ deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `SEQ deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
+| `no ip access-group NAME out` | interface | routers, switches | The list to take off |
+| `ip access-list standard NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny; `standard`: A list that matches the source address only. |
 | `ip access-list extended NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked in sequence-number order, then an implicit deny; `extended`: Rules may match protocol, ports and both addresses. |
 | `ip access-list resequence NAME START STEP` | config | routers, switches | IPv4 settings. With `access-list`: Access lists; `resequence`: Renumber the rules of a list. |
 | `no SEQ` | config-acl | routers, switches | Undo a setting |
 | `remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
 | `SEQ remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
-| `permit PROTO SRC DST` | config-acl | routers, switches | Let matching packets through |
-| `SEQ permit PROTO SRC DST` | config-acl | routers, switches | Let matching packets through |
-| `no permit PROTO SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
-| `deny PROTO SRC DST` | config-acl | routers, switches | Drop matching packets |
-| `SEQ deny PROTO SRC DST` | config-acl | routers, switches | Drop matching packets |
-| `no deny PROTO SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `permit ip MATCH` | config-acl | routers, switches | Allow packets that match. With `ip`: Any IP packet. |
+| `permit icmp MATCH` | config-acl | routers, switches | Allow packets that match. With `icmp`: ICMP, such as ping. |
+| `permit tcp MATCH` | config-acl | routers, switches | Allow packets that match. With `tcp`: TCP. |
+| `permit udp MATCH` | config-acl | routers, switches | Allow packets that match. With `udp`: UDP. |
+| `permit gre MATCH` | config-acl | routers, switches | Allow packets that match. With `gre`: GRE tunnel packets. |
+| `permit esp MATCH` | config-acl | routers, switches | Allow packets that match. With `esp`: Encrypted IPsec packets. |
+| `permit MATCH` | config-acl | routers, switches | Allow packets that match |
+| `deny ip MATCH` | config-acl | routers, switches | Drop packets that match. With `ip`: Any IP packet. |
+| `deny icmp MATCH` | config-acl | routers, switches | Drop packets that match. With `icmp`: ICMP, such as ping. |
+| `deny tcp MATCH` | config-acl | routers, switches | Drop packets that match. With `tcp`: TCP. |
+| `deny udp MATCH` | config-acl | routers, switches | Drop packets that match. With `udp`: UDP. |
+| `deny gre MATCH` | config-acl | routers, switches | Drop packets that match. With `gre`: GRE tunnel packets. |
+| `deny esp MATCH` | config-acl | routers, switches | Drop packets that match. With `esp`: Encrypted IPsec packets. |
+| `deny MATCH` | config-acl | routers, switches | Drop packets that match |
+| `SEQ permit ip MATCH` | config-acl | routers, switches | Allow packets that match. With `ip`: Any IP packet. |
+| `SEQ permit icmp MATCH` | config-acl | routers, switches | Allow packets that match. With `icmp`: ICMP, such as ping. |
+| `SEQ permit tcp MATCH` | config-acl | routers, switches | Allow packets that match. With `tcp`: TCP. |
+| `SEQ permit udp MATCH` | config-acl | routers, switches | Allow packets that match. With `udp`: UDP. |
+| `SEQ permit gre MATCH` | config-acl | routers, switches | Allow packets that match. With `gre`: GRE tunnel packets. |
+| `SEQ permit esp MATCH` | config-acl | routers, switches | Allow packets that match. With `esp`: Encrypted IPsec packets. |
+| `SEQ permit MATCH` | config-acl | routers, switches | Allow packets that match |
+| `SEQ deny ip MATCH` | config-acl | routers, switches | Drop packets that match. With `ip`: Any IP packet. |
+| `SEQ deny icmp MATCH` | config-acl | routers, switches | Drop packets that match. With `icmp`: ICMP, such as ping. |
+| `SEQ deny tcp MATCH` | config-acl | routers, switches | Drop packets that match. With `tcp`: TCP. |
+| `SEQ deny udp MATCH` | config-acl | routers, switches | Drop packets that match. With `udp`: UDP. |
+| `SEQ deny gre MATCH` | config-acl | routers, switches | Drop packets that match. With `gre`: GRE tunnel packets. |
+| `SEQ deny esp MATCH` | config-acl | routers, switches | Drop packets that match. With `esp`: Encrypted IPsec packets. |
+| `SEQ deny MATCH` | config-acl | routers, switches | Drop packets that match |
+| `no permit ip MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `ip`: Any IP packet. |
+| `no permit icmp MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `icmp`: ICMP, such as ping. |
+| `no permit tcp MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `tcp`: TCP. |
+| `no permit udp MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `udp`: UDP. |
+| `no permit gre MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `gre`: GRE tunnel packets. |
+| `no permit esp MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match; `esp`: Encrypted IPsec packets. |
+| `no permit MATCH` | config-acl | routers, switches | Undo a setting. With `permit`: Allow packets that match. |
+| `no deny ip MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `ip`: Any IP packet. |
+| `no deny icmp MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `icmp`: ICMP, such as ping. |
+| `no deny tcp MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `tcp`: TCP. |
+| `no deny udp MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `udp`: UDP. |
+| `no deny gre MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `gre`: GRE tunnel packets. |
+| `no deny esp MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match; `esp`: Encrypted IPsec packets. |
+| `no deny MATCH` | config-acl | routers, switches | Undo a setting. With `deny`: Drop packets that match. |
 
 ### Acl6
 
@@ -788,10 +791,14 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
 | `show ip bgp neighbors` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `neighbors`: Each neighbor in detail: link type, state, timers, prefixes received and advertised. |
 | `show ip bgp summary` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `summary`: One line per neighbor: AS, session state, router ID, prefixes received. |
+| `show ip static route` | user, privileged | routers, switches | Static routes. With `route`: Each static route typed, and whether it is in the routing table. |
+| `show ipv6 static` | user, privileged | routers, switches | Each IPv6 static route typed, and whether it is in the routing table |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
 | `show ip arp` | user, privileged | routers, switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. |
 | `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
+| `show ip access-lists` | user, privileged | routers, switches | IPv4 packet filters, their rules and where they are applied |
+| `show ip access-lists NAME` | user, privileged | routers, switches | IPv4 packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
 | `show ip nat statistics` | user, privileged | routers | Interfaces, rules and how often the table was used |
 | `show ip dhcp binding` | user, privileged | routers, switches, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
@@ -800,7 +807,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
 | `show monitor` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. |
-| `show etherchannel summary` | user, privileged | switches | Port-channels (link aggregation). With `summary`: One line per channel, with the state of each member port. |
+| `show etherchannel summary` | user, privileged | switches | Show information. With `etherchannel`: Port channels. With `summary`: One line per channel, with the state of each member port. |
 | `show lacp neighbor` | user, privileged | switches | Link aggregation control protocol. With `neighbor`: What each member port has heard from its partner: system, key, port, state, how long ago. |
 | `show spanning-tree` | user, privileged | switches | Root bridge, port roles and states |
 | `show spanning-tree interface IFNAME` | user, privileged | switches | Root bridge, port roles and states. With `interface`: One port. |
@@ -811,9 +818,9 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show hosts` | user, privileged | routers, hosts, servers | The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers |
 | `show flash:` | user, privileged | all devices | Files in the simulated flash memory |
 | `show inventory` | user, privileged | all devices | The device model and its fixed ports |
-| `dir` | privileged | all devices | List the files of a file system (flash: unless you name another) |
-| `dir flash:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `flash:`: The simulated flash memory. |
-| `dir nvram:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `nvram:`: Non-volatile memory: holds the saved startup-config. |
+| `dir` | privileged | routers, switches | List the files of a file system (flash: unless you name another) |
+| `dir flash:` | privileged | routers, switches | List the files of a file system (flash: unless you name another). With `flash:`: The simulated flash memory. |
+| `dir nvram:` | privileged | routers, switches | List the files of a file system (flash: unless you name another). With `nvram:`: Non-volatile memory: holds the saved startup-config. |
 | `show port-security interface IFNAME` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `interface`: One port in detail. |
 | `show port-security address` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `address`: Every secured address and how it got there (configured, sticky or dynamic). |
 | `show interfaces status err-disabled` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. With `err-disabled`: Only the ports a switch feature has taken down, with the reason and when they recover. |
@@ -830,10 +837,10 @@ Commands that run something on the device now instead of reading or changing con
 | `terminal length LINES` | user, privileged | all devices | Set options for this session. With `length`: Lines per output page. |
 | `terminal width COLUMNS` | user, privileged | all devices | Columns per output line |
 | `terminal history size COUNT` | user, privileged | all devices | Set command recall options. With `size`: Set the number of saved commands. |
-| `ping HOST` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
-| `ping ADDRESS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
-| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
-| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
+| `ping HOST` | user, privileged | routers, hosts, servers, switches | Send echo requests |
+| `ping ADDRESS` | user, privileged | routers, hosts, servers, switches | Send echo requests |
+| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send echo requests |
+| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send echo requests |
 | `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
 | `clear ip bgp ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End every BGP session and start it again. |
 | `clear ip bgp ADDRESS` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End a BGP session and start it again. |
@@ -1041,18 +1048,12 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `version 1` | routing | routers, switches | Use classful RIP with broadcast updates |
 | `no auto-summary` | routing | routers, switches | Send subnet masks with RIPv2 updates |
 | `auto-summary` | routing | routers, switches | Summarize at major-network boundaries (built into RIPv1 only) |
-| `access-list NUMBER permit any` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `any`: Match all addresses. |
-| `access-list NUMBER permit host ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `host`: Match one address. |
-| `access-list NUMBER permit ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic. |
-| `access-list NUMBER permit ADDRESS WILDCARD` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic |
+| `access-list NUMBER permit MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic. |
 | `access-list NUMBER permit ip MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ip`: Match IP packets. |
 | `access-list NUMBER permit icmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `icmp`: Match ICMP packets. |
 | `access-list NUMBER permit tcp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `tcp`: Match TCP packets. |
 | `access-list NUMBER permit udp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `udp`: Match UDP packets. |
-| `access-list NUMBER deny any` | config | routers, switches | Create an empty numbered list (1–199). With `deny`: Deny matching traffic; `any`: Match all addresses. |
-| `access-list NUMBER deny host ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `deny`: Deny matching traffic; `host`: Match one address. |
-| `access-list NUMBER deny ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `deny`: Deny matching traffic. |
-| `access-list NUMBER deny ADDRESS WILDCARD` | config | routers, switches | Create an empty numbered list (1–199). With `deny`: Deny matching traffic |
+| `access-list NUMBER deny MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `deny`: Deny matching traffic. |
 | `access-list NUMBER deny ip MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ip`: Match IP packets. |
 | `access-list NUMBER deny icmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `icmp`: Match ICMP packets. |
 | `access-list NUMBER deny tcp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `tcp`: Match TCP packets. |
@@ -1187,6 +1188,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |
 | `clock set TIME DAY MONTH YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
+| `clock set TIME MONTH DAY YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
 | `show clock` | user, privileged | all devices | Read the current device time in UTC |
 | `telnet ADDRESS` | user, privileged | all devices | Open a remote terminal over TCP port 23 |
 | `ssh -l USER ADDRESS` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
@@ -1243,6 +1245,11 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 | `no logging trap` | config | routers, switches | Undo a setting. With `trap`: Back to the default syslog severity (informational). |
 | `service timestamps log uptime` | config | routers, switches | Device-wide services. With `timestamps`: Stamp output with the time; `log`: Event messages; `uptime`: Time since the device started (default). |
 | `service timestamps log datetime` | config | routers, switches | The device's date and time |
+| `service timestamps log datetime msec` | config | routers, switches | The device's date and time. With `msec`: To the millisecond. |
+| `service timestamps debug datetime msec` | config | routers, switches | The device's date and time |
+| `service timestamps debug datetime` | config | routers, switches | The device's date and time |
+| `service timestamps debug uptime` | config | routers, switches | Time since the device started |
+| `no service timestamps debug` | config | routers, switches | Stamp debugging messages like other messages |
 | `no service timestamps log` | config | routers, switches | Undo a setting. With `service`: Device-wide services; `timestamps`: Stamp output with the time; `log`: Stop stamping event messages. |
 | `show logging` | user, privileged | routers, switches | Logging settings, counters and the message buffer |
 | `clear logging` | privileged | routers, switches | Reset a table or counter. With `logging`: Empty the message buffer. |
@@ -1366,6 +1373,11 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network. |
+| `neighbor ADDRESS ebgp-multihop HOPS` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network |
+| `no neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `ebgp-multihop`: Require a directly connected peer again. |
+| `neighbor ADDRESS update-source IFNAME` | BGP routing | routers | Configure a peer. With `update-source`: Send from this interface. |
+| `no neighbor ADDRESS update-source` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `update-source`: Use the outgoing interface. |
 | `router bgp ASN` | config | routers | Routing protocols. With `bgp`: Border Gateway Protocol (BGP-4). |
 | `no router bgp` | config | routers | Undo a setting. With `router`: Routing protocols; `bgp`: Turn BGP off. |
 | `bgp router-id ADDRESS` | BGP routing | routers | BGP settings. With `router-id`: Router ID. |
@@ -1593,7 +1605,7 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `radius-server retransmit N` | config | routers, switches | RADIUS server settings. With `retransmit`: Times to send again (default 3). |
 | `no radius-server retransmit` | config | routers, switches | Undo a setting. With `radius-server`: RADIUS server settings; `retransmit`: Times to send again (default 3). |
 | `address ipv4 A` | config-radius, config-tacacs | routers, switches | Where the server is. With `ipv4`: IPv4 address. |
-| `address ipv4 A auth-port P acct-port Q` | config-radius | routers, switches | Where the server is. With `ipv4`: IPv4 address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). |
+| `address ipv4 A auth-port P acct-port Q` | config-radius | routers, switches | Where the server is. With `ipv4`: IPv4 address. With `auth-port`: Port for sign-in requests. With `acct-port`: UDP port for accounting (default 1813). |
 | `retransmit N` | config-radius | routers, switches | Times to send again (default 3) |
 | `no retransmit` | config-radius | routers, switches | Undo a setting. With `retransmit`: Times to send again (default 3). |
 | `port P` | config-tacacs | routers, switches | TCP port (default 49) |
@@ -2082,6 +2094,164 @@ Small devices and their protocols. A server or router can be an MQTT broker with
 | `modbus write HOST coil NUMBER off` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `off`: Switch it off. |
 | `modbus write HOST register NUMBER VALUES` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `register`: Holding registers. |
 
+### Course
+
+Command forms that course activities type: further spellings, show commands and file work.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `no ip domain lookup` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `lookup`: Looking up unrecognized words as host names. |
+| `ip domain lookup` | config | all devices | IPv4 settings. With `domain`: Domain name settings; `lookup`: Looking up unrecognized words as host names. |
+| `ip domain name NAME` | config | all devices | IPv4 settings. With `domain`: Domain name settings; `name`: The domain name. |
+| `no ip domain name` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `name`: The domain name. |
+| `crypto key generate rsa general-keys modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). With `general-keys`: One key pair for every use; `modulus`: Key length. |
+| `security passwords min-length N` | config | routers, switches | Sign-in rules. With `passwords`: Rules for passwords; `min-length`: Shortest password accepted. |
+| `no security passwords min-length` | config | routers, switches | Undo a setting. With `security`: Sign-in rules; `passwords`: Rules for passwords; `min-length`: Shortest password accepted. |
+| `login block-for SECONDS attempts COUNT within WINDOW` | config | routers, switches | Sign-in rules. With `block-for`: Refuse remote sign-in for a while after repeated failures; `attempts`: How many failures; `within`: In how many seconds. |
+| `no login block-for` | config | routers, switches | Undo a setting. With `login`: Sign-in rules; `block-for`: Refuse remote sign-in for a while after repeated failures. |
+| `show login` | user, privileged | routers, switches | Show information. With `login`: Sign-in rules. |
+| `no ip address ADDRESS MASK` | interface | all devices | Remove the interface's address |
+| `no ipv6 address PREFIX` | interface | all devices | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address |
+| `no ip ospf cost COST` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Go back to the default |
+| `no encapsulation dot1q` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs. |
+| `no encapsulation dot1q VLAN` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs |
+| `no password WORD` | line | all devices | Undo a setting. With `password`: Remove this line's password |
+| `clear ip ospf process` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
+| `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |
+| `clear ipv6 neighbors` | privileged | routers, switches | Empty a table or counter. With `ipv6`: IPv6 settings; `neighbors`: Learned neighbors. |
+| `show ip interface IFNAME` | user, privileged | all devices | Show information. With `ip`: IPv4 settings; `interface`: One interface. |
+| `show ipv6 interface IFNAME` | user, privileged | all devices | Show information. With `ipv6`: IPv6 settings; `interface`: One interface. |
+| `show ip ospf interface IFNAME` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface |
+| `show cdp entry NAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
+| `show cdp entry ALL` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
+| `show lldp entry NAME` | user, privileged | routers, switches | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
+| `show lldp entry ALL` | user, privileged | routers, switches | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
+| `show etherchannel` | user, privileged | switches | Show information. With `etherchannel`: Port channels. |
+| `show spanning-tree active` | user, privileged | switches | Root bridge, port roles and states. With `active`: Active ports. |
+| `show clock detail` | user, privileged | all devices | Read the current device time in UTC. With `detail`: More detail. |
+| `show ip route ADDRESS` | user, privileged | routers, switches, hosts, servers | Routing table: where each network is sent |
+| `show ipv6 route static` | user, privileged | routers, switches | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. With `static`: Static routes. |
+| `show ipv6 route connected` | user, privileged | routers, switches | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. With `connected`: Connected networks. |
+| `show ipv6 route PREFIX` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng |
+| `show ip nat translations verbose` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. With `verbose`: More detail. |
+| `show spanning-tree summary totals` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. With `totals`: Totals only. |
+| `show spanning-tree interface IFNAME detail` | user, privileged | switches | Root bridge, port roles and states. With `interface`: One port. With `detail`: More detail. |
+| `show mac-address-table` | user, privileged | switches | Show information. With `mac-address-table`: MAC address table. |
+| `show mac address-table dynamic` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `dynamic`: Learned entries. |
+| `show mac address-table address MAC` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `address`: Address. |
+| `show file systems` | privileged | routers, switches | Show information. With `file`: File system; `systems`: What storage there is. |
+| `show boot` | privileged | routers, switches | Show information. With `boot`: How the device starts. |
+| `show controllers IFNAME` | user, privileged | routers | Show information. With `controllers`: Interface hardware. |
+| `show sdm prefer` | user, privileged | switches | Show information. With `sdm`: Switch memory templates; `prefer`: Which template is in use. |
+| `sdm prefer dual-ipv4-and-ipv6 default` | config | switches | Switch memory templates. With `prefer`: Which template is in use; `dual-ipv4-and-ipv6`: IPv4 and IPv6 together; `default`: The usual sizes. |
+| `copy running-config flash:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use; `flash:`: The flash memory. |
+| `copy running-config PATH` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use. |
+| `copy startup-config flash:` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: The saved settings; `flash:`: The flash memory. |
+| `copy startup-config PATH` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: The saved settings. |
+| `copy flash: running-config` | privileged | routers, switches | Copy a file or configuration. With `flash:`: The flash memory; `running-config`: The settings in use. |
+| `copy flash: startup-config` | privileged | routers, switches | Copy a file or configuration. With `flash:`: The flash memory; `startup-config`: The saved settings. |
+| `copy FILE running-config` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use. |
+| `copy FILE startup-config` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: The saved settings. |
+| `more FILE` | privileged | routers, switches | Show what a file holds |
+| `copy running-config usb0:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use; `usb0:`: USB drive. |
+| `copy startup-config usb0:` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: The saved settings; `usb0:`: USB drive. |
+| `dir usb0:` | privileged | routers, switches | List the files of a file system (flash: unless you name another). With `usb0:`: USB drive. |
+| `copy running-config usbflash0:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use; `usbflash0:`: USB drive. |
+| `copy startup-config usbflash0:` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: The saved settings; `usbflash0:`: USB drive. |
+| `dir usbflash0:` | privileged | routers, switches | List the files of a file system (flash: unless you name another). With `usbflash0:`: USB drive. |
+| `lease DAYS HOURS` | DHCP pool | all devices | How long a client may keep its address |
+| `lease DAYS HOURS MINUTES` | DHCP pool | all devices | How long a client may keep its address |
+| `domain-name NAME` | DHCP pool | all devices | Domain name given to clients |
+| `no domain-name` | DHCP pool | all devices | Undo a setting. With `domain-name`: Domain name given to clients. |
+| `ntp master` | config | routers, switches | Network time. With `master`: Serve time to others. |
+| `ntp master STRATUM` | config | routers, switches | Network time. With `master`: Serve time to others |
+| `no ntp master` | config | routers, switches | Undo a setting. With `ntp`: Network time; `master`: Serve time to others. |
+| `ntp update-calendar` | config | routers, switches | Network time. With `update-calendar`: Keep the hardware calendar in step. |
+| `no ntp update-calendar` | config | routers, switches | Undo a setting. With `ntp`: Network time; `update-calendar`: Keep the hardware calendar in step. |
+| `area AREA range ADDRESS MASK` | OSPF routing | routers, switches | Settings for one OSPF area. With `range`: Summarize this area into one route. |
+| `address ipv4 A auth-port P` | config-radius | routers, switches | Where the server is. With `ipv4`: IPv4 address. With `auth-port`: Port for sign-in requests. |
+| `snmp-server host ADDRESS COMMUNITY` | config | routers, switches | Let a monitoring station read and hear from this device. With `host`: Trap receiver. |
+| `debug ip nat` | privileged | routers | Turn on debug output. With `ip`: IPv4 settings; `nat`: Address translation. |
+| `no debug ip nat` | privileged | routers | Undo a setting. With `debug`: Turn on debug output; `ip`: IPv4 settings; `nat`: Address translation. |
+| `undebug ip nat` | privileged | routers | undebug. With `ip`: IPv4 settings; `nat`: Address translation. |
+| `ping -n COUNT HOST` | user, privileged | hosts, servers | Send echo requests. With `-n`: How many requests. |
+| `ping -n COUNT ADDRESS` | user, privileged | hosts, servers | Send echo requests. With `-n`: How many requests. |
+| `ping -t HOST` | user, privileged | hosts, servers | Send echo requests. With `-t`: Keep sending until stopped. |
+| `ping -t ADDRESS` | user, privileged | hosts, servers | Send echo requests. With `-t`: Keep sending until stopped. |
+| `ping -4 HOST` | user, privileged | hosts, servers | Send echo requests. With `-4`: Use IPv4. |
+| `tracert -d HOST` | user, privileged | hosts, servers | List the routers on the way. With `-d`: Do not look up names. |
+| `tracert -d ADDRESS` | user, privileged | hosts, servers | List the routers on the way. With `-d`: Do not look up names. |
+| `arp -a` | user, privileged | hosts, servers | The table of neighbor addresses. With `-a`: Show it. |
+| `arp -d` | user, privileged | hosts, servers | The table of neighbor addresses. With `-d`: Do not look up names. |
+| `ipconfig /flushdns` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/flushdns`: Forget looked-up names. |
+| `ipv6config /all` | user, privileged | hosts, servers | Show this computer's IPv6 addresses and gateway. With `/all`: Everything. |
+| `dir` | user, privileged | hosts, servers | List files |
+| `dir PATTERN` | user, privileged | hosts, servers | List files |
+| `more NAME` | user, privileged | hosts, servers | Show what a file holds |
+| `type NAME` | user, privileged | hosts, servers | Show what a file holds |
+| `ping` | privileged | routers, switches | Send echo requests |
+| `ping` | user, privileged | hosts, servers | Send echo requests |
+| `channel-group NUMBER mode desirable` | interface | switches | channel-group. With `mode`: mode; `desirable`: desirable. |
+| `channel-group NUMBER mode auto` | interface | switches | channel-group. With `mode`: mode; `auto`: auto. |
+| `boot system NAME` | config | routers, switches | boot. With `system`: system. |
+| `switchport port-security aging NAME` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `aging`: aging. |
+| `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
+| `no mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
+| `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
+| `ipv6 enable` | interface | routers, switches | ipv6. With `enable`: enable. |
+| `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
+| `mac-address NAME` | interface | routers, switches | mac-address |
+| `ip proxy-arp` | interface | routers, switches | IPv4 settings. With `proxy-arp`: proxy-arp. |
+| `ip http server` | config | routers, switches | IPv4 settings. With `http`: http; `server`: server. |
+| `ip http secure-server` | config | routers, switches | IPv4 settings. With `http`: http; `secure-server`: secure-server. |
+| `setup` | privileged | routers, switches | setup |
+| `auto assign NAME` | config-telephony | all devices | auto. With `assign`: assign. |
+| `spanning-tree loopguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `loopguard`: loopguard; `default`: default. |
+| `sdm prefer NAME` | config | switches | sdm. With `prefer`: prefer. |
+| `no ip proxy-arp` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `proxy-arp`: proxy-arp. |
+| `no ip http server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `server`: server. |
+| `no ip http secure-server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `secure-server`: secure-server. |
+| `ipv6 dhcp pool NAME` | config | routers | IPv6 settings. With `dhcp`: DHCPv6; `pool`: A named set of client settings. |
+| `no ipv6 dhcp pool NAME` | config | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6; `pool`: A named set of client settings. |
+| `address prefix PREFIX` | config-dhcp6 | routers | Addresses to hand out. With `prefix`: The network addresses come from. |
+| `no address prefix` | config-dhcp6 | routers | Undo a setting. With `address`: Addresses to hand out; `prefix`: The network addresses come from. |
+| `dns-server ADDRESS` | config-dhcp6 | routers | DNS server given to clients |
+| `no dns-server` | config-dhcp6 | routers | Undo a setting. With `dns-server`: DNS server given to clients. |
+| `domain-name NAME` | config-dhcp6 | routers | Domain name given to clients |
+| `no domain-name` | config-dhcp6 | routers | Undo a setting. With `domain-name`: Domain name given to clients. |
+| `ipv6 dhcp server NAME` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6; `server`: Serve this pool here. |
+| `ipv6 dhcp relay destination ADDRESS` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6; `relay`: Pass requests to a server elsewhere; `destination`: The server. |
+| `no ipv6 dhcp relay destination ADDRESS` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6; `relay`: Pass requests to a server elsewhere; `destination`: The server |
+| `no ipv6 dhcp relay destination` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6; `relay`: Pass requests to a server elsewhere; `destination`: The server. |
+| `ipv6 dhcp relay destination ADDRESS IFNAME` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6; `relay`: Pass requests to a server elsewhere; `destination`: The server |
+| `show ipv6 dhcp pool` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `pool`: The named pools and what they hand out. |
+| `show ipv6 dhcp binding` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `binding`: Addresses leased now. |
+| `show ipv6 dhcp interface` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6. |
+| `access-list NUMBER permit ospf MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ospf`: OSPF packets (cannot be matched). |
+| `access-list NUMBER permit eigrp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `eigrp`: EIGRP packets (cannot be matched). |
+| `access-list NUMBER permit igmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `igmp`: IGMP packets (cannot be matched). |
+| `access-list NUMBER permit ahp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ahp`: AHP packets (cannot be matched). |
+| `access-list NUMBER permit pim MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `pim`: PIM packets (cannot be matched). |
+| `access-list NUMBER deny ospf MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ospf`: OSPF packets (cannot be matched). |
+| `access-list NUMBER deny eigrp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `eigrp`: EIGRP packets (cannot be matched). |
+| `access-list NUMBER deny igmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `igmp`: IGMP packets (cannot be matched). |
+| `access-list NUMBER deny ahp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ahp`: AHP packets (cannot be matched). |
+| `access-list NUMBER deny pim MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `pim`: PIM packets (cannot be matched). |
+| `copy FILE running-config` | privileged | all devices | Copy a file |
+| `copy FILE startup-config` | privileged | all devices | Copy a file |
+| `copy FILE flash:` | privileged | all devices | Copy a file |
+| `ip http authentication NAME` | config | routers, switches | Web sign-in (none here) |
+| `no ipv6 dhcp server NAME` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface |
+| `show ipv6 dhcp interface IFNAME` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6 |
+| `no ip domain name NAME` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `name`: The domain name |
+| `no ntp master STRATUM` | config | routers, switches | Undo a setting. With `ntp`: Network time; `master`: Serve time to others |
+| `no area AREA range ADDRESS MASK` | OSPF routing | routers, switches | Remove this setting. With `area`: Settings for one OSPF area; `range`: Summarize this area into one route. |
+| `no snmp-server host ADDRESS COMMUNITY` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `host`: Stop sending traps to a station |
+| `no ip access-list standard NAME` | config | routers, switches | Remove a standard list |
+| `no ip access-list extended NAME` | config | routers, switches | Remove an extended list |
+| `ipv6 address dhcp` | interface | routers | Only PCs and servers can request IPv6 settings here |
+| `ipv6 dhcp client` | interface | routers | Only PCs and servers can request IPv6 settings here. With `client`: Use a fixed IPv6 address on this router. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`
@@ -2341,7 +2511,6 @@ R1>enable
 R1#configure terminal
 Configuring from the terminal. Type end or press Ctrl-Z to finish.
 R1(config)#ip route 10.9.0.0/16 192.168.77.1
-% next hop 192.168.77.1 is not on any of its subnets
 R1(config)#hostname bad name
                         ^
 % Invalid input: unrecognized word

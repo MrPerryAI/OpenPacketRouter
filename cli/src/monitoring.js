@@ -36,8 +36,9 @@ export const MONITORING_HANDLERS = {
     const list = snmpOf(model).hosts ||= [], at = list.findIndex(h => h.address === address);
     if (at < 0) { need(list.length < 4, "At most four trap receivers."); list.push({address, community}); } else list[at] = {address, community};
   },
-  "snmp.no-host": ({model}, [address]) => {
+  "snmp.no-host": ({model}, [address, community]) => {
     const s = config(model).snmp;
+    if (community) need(s?.hosts?.some(h => h.address === address && h.community === community), "That receiver and community are not configured together.");
     need(s?.hosts?.some(h => h.address === address), `${address} is not a trap receiver of this device.`);
     s.hosts = s.hosts.filter(h => h.address !== address); tidy(model, "snmp");
   },

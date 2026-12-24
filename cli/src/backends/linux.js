@@ -129,7 +129,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
       continue;
     }
-    if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${m[2]}`); if (labParity) out.push(...parity(p)); }
+    if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${ifs[p]?.["openpacketrouter:vlan"] ?? m[2]}`); if (labParity) out.push(...parity(p)); }
     const ifc = ifs[p]; if (!ifc) continue;
     for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
     for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}${labParity && !M.services(model).dad ? " nodad" : ""}`);
@@ -215,7 +215,7 @@ function aclMatch(r) {
     if (r.sport !== undefined) w.push(`${proto} sport ${r.sport}`); if (r.dport !== undefined) w.push(`${proto} dport ${r.dport}`);
     if (!w.some(x => x.startsWith(proto))) w.unshift(`meta l4proto ${proto}`);
     if (r.established) w.push("tcp flags & (ack | rst) != 0");
-  } else if (proto === "icmp") w.unshift(r.icmpType !== undefined ? `icmp type ${r.icmpType}` : "meta l4proto icmp");
+  } else if (proto === "icmp") w.unshift(r.icmpType !== undefined ? `icmp type ${r.icmpType}${r.icmpCode !== undefined ? ` icmp code ${r.icmpCode}` : ""}` : "meta l4proto icmp");
   return w.join(" ");
 }
 /** nftables commands for the access lists (same translation validate/acl/run_kernel_acl.py checks against the engine):

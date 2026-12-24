@@ -12,6 +12,7 @@ import acl6 from "./acl6.json" with {type: "json"};
 import acl from "./acl.json" with {type: "json"};
 import lldp from "./lldp.json" with {type: "json"};
 import cdp from "./cdp.json" with {type: "json"};
+import course from "./course.json" with {type: "json"};
 import vrrp from "./vrrp.json" with {type: "json"};
 import hsrp from "./hsrp.json" with {type: "json"};
 import telephony from "./telephony.json" with {type: "json"};
@@ -41,4 +42,4 @@ import vpn from "./vpn.json" with {type: "json"};
 import monitoring from "./monitoring.json" with {type: "json"};
 import wan from "./wan.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web, monitoring, wan, iot];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web, monitoring, wan, iot, course];

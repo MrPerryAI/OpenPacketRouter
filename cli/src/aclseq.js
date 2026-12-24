@@ -4,12 +4,18 @@
 // numbered stays a list of bare rules in the spec and in the running configuration.
 import * as M from "./model.js";
 import {acl as aclMod} from "./engine-modules.js";
-import {aclRule} from "./undo.js";
+import {listRule, isStandardList} from "./classic.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const {effectiveSeqs, SEQ_STEP, SEQ_MAX} = aclMod;
 
 const list = ctx => { const l = ctx.s.acl && M.services(ctx.model).acl?.lists[ctx.s.acl]; need(l, "Not in access-list configuration"); return l; };
+
+/** The rule a permit or deny line in the selected list means; `leaf` is "permit" or "permit/tcp". */
+export function typedRule(ctx, match, leaf) {
+  const [action, proto] = leaf.split("/");
+  return listRule(action, proto ? `${proto} ${match}` : match, isStandardList(M.services(ctx.model).acl, ctx.s.acl));
+}
 
 /** Write every number out, so a change does not renumber the entries that had none. */
 export function materialize(rules) {
@@ -69,10 +75,9 @@ export function removeAt(rules, at) {
 }
 
 export const ACLSEQ_HANDLERS = {
-  "acl.rule-seq": (ctx, [seq, src, dst, type], leaf) => insert(list(ctx), +seq, aclRule(src, dst, type, leaf), typedFor(ctx, ctx.s.acl)),
-  "acl.rule-seq-proto": (ctx, [seq, proto, src, dst], action) => insert(list(ctx), +seq, aclRule(src, dst, undefined, `${action}/${proto}`), typedFor(ctx, ctx.s.acl)),
+  "acl.ios": (ctx, [match], leaf) => append(list(ctx), typedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
+  "acl.ios-seq": (ctx, [seq, match], leaf) => insert(list(ctx), +seq, typedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
   "acl.remark": (ctx, [seq, text]) => {
-    need(/^\d+$/.test(ctx.s.acl), "Remarks are kept in numbered access lists (named lists have no remark lines here)");
     const typed = typedFor(ctx, ctx.s.acl);
     if (text === undefined) append(list(ctx), {remark: seq}, typed); else insert(list(ctx), +seq, {remark: text}, typed);
   },

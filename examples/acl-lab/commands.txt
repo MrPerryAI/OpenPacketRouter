@@ -24,21 +24,21 @@ interface eth1
  ip address 10.2.0.1 255.255.255.0
  ip access-group TO-SERVERS out
 !
-ip access-list FROM-LAN
- permit udp any 10.2.0.10:53
- permit udp any 10.2.0.10:8000-9100
- permit tcp any 10.2.0.10:80
- permit tcp any 10.2.0.10:8080 established
- permit icmp 10.1.0.0/24 10.2.0.0/24 type 8
+ip access-list extended FROM-LAN
+ permit udp any host 10.2.0.10 eq 53
+ permit udp any host 10.2.0.10 range 8000 9100
+ permit tcp any host 10.2.0.10 eq 80
+ permit tcp any host 10.2.0.10 eq 8080 established
+ permit icmp 10.1.0.0 0.0.0.255 10.2.0.0 0.0.0.255 echo
 !
-ip access-list TO-SERVERS
- deny udp any any:9000-9100
+ip access-list extended TO-SERVERS
+ deny udp any any range 9000 9100
  permit ip any any
 !
-ip access-list TO-LAN
- permit icmp any any type 0
- permit udp any:53 any
- permit tcp any:80-8080 any
+ip access-list extended TO-LAN
+ permit icmp any any echo-reply
+ permit udp any eq 53 any
+ permit tcp any range 80 8080 any
 !
 end
 

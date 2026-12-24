@@ -77,11 +77,11 @@ WAN        Gi0/1            125       R           R2 branch router  GigabitEther
 EDGE> show lldp neighbors
 ```
 
-You should see: LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Port description.
+You should see: LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Neighbor port.
 
 ```text
-Interface           Neighbor  Neighbor port      Port description    Capabilities  TTL
-GigabitEthernet0/1  WAN       02:00:00:00:00:03  GigabitEthernet0/0  router        120
+Interface           Neighbor  Neighbor port       Port ID            Capabilities  TTL
+GigabitEthernet0/1  WAN       GigabitEthernet0/0  02:00:00:00:00:03  router        120
 ```
 
 ```console
@@ -92,8 +92,8 @@ WAN> show lldp neighbors
 You should see: WAN hears EDGE on Gi0/0 and sees EDGE Gi0/1 as the remote port.
 
 ```text
-Interface           Neighbor  Neighbor port      Port description    Capabilities  TTL
-GigabitEthernet0/0  EDGE      02:00:00:00:00:02  GigabitEthernet0/1  router        120
+Interface           Neighbor  Neighbor port       Port ID            Capabilities  TTL
+GigabitEthernet0/0  EDGE      GigabitEthernet0/1  02:00:00:00:00:02  router        120
 ```
 
 ## If a check fails

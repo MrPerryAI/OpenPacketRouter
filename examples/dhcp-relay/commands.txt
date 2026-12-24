@@ -47,8 +47,8 @@ ip dhcp pool POOL1
  lease 3600
 !
 ip dhcp pool POOL2
- range 10.1.0.100 10.1.0.110
  netmask 255.255.255.0
+ range 10.1.0.100 10.1.0.110
  default-router 10.1.0.1
 !
 end

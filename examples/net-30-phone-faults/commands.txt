@@ -104,6 +104,7 @@ interface FastEthernet0/8
 !
 interface GigabitEthernet0/1
  switchport mode trunk
+ switchport trunk allowed vlan 1,10,20,30
 !
 end
 

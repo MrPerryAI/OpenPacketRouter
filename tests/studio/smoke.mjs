@@ -83,6 +83,7 @@ try {
   await page.waitForFunction(()=>document.body.dataset.ready);
   for (const [width,height] of [[911,438],[1366,657]]) {
     await page.setViewportSize({width,height});
+    await page.evaluate(()=>{document.querySelector("#restore").hidden=false});   // an autosave adds this button to the bar: the map keeps its room with it
     await page.waitForTimeout(250);
     const map = await page.locator("#map").boundingBox();
     const readable = await page.evaluate(() => {
@@ -98,12 +99,12 @@ try {
     check(readable, "every device and port label is readable at " + width);
     check(map.height >= (width===911?210:360) && map.y+map.height<=height, "map fits "+width,JSON.stringify(map));
   }
-  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  await page.locator(".export-menu summary").click();
   const [picture] = await Promise.all([page.waitForEvent("download"), page.click("#saveMap")]);
   const svg = fs.readFileSync(await picture.path(), "utf8");
   check(/\.svg$/.test(picture.suggestedFilename()) && svg.startsWith("<svg") && await page.evaluate(()=>studio.S.spec.nodes.length) === (svg.match(/class="name"/g)||[]).length && !svg.includes("var(--"),
     "the saved picture names every device and needs no style sheet", picture.suggestedFilename());
-  await page.locator("summary", {hasText: "Network and actions files"}).click();
+  await page.locator(".export-menu summary").click();
   await page.evaluate(()=>{window.print=()=>{window.printed=!!document.querySelector("#printedMap")}});
   await page.click("#printMap");
   check(await page.evaluate(()=>window.printed && !document.querySelector("#printedMap")),"print prints the map and leaves the page as it was");
@@ -544,8 +545,8 @@ try {
     await page.evaluate(id => window.studio.S.spec.nodes.some(n => n.name === id && n.hostname === "CORE"), coreId), "hostname relabels the device on the map and keeps its id");
   await type("ip route 10.9.0.0 255.255.255.0 10.1.0.99"); await type("do show ip route");
   check(/S  10\.9\.0\.0\/24 via 10\.1\.0\.99/.test(await page.textContent("#consoleOut")), "static route added and shown");
-  await type("ip route 10.9.0.0 255.255.255.0 10.7.7.7");
-  check(/not on any of its subnets/.test(await page.textContent("#consoleOut")), "an invalid change is refused with the engine's reason");
+  await type("interface eth1"); await type("ip address 10.1.0.0 255.255.255.0"); await type("exit");
+  check(/is the network itself, not a host address/.test(await page.textContent("#consoleOut")), "an invalid change is refused with the engine's reason");
   await type("do show ip interface brief | json");
   check(/"address": "10\.0\.0\.1\/24"/.test(await page.textContent("#consoleOut")), "| json prints the show output as JSON");
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.actions[0].last)); await type("do show arp");
@@ -980,7 +981,7 @@ try {
   check(await page.evaluate(() => !window.studio.S.dirty && !window.studio.S.autosaves.some(a => a.label === "Saved net")), "a plain load does not create an autosave");
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); };
     document.addEventListener("click", e => { if (e.target.download) window.lastName = e.target.download; }, true); });
-  await page.getByText("Network and actions files", {exact: true}).click();
+  await page.locator(".export-menu summary").click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Download network (JSON)", exact: true}).click()]);
   const saved = await page.evaluate(() => window.lastBlob.text());
   check(dl.suggestedFilename() === "saved-net.spec.json" && JSON.parse(saved).nodes.length === 2, "Network file (JSON) downloads the network as JSON", dl.suggestedFilename());
@@ -1122,7 +1123,7 @@ try {
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); }; });
   // YAML: save the network as YAML and open it again
   await page.evaluate(() => { window.studio.load({version: 1, name: "Yaml net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
-  await page.getByText("Network and actions files", {exact: true}).click();
+  await page.locator(".export-menu summary").click();
   const [dly] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Download network (YAML)", exact: true}).click()]);
   const ytext = await page.evaluate(() => window.lastBlob.text());
   check(dly.suggestedFilename() === "yaml-net.spec.yaml" && /"name": "SW1"/.test(ytext), "Network file (YAML) downloads the network as YAML", dly.suggestedFilename());
@@ -2357,6 +2358,24 @@ try {
   const ph = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "IP-PHONE"));
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
+
+  // Serve one LAN directly and relay the other through R2.
+  {
+    await page.goto(BASE + "?lab=srwe-21-dhcpv6");
+    await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const answer = fs.readFileSync(path.join(root, "examples/srwe-21-dhcpv6/answer.cfg"), "utf8");
+    for (const [, name, block] of answer.matchAll(/^! ===== (\S+) =====\n([^!]*)/gm)) {
+      const error = await page.evaluate(([d, lines]) => window.studio.configureDevice(d, lines).error,
+        [name, block.trim().split("\n")]);
+      check(!error, "DHCPv6 configuration on " + name, error);
+    }
+    const [office, press] = await page.evaluate(() => {
+      window.studio.advance(120);
+      return ["OFFICE", "PRESS"].map(d => window.studio.runCli(d, "show ipv6 dhcp").output);
+    });
+    check(/DNS settings received\s+2001:db8:21::53/.test(office), "OFFICE receives stateless DNS settings", office);
+    check(/Address leased\s+2001:db8:21:2::1000\s+2001:db8:21::53/.test(press), "PRESS receives a lease through R2", press);
+  }
 
   // Calls by keyboard: the focus follows the call, because the button that had it goes away. And a phone's address stays through a share link.
   await page.goto(BASE + "?lab=net-19-ip-phones"); await page.waitForFunction(() => document.body.dataset.ready === "1");

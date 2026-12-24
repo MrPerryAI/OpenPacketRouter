@@ -92,7 +92,13 @@
      "voice": 20
     },
     "GigabitEthernet0/1": {
-     "mode": "trunk"
+     "mode": "trunk",
+     "trunk": [
+      1,
+      10,
+      20,
+      30
+     ]
     }
    },
    "poe": {

@@ -85,7 +85,7 @@ const NOT_NOTICED = [
 ];
 
 /** Lines that only say where the next lines go; without one the lines after it mean something else. */
-const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip dhcp pool |ip access-list |radius server \S|tacacs server )/;
+const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip dhcp pool |ipv6 dhcp pool |ip access-list |radius server \S|tacacs server )/;
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
 const allDone = (def, answer) => {
   const backend = freshBackend(def);

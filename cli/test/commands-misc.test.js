@@ -11,10 +11,11 @@ const at = (b, dev, mode = "priv") => createSession(b, dev, {mode});
 const ok = (s, ...lines) => { for (const l of lines) { const o = s.exec(l).output; assert.ok(!/^%/m.test(o), `${l} -> ${o}`); } };
 const node = (b, n) => b.spec().nodes.find(x => x.name === n);
 
-test("encapsulation dot1q N on a subinterface: accepted when it is the VLAN in the name, refused with the reason otherwise, and printed", () => {
+test("encapsulation dot1q N on a subinterface: accepted on a subinterface only, another VLAN than the name replaces it, and printed", () => {
   const b = engineBackend(load("intervlan-roas")), s = at(b, "R", "config");
   ok(s, "interface eth0.10", "encapsulation dot1q 10");
-  assert.match(s.exec("encapsulation dot1q 20").output, /^% Here the subinterface's name carries its VLAN: eth0\.10 is VLAN 10/);
+  assert.match(s.exec("encapsulation dot1q 20").output, /^% eth0\.20 already carries VLAN 20/);
+  ok(s, "encapsulation dot1q 30", "encapsulation dot1q 10");
   ok(s, "exit", "interface eth0");
   assert.match(s.exec("encapsulation dot1q 10").output, /belongs on a subinterface/);
   assert.match(createSession(b, "R", {mode: "priv"}).exec("show running-config").output, /interface eth0\.10\n encapsulation dot1q 10\n ip address/);

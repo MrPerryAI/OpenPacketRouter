@@ -34,13 +34,13 @@ export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] |
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, acl6 = null, dhcp6 = null, linkLocal6 = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, acl6 = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null} = {}) {
     this.node = node;
     this.acl = acl6 ? new Acl(acl6, true) : null;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
     this.dadState = new Map();  // "iface|address" -> "tentative" | "failed"; an address with no entry is usable
     this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
-    this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6) : null;
+    this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6, dhcp6Pools) : null;
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.configuredLinkLocal = linkLocal6 || {};   // interfaces whose link-local address is set by hand, not made from the MAC address
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
@@ -163,6 +163,7 @@ export class Ip6 {
     const wins = (prefix, distance) => prefix <= maxPrefix && (!best || prefix > best.prefix ||
       (prefix === best.prefix && distance < (best.distance ?? 0)));
     for (const r of this.routes) if ((v & r.mask) === r.net && wins(r.prefix, r.distance ?? 1)) {
+      if (r.iface && !this.ifaceNames().includes(r.iface)) continue;   // typed before the port speaks IPv6: not usable yet
       let out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask)), hop = r.via;
       // A router's next hop on no connected prefix is looked up in the other routes, never in the default route.
       if (!out && this.node.forwarding && !seen?.has(r)) {
@@ -269,7 +270,7 @@ export class Ip6 {
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.na) return this.onNa(iface, p);
     if (!this.aclAllows("in", iface, p)) return;
     if (this.dhcp && p.proto === "udp" && [DHCP6_SERVER, DHCP6_CLIENT].includes(p.udp.dport) &&
-        (p.dst === DHCP6_GROUP || this.ownsOn(iface, p.dst))) return this.dhcp.receive(iface, p, sourceMac);
+        (p.dst === DHCP6_GROUP || this.ownsOn(iface, p.dst) || this.owns(p.dst))) return this.dhcp.receive(iface, p, sourceMac);
     if (this.owns(p.dst) || this.ownsOn(iface, p.dst)) return this.deliver(iface, p);
     if (p.dst === RIPNG_GROUP) { if (this.node.ripng && this.node.ripng.joined(iface)) this.deliver(iface, p); return; }   // link-local multicast: never routed
     if (p.dst === OSPF6_ALL_SPF || p.dst === OSPF6_ALL_DR) { if (this.node.ospf6 && this.node.ospf6.joined(iface, p.dst)) this.deliver(iface, p); return; }
@@ -291,7 +292,9 @@ export class Ip6 {
   }
   /** A router advertisement for the interface's prefix: to `dst` (the asker's link-local address and MAC) or to all nodes. */
   sendRa(iface, dst = null, dstMac = null) {
-    const r = this.ra[iface], i = this.node.ifaces[iface], pf = parseCidr6(r.prefix);
+    const r = this.ra[iface], i = this.node.ifaces[iface], own = !r.prefix && this.addrs.find(a => a.iface === iface && a.prefix === 64);
+    if (!r.prefix && !own) return;   // nothing to advertise until the interface has an address
+    const pf = parseCidr6(r.prefix ?? `${own.ip}/64`);
     this.node.log("ra", `advertising ${pf.cidr} on ${iface}` + (dst ? ` to ${dst}` : ""));
     this.node.send(iface, {src: i.mac, dst: dstMac || multicastMac(ALL_NODES_GROUP), type: "ipv6",
       ip6: {src: this.linkLocal(iface), dst: dst || ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ra, code: 0, curHopLimit: 64, routerLifetime: r.routerLifetime, slla: i.mac,

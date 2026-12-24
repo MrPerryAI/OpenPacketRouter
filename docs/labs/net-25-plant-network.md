@@ -101,8 +101,8 @@ R1> show access-lists
 You should see: The list stops office traffic to the plant and lets the rest through.
 
 ```text
-Access list TO-PLANT (applied in on GigabitEthernet0/0.10)
-  10  deny ip 10.25.10.0/24 10.25.20.0/24 (5 matches)
+Extended access list TO-PLANT (applied in on GigabitEthernet0/0.10)
+  10  deny ip 10.25.10.0 0.0.0.255 10.25.20.0 0.0.0.255 (5 matches)
   20  permit ip any any
   (implicit deny: anything else is dropped)
 ```

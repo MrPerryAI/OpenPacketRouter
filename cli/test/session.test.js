@@ -69,8 +69,8 @@ test("a config-mode command typed in interface mode runs and leaves interface mo
 test("a refused change keeps the old configuration and says why", () => {
   const b = routed(), s = createSession(b, "R1", {mode: "config"});
   const before = JSON.stringify(b.spec());
-  const r = s.exec("ip route 10.9.0.0/16 192.168.77.1");     // next hop on none of its networks
-  assert.match(r.output, /^% .*192\.168\.77\.1/);
+  const r = s.exec("ip route 10.9.0.0/16 eth9");     // no such interface
+  assert.match(r.output, /% .*eth9/);
   assert.equal(JSON.stringify(b.spec()), before);
   assert.equal(s.exec("hostname PC1").output, "", "a hostname is a label: two devices may share one, as on real gear");
 });
@@ -116,7 +116,7 @@ test("every show command answers | json with JSON", () => {
     const s = createSession(b, device, {mode: "priv"});
     const kind = b.kind(device), model = b.spec().nodes.find(n => n.name === device).model;
     for (const c of table.commands.filter(c => c.handler.startsWith("show.") && c.modes.includes("priv") && (!c.kinds || c.kinds.includes(kind)) && (!c.models || c.models.includes(model)))) {
-      const r = s.exec(`${c.syntax.replace("IFNAME", b.ports(device)[0]).replace(/ VLAN\b/, " 1")} | json`);
+      const r = s.exec(`${c.syntax.replace("IFNAME", b.ports(device)[0]).replace("ADDRESS", "10.0.0.1").replace("PREFIX", "2001:db8::/64").replace("MAC", "00:11:22:33:44:55").replace("ALL", "*").replace("FILE", "flash:vlan.dat").replace(/ VLAN\b/, " 1")} | json`);
       assert.doesNotThrow(() => JSON.parse(r.output), `${device}: ${c.syntax} | json -> ${r.output}`);
     }
   }

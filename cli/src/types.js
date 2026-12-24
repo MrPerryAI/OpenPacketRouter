@@ -70,6 +70,8 @@ function interfaceName(word, ctx) {
   if (lo && +lo[1] <= 2147483647 && ["router", "switch"].includes(ctx.kind)) return "Loopback" + Number(lo[1]);
   if (ctx.kind === "router" && tunnelName(word)) return tunnelName(word);   // a tunnel is made by naming it
   if (ctx.kind === "router" && dialerName(word)) return dialerName(word);   // and so is a dialer
+  const svi = ctx.kind === "switch" && /^vlan(\d+)$/i.exec(word);
+  if (svi) return +svi[1] >= 1 && +svi[1] <= 4094 ? `vlan${+svi[1]}` : null;
   // port-channel1, po1 and Po1 are one interface of a switch, made by naming it
   const bundle = ctx.kind === "switch" && /^(?:port-channel|po)(\d+)$/i.exec(word);
   if (bundle) return +bundle[1] >= 1 && +bundle[1] <= 64 ? `Po${+bundle[1]}` : null;
@@ -135,7 +137,9 @@ export const TYPES = {
   "acl-standard": {hint: "<1-99>", help: "Standard access list number", test: s => /^[1-9]\d?$/.test(s)},
   "acl-extended": {hint: "<100-199>", help: "Extended access list number", test: s => /^1\d\d$/.test(s)},
   "acl-number": {hint: "<1-199>", help: "Numbered access list", test: s => /^(?:[1-9]\d?|1\d\d)$/.test(s)},
-  "acl-name": {hint: "NAME|NUMBER", help: "Access list name or number", test: s => TYPES.word.test(s) || TYPES["acl-number"].test(s)},
+  "acl-match": {hint: "SOURCE DESTINATION", help: "Who the rule matches", test: () => true, rest: true},
+  "acl-source": {hint: "SOURCE", help: "any, host ADDRESS or ADDRESS WILDCARD", test: () => true, rest: true},
+  "month-name": {hint: "MONTH", help: "English month name or abbreviation", test: s => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i.test(s)},
   "config-register": {hint: "VALUE", help: "0x2102 or 0x2142", test: s => /^0x[0-9a-f]{1,4}$/i.test(s), normalize: s => s.toLowerCase()},
   "dns-preference": {hint: "PREFERENCE", help: "0 to 65535", test: s => /^\d{1,5}$/.test(s) && +s <= 65535},
   "dns-record-name": {hint: "NAME|ADDRESS", help: "Host name, or the address a PTR record is for", test: s => DNS_NAME(s) || isIp(s) || isIp6(s)},
@@ -156,6 +160,9 @@ export const TYPES = {
   "file-name": {hint: "NAME", help: "File name", test: s => /^[A-Za-z0-9._-]{1,255}$/.test(s) && s !== "." && s !== ".."},
   "file-data": {hint: "DATA", help: "URL-encoded JSON file contents", test: s => /^\S+$/.test(s)},
   "flash-path": {hint: "flash:NAME", help: "File in flash", test: s => /^flash:\/?[A-Za-z0-9._-]{1,255}$/i.test(s), normalize: s => s.replace(/^(flash:)\//i, "$1")},
+  "usb-path": {hint: "usb0:NAME", help: "File on a USB drive", test: s => /^usb(flash)?\d:/i.test(s)},
+  // a pool may be called "a" or "info": a word that only abbreviates address or information is still a name
+  "dhcp6-pool": {hint: "NAME", help: "DHCPv6 pool name", allowKeywordAtEnd: true, test: s => !/^(address|information)$/i.test(s) && TYPES.word.test(s)},
   "snapshot": {hint: "DATA", help: "Encoded startup snapshot", test: s => s === "none" || /^(?:[a-f0-9]{2})+$/.test(s)},
   "banner": {hint: "DELIM TEXT DELIM", help: "Text between two copies of a character you choose, over as many lines as you need", tail: true, test: s => s.length >= 1},
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
@@ -172,7 +179,7 @@ export const TYPES = {
   "button-map": {hint: "1:N", help: "Button and ephone-dn, like 1:1", test: s => /^\d+[a-z:]\d+(,\d+)*$/i.test(s)},
   "mac-dotted": {hint: "HHHH.HHHH.HHHH", help: "MAC address, like 0000.0c11.2233 (aa:bb:cc:dd:ee:ff is accepted too)", test: s => /^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(s) || /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s),
     normalize: s => { const h = s.toLowerCase().replace(/[.:]/g, ""); return h.match(/../g).join(":"); }},
-  "mac": {hint: "H:H:H:H:H:H", help: "MAC address", test: s => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s), normalize: s => s.toLowerCase()},
+  "mac": {hint: "H:H:H:H:H:H", help: "MAC address (also written HHHH.HHHH.HHHH)", test: s => /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$|^([0-9a-f]{4}\.){2}[0-9a-f]{4}$/i.test(s), normalize: s => s.toLowerCase().replace(/[^0-9a-f]/g, "").replace(/..(?=.)/g, "$&:")},
   "ifname": {
     hint: "IFNAME", help: "Interface name",
     test: (s, ctx) => interfaceName(s, ctx) !== null,

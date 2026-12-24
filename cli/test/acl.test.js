@@ -54,7 +54,7 @@ test("no rule N removes one rule; show access-lists numbers them; | json is data
   s.exec("ip access-list TO-SERVERS"); assert.equal(s.exec("no rule 1").output, "");
   const p = createSession(b, "R", {mode: "priv"});
   const text = p.exec("show access-lists TO-SERVERS").output;
-  assert.match(text, /Access list TO-SERVERS \(applied out on eth1\)/); assert.match(text, /20  permit ip any any/); assert.match(text, /implicit deny/);
+  assert.match(text, /Extended access list TO-SERVERS \(applied out on eth1\)/); assert.match(text, /20  permit ip any any/); assert.match(text, /implicit deny/);
   const j = JSON.parse(p.exec("show access-lists | json").output).accessLists;
   assert.deepEqual(j.map(l => l.name), ["FROM-LAN", "TO-SERVERS", "TO-LAN"]);
   assert.deepEqual(j[1].rules.map(r => [r.number, r.seq]), [[1, 20]]); assert.deepEqual(j[1].applied, [{interface: "eth1", direction: "out"}]);
@@ -78,7 +78,7 @@ test("sequence numbers: insert with NN, no NN, resequence; the running config sh
   const R = () => b.spec().nodes.find(n => n.name === "R").acl.lists.L;
   assert.deepEqual(R().map(r => r.seq), [10, 15, 20, 30]);
   assert.deepEqual(R().map(r => r.action + (r.dport ?? "")), ["permit80", "deny23", "deny", "permit"]);
-  assert.match(s.exec("do show running-config").output, /ip access-list L\n 10 permit tcp any any:80\n 15 deny tcp any any:23\n 20 deny udp any any\n 30 permit icmp any any/);
+  assert.match(s.exec("do show running-config").output, /ip access-list extended L\n 10 permit tcp any any eq 80\n 15 deny tcp any any eq 23\n 20 deny udp any any\n 30 permit icmp any any/);
   s.exec("ip access-list extended L");
   assert.match(s.exec("15 permit ip any any").output, /already used/);
   assert.equal(s.exec("no 15").output, "");
@@ -95,10 +95,10 @@ test("sequence numbers: insert with NN, no NN, resequence; the running config sh
 
 test("an appended rule after a deletion takes the next free number; show access-lists prints sequence numbers and (N matches)", () => {
   const b = engineBackend(spec()), p = createSession(b, "R", {mode: "priv"});
-  assert.match(p.exec("show access-lists FROM-LAN").output, /\n  10  permit udp any 10.2.0.10:53\n  20  /);
+  assert.match(p.exec("show access-lists FROM-LAN").output, /\n  10  permit udp any host 10.2.0.10 eq 53\n  20  /);
   createSession(b, "A", {mode: "priv"}).exec("ping 10.2.0.10 repeat 1");
   const out = p.exec("show access-lists FROM-LAN").output;
-  assert.match(out, /50  permit icmp 10.1.0.0\/24 10.2.0.0\/24 type 8 \(1 match\)/);
+  assert.match(out, /50  permit icmp 10.1.0.0 0.0.0.255 10.2.0.0 0.0.0.255 echo \(1 match\)/);
   assert.match(out, /10  permit udp .*53\n/, "a rule nothing matched shows no count");
   const j = JSON.parse(p.exec("show access-lists FROM-LAN | json").output).accessLists[0];
   assert.deepEqual(j.rules.map(r => r.matches), [0, 0, 0, 0, 1]);

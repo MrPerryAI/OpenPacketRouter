@@ -14,7 +14,7 @@ import {dot1xExec} from "./dot1x.js";
 import {phoneSummary} from "./cdp.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
-import {SHOWS} from "./show.js";
+import {SHOWS, pcFiles} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {addressesOf6, clone, hostname, services, isLagName} from "./model.js";
 import {syncBundles} from "./switchport.js";
@@ -22,8 +22,8 @@ import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
 import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
-import {management as wire, aaaConfig, speed} from "./engine-modules.js";
-import {TYPES, parseRange} from "./types.js";
+import {management as wire, aaaConfig, speed, addr6} from "./engine-modules.js";
+import {TYPES, parseRange, isIp} from "./types.js";
 import {models, logbus as logmod} from "./engine-modules.js";
 import {iotTools} from "./iot.js";
 
@@ -39,13 +39,13 @@ const joinName = words => {
 };
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#",
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-dhcp6": "(config-dhcpv6)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#",
   "config-telephony": "(config-telephony)#", "config-ephone-dn": "(config-ephone-dn)#", "config-ephone": "(config-ephone)#",
   "config-isakmp": "(config-isakmp)#", "config-crypto-trans": "(cfg-crypto-trans)#", "config-crypto-map": "(config-crypto-map)#", "config-ipsec-profile": "(ipsec-profile)#", "config-ikev2-proposal": "(config-ikev2-proposal)#",
   "config-ikev2-policy": "(config-ikev2-policy)#", "config-ikev2-keyring": "(config-ikev2-keyring)#", "config-ikev2-keyring-peer": "(config-ikev2-keyring-peer)#", "config-ikev2-profile": "(config-ikev2-profile)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs", "config-telephony", "config-ephone-dn", "config-ephone",
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-dhcp6", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs", "config-telephony", "config-ephone-dn", "config-ephone",
   "config-isakmp", "config-crypto-trans", "config-crypto-map", "config-ipsec-profile", "config-ikev2-proposal", "config-ikev2-policy", "config-ikev2-keyring", "config-ikev2-keyring-peer", "config-ikev2-profile"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer", "ephoneDn", "ephone", "crypto"];
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer", "ephoneDn", "ephone", "crypto", "pool6"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -327,7 +327,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const own = name === "static6.add" && values[0] === "::/0";
       if (!own && models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
       const port = m === "config-if" && /^(hsrp|vrrp|ospf|ip-ospf|eigrp)\./.test(name) && (s.range?.[0] ?? s.iface);
-      if (port && !/^vlan\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
+      if (port && !/^(vlan|loopback)\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
         return {out: `% ${port} is a switch port: this goes on a VLAN interface or a routed port (no switchport)`};
       if (/^(ospf\.enter|ospf\.if-area|rip\.enter|eigrp\.enter)/.test(name) && svc.ipRouting === false) return {out: "% Routing is off on this switch: turn it on first with ip routing"};
     }
@@ -370,6 +370,40 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return notes.length ? {changed, out: [...new Set(notes)].join("\n")} : {changed};
   }
 
+  function flashDone(result, loaded) {
+    if (!result.ok) return {out: `% Copy failed. ${result.error}.`};
+    return {out: `Copied ${result.bytes} bytes.`, changed: loaded ? "spec" : "actions"};
+  }
+
+  // The extended ping dialog: `ping` alone asks one question at a time. A blank answer takes the value in brackets.
+  const PING_STEPS = [
+    {key: "protocol", ask: "Protocol [ip]: ", check: v => ["", "ip", "ipv6"].includes(v.toLowerCase()) || "Answer ip or ipv6."},
+    {key: "target", ask: "Target address: ", check: v => isIp(v) || addr6.isIp6(v) || "Enter an IP address."},
+    {key: "repeat", ask: "Repeat count [5]: ", check: v => v === "" || (/^\d+$/.test(v) && +v >= 1 && +v <= 10000) || "A number from 1 to 10000."},
+    {key: "size", ask: "Data bytes [16]: ", check: v => v === "" || (/^\d+$/.test(v) && +v >= 1 && +v <= 1472) || "A number from 1 to 1472."},
+    {key: "timeout", ask: "Timeout in seconds [2]: ", check: v => ["", "2"].includes(v) || "Only the timeout of 2 seconds is available."},
+    {key: "extended", ask: "Extended commands [n]: ", check: v => /^(|y|yes|n|no)$/i.test(v) || "Answer y or n."},
+    {key: "source", ask: "Source address or interface: ", when: a => /^y/i.test(a.extended), check: () => true},
+    {key: "tos", ask: "Type of service [0]: ", when: a => /^y/i.test(a.extended), check: v => ["", "0"].includes(v) || "Only type of service 0 is available."},
+    {key: "df", ask: "Set DF bit in IP header? [no]: ", when: a => /^y/i.test(a.extended), check: v => /^(|y|yes|n|no)$/i.test(v) || "Answer yes or no."},
+    {key: "validate", ask: "Validate reply data? [no]: ", when: a => /^y/i.test(a.extended), check: v => /^(|n|no)$/i.test(v) || "Checking reply data is not available."},
+    {key: "pattern", ask: "Data pattern [0xABCD]: ", when: a => /^y/i.test(a.extended), check: v => v === "" || "The data pattern cannot be changed: press Enter."},
+    {key: "options", ask: "Loose, Strict, Record, Timestamp, Verbose [none]: ", when: a => /^y/i.test(a.extended), check: v => ["", "none"].includes(v.toLowerCase()) || "IP options are not available: press Enter."},
+    {key: "sweep", ask: "Sweep range of sizes [n]: ", check: v => /^(|n|no)$/i.test(v) || "Sweeping sizes is not available."},
+  ];
+  function respondPing(raw) {
+    const auth = s.auth, value = raw.trim(), step = PING_STEPS[auth.step];
+    const good = step.check(value);
+    if (good !== true) { s.auth = null; return {output: `% ${good}`, changed: null}; }
+    auth.answers[step.key] = value;
+    do auth.step++; while (PING_STEPS[auth.step]?.when && !PING_STEPS[auth.step].when(auth.answers));
+    if (auth.step < PING_STEPS.length) return {output: "", changed: null};
+    s.auth = null;
+    const a = auth.answers, words = [a.repeat && `repeat ${a.repeat}`, a.size && `size ${a.size}`, a.source && `source ${a.source}`, /^y/i.test(a.df || "") && "df-bit"].filter(Boolean).join(" ");
+    const r = SESSION["tools.ping"]([a.target, words]);
+    return {output: r.out || "", changed: r.changed || null};
+  }
+
   function finishCopy(copy) {
     if (!backend.copyFile) return {out: "% TFTP is unavailable in this session."};
     const result = backend.copyFile(s.device, copy);
@@ -378,6 +412,25 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   const SESSION = {
+    "session.flash-save": ([path], config) => {
+      const name = (path ?? "").replace(/^flash:\/?/i, "");
+      if (!name) { s.auth = {type: "flash-name", config}; return {}; }
+      return flashDone(backend.flashCopy(s.device, {config}, {flash: name}), false);
+    },
+    "session.flash-load": ([path], config) => {
+      const name = (path ?? "").replace(/^flash:\/?/i, "");
+      if (!name) { s.auth = {type: "flash-name", config, load: true}; return {}; }
+      return flashDone(backend.flashCopy(s.device, {flash: name}, {config}), true);
+    },
+    "session.flushdns": () => ({out: "This computer keeps no DNS cache: every name is asked of the server again."}),
+    "session.ping-usage": () => ({out: "Usage: ping ADDRESS, ping -n COUNT ADDRESS, ping -t ADDRESS, ping -4 NAME"}),
+    "tools.pc-ping": (values, forever) => {
+      if (forever !== "forever") return SESSION["tools.ping"]([values[1], `repeat ${values[0]}`]);
+      if (canStream && notify && backend.streaming?.()) return SESSION["tools.ping"]([values[0], "repeat 10000"]);
+      const r = SESSION["tools.ping"]([values[0]]);
+      return {...r, out: `${r.out}\n-t sends requests until you stop them. Here four were sent; use ping -n COUNT for more.`};
+    },
+    "session.ping-dialog": () => { s.auth = {type: "ping", step: 0, answers: {}}; return {}; },
     "session.tftp-copy": (values, form) => {
       const args = values.values();
       const [from, to] = form.split(" ").map(token => token === "$" ? args.next().value : token);
@@ -398,6 +451,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {};
     },
     "session.enable": () => {
+      if (s.mode === "priv") return {};
       if (settings().aaa?.enable) { s.auth = {type: "enable", aaa: true, step: "password", tries: 0}; return {}; }
       const credential = settings().enable;
       if (!credential) { s.mode = "priv"; return {}; }
@@ -512,7 +566,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what, values[0]);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], ospf: ["OSPF process", "OSPF processes"], "nat-statistics": ["set of NAT counters", "sets of NAT counters"], neighbors6: ["IPv6 neighbor entry", "IPv6 neighbor entries"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "session.clear-acl": ([name]) => {
@@ -531,7 +585,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         seen.add(key);
         if (key === "source") opt.source = val;
         else {
-          const n = /^\d+$/.test(val) ? +val : NaN, [lo, hi] = key === "repeat" ? [1, 100] : [1, 1472];
+          const n = /^\d+$/.test(val) ? +val : NaN, [lo, hi] = key === "repeat" ? [1, 10000] : [1, 1472];
           if (!(n >= lo && n <= hi)) return {out: `% ${key} is a whole number from ${lo} to ${hi}`};
           opt[key] = n;
         }
@@ -589,7 +643,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
       const named = results[0].name ? `${results[0].name} is ${results[0].address} (name server ${results[0].server} answered)\n` : "";
       const answered = results.filter(r => r.ok).length;
-      const text = `${named}${results.map(line).join("\n")}\n${summary(results.length, answered)}`;
+      // a long run prints the first answers and the count, not thousands of lines
+      const shown = results.length <= 100 ? results.map(line) : [...results.slice(0, 5).map(line), `... ${results.length - 5} more requests`];
+      const text = `${named}${shown.join("\n")}\n${summary(results.length, answered)}`;
       return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
     },
     "tools.speedtest": ([address]) => {
@@ -743,6 +799,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {output: "% Please answer yes or no.", changed: null};
     }
     if (auth.type === "banner") return respondBanner(raw);
+    if (auth.type === "ping") return respondPing(raw);
+    if (auth.type === "flash-name") {
+      const name = raw.trim().replace(/^flash:\/?/i, "") || (auth.load ? "" : auth.config);
+      s.auth = null;
+      if (!name) return {output: "Nothing was copied.", changed: null};
+      const r = SESSION[auth.load ? "session.flash-load" : "session.flash-save"]([name], auth.config);
+      return {output: r.out, changed: r.changed || null};
+    }
     if (auth.type === "copy") {
       answerCopy(auth.copy, raw.trim());
       if (copyQuestion(auth.copy)) return {output: "", changed: null};
@@ -839,7 +903,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (expired) return {output: expired, changed: null};
     if (closed) return {output: "% Session closed.", changed: null};
     if (running) return {output: "", changed: null, busy: true};   // a ping or traceroute is running: like a real router's console, the line is not taken (nothing is run, echoed or put in the history)
-    const raw = String(input ?? ""), text = raw.trim();
+    const raw = String(input ?? "");
+    // a long dash pasted from a document, in the commands where students meet it
+    let text = raw.trim();
+    if (/^(int\w*\s+r\w*|ping|tracert|arp|ipconfig|ipv6config|netstat)\b/i.test(text)) text = text.replace(/[\u2013\u2014]/g, "-");
     s.lastInput = now();
     sync();
     // The switch is on the case: it works whatever the console is showing.
@@ -884,6 +951,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
     const quotedWireless = CONFIG_MODES.has(s.mode) && /^(?:wl\w*|wi\w*)\s/i.test(text) && text.includes('"');
     const wirelessWords = quotedWireless && text.match(/"(?:[^"\\]|\\.)*"|\S+/g);
+    // `command > NAME` on a PC keeps what it prints in a file
+    const redirect = ["host", "server"].includes(kind()) && !s.auth && /^([^>]*[^>\s])\s*>\s*([A-Za-z0-9._-]+)$/.exec(text);
+    if (redirect) {
+      const r = execLine(redirect[1]);
+      if (!r.output || /(^|\n)\s*(\^\n)?% /.test(r.output)) return r;
+      if (backend.writePcFile) {
+        try { backend.writePcFile(s.device, redirect[2], r.output); }
+        catch (e) { return {output: `% ${e.message}`, changed: r.changed}; }
+        return {output: "", changed: "spec"};
+      }
+      pcFiles(backend, s.device).set(redirect[2], r.output);
+      return {output: "", changed: r.changed};
+    }
     let [cmdText, ...pipes] = isTail || literalPipe || quotedWireless ? [text] : splitPipes(text);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
     const words0 = cmdText.trim().split(/\s+/);
@@ -997,7 +1077,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : `Destination file name [${s.auth.config}]: `) : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

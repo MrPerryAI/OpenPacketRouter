@@ -42,6 +42,7 @@ export function loggingOf(management) {
     buffered: l.buffered === false ? null : {size: l.buffered?.size ?? LOGGING_DEFAULTS.buffered.size, level: l.buffered?.level ?? LOGGING_DEFAULTS.buffered.level},
     timestamps: l.timestamps ?? LOGGING_DEFAULTS.timestamps,
     trap: l.trap ?? LOGGING_DEFAULTS.trap,
+    debugTimestamps: l.debugTimestamps,   // debug messages are stamped like the others unless set apart
     hosts: [...(l.hosts || [])],
   };
 }
@@ -60,6 +61,7 @@ export const DEBUGS = {
   "crypto-isakmp": {show: "IKEv1 (ISAKMP) debugging is on", events: ["isakmp"], tag: "ISAKMP"},
   "crypto-ikev2": {show: "IKEv2 debugging is on", events: ["ikev2"], tag: "IKEv2"},
   "crypto-ipsec": {show: "IPsec debugging is on", events: ["ipsec"], tag: "IPSEC"},
+  "ip-nat": {show: "IP NAT debugging is on", events: ["nat"], tag: "NAT"},
   "arp": {show: "ARP packet debugging is on", events: ["arp-request", "arp-reply", "arp-failed"], tag: "ARP"},
 };
 const FLAG_OF = {}; for (const [flag, d] of Object.entries(DEBUGS)) for (const e of d.events) (FLAG_OF[e] ||= []).push(flag);
@@ -105,8 +107,8 @@ export class LogBus {
   debugFlags(device) { return [...(this.debug.get(device) || [])]; }
 
   // ---- formatting
-  stamp(device, t = this.net?.time ?? 0) {
-    const mode = this.settings(device).timestamps;
+  stamp(device, t = this.net?.time ?? 0, debug = false) {
+    const set = this.settings(device), mode = (debug && set.debugTimestamps) || set.timestamps;
     if (mode === "none") return "";
     const ms = Math.floor((t % 1) * 1000), s = Math.floor(t);
     if (mode === "datetime") {
@@ -116,7 +118,7 @@ export class LogBus {
     return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}.${String(ms).padStart(3, "0")}: `;
   }
   /** One message as a console line. */
-  format(msg) { return `${this.stamp(msg.device, msg.t)}${msg.debug ? msg.text : `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`}`; }
+  format(msg) { return `${this.stamp(msg.device, msg.t, msg.debug)}${msg.debug ? msg.text : `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`}`; }
 
   // ---- producing messages
   /** A syslog-style event message from `device`. */
@@ -225,6 +227,7 @@ export class LogBus {
   _event(device, event, detail) {
     if (!this.logs(device)) return;
     let m;
+    if (event === "acl-log") return void this.emit(device, {facility: "ACL", severity: 6, mnemonic: "MATCH", text: detail});
     if (event === "firewall-drop") return void this.emit(device, {facility: "FIREWALL", severity: 6, mnemonic: "DROP", text: detail});
     if (event === "ids-alert") return void this.emit(device, {facility: "IDS", severity: 4, mnemonic: /blocked for/.test(detail) ? "BLOCKED" : "ALERT", text: detail});
     if (event === "port-security") {

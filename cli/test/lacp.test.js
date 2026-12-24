@@ -19,7 +19,7 @@ test("channel-group on member ports builds the channel in the spec; lacp rate fa
   s.exec("interface Po7"); assert.equal(s.exec("lacp rate fast").output, "");
   assert.deepEqual(node(b, "SW1").channels, {Po7: {ports: ["p3", "p4"], rate: "fast"}});
   const text = createSession(b, "SW1", {mode: "priv"}).exec("show running-config").output;
-  assert.match(text, /interface p3\n channel-group 7 mode active/); assert.match(text, /interface Po7\n lacp rate fast/);
+  assert.match(text, /interface p3\n channel-group 7 mode active/); assert.match(text, /interface Port-channel7\n lacp rate fast/);
   s.exec("interface Po7"); s.exec("lacp rate slow");
   assert.equal(node(b, "SW1").channels.Po7.rate, undefined);
   assert.match(s.exec("lacp rate fast").output, /^$/);

@@ -1,0 +1,2254 @@
+{
+ "feature": "course",
+ "about": "Command forms that course activities type: further spellings, show commands and file work.",
+ "commands": [
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ip domain lookup",
+   "handler": "management.set:noDomainLookup",
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "domain": "Domain name settings",
+    "lookup": "Looking up unrecognized words as host names"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ip domain lookup",
+   "handler": "management.unset:noDomainLookup",
+   "help": {
+    "ip": "IPv4 settings",
+    "domain": "Domain name settings",
+    "lookup": "Looking up unrecognized words as host names"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ip domain name NAME",
+   "handler": "management.domain",
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "ip": "IPv4 settings",
+    "domain": "Domain name settings",
+    "name": "The domain name",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ip domain name",
+   "handler": "undo.domain",
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "domain": "Domain name settings",
+    "name": "The domain name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "crypto key generate rsa general-keys modulus N",
+   "handler": "management.rsa",
+   "args": {
+    "N": "uint:512-4096"
+   },
+   "undo": "the key is removed with crypto key zeroize rsa.",
+   "help": {
+    "crypto": "Keys and encryption",
+    "key": "Keys",
+    "generate": "Make a new key",
+    "rsa": "RSA key pair",
+    "general-keys": "One key pair for every use",
+    "modulus": "Key length",
+    "N": "Number"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "security passwords min-length N",
+   "handler": "course.min-length",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "N": "uint:0-16"
+   },
+   "help": {
+    "security": "Sign-in rules",
+    "passwords": "Rules for passwords",
+    "min-length": "Shortest password accepted",
+    "N": "Number"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no security passwords min-length",
+   "handler": "course.no-min-length",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "security": "Sign-in rules",
+    "passwords": "Rules for passwords",
+    "min-length": "Shortest password accepted"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "login block-for SECONDS attempts COUNT within WINDOW",
+   "handler": "course.block-for",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "SECONDS": "uint:1-65535",
+    "COUNT": "uint:1-65535",
+    "WINDOW": "uint:1-65535"
+   },
+   "help": {
+    "login": "Sign-in rules",
+    "block-for": "Refuse remote sign-in for a while after repeated failures",
+    "SECONDS": "Seconds",
+    "attempts": "How many failures",
+    "COUNT": "Count",
+    "within": "In how many seconds",
+    "WINDOW": "Seconds"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no login block-for",
+   "handler": "course.no-block-for",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "login": "Sign-in rules",
+    "block-for": "Refuse remote sign-in for a while after repeated failures"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show login",
+   "handler": "show.login",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "login": "Sign-in rules"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ip address ADDRESS MASK",
+   "handler": "course.no-address",
+   "args": {
+    "ADDRESS": "ipv4-address",
+    "MASK": "ipv4-address"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "address": "Address",
+    "ADDRESS": "Address",
+    "MASK": "Subnet mask"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ipv6 address PREFIX",
+   "handler": "course.no-address6",
+   "args": {
+    "PREFIX": "ipv6-prefix"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "ipv6": "IPv6 settings",
+    "address": "Address",
+    "PREFIX": "Address/length"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ip ospf cost COST",
+   "handler": "ip-ospf.unset:metric",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "COST": "uint:1-65535"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "ospf": "OSPF",
+    "cost": "OSPF cost",
+    "COST": "Cost"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no encapsulation dot1q",
+   "handler": "course.no-dot1q",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "encapsulation": "How the interface sends frames",
+    "dot1q": "802.1Q VLANs"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no encapsulation dot1q VLAN",
+   "handler": "course.no-dot1q",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "VLAN": "vlan-id"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "encapsulation": "How the interface sends frames",
+    "dot1q": "802.1Q VLANs",
+    "VLAN": "VLAN number"
+   }
+  },
+  {
+   "modes": [
+    "config-line"
+   ],
+   "syntax": "no password WORD",
+   "handler": "management.line-unset:password",
+   "args": {
+    "WORD": "credential"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "password": "Password",
+    "WORD": "The password"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "clear ip ospf process",
+   "handler": "session.clear:ospf",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "clear": "Empty a table or counter",
+    "ip": "IPv4 settings",
+    "ospf": "OSPF",
+    "process": "Restart the process"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "clear ip nat statistics",
+   "handler": "session.clear:nat-statistics",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "clear": "Empty a table or counter",
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "statistics": "Counters"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "clear ipv6 neighbors",
+   "handler": "session.clear:neighbors6",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "clear": "Empty a table or counter",
+    "ipv6": "IPv6 settings",
+    "neighbors": "Learned neighbors"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ip interface IFNAME",
+   "handler": "show.ip-interface",
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "show": "Show information",
+    "ip": "IPv4 settings",
+    "interface": "One interface",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ipv6 interface IFNAME",
+   "handler": "show.ipv6-interface",
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "show": "Show information",
+    "ipv6": "IPv6 settings",
+    "interface": "One interface",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ip ospf interface IFNAME",
+   "handler": "show.ospf-interface",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "show": "Show information",
+    "ip": "IPv4 settings",
+    "ospf": "OSPF",
+    "interface": "One interface",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show cdp entry NAME",
+   "handler": "show.cdp-entry",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "show": "Show information",
+    "cdp": "Cisco Discovery Protocol",
+    "entry": "One neighbor, by name",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show cdp entry ALL",
+   "handler": "show.cdp-entry",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "ALL": "star"
+   },
+   "help": {
+    "show": "Show information",
+    "cdp": "Cisco Discovery Protocol",
+    "entry": "One neighbor, by name",
+    "ALL": "Every neighbor"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show lldp entry NAME",
+   "handler": "show.lldp-entry",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "show": "Show information",
+    "lldp": "Link Layer Discovery Protocol",
+    "entry": "One neighbor, by name",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show lldp entry ALL",
+   "handler": "show.lldp-entry",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "ALL": "star"
+   },
+   "help": {
+    "show": "Show information",
+    "lldp": "Link Layer Discovery Protocol",
+    "entry": "One neighbor, by name",
+    "ALL": "Every neighbor"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show etherchannel",
+   "handler": "show.etherchannel",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "etherchannel": "Port channels"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show spanning-tree active",
+   "handler": "show.spanning-tree",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "spanning-tree": "Spanning tree",
+    "active": "Active ports"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show clock detail",
+   "handler": "show.clock-detail",
+   "help": {
+    "show": "Show information",
+    "clock": "Time of day",
+    "detail": "More detail"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ip route ADDRESS",
+   "handler": "show.ip-route-to",
+   "kinds": [
+    "router",
+    "switch",
+    "host",
+    "server"
+   ],
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "help": {
+    "show": "Show information",
+    "ip": "IPv4 settings",
+    "route": "Routing table",
+    "ADDRESS": "Address"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ipv6 route static",
+   "handler": "show.ipv6-route-only:static",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "ipv6": "IPv6 settings",
+    "route": "Routing table",
+    "static": "Static routes"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ipv6 route connected",
+   "handler": "show.ipv6-route-only:connected",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "ipv6": "IPv6 settings",
+    "route": "Routing table",
+    "connected": "Connected networks"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ipv6 route PREFIX",
+   "handler": "show.ipv6-route-to",
+   "kinds": [
+    "router",
+    "switch",
+    "host",
+    "server"
+   ],
+   "args": {
+    "PREFIX": "ipv6-prefix"
+   },
+   "help": {
+    "show": "Show information",
+    "ipv6": "IPv6 settings",
+    "route": "Routing table",
+    "PREFIX": "Address/length"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show ip nat translations verbose",
+   "handler": "show.nat-translations",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "show": "Show information",
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "translations": "Translated flows",
+    "verbose": "More detail"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show spanning-tree summary totals",
+   "handler": "show.spanning-tree-summary",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "spanning-tree": "Spanning tree",
+    "summary": "Counts",
+    "totals": "Totals only"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show spanning-tree interface IFNAME detail",
+   "handler": "show.spanning-tree-interface",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "show": "Show information",
+    "spanning-tree": "Spanning tree",
+    "interface": "One interface",
+    "IFNAME": "Interface name",
+    "detail": "More detail"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show mac-address-table",
+   "handler": "show.mac-table",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "mac-address-table": "MAC address table"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show mac address-table dynamic",
+   "handler": "show.mac-table",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "mac": "MAC addresses",
+    "address-table": "MAC address table",
+    "dynamic": "Learned entries"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show mac address-table address MAC",
+   "handler": "show.mac-table-address",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "MAC": "mac"
+   },
+   "help": {
+    "show": "Show information",
+    "mac": "MAC addresses",
+    "address-table": "MAC address table",
+    "address": "Address",
+    "MAC": "MAC address"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "show file systems",
+   "handler": "show.file-systems",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "file": "File system",
+    "systems": "What storage there is"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "show boot",
+   "handler": "show.boot",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "boot": "How the device starts"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show controllers IFNAME",
+   "handler": "show.controllers",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "show": "Show information",
+    "controllers": "Interface hardware",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "show sdm prefer",
+   "handler": "show.sdm",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "show": "Show information",
+    "sdm": "Switch memory templates",
+    "prefer": "Which template is in use"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "sdm prefer dual-ipv4-and-ipv6 default",
+   "handler": "course.sdm",
+   "kinds": [
+    "switch"
+   ],
+   "undo": "this is how the switch already works.",
+   "help": {
+    "sdm": "Switch memory templates",
+    "prefer": "Which template is in use",
+    "dual-ipv4-and-ipv6": "IPv4 and IPv6 together",
+    "default": "The usual sizes"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy running-config flash:",
+   "handler": "session.flash-save:running-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "running-config": "The settings in use",
+    "flash:": "The flash memory"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy running-config PATH",
+   "handler": "session.flash-save:running-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "PATH": "flash-path"
+   },
+   "help": {
+    "copy": "Copy a file or configuration",
+    "running-config": "The settings in use",
+    "PATH": "flash:NAME"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy startup-config flash:",
+   "handler": "session.flash-save:startup-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "startup-config": "The saved settings",
+    "flash:": "The flash memory"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy startup-config PATH",
+   "handler": "session.flash-save:startup-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "PATH": "flash-path"
+   },
+   "help": {
+    "copy": "Copy a file or configuration",
+    "startup-config": "The saved settings",
+    "PATH": "flash:NAME"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy flash: running-config",
+   "handler": "session.flash-load:running-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "flash:": "The flash memory",
+    "running-config": "The settings in use"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy flash: startup-config",
+   "handler": "session.flash-load:startup-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "flash:": "The flash memory",
+    "startup-config": "The saved settings"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy FILE running-config",
+   "handler": "session.flash-load:running-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "FILE": "flash-path"
+   },
+   "help": {
+    "copy": "Copy a file or configuration",
+    "FILE": "flash:NAME",
+    "running-config": "The settings in use"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy FILE startup-config",
+   "handler": "session.flash-load:startup-config",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "FILE": "flash-path"
+   },
+   "help": {
+    "copy": "Copy a file or configuration",
+    "FILE": "flash:NAME",
+    "startup-config": "The saved settings"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "more FILE",
+   "handler": "show.more",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "FILE": "flash-path"
+   },
+   "help": {
+    "more": "Show what a file holds",
+    "FILE": "flash:NAME"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy running-config usb0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "running-config": "The settings in use",
+    "usb0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy startup-config usb0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "startup-config": "The saved settings",
+    "usb0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "dir usb0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "dir": "List files",
+    "usb0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy running-config usbflash0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "running-config": "The settings in use",
+    "usbflash0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "copy startup-config usbflash0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "copy": "Copy a file or configuration",
+    "startup-config": "The saved settings",
+    "usbflash0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "dir usbflash0:",
+   "handler": "classic.refuse:usb",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "dir": "List files",
+    "usbflash0:": "USB drive"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp"
+   ],
+   "syntax": "lease DAYS HOURS",
+   "handler": "course.lease",
+   "args": {
+    "DAYS": "uint:0-365",
+    "HOURS": "uint:0-23"
+   },
+   "help": {
+    "lease": "How long a client may keep its address",
+    "DAYS": "Days",
+    "HOURS": "Hours"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp"
+   ],
+   "syntax": "lease DAYS HOURS MINUTES",
+   "handler": "course.lease",
+   "args": {
+    "DAYS": "uint:0-365",
+    "HOURS": "uint:0-23",
+    "MINUTES": "uint:0-59"
+   },
+   "help": {
+    "lease": "How long a client may keep its address",
+    "DAYS": "Days",
+    "HOURS": "Hours",
+    "MINUTES": "Minutes"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp"
+   ],
+   "syntax": "domain-name NAME",
+   "handler": "dhcp.set:domain",
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "domain-name": "Domain name given to clients",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp"
+   ],
+   "syntax": "no domain-name",
+   "handler": "dhcp.unset:domain",
+   "help": {
+    "no": "Undo a setting",
+    "domain-name": "Domain name given to clients"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ntp master",
+   "handler": "ntp.on",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ntp": "Network time",
+    "master": "Serve time to others"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ntp master STRATUM",
+   "handler": "ntp.on",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "STRATUM": "uint:1-15"
+   },
+   "help": {
+    "ntp": "Network time",
+    "master": "Serve time to others",
+    "STRATUM": "Stratum 1-15"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ntp master",
+   "handler": "ntp.off",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ntp": "Network time",
+    "master": "Serve time to others"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ntp update-calendar",
+   "handler": "course.update-calendar",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ntp": "Network time",
+    "update-calendar": "Keep the hardware calendar in step"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ntp update-calendar",
+   "handler": "course.no-update-calendar",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ntp": "Network time",
+    "update-calendar": "Keep the hardware calendar in step"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "syntax": "area AREA range ADDRESS MASK",
+   "handler": "course.range",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "AREA": "ospf-area",
+    "ADDRESS": "ipv4-address",
+    "MASK": "ipv4-address"
+   },
+   "layer3": true,
+   "help": {
+    "area": "Settings for one OSPF area",
+    "AREA": "Area number",
+    "range": "Summarize this area into one route",
+    "ADDRESS": "Address",
+    "MASK": "Network mask"
+   }
+  },
+  {
+   "modes": [
+    "config-radius"
+   ],
+   "syntax": "address ipv4 A auth-port P",
+   "handler": "aaa.address",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "A": "ipv4-address",
+    "P": "uint:1-65535"
+   },
+   "help": {
+    "address": "Address",
+    "ipv4": "IPv4",
+    "A": "Address",
+    "auth-port": "Port for sign-in requests",
+    "P": "Port number"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "snmp-server host ADDRESS COMMUNITY",
+   "handler": "snmp.host",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "ADDRESS": "ipv4-address",
+    "COMMUNITY": "word"
+   },
+   "help": {
+    "snmp-server": "Let a monitoring station read and hear from this device",
+    "host": "Trap receiver",
+    "ADDRESS": "Address",
+    "COMMUNITY": "Community name"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "debug ip nat",
+   "handler": "session.debug:ip-nat",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "debug": "Turn on debug output",
+    "ip": "IPv4 settings",
+    "nat": "Address translation"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "no debug ip nat",
+   "handler": "session.debug-off:ip-nat",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Turn on debug output",
+    "ip": "IPv4 settings",
+    "nat": "Address translation"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "undebug ip nat",
+   "handler": "session.debug-off:ip-nat",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "undebug": "undebug",
+    "ip": "IPv4 settings",
+    "nat": "Address translation"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping -n COUNT HOST",
+   "handler": "tools.pc-ping",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "COUNT": "uint:1-10000",
+    "HOST": "host-or-ipv4"
+   },
+   "help": {
+    "ping": "Send echo requests",
+    "-n": "How many requests",
+    "COUNT": "Count",
+    "HOST": "Address or host name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping -n COUNT ADDRESS",
+   "handler": "tools.pc-ping",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "COUNT": "uint:1-10000",
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "ping": "Send echo requests",
+    "-n": "How many requests",
+    "COUNT": "Count",
+    "ADDRESS": "Address"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping -t HOST",
+   "handler": "tools.pc-ping:forever",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "HOST": "host-or-ipv4"
+   },
+   "help": {
+    "ping": "Send echo requests",
+    "-t": "Keep sending until stopped",
+    "HOST": "Address or host name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping -t ADDRESS",
+   "handler": "tools.pc-ping:forever",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "ping": "Send echo requests",
+    "-t": "Keep sending until stopped",
+    "ADDRESS": "Address"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping -4 HOST",
+   "handler": "tools.ping",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "HOST": "host-or-ipv4"
+   },
+   "help": {
+    "ping": "Send echo requests",
+    "-4": "Use IPv4",
+    "HOST": "Address or host name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "tracert -d HOST",
+   "handler": "tools.traceroute",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "HOST": "host-or-ipv4"
+   },
+   "help": {
+    "tracert": "List the routers on the way",
+    "-d": "Do not look up names",
+    "HOST": "Address or host name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "tracert -d ADDRESS",
+   "handler": "tools.traceroute",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "tracert": "List the routers on the way",
+    "-d": "Do not look up names",
+    "ADDRESS": "Address"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "arp -a",
+   "handler": "show.arp",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "arp": "The table of neighbor addresses",
+    "-a": "Show it"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "arp -d",
+   "handler": "session.clear:arp",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "arp": "The table of neighbor addresses",
+    "-d": "Do not look up names"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ipconfig /flushdns",
+   "handler": "session.flushdns",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "ipconfig": "This computer's IP settings",
+    "/flushdns": "Forget looked-up names"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ipv6config /all",
+   "handler": "show.ipv6config",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "ipv6config": "This computer's IPv6 settings",
+    "/all": "Everything"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "dir",
+   "handler": "show.pc-files",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "dir": "List files"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "dir PATTERN",
+   "handler": "show.pc-files",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "PATTERN": "rest"
+   },
+   "help": {
+    "dir": "List files",
+    "PATTERN": "Like *.txt"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "more NAME",
+   "handler": "show.pc-file",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "more": "Show what a file holds",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "type NAME",
+   "handler": "show.pc-file",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "type": "Show what a file holds",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "ping",
+   "handler": "session.ping-dialog",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ping": "Send echo requests"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "syntax": "ping",
+   "handler": "session.ping-usage",
+   "kinds": [
+    "host",
+    "server"
+   ],
+   "help": {
+    "ping": "Send echo requests"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "channel-group NUMBER mode desirable",
+   "handler": "classic.refuse:pagp",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NUMBER": "uint:1-64"
+   },
+   "help": {
+    "channel-group": "channel-group",
+    "NUMBER": "NUMBER",
+    "mode": "mode",
+    "desirable": "desirable"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "channel-group NUMBER mode auto",
+   "handler": "classic.refuse:pagp",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NUMBER": "uint:1-64"
+   },
+   "help": {
+    "channel-group": "channel-group",
+    "NUMBER": "NUMBER",
+    "mode": "mode",
+    "auto": "auto"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "boot system NAME",
+   "handler": "classic.refuse:boot",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "boot": "boot",
+    "system": "system",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "switchport port-security aging NAME",
+   "handler": "classic.refuse:aging",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "switchport": "switchport",
+    "port-security": "port-security",
+    "aging": "aging",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "mac address-table static NAME",
+   "handler": "classic.refuse:static-mac",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "mac": "Manage learned addresses",
+    "address-table": "Switch forwarding table",
+    "static": "Fixed entries are unavailable",
+    "NAME": "Address, VLAN and port"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no mac address-table static NAME",
+   "handler": "classic.refuse:static-mac",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "mac": "Manage learned addresses",
+    "address-table": "Switch forwarding table",
+    "static": "Fixed entries are unavailable",
+    "NAME": "Address, VLAN and port"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ipv6 route PREFIX IFNAME",
+   "handler": "classic.refuse:v6-exit",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "PREFIX": "ipv6-prefix",
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "ipv6": "ipv6",
+    "route": "route",
+    "PREFIX": "PREFIX",
+    "IFNAME": "IFNAME"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ipv6 enable",
+   "handler": "classic.refuse:v6-enable",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "ipv6": "ipv6",
+    "enable": "enable"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ipv6 address autoconfig",
+   "handler": "classic.refuse:v6-auto",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "ipv6": "ipv6",
+    "address": "Address",
+    "autoconfig": "autoconfig"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "mac-address NAME",
+   "handler": "classic.refuse:mac-address",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "mac-address": "mac-address",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ip proxy-arp",
+   "handler": "classic.refuse:proxy-arp",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ip": "IPv4 settings",
+    "proxy-arp": "proxy-arp"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ip http server",
+   "handler": "classic.refuse:http",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ip": "IPv4 settings",
+    "http": "http",
+    "server": "server"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ip http secure-server",
+   "handler": "classic.refuse:http",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "ip": "IPv4 settings",
+    "http": "http",
+    "secure-server": "secure-server"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "syntax": "setup",
+   "handler": "classic.refuse:setup",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "setup": "setup"
+   }
+  },
+  {
+   "modes": [
+    "config-telephony"
+   ],
+   "syntax": "auto assign NAME",
+   "handler": "classic.refuse:auto-assign",
+   "args": {
+    "NAME": "rest"
+   },
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "auto": "auto",
+    "assign": "assign",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "spanning-tree loopguard default",
+   "handler": "classic.refuse:loopguard",
+   "kinds": [
+    "switch"
+   ],
+   "help": {
+    "spanning-tree": "spanning-tree",
+    "loopguard": "loopguard",
+    "default": "default"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "sdm prefer NAME",
+   "handler": "classic.refuse:sdm",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "undo": "The command is refused, so nothing is ever set.",
+   "help": {
+    "sdm": "sdm",
+    "prefer": "prefer",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ip proxy-arp",
+   "handler": "course.as-it-is",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "proxy-arp": "proxy-arp"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ip http server",
+   "handler": "course.as-it-is",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "http": "http",
+    "server": "server"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ip http secure-server",
+   "handler": "course.as-it-is",
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "http": "http",
+    "secure-server": "secure-server"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "ipv6 dhcp pool NAME",
+   "handler": "dhcp6.pool",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "NAME": "word"
+   },
+   "enter": "config-dhcp6",
+   "help": {
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "pool": "A named set of client settings",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no ipv6 dhcp pool NAME",
+   "handler": "dhcp6.no-pool",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "pool": "A named set of client settings",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "address prefix PREFIX",
+   "handler": "dhcp6.set:prefix",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "PREFIX": "ipv6-prefix"
+   },
+   "help": {
+    "address": "Addresses to hand out",
+    "prefix": "The network addresses come from",
+    "PREFIX": "Prefix like 2001:db8:1::/64"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "no address prefix",
+   "handler": "dhcp6.unset:prefix",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "address": "Addresses to hand out",
+    "prefix": "The network addresses come from"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "dns-server ADDRESS",
+   "handler": "dhcp6.set:dns",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "dns-server": "DNS server given to clients",
+    "ADDRESS": "IPv6 address"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "no dns-server",
+   "handler": "dhcp6.unset:dns",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "dns-server": "DNS server given to clients"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "domain-name NAME",
+   "handler": "dhcp6.set:domain",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "NAME": "word"
+   },
+   "help": {
+    "domain-name": "Domain name given to clients",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-dhcp6"
+   ],
+   "syntax": "no domain-name",
+   "handler": "dhcp6.unset:domain",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "domain-name": "Domain name given to clients"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ipv6 dhcp server NAME",
+   "handler": "dhcp6.use",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "NAME": "dhcp6-pool"
+   },
+   "help": {
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "server": "Serve this pool here",
+    "NAME": "Name"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ipv6 dhcp relay destination ADDRESS",
+   "handler": "dhcp6.relay",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "relay": "Pass requests to a server elsewhere",
+    "destination": "The server",
+    "ADDRESS": "IPv6 address"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ipv6 dhcp relay destination ADDRESS",
+   "handler": "dhcp6.no-relay",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address"
+   },
+   "help": {
+    "no": "Undo a setting",
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "relay": "Pass requests to a server elsewhere",
+    "destination": "The server",
+    "ADDRESS": "IPv6 address"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "no ipv6 dhcp relay destination",
+   "handler": "dhcp6.no-relay",
+   "kinds": [
+    "router"
+   ],
+   "help": {
+    "no": "Undo a setting",
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "relay": "Pass requests to a server elsewhere",
+    "destination": "The server"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "syntax": "ipv6 dhcp relay destination ADDRESS IFNAME",
+   "handler": "dhcp6.relay",
+   "kinds": [
+    "router"
+   ],
+   "args": {
+    "ADDRESS": "ipv6-address",
+    "IFNAME": "ifname"
+   },
+   "help": {
+    "ipv6": "IPv6 settings",
+    "dhcp": "DHCPv6",
+    "relay": "Pass requests to a server elsewhere",
+    "destination": "The server",
+    "ADDRESS": "IPv6 address",
+    "IFNAME": "The port the server is reached through"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ipv6 dhcp pool",
+   "handler": "show.dhcp6-pool",
+   "help": {
+    "show": "Display information",
+    "ipv6": "IPv6 information",
+    "dhcp": "Show DHCPv6 state, addresses and DNS servers",
+    "pool": "The named pools and what they hand out"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ipv6 dhcp binding",
+   "handler": "show.dhcp6-binding",
+   "help": {
+    "show": "Display information",
+    "ipv6": "IPv6 information",
+    "dhcp": "Show DHCPv6 state, addresses and DNS servers",
+    "binding": "Addresses leased now"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ipv6 dhcp interface",
+   "handler": "show.dhcp6-interface",
+   "help": {
+    "show": "Display information",
+    "ipv6": "IPv6 information",
+    "dhcp": "Show DHCPv6 state, addresses and DNS servers",
+    "interface": "What each port does with DHCPv6"
+   }
+  },
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit ospf MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ospf": "OSPF packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit eigrp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"eigrp": "EIGRP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit igmp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"igmp": "IGMP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit ahp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ahp": "AHP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit pim MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"pim": "PIM packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny ospf MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ospf": "OSPF packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny eigrp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"eigrp": "EIGRP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny igmp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"igmp": "IGMP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny ahp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ahp": "AHP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny pim MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"pim": "PIM packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["priv"], "syntax": "copy FILE running-config", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["priv"], "syntax": "copy FILE startup-config", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["priv"], "syntax": "copy FILE flash:", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ip http authentication NAME", "args": {"NAME": "word"}, "handler": "classic.refuse:http", "undo": "Refused: there is no web page.", "help": {"authentication": "Web sign-in (none here)", "NAME": "Method"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ipv6 dhcp server NAME", "args": {"NAME": "dhcp6-pool"}, "handler": "dhcp6.no-use", "help": {"NAME": "The pool to stop serving here"}},
+    {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show ipv6 dhcp interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.dhcp6-interface", "help": {"IFNAME": "One interface"}},
+    {"modes": ["config"], "syntax": "no ip domain name NAME", "handler": "undo.domain", "args": {"NAME": "word"}, "help": {"ip": "IPv4 settings", "domain": "Domain name settings", "name": "The domain name", "NAME": "Name", "no": "Remove this setting"}},
+    {"modes": ["config"], "syntax": "no ntp master STRATUM", "handler": "ntp.off", "kinds": ["router", "switch"], "args": {"STRATUM": "uint:1-15"}, "help": {"ntp": "Network time", "master": "Serve time to others", "STRATUM": "Stratum 1-15", "no": "Remove this setting"}},
+    {"modes": ["config-ospf"], "syntax": "no area AREA range ADDRESS MASK", "handler": "course.range:remove", "kinds": ["router", "switch"], "args": {"AREA": "ospf-area", "ADDRESS": "ipv4-address", "MASK": "ipv4-address"}, "layer3": true, "help": {"area": "Settings for one OSPF area", "AREA": "Area number", "range": "Summarize this area into one route", "ADDRESS": "Address", "MASK": "Network mask", "no": "Remove this setting"}},
+    {"modes": ["config"], "syntax": "no snmp-server host ADDRESS COMMUNITY", "handler": "snmp.no-host", "kinds": ["router", "switch"], "args": {"ADDRESS": "ipv4-address", "COMMUNITY": "word"}, "help": {"snmp-server": "Let a monitoring station read and hear from this device", "host": "Trap receiver", "ADDRESS": "Address", "COMMUNITY": "Community name", "no": "Remove this setting"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ip access-list standard NAME", "args": {"NAME": "acl-name"}, "handler": "acl.remove:standard", "help": {"standard": "Remove a standard list", "NAME": "List name"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ip access-list extended NAME", "args": {"NAME": "acl-name"}, "handler": "acl.remove:extended", "help": {"extended": "Remove an extended list", "NAME": "List name"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 address dhcp", "handler": "dhcp6.router-client", "help": {"dhcp": "Only PCs and servers can request IPv6 settings here"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 dhcp client", "handler": "dhcp6.router-client", "help": {"dhcp": "Only PCs and servers can request IPv6 settings here", "client": "Use a fixed IPv6 address on this router"}}
+  ]
+}

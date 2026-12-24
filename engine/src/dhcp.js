@@ -46,7 +46,8 @@ export const distrustsOption82 = (node, payload, ifname) => node.kind === "route
 export function dhcpServer(node, cfg, excluded = []) {
   const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
   const home = r => Object.values(node.ifaces).find(i => i.ip && inSubnet(r[0], i.net, i.mask) && inSubnet(r[1], i.net, i.mask));
-  if (!home(cfg.range)) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
+  // a pool with its own mask may be for a network reached through a relay
+  if (!home(cfg.range) && cfg.mask === undefined) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
   const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, name: q.name ?? `POOL${i + 1}`, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
     mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.mask ?? ipToInt("255.255.255.0"))}));
   const leases = node.dhcpLeases || (node.dhcpLeases = new Map());         // chaddr -> ip (active leases)
@@ -107,7 +108,7 @@ export function dhcpServer(node, cfg, excluded = []) {
     const nak = kind === "nak";
     const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: srv, giaddr: req.giaddr ?? null,
       mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease,
-      ...(!nak && q.option150 ? {option150: q.option150} : {}),   // the TFTP server address (RFC 5859), which IP phones use to find their call manager
+      ...(!nak && q.domain ? {domain: q.domain} : {}), ...(!nak && q.option150 ? {option150: q.option150} : {}),   // the TFTP server address (RFC 5859), which IP phones use to find their call manager
       ...(req.relayInfo ? {relayInfo: req.relayInfo} : {})};   // a server echoes the relay agent information option back (RFC 3046)
     node.log("dhcp", `${kind.toUpperCase()} ${nak ? "to" : yiaddr + " to"} ${req.chaddr}${q.name ? ` (pool ${q.name})` : ""}${req.giaddr ? ` via relay ${req.giaddr}` : ""}`);
     if (req.giaddr) return node.sendIp({dst: req.giaddr, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload}});
@@ -318,7 +319,7 @@ class Client {
     node.routes = node.routes.filter(r => r.dhcp !== i.name);
     if (p.router) node.routes.push({...parseCidr("0.0.0.0/0"), via: p.router, dhcp: i.name});
     const lease = p.lease ?? 3600, finite = lease < INFINITE;
-    i.dhcpLease = {state: "bound", server: p.server, ip: p.yiaddr, mask: p.mask, router: p.router ?? null, dns: p.dns ?? null, lease, bound: t, ...(p.option150 ? {tftp: p.option150} : {}),
+    i.dhcpLease = {state: "bound", server: p.server, ip: p.yiaddr, mask: p.mask, router: p.router ?? null, dns: p.dns ?? null, lease, bound: t, ...(p.option150 ? {tftp: p.option150} : {}), ...(p.domain ? {domain: p.domain} : {}),
       t1: finite ? t + lease / 2 : null, t2: finite ? t + lease * 0.875 : null, expires: finite ? t + lease : null};
     node.log("dhcp", `ACK: ${p.yiaddr}/${prefix.prefix} from ${p.server}, lease ${p.lease} s${renewed ? " (renewed)" : ""}`);
     this.res = {ok: true, ip: p.yiaddr, server: p.server, lease: p.lease};
@@ -409,7 +410,7 @@ export function dhcpClientInfo(node) {
   return Object.values(node.ifaces).filter(i => i.dhcp).map(i => {
     const c = node.dhcpClients?.get(i.name), l = i.dhcpLease;
     return {iface: i.name, state: l ? l.state : c ? (c.state === "init" ? "discovering" : c.state) : "idle", ip: i.ip ?? null,
-      ...(l ? {server: l.server, mask: l.mask, router: l.router, dns: l.dns, lease: l.lease, bound: l.bound, t1: l.t1, t2: l.t2, expires: l.expires,
+      ...(l ? {server: l.server, mask: l.mask, router: l.router, dns: l.dns, ...(l.domain ? {domain: l.domain} : {}), lease: l.lease, bound: l.bound, t1: l.t1, t2: l.t2, expires: l.expires,
         remaining: l.expires === null ? null : +Math.max(0, l.expires - t).toFixed(3)} : {})};
   });
 }

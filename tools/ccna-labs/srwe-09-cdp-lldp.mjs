@@ -62,8 +62,8 @@ export default {
   checks: [
     ping("EDGE", "10.29.0.2", "EDGE reaches the upstream router."),
     {device: "EDGE", command: "show cdp neighbors", expect: [/SW1.*(?:Gi|GigabitEthernet)0\/0.*(?:Gi|GigabitEthernet)0\/1/, /WAN.*(?:Gi|GigabitEthernet)0\/1.*(?:Gi|GigabitEthernet)0\/0/], says: "CDP lists SW1 on EDGE Gi0/0 and WAN on EDGE Gi0/1, with their remote ports."},
-    {device: "EDGE", command: "show lldp neighbors", expect: /^GigabitEthernet0\/1\s+WAN\s+\S+\s+GigabitEthernet0\/0\s/m, says: "LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Port description."},
-    {device: "WAN", command: "show lldp neighbors", expect: /^GigabitEthernet0\/0\s+EDGE\s+\S+\s+GigabitEthernet0\/1\s/m, says: "WAN hears EDGE on Gi0/0 and sees EDGE Gi0/1 as the remote port."},
+    {device: "EDGE", command: "show lldp neighbors", expect: /^GigabitEthernet0\/1\s+WAN\s+GigabitEthernet0\/0\s/m, says: "LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Neighbor port."},
+    {device: "WAN", command: "show lldp neighbors", expect: /^GigabitEthernet0\/0\s+EDGE\s+GigabitEthernet0\/1\s/m, says: "WAN hears EDGE on Gi0/0 and sees EDGE Gi0/1 as the remote port."},
   ],
   troubleshooting: ["If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. Allow a few seconds for an advertisement."],
   further: ["Disable CDP on EDGE Gi0/1 and compare the CDP and LLDP tables after the CDP hold timer expires."],
