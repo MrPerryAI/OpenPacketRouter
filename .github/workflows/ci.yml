@@ -61,6 +61,31 @@ jobs:
         run: |
           node cli/tools/gen-reference.mjs --check
           node cli/tools/gen-commands.mjs --check
+  desktop:
+    name: Desktop app (open, save, close)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install and build Studio
+        run: |
+          npm install
+          npm ci --prefix studio
+          npm ci --prefix desktop
+          npm run studio:build
+          # Electron's own sandbox helper has to belong to root, as it does after the .deb is installed
+          sudo chown root:root desktop/node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 desktop/node_modules/electron/dist/chrome-sandbox
+      - name: File handling
+        run: npm --prefix desktop run test:unit
+      - name: Open, save, terminal and offline use
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: xvfb-run -a node desktop/test/smoke.mjs
+      - name: Closing, quitting and reloading with unsaved work
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: xvfb-run -a node desktop/test/close.mjs
   switching:
     name: Switching and links vs Linux
     runs-on: ubuntu-latest
