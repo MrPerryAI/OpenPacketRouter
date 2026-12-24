@@ -55,8 +55,8 @@ test("a missing file gets a 550 from delete and rename, and the connection is cl
   assert.match(run(net, "delete", {name: "nope"}).error, /^550 /);
   assert.match(run(net, "rename", {name: "nope", to: "x"}).error, /^550 /);
   assert.equal(run(net, "rename", {name: "a.txt"}).ok, false, "a rename needs the new name");
-  net.settle(5);
-  assert.equal(net.node("S").tcpConns.size, 0);
+  net.run(net.time + 90);   // past TIME_WAIT
+  assert.deepEqual([...net.node("S").tcpConns.values()].map(c => c.state), []);
 });
 
 test("the project format checks rights", () => {
