@@ -45,7 +45,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
     const oi = M.ospfIf(model, p, false);
-    if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi && !M.advertisement(model, p)) continue;
+    if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi && !M.linkLocal6(ifc) && !M.advertisement(model, p)) continue;
     const areas = ospfPerInterface ? addrs.flatMap(a => {
       const match = ospfNets.find(e => e.network === p || prefixCovers(e.network, a.ip));
       return match ? [" ip ospf area " + (match.area ?? 0) + " " + a.ip] : [];
@@ -54,7 +54,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (ra) areas.push(" no ipv6 nd suppress-ra", ` ipv6 nd ra-interval ${ra.interval}`, ` ipv6 nd ra-lifetime ${ra.routerLifetime}`,
       ...[ra.prefix, ra.extraPrefix].filter(Boolean).map(prefix => ` ipv6 nd prefix ${prefix} ${ra.validLifetime} ${ra.preferredLifetime}${ra.autonomous === false ? " no-autoconfig" : ""}`),
       ...(ra.managed ? [" ipv6 nd managed-config-flag"] : []), ...(ra.other ? [" ipv6 nd other-config-flag"] : []));
-    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(og && reference !== 0 && oi?.config.metric === undefined && addrs.length ? [" bandwidth " + Math.min(100000, ifc["openpacketrouter:bandwidth"] ?? (ifc["openpacketrouter:ethernet"]?.speed ?? 1000) * 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
+    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(M.linkLocal6(ifc) ? [` ipv6 address ${M.linkLocal6(ifc)}/64`] : []), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(og && reference !== 0 && oi?.config.metric === undefined && addrs.length ? [" bandwidth " + Math.min(100000, ifc["openpacketrouter:bandwidth"] ?? (ifc["openpacketrouter:ethernet"]?.speed ?? 1000) * 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
   for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.interface !== undefined ? " " + r.interface : ""}${r.distance !== undefined ? " " + r.distance : ""}`);
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}${r.interface ? " " + r.interface : ""}${r.distance ? " " + r.distance : ""}`);

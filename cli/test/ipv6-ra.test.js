@@ -6,6 +6,7 @@ import path from "node:path";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {ROOT} from "./helpers.js";
+import {validateSpec} from "../../engine/src/index.js";
 
 // (the validator spec has duplicate address detection on, which delays the first solicitation by a second: these tests are about the commands)
 const lab = () => { const s = JSON.parse(fs.readFileSync(path.join(ROOT, "validate/ipv6/ipv6-ra.json"), "utf8")); for (const n of s.nodes) delete n.dad; return s; };
@@ -354,4 +355,34 @@ test("the Linux export puts a typed link-local address in place of the automatic
   assert.ok(sw.indexOf("name vlan1 type vlan") < sw.indexOf("ip -6 addr add fe80::5/64 dev vlan1 nodad"), sw);
   assert.ok(sw.indexOf("name vlan1 type vlan") < sw.indexOf("net.ipv6.neigh.vlan1."), "a VLAN interface's settings follow its creation");
   assert.doesNotMatch(sw, /conf\.vlan1\.accept_dad/);
+});
+
+test("a typed link-local address that is a port's only address can be removed, and the PC loses its gateway on reopening", () => {
+  for (const command of ["no ipv6 address fe80::1 link-local", "no ipv6 address"]) {
+    const b = linkLocalOnly({ipv6UnicastRouting: true}), r = createSession(b, "R", {mode: "config"});
+    r.exec("interface eth0");
+    assert.equal(r.exec(command).output, "", command);
+    assert.equal(node(b, "R").linkLocal6?.eth0, undefined);
+    assert.ok(validateSpec(b.spec()).ok);
+    assert.equal(r.exec("ipv6 address fe80::1 link-local").output, "");
+    assert.equal(node(b, "R").linkLocal6.eth0, "fe80::1");
+  }
+});
+
+test("messages say what really happens: IPv6 forwarding on a switch with no ip routing, and the interface's own prefix", () => {
+  const off = (b, d) => createSession(b, d, {mode: "config"}).exec("no ipv6 unicast-routing").output;
+  assert.doesNotMatch(off(twoVlans({ipv6UnicastRouting: true}), "S"), /still forwards/);
+  assert.match(off(linkLocalOnly({ipv6UnicastRouting: true}), "R"), /still forwards IPv6/);
+  const b = engineBackend(lab()), r = createSession(b, "R", {mode: "config"});
+  for (const c of ["ipv6 unicast-routing", "interface eth1", "ipv6 nd prefix 2001:db8:77::/64"]) r.exec(c);
+  const own = node(b, "R").ifaces6.eth1.replace(/::.*/, "::/64");
+  assert.match(r.exec(`no ipv6 nd prefix ${own}`).output, /interface's own prefix/);
+  assert.equal(r.exec("no ipv6 nd prefix 2001:db8:77::/64").output, "");
+});
+
+test("FRR gets a typed link-local address; the OpenWrt export says it leaves it out", async () => {
+  const {frr} = await exportsOf(linkLocalOnly({ipv6UnicastRouting: true}), "R", "router");
+  assert.match(frr, /interface eth0\n[^!]* ipv6 address fe80::1\/64/);
+  const {uciNotRendered} = await import("../src/backends/openwrt.js"), b = linkLocalOnly({ipv6UnicastRouting: true});
+  assert.ok(uciNotRendered(b.getConfig("R"), {kind: "router", ports: b.ports("R")}).some(x => /link-local/.test(x.what)));
 });

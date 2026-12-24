@@ -453,7 +453,8 @@ export const HANDLERS = {
     // Port settings are kept, as on a router. Stored even when nothing advertises yet: a pasted
     // configuration has this line before its interfaces.
     model.ipv6UnicastRouting = false;
-    return {out: "Router advertisements are off on every interface; their settings are kept. This simulator still forwards IPv6 packets."};
+    return {out: "Router advertisements are off on every interface; their settings are kept." +
+      (M.services(model).ipRouting === false ? "" : " This simulator still forwards IPv6 packets.")};
   },
   "ipv6.dad": ctx => { M.services(ctx.model).dad = true; },
   "ipv6.no-dad": ctx => { delete M.services(ctx.model).dad; },
@@ -465,6 +466,9 @@ export const HANDLERS = {
   },
   "ipv6.nd.remove-prefix": (ctx, [prefix]) => {
     const v6 = M.ipv6(curIface(ctx)), ra = v6["router-advertisement"]?.config;
+    const own = M.addressesOf6(curIface(ctx))[0];
+    need(!prefix || !own || ra?.prefix === parseCidr6(prefix).cidr || ctx.model.ipv6UnicastRouting !== true || parseCidr6(`${own.ip}/${own.prefixLength}`).cidr !== parseCidr6(prefix).cidr,
+      "That is the interface's own prefix. It is advertised because of the interface's IPv6 address");
     need(ra?.prefix && (!prefix || parseCidr6(prefix).cidr === ra.prefix), "That prefix is not advertised here");
     delete ra.prefix;
     if (!Object.keys(ra).length) delete v6["router-advertisement"];

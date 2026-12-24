@@ -232,7 +232,9 @@ export function uciNotRendered(model, opts) {
   }
   // odhcpd advertises the prefixes of the interface's own addresses; one named by `ipv6 nd prefix` is not among them.
   for (const p of opts?.ports ?? Object.keys(M.interfaces(model))) {
-    const ifc = M.iface(model, p, false), named = ifc && M.raOf(ifc)?.prefix;
+    const ifc = M.iface(model, p, false);
+    if (ifc && M.linkLocal6(ifc)) found.set("a link-local address you typed", "render it with --render linux");
+    const named = ifc && M.raOf(ifc)?.prefix;
     if (!named || !M.advertisement(model, p)) continue;
     const a = M.addressesOf6(ifc)[0];
     if (!a || addr6.parseCidr6(`${a.ip}/${a.prefixLength}`).cidr !== addr6.parseCidr6(named).cidr) found.set("an advertised prefix other than the interface's own IPv6 prefix", "render it with --render linux");
