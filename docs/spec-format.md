@@ -69,14 +69,15 @@ YAML too.
 | `services.dhcp.pools` | More pools: `[{"range": ["first", "last"], "mask": "255.255.255.0", "router": "ip", "dns": "ip", "lease": 600, "name": "LAB"}]`. A pool serves the subnet its range is in: a request that arrives on a directly attached interface of that subnet (a router can serve several LANs, one pool each), or a relayed one (the pool containing the relay's `giaddr`). `lease` of its own, else the first pool's, else 3600. `mask` defaults to the attached interface's mask, or 255.255.255.0 for a relayed network. |
 | `services.dhcpRelay` | Relays DHCP broadcasts heard on some interfaces to a server elsewhere: `{"server": "10.0.0.1", "clients": ["lan"]}`, or, for several servers per interface, `{"helpers": {"lan": ["10.0.0.1", "10.0.0.2"]}}`. It applies only to the interfaces it names, so one router (or Layer 3 switch, on its SVIs) can serve one LAN with `services.dhcp` and relay another; a node that has both must name them (`clients` or `helpers`). |
 | `nameServer` | Routers/hosts/servers: the IPv4 address of the DNS server this node asks to turn host names into addresses (CLI: `ip name-server`). It wins over a DNS server learned from DHCP. With neither, a lookup says so and sends nothing. |
-| `services.ftp` | FTP accounts and initial files on a host or server. For example, `{"users":{"student":"practice"},"files":{"lesson.txt":"Hello"}}`. Files use the same contents format as TFTP. TCP 21 carries commands, and a separate TCP connection carries file listings and transfers. |
+| `services.ftp` | FTP accounts and initial files on a host or server. For example, `{"users":{"student":"practice"},"files":{"lesson.txt":"Hello"}}`. Files use the same contents format as TFTP. TCP 21 carries commands, and a separate TCP connection carries file listings and transfers. `rights` limits an account to some of `read`, `write`, `delete`, `rename` and `list`, such as `{"rights":{"student":["read","list"]}}`; an account not listed may do all of them, and a refused command gets `550`. |
 | `services.mail` | Local SMTP delivery on TCP 25 and POP3 retrieval on TCP 110. For example, `{"users":{"student@lab.test":"practice"}}`. Account passwords are for the simulated lab. |
 | `services.ntp` | A stratum from 1 to 15: an NTP server on UDP 123 that answers each client query (mode 3) with a 48-byte server packet (mode 4) at that stratum. |
 | `services.syslog` | `true`: a log receiver on UDP 514 that stores each datagram (the `syslog` action sends one and returns what was stored). |
 | `services.monitor` | On a host or server: `{"interval": 10, "devices": [{"address": "10.0.0.1", "community": "netops"}]}`. Every `interval` seconds it reads each device over SNMP version 2c (UDP 161) and keeps the last 60 samples per interface; traps arrive on UDP 162. CLI `monitor device`, `monitor interval`, `show monitoring`. |
 | `services.netflow` | On a host or server: the UDP port (usually 2055) of a NetFlow version 9 collector. CLI `netflow collector`, `show netflow`. |
 | `services.traffic` | On a host or server: up to four steady streams `{"to", "rate", "size"}` (bits per second up to 2000000, at most 100 packets a second, data 64-1472 bytes, UDP port 9). CLI `traffic ADDRESS rate RATE [size BYTES]`, `no traffic`, `show traffic`. |
-| `services.tcp` | A TCP server: `{"7": "echo"}` listens on port 7 and echoes what it receives; `"discard"` reads and never answers; `"slow"` reads nothing for one second with a small receive buffer (a zero-window stall, see `validate/tcp`); `"http"` answers a GET with a page from `services.http`. |
+| `services.tcp` | A TCP server: `{"7": "echo"}` listens on port 7 and echoes what it receives; `"discard"` reads and never answers; `"slow"` reads nothing for one second with a small receive buffer (a zero-window stall, see `validate/tcp`); `"http"` answers a GET with a page from `services.http`; `"https"` (usually on 443) serves the same pages over a simplified TLS, described below. |
+| `services.certificate` | The name on an HTTPS server's certificate, such as `"www.school.lan"`. Without it the device's name is used. CLI `https certificate NAME`. |
 | `services.http` | Pages for an `http` listener: `{"/": "hello\n"}` maps a path to its text. The reply is HTTP/1.0 (status line, `Content-Type: text/plain`, `Content-Length`, the page), then the server closes; an unknown path gets a 404. Validated against a real Python socket server in `validate/tcp/`. |
 | `forwardLldp` | Switches: `true` lets LLDP frames (01:80:c2:00:00:0e) through, like a Linux bridge with `group_fwd_mask 0x4000`; default `false` (link-local, never forwarded). |
 | `lldpPorts` | Switch ports with LLDP directions disabled. For example, `{"p1":["transmit"],"p2":["receive"]}` leaves p1 listening and p2 sending when LLDP runs. |
@@ -114,7 +115,7 @@ YAML too.
 | `ospf.interfaces` | Each interface can override the area's `authentication` method with `"simple"`, `"md5"` or `"null"`. Store practice keys on the interface as `"authenticationKey":"example"` or `"messageDigestKeys":{"1":"example"}`. The newest MD5 key is the highest number, or `"messageDigestYoungest"` when another one was added last. See [switch and router settings](switch-routing.md). |
 | `pendingOspf` | Router or Layer 3 switch OSPF process with an empty `networks` array. The first network moves it to `ospf`. |
 | `pendingPools` | Unfinished IPv4 DHCP pools. Each entry keeps its zero-based `index`, `name` and `settings` until the pool has an address range. |
-| `pcFiles` | On PCs and servers, maps each file name to the command output saved with `> filename`. |
+| `pcFiles` | On PCs and servers, maps each file name to its text: what was saved with `> filename` or in Studio's Text Editor. |
 | `ospfInterfaces` | (routers, Layer 3 switches) `ip ospf` interface settings on a router that runs no OSPF yet: `{"eth0": {"cost": 10}}`, the same keys as `ospf.interfaces`. Kept for when `router ospf` is configured; nothing uses them until then. |
 
 | `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
@@ -403,6 +404,16 @@ lists the ones already kept; fixed and sticky addresses together may not exceed 
 (causes: `psecure-violation`; interval 30 to 86400, default 300): a listed cause brings its port back by itself. See `docs/errdisable.md`.
 
 
+## HTTPS
+
+`service tcp-https 443` serves a server's pages over a teaching model of TLS 1.2. A capture shows the order of the exchange: Client Hello (with the
+name asked for), Server Hello and the certificate (with the server's name), the key exchange, Change Cipher Spec and Finished from both ends, then
+Application Data that shows neither the request nor the page. A capture of HTTP on the same server shows both.
+
+**This is not encryption.** The stream that hides the data is made from numbers sent in the clear, nothing is authenticated, certificates are not
+checked (there is no warning for a wrong name), and the exported capture cannot be decrypted by a capture tool. The load balancer, the web filter
+and the web proxy carry plain HTTP only. Not compared with a real server.
+
 ## TFTP and flash files
 
 On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
@@ -444,6 +455,6 @@ Studio and the CLI write these keys under `services`. The commands work in confi
 
 **Web filter and proxy.** `services.filter` starts a web proxy on TCP port 8080; `{}` blocks nothing. A listed site also blocks the names under it. `categories` are your own lists and `blocked` names those in force. With `start` and `end` it blocks only between those times of the server's clock (`clock set`), and may run over midnight; a simulation starts at 00:00. A computer with `services.webProxy` sends its web requests to port 8080 of that address, and the proxy looks up the site's name with its own DNS server. It answers a blocked request with status 403 and a page that names the site and the reason, and keeps the last 200 requests.
 
-**What a filter cannot see.** A filter goes by the name in the request, so a site reached by its address is not matched by its name, and a computer without the proxy setting goes past the filter altogether. HTTPS is not simulated. On a real network a filter sees only the name of an HTTPS site, not the pages or their contents, unless the computers are set up to let it decrypt the traffic.
+**What a filter cannot see.** A filter goes by the name in the request, so a site reached by its address is not matched by its name, and a computer without the proxy setting goes past the filter altogether. The filter does not carry HTTPS, and a computer with the proxy setting refuses `https://` addresses. On a real network a filter sees only the name of an HTTPS site, not the pages or their contents, unless the computers are set up to let it decrypt the traffic.
 
 These are teaching models, not compared with real products.

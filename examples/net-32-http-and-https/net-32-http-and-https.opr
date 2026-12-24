@@ -1,0 +1,101 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Compare HTTP and HTTPS in a capture",
+    "about": "Fetch the same page over HTTP and over HTTPS, read the frames of each, and close the port that shows the page.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "PC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "SRV:GigabitEthernet0",
+        "SW1:FastEthernet0/2"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "lookup",
+        "task": 1,
+        "from": "PC1",
+        "name": "www.school.lan",
+        "address": "10.32.0.2",
+        "text": "www.school.lan is SRV's address",
+        "hint": "On SRV turn the DNS server on and add the name. PC1 must use SRV as its DNS server."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "device": "SRV",
+        "line": "service tcp-https 443",
+        "exact": true,
+        "text": "SRV serves HTTPS on port 443",
+        "hint": "On SRV: service tcp-https 443"
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "device": "SRV",
+        "line": "https certificate www.school.lan",
+        "exact": true,
+        "text": "The certificate carries the site's name",
+        "hint": "On SRV: https certificate www.school.lan"
+      },
+      {
+        "type": "web",
+        "task": 4,
+        "from": "PC1",
+        "url": "https://www.school.lan",
+        "result": "the page loads",
+        "contains": "4821",
+        "text": "PC1 can open the page over HTTPS",
+        "hint": "Check the DNS name, the HTTPS service and the page."
+      },
+      {
+        "type": "connect",
+        "task": 5,
+        "from": "PC1",
+        "to": "10.32.0.2",
+        "port": 80,
+        "reach": false,
+        "refusal": false,
+        "text": "SRV no longer answers over HTTP",
+        "hint": "On SRV: no service tcp-http 80"
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 280
+    },
+    "PC1": {
+      "x": 658,
+      "y": 280
+    },
+    "SRV": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

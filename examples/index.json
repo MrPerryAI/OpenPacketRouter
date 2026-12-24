@@ -832,6 +832,21 @@
    "project": "net-31-office-server-firewalls/net-31-office-server-firewalls.opr"
   },
   {
+   "id": "net-32-http-and-https",
+   "name": "Compare HTTP and HTTPS in a capture",
+   "about": "Fetch the same page over HTTP and over HTTPS, read the frames of each, and close the port that shows the page.",
+   "group": "NET: Web services",
+   "tasks": [
+    "encryption",
+    "scanners",
+    "well-known-ports"
+   ],
+   "spec": "net-32-http-and-https/spec.json",
+   "actions": "net-32-http-and-https/actions.json",
+   "readme": "net-32-http-and-https/README.md",
+   "project": "net-32-http-and-https/net-32-http-and-https.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

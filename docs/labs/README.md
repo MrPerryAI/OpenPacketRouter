@@ -107,6 +107,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Check an office network against its records](net-29-check-the-records.md) | Network documentation |
 | [Get a restaurant's phones working](net-30-phone-faults.md) | Voice over IP faults |
 | [Protect an office server with two firewalls](net-31-office-server-firewalls.md) | Firewalls and intrusion prevention |
+| [Compare HTTP and HTTPS in a capture](net-32-http-and-https.md) | Web services |
 
 <!-- ccna-labs:end -->
 

@@ -72,6 +72,24 @@ On an OSPFv3 router, check neighbor states and roles, interface costs and the de
 
 A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
+**FTP.** The Desktop's FTP tool lists, fetches, sends, deletes and renames files on a server. On the server, **Services**, **FTP** has a box for
+each thing an account may do (read, write, delete, rename, list); clearing one makes the server answer `550 Permission denied`. In the CLI:
+`ftp rights USER read,list`, and `ftp HOST passive USER PASSWORD delete NAME` or `rename NAME NEWNAME`.
+
+**HTTPS.** **Services**, **HTTP** turns HTTPS on beside HTTP and sets the name on the certificate. Type an `https://` address in the Web Browser, or
+send an **HTTPS GET** packet in Simulation and inspect the frames: the handshake and the certificate name can be read, the page cannot. It shows how
+a TLS connection is put together; it is not real encryption.
+
+**Text Editor.** A PC or server's **Desktop** has a Text Editor for its own files. FTP can send them (choose **File on this computer**), and
+`dir`, `type`, `echo TEXT > NAME`, `ren` and `del` work on the same files at the prompt. A file fetched with FTP can be opened here; it is kept
+with the project once you save it.
+
+**MIB Browser.** It reads an SNMP agent on a router or switch: give its address and community, pick an object, and use **Get** or **Get next**. A
+wrong community gets no answer, as with a real agent. The simulator's agents have no objects that can be set. In the CLI: `snmpget`,
+`snmpgetnext` and `snmpwalk`.
+
+**Command Prompt.** It takes the same words as the device's CLI tab, including `arp -a`.
+
 ![A router's tables at the last frame](img/studio/3-device-panel.png)
 
 ### Power and password recovery
