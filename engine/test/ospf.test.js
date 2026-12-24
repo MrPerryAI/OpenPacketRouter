@@ -442,3 +442,17 @@ test("a newer instance that follows a flushed (MaxAge) copy within MinLSArrival 
   send({...copy, seq: copy.seq + 1, age: 1});
   assert.equal(held().seq, copy.seq + 1);
 });
+
+// ospfd sends its delayed acknowledgments on a one second tick that runs from when the interface came up (or left Waiting), not one second
+// after the first LSA to acknowledge. In ospf-areas a cable is cut a few hundred milliseconds after a retransmission: ospfd's ack was already out.
+test("delayed acknowledgments leave on the interface's own one second tick", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), acks = [];
+  at(net, 30);
+  const r2 = net.node("R2").ospf, i = r2.ifs.get("eth0"), n = [...i.nbrs.values()][0];
+  const held = [...r2.lsdb.values()].find(l => l.type === 1 && l.adv === "1.1.1.1");
+  net.taps.add((node, ifname, f) => { if (node.name === "R2" && ifname === "eth0" && f.ip?.ospf?.type === "ack" && f.ip.ospf.headers.some(h => h.adv === "1.1.1.1" && h.seq === held.seq + 1 && h.age === 1)) acks.push(net.time); });
+  at(net, 30.4);
+  r2._onLsu(i, n, {lsas: [{...held, seq: held.seq + 1, age: 1}]});
+  at(net, 33);
+  assert.ok(Math.abs(acks[0] - 31) < 0.01, `acknowledged at ${acks[0]}`);
+});

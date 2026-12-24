@@ -170,6 +170,7 @@ export class Ospf {
   _ifUp(ifname) {
     const i = {...this._params(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
+    if (i.type === "point-to-point" || i.priority === 0) i.ackBase = this.net.time;
     if (i.type === "loopback") i.state = "Loopback";          // no neighbors, no designated router
     else if (i.type === "point-to-point") i.state = "Point-To-Point";
     else if (i.priority === 0) i.state = "DROther";
@@ -354,6 +355,7 @@ export class Ospf {
     const was = {dr: oldDr === i.ip, bdr: oldBdr === i.ip}, now = {dr: dr === i.ip, bdr: bdr === i.ip};
     if (was.dr !== now.dr || was.bdr !== now.bdr) { i.dr = dr; i.bdr = bdr; run(); }   // our own claim changed: elect again with it (step 4)
     i.dr = dr; i.bdr = bdr;
+    if (i.state === "Waiting") i.ackBase = this.net.time;
     i.state = dr === i.ip ? "DR" : bdr === i.ip ? "Backup" : "DROther";
     if (i.state !== oldState || i.dr !== oldDr || i.bdr !== oldBdr) {
       this.log("ospf-dr", `${i.name}: DR ${i.dr}, BDR ${i.bdr}; this router is ${i.state}`);
@@ -546,7 +548,8 @@ export class Ospf {
   _ack(i, n, l) { this._send(i, this._to(i, n), {type: "ack", headers: [this._hdr(l)]}, 24 + 20); }
   _delayAck(i, l) {
     i.acks.push(this._hdr(l));
-    if (!i.tAck) i.tAck = this._after(1, () => {
+    // as ospfd: on a one second tick from when the interface came up or left Waiting (ackBase), so within a second, not after exactly one
+    if (!i.tAck) i.tAck = this._after(1 - ((this.net.time - (i.ackBase ?? this.net.time)) % 1), () => {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
       const dst = i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR;
