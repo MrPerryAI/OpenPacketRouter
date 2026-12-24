@@ -466,10 +466,10 @@ export const HANDLERS = {
   },
   "ipv6.nd.remove-prefix": (ctx, [prefix]) => {
     const v6 = M.ipv6(curIface(ctx)), ra = v6["router-advertisement"]?.config;
-    const own = M.addressesOf6(curIface(ctx))[0];
-    need(!prefix || !own || ra?.prefix === parseCidr6(prefix).cidr || ctx.model.ipv6UnicastRouting !== true || parseCidr6(`${own.ip}/${own.prefixLength}`).cidr !== parseCidr6(prefix).cidr,
-      "That is the interface's own prefix. It is advertised because of the interface's IPv6 address");
-    need(ra?.prefix && (!prefix || parseCidr6(prefix).cidr === ra.prefix), "That prefix is not advertised here");
+    const named = prefix && parseCidr6(prefix).cidr, own = M.addressesOf6(curIface(ctx)).map(a => parseCidr6(`${a.ip}/${a.prefixLength}`).cidr);
+    need(named || ra?.prefix, "No prefix was set here with ipv6 nd prefix");
+    need(!named || ra?.prefix === named || !own.includes(named), "That is the interface's own prefix. It comes from the interface's IPv6 address, not from ipv6 nd prefix");
+    need(!named || ra?.prefix === named, "That prefix was not set here with ipv6 nd prefix");
     delete ra.prefix;
     if (!Object.keys(ra).length) delete v6["router-advertisement"];
   },

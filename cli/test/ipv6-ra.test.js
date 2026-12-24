@@ -357,7 +357,7 @@ test("the Linux export puts a typed link-local address in place of the automatic
   assert.doesNotMatch(sw, /conf\.vlan1\.accept_dad/);
 });
 
-test("a typed link-local address that is a port's only address can be removed, and the PC loses its gateway on reopening", () => {
+test("a typed link-local address that is a port's only address can be removed and typed again", () => {
   for (const command of ["no ipv6 address fe80::1 link-local", "no ipv6 address"]) {
     const b = linkLocalOnly({ipv6UnicastRouting: true}), r = createSession(b, "R", {mode: "config"});
     r.exec("interface eth0");
@@ -378,6 +378,11 @@ test("messages say what really happens: IPv6 forwarding on a switch with no ip r
   const own = node(b, "R").ifaces6.eth1.replace(/::.*/, "::/64");
   assert.match(r.exec(`no ipv6 nd prefix ${own}`).output, /interface's own prefix/);
   assert.equal(r.exec("no ipv6 nd prefix 2001:db8:77::/64").output, "");
+  // The answers hold whether or not anything is being advertised.
+  assert.match(r.exec("no ipv6 nd prefix").output, /No prefix was set here/);
+  r.exec("ipv6 nd ra suppress");
+  assert.match(r.exec(`no ipv6 nd prefix ${own}`).output, /comes from the interface's IPv6 address/);
+  assert.match(r.exec("no ipv6 nd prefix 2001:db8:78::/64").output, /was not set here/);
 });
 
 test("FRR gets a typed link-local address; the OpenWrt export says it leaves it out", async () => {
