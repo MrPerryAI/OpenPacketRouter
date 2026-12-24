@@ -2232,6 +2232,24 @@ try {
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
 
+  // Serve one LAN directly and relay the other through R2.
+  {
+    await page.goto(BASE + "?lab=srwe-21-dhcpv6");
+    await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const answer = fs.readFileSync(path.join(root, "examples/srwe-21-dhcpv6/answer.cfg"), "utf8");
+    for (const [, name, block] of answer.matchAll(/^! ===== (\S+) =====\n([^!]*)/gm)) {
+      const error = await page.evaluate(([d, lines]) => window.studio.configureDevice(d, lines).error,
+        [name, block.trim().split("\n")]);
+      check(!error, "DHCPv6 configuration on " + name, error);
+    }
+    const [office, press] = await page.evaluate(() => {
+      window.studio.advance(120);
+      return ["OFFICE", "PRESS"].map(d => window.studio.runCli(d, "show ipv6 dhcp").output);
+    });
+    check(/DNS settings received\s+2001:db8:21::53/.test(office), "OFFICE receives stateless DNS settings", office);
+    check(/Address leased\s+2001:db8:21:2::1000\s+2001:db8:21::53/.test(press), "PRESS receives a lease through R2", press);
+  }
+
   // Calls by keyboard: the focus follows the call, because the button that had it goes away. And a phone's address stays through a share link.
   await page.goto(BASE + "?lab=net-19-ip-phones"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   const phoneConfig = {}; let phoneDevice;

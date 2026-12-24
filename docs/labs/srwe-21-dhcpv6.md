@@ -47,7 +47,7 @@ node cli/bin/opr-cli.mjs examples/srwe-21-dhcpv6/spec.json DEVICE
 
 ## Tasks
 
-1. **Address and route.** Give both routers the addresses in the plan, turn on `ipv6 unicast-routing`, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix.
+1. **Address and route.** Give both routers the addresses in the plan, verify that `ipv6 unicast-routing` is on by default, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix.
 2. **Stateless pool for the office.** On R1, create the pool OFFICE with a DNS server of 2001:db8:21::53 and the domain name shop.example. Serve it on GigabitEthernet0/0 and set the flag that tells hosts to ask for other settings.
    Hint: `ipv6 dhcp pool OFFICE`, then `ipv6 dhcp server OFFICE` and `ipv6 nd other-config-flag` on the interface.
 3. **Stateful pool for the press room.** On R1, create the pool PRESS with the prefix 2001:db8:21:2::/64 and the same DNS server. Serve it on the link to R2.

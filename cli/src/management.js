@@ -64,6 +64,7 @@ export const MANAGEMENT_HANDLERS = {
   "logging.trap": ({model}, [level]) => { loggingOf(model).trap = level; tidyLogging(model); },
   "logging.trap-default": ({model}) => { if (model["openpacketrouter:management"]?.logging) { delete model["openpacketrouter:management"].logging.trap; tidyLogging(model); } },
   "logging.timestamps": ({model}, _, mode) => { loggingOf(model).timestamps = mode; tidyLogging(model); },
+  "logging.debug-timestamps": ({model}, _, mode) => { const l = loggingOf(model); if (mode) l.debugTimestamps = mode; else delete l.debugTimestamps; tidyLogging(model); },
   "management.set": ({model}, _, key) => { ensure(model)[key] = true; },
   "management.unset": ({model}, _, key) => { if (model["openpacketrouter:management"]) delete model["openpacketrouter:management"][key]; },
   // the first character is the delimiter; without a second one the lines that follow are the message, up to a line holding it
@@ -110,7 +111,8 @@ export const MANAGEMENT_HANDLERS = {
     verifyRemoteLine(ctx.s, "An access class");
     lineSettings(ctx).accessClass = list;
   },
-  "management.clock": ({model}, [time, day, month, year]) => {
+  "management.clock": ({model}, values, order) => {
+    const [time, day, month, year] = order === "month-first" ? [values[0], values[2], values[1], values[3]] : values;
     const typed = month.toLowerCase().replace(/^sept$/, "sep");
     const m = months.findIndex(value => [value.toLowerCase(), value.slice(0, 3).toLowerCase()].includes(typed));
     if (m < 0) throw new Error("Use an English month name or its three-letter abbreviation.");
@@ -139,6 +141,7 @@ export function loggingLines(l) {
   const out = [];
   if (l.timestamps === "datetime") out.push("service timestamps log datetime");
   else if (l.timestamps === "none") out.push("no service timestamps log");
+  if (l.debugTimestamps) out.push(`service timestamps debug ${l.debugTimestamps === "datetime" ? "datetime msec" : "uptime"}`);
   if (l.console === "off") out.push("no logging console");
   else if (l.console !== undefined) out.push(`logging console ${levelWord(l.console)}`);
   if (l.buffered === false) out.push("no logging buffered");

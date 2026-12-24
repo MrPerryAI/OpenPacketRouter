@@ -267,7 +267,7 @@ export function managementProblems(value, name) {
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
-      timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+      timestamps: t => ["uptime", "datetime", "none"].includes(t), debugTimestamps: t => ["uptime", "datetime"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     passwordMinLength: v => integer(v, 0, 16), ntpUpdateCalendar: v => v === true,
     loginBlock: v => !objectProblems(v, {seconds: x => integer(x, 1, 65535), attempts: x => integer(x, 1, 65535), within: x => integer(x, 1, 65535)}).length,

@@ -898,7 +898,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const raw = String(input ?? "");
     // a long dash pasted from a document, in the commands where students meet it
     let text = raw.trim();
-    if (/^(int\w*\s+r|ping|tracert|arp|ipconfig|ipv6config|netstat)\b/i.test(text)) text = text.replace(/[\u2013\u2014]/g, "-");
+    if (/^(int\w*\s+r\w*|ping|tracert|arp|ipconfig|ipv6config|netstat)\b/i.test(text)) text = text.replace(/[\u2013\u2014]/g, "-");
     s.lastInput = now();
     sync();
     // The switch is on the case: it works whatever the console is showing.

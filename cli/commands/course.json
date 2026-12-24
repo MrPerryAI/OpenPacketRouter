@@ -1663,7 +1663,6 @@
    "args": {
     "NAME": "rest"
    },
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "switchport": "switchport",
     "port-security": "port-security",
@@ -1683,12 +1682,30 @@
    "args": {
     "NAME": "rest"
    },
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "mac": "mac",
-    "address-table": "address-table",
-    "static": "static",
-    "NAME": "Name"
+    "mac": "Manage learned addresses",
+    "address-table": "Switch forwarding table",
+    "static": "Fixed entries are unavailable",
+    "NAME": "Address, VLAN and port"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "syntax": "no mac address-table static NAME",
+   "handler": "classic.refuse:static-mac",
+   "kinds": [
+    "switch"
+   ],
+   "args": {
+    "NAME": "rest"
+   },
+   "help": {
+    "mac": "Manage learned addresses",
+    "address-table": "Switch forwarding table",
+    "static": "Fixed entries are unavailable",
+    "NAME": "Address, VLAN and port"
    }
   },
   {
@@ -1705,7 +1722,6 @@
     "PREFIX": "ipv6-prefix",
     "IFNAME": "ifname"
    },
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "ipv6": "ipv6",
     "route": "route",
@@ -1738,7 +1754,6 @@
    "kinds": [
     "router"
    ],
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "ipv6": "ipv6",
     "address": "Address",
@@ -1774,7 +1789,6 @@
     "router",
     "switch"
    ],
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "ip": "IPv4 settings",
     "proxy-arp": "proxy-arp"
@@ -1790,7 +1804,6 @@
     "router",
     "switch"
    ],
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "ip": "IPv4 settings",
     "http": "http",
@@ -1807,7 +1820,6 @@
     "router",
     "switch"
    ],
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "ip": "IPv4 settings",
     "http": "http",
@@ -1854,7 +1866,6 @@
    "kinds": [
     "switch"
    ],
-   "undo": "The command is refused, so nothing is ever set.",
    "help": {
     "spanning-tree": "spanning-tree",
     "loopguard": "loopguard",
@@ -2075,7 +2086,7 @@
     "router"
    ],
    "args": {
-    "NAME": "word"
+    "NAME": "dhcp6-pool"
    },
    "help": {
     "ipv6": "IPv6 settings",
@@ -2214,6 +2225,22 @@
     "dhcp": "Show DHCPv6 state, addresses and DNS servers",
     "interface": "What each port does with DHCPv6"
    }
-  }
- ]
+  },
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit ospf MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ospf": "OSPF packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit eigrp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"eigrp": "EIGRP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit igmp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"igmp": "IGMP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit ahp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ahp": "AHP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER permit pim MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"pim": "PIM packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny ospf MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ospf": "OSPF packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny eigrp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"eigrp": "EIGRP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny igmp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"igmp": "IGMP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny ahp MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"ahp": "AHP packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "access-list NUMBER deny pim MATCH", "args": {"NUMBER": "acl-extended", "MATCH": "rest"}, "handler": "classic.refuse:acl-proto", "help": {"pim": "PIM packets (cannot be matched)", "MATCH": "Source and destination"}},
+    {"modes": ["priv"], "syntax": "copy FILE running-config", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["priv"], "syntax": "copy FILE startup-config", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["priv"], "syntax": "copy FILE flash:", "args": {"FILE": "usb-path"}, "handler": "classic.refuse:usb", "undo": "Refused: there is no USB drive.", "help": {"copy": "Copy a file", "FILE": "File on a USB drive"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ip http authentication NAME", "args": {"NAME": "word"}, "handler": "classic.refuse:http", "undo": "Refused: there is no web page.", "help": {"authentication": "Web sign-in (none here)", "NAME": "Method"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ipv6 dhcp server NAME", "args": {"NAME": "dhcp6-pool"}, "handler": "dhcp6.no-use", "help": {"NAME": "The pool to stop serving here"}},
+    {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show ipv6 dhcp interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.dhcp6-interface", "help": {"IFNAME": "One interface"}}
+  ]
 }

@@ -43,6 +43,15 @@
     ],
     "checks": [
       {
+        "type": "config",
+        "task": 1,
+        "text": "The office link is enabled",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "no shutdown",
+        "hint": "Enable the office port with no shutdown."
+      },
+      {
         "type": "address",
         "task": 1,
         "text": "R1 g0/0 has its address",

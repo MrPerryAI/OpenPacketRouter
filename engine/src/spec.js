@@ -278,7 +278,7 @@ function checkIpv6(n, p, err, warn) {
       if (!isIp6(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
       else if (isLinkLocal6(via)) {
         if (!out) err(rp, "A link-local next hop needs an exit interface");
-      } else if (out && !nets.some(c => c.ifn === out && inSubnet6(via, c.net, c.mask)))
+      } else if (out && nets.some(c => c.ifn === out) && !nets.some(c => c.ifn === out && inSubnet6(via, c.net, c.mask)))   // a port with no address yet: the route waits
         err(rp, `Next hop ${via} is not on ${out}`);
       // A router looks a far next hop up in its other routes (and leaves the route out until one reaches it); a host cannot.
       else if (!(n.kind === "router" || (n.kind === "switch" && n.ipRouting)) && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
@@ -1419,7 +1419,7 @@ export function validateSpec(spec) {
         const d = n.services.dhcp;
         if (!isObj(d) || !Array.isArray(d.range) || d.range.length !== 2 || !d.range.every(isIp)) err(`${p}.services.dhcp`, `node "${n.name}": dhcp needs range: ["first", "last"]`);
         else {
-          if (nets.length && !reachable(d.range[0])) err(`${p}.services.dhcp.range`, `node "${n.name}": DHCP range is on none of its subnets`);
+          if (nets.length && !reachable(d.range[0]) && d.mask === undefined) err(`${p}.services.dhcp.range`, `node "${n.name}": DHCP range is on none of its subnets`);
           if (d.pools !== undefined && !Array.isArray(d.pools)) err(`${p}.services.dhcp.pools`, `node "${n.name}": pools is a list of {range, mask?, router?, dns?, lease?, name?}`);
           const names = new Set();
           [d, ...(Array.isArray(d.pools) ? d.pools : [])].forEach((q, k) => {

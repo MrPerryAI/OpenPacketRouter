@@ -163,3 +163,42 @@ test("what is not simulated is refused with the reason", () => {
   refused("R1", ["ip http server", "end"], /web management/);
   refused("R1", ["setup"], /guided setup/);
 });
+
+test("service timestamps with msec, for log and for debug messages", () => {
+  const {ok, run} = lab();
+  ok("R1", "conf t", "service timestamps debug datetime msec", "end");
+  assert.match(run("R1", "show running-config"), /service timestamps debug datetime msec\n/);
+  assert.doesNotMatch(run("R1", "show running-config"), /service timestamps log/);
+  ok("R1", "conf t", "service timestamps log datetime msec", "end");
+  assert.match(run("R1", "show running-config"), /service timestamps log datetime\n/);
+  ok("R1", "conf t", "no service timestamps debug", "end");
+  assert.doesNotMatch(run("R1", "show running-config"), /timestamps debug/);
+});
+
+test("an interface range pasted with long dashes", () => {
+  const {ok} = lab();
+  ok("S1", "conf t", "interface range f0/1 – 4, f0/7–8", "shutdown", "end");
+});
+
+test("protocols a list cannot match are refused with the reason", () => {
+  const {run} = lab();
+  assert.match(run("R1", "conf t", "access-list 100 permit ospf any any"), /ip, icmp, tcp, udp, gre or esp/);
+});
+
+test("clock set in either order, and USB or web lines refused with the reason", () => {
+  const {ok, run} = lab();
+  ok("R1", "clock set 15:28:00 Nov 11 2020");
+  assert.match(run("R1", "show clock"), /2020-11-11T15:28/);
+  ok("R1", "clock set 15:08:00 26 Oct 2022");
+  assert.match(run("R1", "show clock"), /2022-10-26T15:08/);
+  assert.match(run("R1", "copy usb0:backup.txt running-config"), /no USB drive/);
+  assert.match(run("R1", "conf t", "ip http authentication local"), /web management/);
+});
+
+test("a switch recognizes Vlan1 and explains both static MAC commands", () => {
+  const {run, ok} = lab();
+  ok("S1", "conf t", "interface Vlan1", "exit");
+  for (const prefix of ["", "no "]) {
+    assert.match(run("S1", prefix + "mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6"), /Fixed entries/);
+  }
+});

@@ -455,7 +455,9 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `ip access-group NAME in` | interface | routers, switches | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
 | `ip access-group NAME out` | interface | routers, switches | Packets this router forwards out of this interface |
 | `no ip access-group in` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
+| `no ip access-group NAME in` | interface | routers, switches | The list to take off |
 | `no ip access-group out` | interface | routers, switches | The outbound list |
+| `no ip access-group NAME out` | interface | routers, switches | The list to take off |
 | `ip access-list standard NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny; `standard`: A list that matches the source address only. |
 | `ip access-list extended NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked in sequence-number order, then an implicit deny; `extended`: Rules may match protocol, ports and both addresses. |
 | `ip access-list resequence NAME START STEP` | config | routers, switches | IPv4 settings. With `access-list`: Access lists; `resequence`: Renumber the rules of a list. |
@@ -1186,6 +1188,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |
 | `clock set TIME DAY MONTH YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
+| `clock set TIME MONTH DAY YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
 | `show clock` | user, privileged | all devices | Read the current device time in UTC |
 | `telnet ADDRESS` | user, privileged | all devices | Open a remote terminal over TCP port 23 |
 | `ssh -l USER ADDRESS` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
@@ -1242,6 +1245,11 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 | `no logging trap` | config | routers, switches | Undo a setting. With `trap`: Back to the default syslog severity (informational). |
 | `service timestamps log uptime` | config | routers, switches | Device-wide services. With `timestamps`: Stamp output with the time; `log`: Event messages; `uptime`: Time since the device started (default). |
 | `service timestamps log datetime` | config | routers, switches | The device's date and time |
+| `service timestamps log datetime msec` | config | routers, switches | The device's date and time. With `msec`: To the millisecond. |
+| `service timestamps debug datetime msec` | config | routers, switches | The device's date and time |
+| `service timestamps debug datetime` | config | routers, switches | The device's date and time |
+| `service timestamps debug uptime` | config | routers, switches | Time since the device started |
+| `no service timestamps debug` | config | routers, switches | Stamp debugging messages like other messages |
 | `no service timestamps log` | config | routers, switches | Undo a setting. With `service`: Device-wide services; `timestamps`: Stamp output with the time; `log`: Stop stamping event messages. |
 | `show logging` | user, privileged | routers, switches | Logging settings, counters and the message buffer |
 | `clear logging` | privileged | routers, switches | Reset a table or counter. With `logging`: Empty the message buffer. |
@@ -2182,7 +2190,8 @@ Command forms that course activities type: further spellings, show commands and 
 | `channel-group NUMBER mode auto` | interface | switches | channel-group. With `mode`: mode; `auto`: auto. |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
 | `switchport port-security aging NAME` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `aging`: aging. |
-| `mac address-table static NAME` | config | switches | mac. With `address-table`: address-table; `static`: static. |
+| `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
+| `no mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
 | `ipv6 enable` | interface | routers, switches | ipv6. With `enable`: enable. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
@@ -2213,6 +2222,22 @@ Command forms that course activities type: further spellings, show commands and 
 | `show ipv6 dhcp pool` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `pool`: The named pools and what they hand out. |
 | `show ipv6 dhcp binding` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `binding`: Addresses leased now. |
 | `show ipv6 dhcp interface` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6. |
+| `access-list NUMBER permit ospf MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ospf`: OSPF packets (cannot be matched). |
+| `access-list NUMBER permit eigrp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `eigrp`: EIGRP packets (cannot be matched). |
+| `access-list NUMBER permit igmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `igmp`: IGMP packets (cannot be matched). |
+| `access-list NUMBER permit ahp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ahp`: AHP packets (cannot be matched). |
+| `access-list NUMBER permit pim MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `pim`: PIM packets (cannot be matched). |
+| `access-list NUMBER deny ospf MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ospf`: OSPF packets (cannot be matched). |
+| `access-list NUMBER deny eigrp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `eigrp`: EIGRP packets (cannot be matched). |
+| `access-list NUMBER deny igmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `igmp`: IGMP packets (cannot be matched). |
+| `access-list NUMBER deny ahp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `ahp`: AHP packets (cannot be matched). |
+| `access-list NUMBER deny pim MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `pim`: PIM packets (cannot be matched). |
+| `copy FILE running-config` | privileged | all devices | Copy a file |
+| `copy FILE startup-config` | privileged | all devices | Copy a file |
+| `copy FILE flash:` | privileged | all devices | Copy a file |
+| `ip http authentication NAME` | config | routers, switches | Web sign-in (none here) |
+| `no ipv6 dhcp server NAME` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface |
+| `show ipv6 dhcp interface IFNAME` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6 |
 
 ## Examples
 

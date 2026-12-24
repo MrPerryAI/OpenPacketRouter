@@ -32,7 +32,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Address and route", text: "Give both routers the addresses in the plan, turn on `ipv6 unicast-routing`, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
+    {title: "Address and route", text: "Give both routers the addresses in the plan, verify that `ipv6 unicast-routing` is on by default, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
     {title: "Stateless pool for the office", text: "On R1, create the pool OFFICE with a DNS server of 2001:db8:21::53 and the domain name shop.example. Serve it on GigabitEthernet0/0 and set the flag that tells hosts to ask for other settings.", hint: "`ipv6 dhcp pool OFFICE`, then `ipv6 dhcp server OFFICE` and `ipv6 nd other-config-flag` on the interface."},
     {title: "Stateful pool for the press room", text: "On R1, create the pool PRESS with the prefix 2001:db8:21:2::/64 and the same DNS server. Serve it on the link to R2."},
     {title: "Relay", text: "On R2's press-room interface, set the managed address flag and send DHCPv6 requests to R1's address on the link between the routers.", hint: "`ipv6 dhcp relay destination 2001:db8:21:12::1`"},
@@ -41,7 +41,6 @@ export default {
   answer: {
     R1: `
       hostname R1
-      ipv6 unicast-routing
       ipv6 dhcp pool OFFICE
        dns-server 2001:db8:21::53
        domain-name shop.example
@@ -63,7 +62,6 @@ export default {
       ipv6 route 2001:db8:21:2::/64 2001:db8:21:12::2`,
     R2: `
       hostname R2
-      ipv6 unicast-routing
       interface g0/1
        ipv6 address 2001:db8:21:12::2/64
        no shutdown
@@ -84,6 +82,7 @@ export default {
        ipv6 dhcp client`,
   },
   practice: [
+    {type: "config", task: 1, text: "The office link is enabled", device: "R1", under: "interface g0/0", line: "no shutdown", hint: "Enable the office port with no shutdown."},
     {type: "address", task: 1, text: "R1 g0/0 has its address", device: "R1", port: "g0/0", address: "2001:db8:21:1::1/64", hint: "Use the address in the plan."},
     {type: "address", task: 1, text: "R1 g0/1 has its address", device: "R1", port: "g0/1", address: "2001:db8:21:12::1/64", hint: "Use the address in the plan."},
     {type: "address", task: 1, text: "R2 g0/1 has its address", device: "R2", port: "g0/1", address: "2001:db8:21:12::2/64", hint: "Use the address in the plan."},

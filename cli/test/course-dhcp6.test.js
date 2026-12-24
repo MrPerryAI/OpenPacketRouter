@@ -42,3 +42,20 @@ test("a stateless pool, and what an interface waits for", () => {
   backend.advance(120);
   assert.match(run("PC1", "show ipv6 dhcp"), /DNS settings received\s+2001:db8::53/);
 });
+
+test("a pool whose name is the start of another keyword, taken off by name", () => {
+  const {run, ok} = lab();
+  ok("R2", "conf t", "interface g0/1", "ipv6 address 2001:db8:2::1/64", "ipv6 dhcp server A");
+  assert.match(run("R2", "do show ipv6 dhcp interface g0/1"), /serves pool A/);
+  assert.match(run("R2", "no ipv6 dhcp server B"), /does not serve pool B/);
+  ok("R2", "no ipv6 dhcp server A", "ipv6 dhcp server information dns-server 2001:db8::1");
+});
+
+test("removing a relay checks the destination and leaves a different relay in place", () => {
+  const {run, ok} = lab();
+  ok("R2", "conf t", "interface g0/1", "ipv6 dhcp relay destination 2001:db8:12::1 g0/0");
+  assert.match(run("R2", "no ipv6 dhcp server"), /no DHCPv6 server/);
+  assert.match(run("R2", "no ipv6 dhcp relay destination 2001:db8:12::2"), /relays to 2001:db8:12::1/);
+  assert.match(run("R2", "do show running-config"), /relay destination 2001:db8:12::1 GigabitEthernet0\/0/);
+  ok("R2", "no ipv6 dhcp relay destination 2001:db8:12::1");
+});

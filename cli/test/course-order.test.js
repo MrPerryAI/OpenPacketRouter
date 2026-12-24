@@ -53,6 +53,15 @@ test("static routes out of a port or to a prefix that is not there yet", () => {
   assert.doesNotMatch(out("do show ip route"), /10\.9\.0\.0/);
 });
 
+test("an IPv6 route with a port and a next hop before the port has an address", () => {
+  const {ok, running, out} = open();
+  ok("conf t", "ipv6 route ::/0 g0/1 2001:db8:5::2");
+  assert.match(running(), /ipv6 route ::\/0 GigabitEthernet0\/1 2001:db8:5::2/);
+  assert.match(out("do show ipv6 static"), /not in the table/);
+  ok("interface g0/1", "ipv6 address 2001:db8:5::1/64", "no shutdown");
+  assert.match(running(), /ipv6 route ::\/0 GigabitEthernet0\/1 2001:db8:5::2/);
+});
+
 test("NAT rules typed before their pool, list and interface address", () => {
   const {ok, running} = open();
   ok("conf t", "ip nat inside source list 1 pool P", "ip nat inside source list 2 interface g0/1 overload");
@@ -110,4 +119,44 @@ test("show says what a stored setting is waiting for", () => {
   ok("conf t", "ip route 0.0.0.0 0.0.0.0 s0/1/0", "ip dhcp pool P", "network 192.168.10.0 255.255.255.0", "exit");
   assert.match(out("do show ip static route"), /0\.0\.0\.0\/0.*Serial0\/1\/0.*(down|no address)/);
   assert.match(out("do show ip dhcp pool"), /192\.168\.10\.0\/24 \(reached through a relay\)/);
+});
+
+test("interface settings typed before the port has an address", () => {
+  const {ok, running, out} = open();
+  ok("conf t", "access-list 1 permit any", "router rip", "network 10.0.0.0", "passive-interface g0/1", "router eigrp 1", "network 10.0.0.0", "passive-interface g0/1", "exit",
+    "interface g0/1", "ip access-group 1 in", "ip helper-address 10.1.1.1", "standby 1 ip 10.0.0.254");
+  assert.match(running(), /interface GigabitEthernet0\/1\n(?: .*\n)*? ip access-group 1 in/);
+  assert.match(running(), / ip helper-address 10\.1\.1\.1/);
+  assert.match(running(), / standby 1 ip 10\.0\.0\.254/);
+  assert.match(running(), / passive-interface GigabitEthernet0\/1/);
+  assert.match(out("do show ip interface g0/1"), /Access list in: 1/);
+  ok("interface g0/1", "ip address 10.0.0.1 255.255.255.0", "no shutdown", "no ip access-group 1 in");
+  assert.doesNotMatch(running(), /ip access-group/);
+});
+
+test("a relayed DHCP pool typed first does not block addressing other interfaces", () => {
+  const {ok, running} = open();
+  ok("conf t", "ip dhcp pool FAR", "network 192.168.50.0 255.255.255.0", "default-router 192.168.50.1", "exit",
+    "interface g0/0", "ip address 10.0.0.1 255.255.255.0", "no shutdown", "interface tunnel 0", "ip address 10.9.9.1 255.255.255.0");
+  assert.match(running(), /ip dhcp pool FAR/);
+  assert.match(running(), /ip address 10\.0\.0\.1 255\.255\.255\.0/);
+});
+
+test("a relayed pool typed first is printed so it pastes back, and leases through the relay", () => {
+  const net = {nodes: [{name: "SRV", kind: "router", model: "R2"}, {name: "GW", kind: "router", model: "R2"}, {name: "PC", kind: "host", model: "PC"}],
+    links: [["SRV:GigabitEthernet0/0", "GW:GigabitEthernet0/0"], ["GW:GigabitEthernet0/1", "PC:FastEthernet0"]]};
+  const {ok, backend, running} = open("SRV", net);
+  ok("conf t", "ip dhcp pool FAR", "network 192.168.20.0 255.255.255.0", "default-router 192.168.20.1", "exit",
+    "interface g0/0", "ip address 10.0.0.1 255.255.255.0", "no shutdown", "exit", "ip route 192.168.20.0 255.255.255.0 10.0.0.2");
+  const text = running();
+  assert.match(text, / netmask 255\.255\.255\.0\n range 192\.168\.20\.1 192\.168\.20\.254/);
+  const again = open("SRV", net);
+  again.ok("conf t", ...text.split("\n").map(l => l.trim()).filter(l => l && l !== "!" && l !== "end"));
+  assert.equal(again.running(), text);
+  const gw = createSession(backend, "GW", {authenticate: false, mode: "priv"}), pc = createSession(backend, "PC", {authenticate: false, mode: "priv"});
+  for (const l of ["conf t", "interface g0/0", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "interface g0/1", "ip address 192.168.20.1 255.255.255.0", "ip helper-address 10.0.0.1", "no shutdown", "end"]) assert.doesNotMatch(gw.exec(l).output || "", /%/, l);
+  for (const l of ["conf t", "interface FastEthernet0", "ip address dhcp", "end"]) pc.exec(l);
+  backend.advance(10);
+  pc.exec("ipconfig /renew");
+  assert.match(pc.exec("ipconfig").output, /192\.168\.20\.\d+/);
 });

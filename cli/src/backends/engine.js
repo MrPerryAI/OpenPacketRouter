@@ -647,6 +647,16 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       .map(([name, ifc]) => [name, {...ifc[field]}]));
     if (M.services(m)[key] || Object.keys(bind).length) n[key] = {lists: clone(M.services(m)[key]?.lists ?? {}), ...(M.services(m)[key]?.standard ? {standard: [...M.services(m)[key].standard]} : {}), ...(Object.keys(bind).length ? {bind} : {})};
   }
+  // A port of a hardware router may be named by a setting before it has an address: it is then listed with none.
+  if (old.kind === "router" && models.modelOf(old)) {
+    const relay = n.services?.dhcpRelay, named = [...Object.keys(n.acl?.bind || {}), ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []),
+      ...[...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface), ...(n.rip?.passive || []), ...(n.eigrp?.passive || [])];
+    const ports = new Set(models.nodeModelPorts(old).map(x => x.name));
+    for (const p of named) if (ports.has(p)) (n.ifaces ||= {})[p] ??= null;
+  }
+  // the same for a VLAN interface of a Layer 3 switch
+  if (old.kind === "switch" && !models.isLayer2(old))
+    for (const p of [...Object.keys(n.acl?.bind || {}), ...(n.hsrp || []).map(g => g.iface)]) if (/^vlan\d+$/.test(p)) (n.ifaces ||= {})[p] ??= null;
   {   // a hardware model's own default autoMdix is not written; a different choice is, as an explicit true/false
     const eff = !!M.services(m).autoMdix, mdl = models.modelOf(old);
     if (mdl) { if (eff !== mdl.autoMdix || old.autoMdix === eff) n.autoMdix = eff; } else if (eff) n.autoMdix = true;
@@ -1527,7 +1537,7 @@ export function engineBackend(init, opts = {}) {
       const n = running.node(device), stack = n.l3 || n;
       if (what === "nat-statistics") { if (!n.nat) throw new Error("NAT is not configured on this device"); n.nat.hits = n.nat.misses = 0; return 1; }
       if (what === "neighbors6") { const k = stack.v6?.cache?.size || 0; stack.v6?.cache?.clear(); return k; }
-      if (what === "ospf") { if (!n.ospf && !n.ospf6) throw new Error("OSPF is not running on this device"); n.ospf?.restart(); return 1; }
+      if (what === "ospf") { if (!n.ospf) throw new Error("OSPF is not running on this device"); n.ospf.restart(); return 1; }
       if (what === "arp") { const k = stack.arpEntries?.().length || 0; stack.arp?.clear(); stack.pending?.clear(); stack.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }

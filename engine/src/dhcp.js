@@ -46,7 +46,8 @@ export const distrustsOption82 = (node, payload, ifname) => node.kind === "route
 export function dhcpServer(node, cfg, excluded = []) {
   const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
   const home = r => Object.values(node.ifaces).find(i => i.ip && inSubnet(r[0], i.net, i.mask) && inSubnet(r[1], i.net, i.mask));
-  if (!home(cfg.range)) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
+  // a pool with its own mask may be for a network reached through a relay
+  if (!home(cfg.range) && cfg.mask === undefined) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
   const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, name: q.name ?? `POOL${i + 1}`, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
     mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.mask ?? ipToInt("255.255.255.0"))}));
   const leases = node.dhcpLeases || (node.dhcpLeases = new Map());         // chaddr -> ip (active leases)

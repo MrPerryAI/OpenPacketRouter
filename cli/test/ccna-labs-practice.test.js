@@ -76,8 +76,6 @@ const NOT_NOTICED = [
   ["srwe-13-port-security", "switchport port-security violation shutdown", DEFAULT],
   ["", /^encapsulation dot1q /, "A subinterface's number is already its VLAN."],
   ["srwe-16-wlc-wlans", "wlan 2 security open", DEFAULT],
-  ["srwe-21-dhcpv6", "ipv6 unicast-routing", "Routers here always forward IPv6."],
-  ["srwe-21-dhcpv6", "no shutdown", DEFAULT],
   ["", /^service (ftp|mail)$/, ACCOUNT],
   ["", /^(tacacs service|radius server)$/, ACCOUNT],
 ];

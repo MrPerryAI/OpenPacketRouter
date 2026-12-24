@@ -8,7 +8,7 @@ import {wirelessLines} from "./wireless.js";
 import {numberedRuleText, iosRuleText, isStandardList} from "./classic.js";
 import {acl as aclMod, models} from "./engine-modules.js";
 import * as M from "./model.js";
-import {formatVlanList, prefixToMask} from "./types.js";
+import {formatVlanList, networkOf, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
@@ -308,8 +308,12 @@ export function configLines(model, {kind, ports}) {
   }
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);
+    // a pool for a network no interface is on (relayed, or typed before the address) gives its mask first, so the range can be typed back
+    const away = p.netmask && p.range && !Object.values(M.interfaces(model)).flatMap(M.addressesOf)
+      .some(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
+    if (away) out.push(` netmask ${p.netmask}`);
     if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
-    if (p.netmask) out.push(` netmask ${p.netmask}`);
+    if (p.netmask && !away) out.push(` netmask ${p.netmask}`);
     if (p["default-router"]) out.push(` default-router ${p["default-router"]}`);
     if (p["dns-server"]) out.push(` dns-server ${p["dns-server"]}`);
     if (p.lease !== undefined) out.push(` lease ${p.lease}`);

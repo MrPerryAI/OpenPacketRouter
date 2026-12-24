@@ -121,8 +121,8 @@ export const SHOWS = {
     const rows = ctx.state().dhcp6Bindings || [];
     return {json: rows, text: rows.length ? table(["Address", "Client MAC", "Interface", "Seconds left"], rows.map(r => [r.address, r.client, r.interface, r.seconds])) : "No addresses are leased"};
   },
-  "show.dhcp6-interface": ctx => {
-    const rows = (ctx.state().dhcp6 || []).filter(r => r.mode !== "client");
+  "show.dhcp6-interface": (ctx, values) => {
+    const rows = (ctx.state().dhcp6 || []).filter(r => r.mode !== "client" && (!values?.[0] || r.interface === values[0]));
     const says = r => r.mode === "relay" ? `relays to ${r.destination}` : r.mode === "pool" ? `serves pool ${r.pool}${r.waiting ? ", which does not exist yet" : ""}` : r.mode === "address" ? "hands out addresses" : "hands out settings only";
     return {json: rows, text: rows.map(r => `${r.interface} ${says(r)}`).join("\n") || "No interface uses DHCPv6"};
   },
@@ -553,7 +553,7 @@ export const SHOWS = {
   "show.ip-interface": (ctx, [name]) => {
     const row = interfaceStates(ctx).find(r => r.interface === name);
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
-    const acl = M.services(ctx.model).acl?.bind?.[name] || {}, helpers = [M.relayInterfaces(ctx.model)[name]].flat().filter(Boolean);
+    const acl = M.iface(ctx.model, name, false)?.["openpacketrouter:acl"] || {}, helpers = M.relayHelpers(ctx.model, name, false);
     const lines = [`${name} is ${row.status}, line protocol is ${row.protocol}`,
       `  ${row.addresses.length ? `IPv4 address ${row.addresses.join(", ")}` : "No IPv4 address"}`,
       `  Helper address: ${helpers.join(", ") || "none"}`,

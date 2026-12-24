@@ -305,6 +305,7 @@ export const HANDLERS = {
       "rip-summary": "RIPv2 automatic classful summarization is unavailable. This engine advertises the subnet masks.",
       "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
       secondary: "This engine supports one IPv4 address per interface.",
+      "acl-proto": "That protocol cannot be matched here: a rule can name ip, icmp, tcp, udp, gre or esp.",
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
       pagp: "PAgP is not simulated: use mode active or passive (LACP), or mode on, the same way at both ends.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
@@ -459,16 +460,24 @@ export const HANDLERS = {
   "dhcp6.unset": (ctx, args, key) => { delete pool6(ctx)[key]; },
   // the pool an interface serves, and the server it relays to: either may be typed before the pool or the address exists
   "dhcp6.use": (ctx, [name]) => { curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "pool", pool: name}; },
+  "dhcp6.no-use": (ctx, [name]) => {
+    const now = curIface(ctx)["openpacketrouter:dhcp6"];
+    need(now?.mode === "pool" && now.pool === name, `This interface does not serve pool ${name}`);
+    delete curIface(ctx)["openpacketrouter:dhcp6"];
+  },
   "dhcp6.relay": (ctx, [destination, out]) => {
     need(out || !addr6.isLinkLocal6(destination), "A link-local destination needs the port it is reached through: add the interface after the address");
     curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "relay", destination, ...(out ? {out} : {})};
   },
-  "dhcp6.no-relay": ctx => {
-    need(curIface(ctx)["openpacketrouter:dhcp6"]?.mode === "relay", "This interface relays to no DHCPv6 server");
+  "dhcp6.no-relay": (ctx, [destination]) => {
+    const relay = curIface(ctx)["openpacketrouter:dhcp6"];
+    need(relay?.mode === "relay", "This interface relays to no DHCPv6 server");
+    need(!destination || destination === relay.destination, `This interface relays to ${relay.destination}`);
     delete curIface(ctx)["openpacketrouter:dhcp6"];
   },
   "dhcp6.remove": (ctx, args, role) => {
     const iface = curIface(ctx);
+    need(iface["openpacketrouter:dhcp6"]?.mode !== "relay", "There is no DHCPv6 server on this port. Use no ipv6 dhcp relay destination to stop relaying.");
     need(iface["openpacketrouter:dhcp6"], `No DHCPv6 ${role} on this interface`);
     delete iface["openpacketrouter:dhcp6"];
   },
@@ -1003,8 +1012,9 @@ export const HANDLERS = {
     // A list that does not exist yet is accepted: the interface permits everything until the list is created.
     const i = curIface(ctx); (i["openpacketrouter:acl"] ||= {})[dir] = name;
   },
-  "acl.ungroup": (ctx, args, dir) => {
+  "acl.ungroup": (ctx, [name], dir) => {
     const i = curIface(ctx); need(i["openpacketrouter:acl"]?.[dir], `No ${dir}bound access list on this interface`);
+    need(name === undefined || i["openpacketrouter:acl"][dir] === name, `The ${dir}bound list here is ${i["openpacketrouter:acl"][dir]}, not ${name}`);
     delete i["openpacketrouter:acl"][dir]; if (!Object.keys(i["openpacketrouter:acl"]).length) delete i["openpacketrouter:acl"];
   },
 

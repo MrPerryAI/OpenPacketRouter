@@ -231,6 +231,11 @@
     "datetime": "The device's date and time"
    }
   },
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "service timestamps log datetime msec", "handler": "logging.timestamps:datetime", "help": {"msec": "To the millisecond"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "service timestamps debug datetime msec", "handler": "logging.debug-timestamps:datetime", "help": {"debug": "Debugging messages"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "service timestamps debug datetime", "handler": "logging.debug-timestamps:datetime", "help": {"datetime": "The device's date and time"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "service timestamps debug uptime", "handler": "logging.debug-timestamps:uptime", "help": {"uptime": "Time since the device started"}},
+  {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no service timestamps debug", "handler": "logging.debug-timestamps:", "help": {"debug": "Stamp debugging messages like other messages"}},
   {
    "modes": [
     "config"
