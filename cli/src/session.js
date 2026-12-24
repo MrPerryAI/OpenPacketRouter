@@ -24,7 +24,7 @@ import {markBoot} from "./inventory.js";
 import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
 import {management as wire, aaaConfig, speed, addr6} from "./engine-modules.js";
 import {TYPES, parseRange, isIp} from "./types.js";
-import {models, logbus as logmod} from "./engine-modules.js";
+import {models, logbus as logmod, pdu as pduMod} from "./engine-modules.js";
 import {iotTools} from "./iot.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
@@ -909,6 +909,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function exec(input) {
     const result = execHeader(input), notes = backend.notes?.() || [];
+    if (result.output) result.output = pduMod.errorWords(result.output);
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }

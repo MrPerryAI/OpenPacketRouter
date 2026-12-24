@@ -133,3 +133,18 @@ test("LLDP turned off on one switch port keeps the neighbors on the others", () 
   change("SW1", "f0/5", "no lldp transmit");
   assert.deepEqual(heard("SW1", "lldp"), before);
 });
+
+const {describeResult} = await import("../../engine/src/report.js");
+
+test("a blocked connection is described in words, and the engine's result is unchanged", () => {
+  const def = lab("ensa-04-extended-acl"), backend = freshBackend(def), {sessions} = applyAnswer(def, backend);
+  const action = {do: "tcp", src: "READER", dst: "10.14.2.10", port: 7};
+  const result = backend.run("READER", action);
+  assert.equal(result.error, "os error 113");
+  assert.equal(describeResult(action, result), "tcp READER → 10.14.2.10:7: failed: no route to the host, or a filter blocked it");
+  const s = sessions.READER; s.exec("enable");
+  const out = s.exec("telnet 10.14.1.1").output;
+  assert.match(out, /connection failed: no route to the host, or a filter blocked it\./);
+  assert.doesNotMatch(out, /os error/);
+  for (const n of [13, 90, 101, 113, 999]) assert.doesNotMatch(describeResult(action, {ok: false, error: `os error ${n}`}), /os error/);
+});
