@@ -116,7 +116,7 @@ test("every show command answers | json with JSON", () => {
     const s = createSession(b, device, {mode: "priv"});
     const kind = b.kind(device), model = b.spec().nodes.find(n => n.name === device).model;
     for (const c of table.commands.filter(c => c.handler.startsWith("show.") && c.modes.includes("priv") && (!c.kinds || c.kinds.includes(kind)) && (!c.models || c.models.includes(model)))) {
-      const r = s.exec(`${c.syntax.replace("IFNAME", b.ports(device)[0]).replace("ADDRESS", "10.0.0.1").replace("PREFIX", "2001:db8::/64").replace("MAC", "00:11:22:33:44:55").replace("ALL", "*").replace("FILE", "flash:vlan.dat").replace(/ VLAN\b/, " 1")} | json`);
+      const r = s.exec(`${c.syntax.replace("IFNAME", b.ports(device)[0]).replace("ADDRESS", "10.0.0.1").replace("PREFIX", "2001:db8::/64").replace("MAC", "00:11:22:33:44:55").replace("ALL", "*").replace("FILE", "flash:vlan.dat").replace(/ VLAN\b/, " 1").replace(/ N\b/, " 1")} | json`);
       assert.doesNotThrow(() => JSON.parse(r.output), `${device}: ${c.syntax} | json -> ${r.output}`);
     }
   }

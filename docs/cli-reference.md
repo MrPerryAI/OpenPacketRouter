@@ -822,6 +822,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
 | `show monitor` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. |
+| `show monitor session N` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. With `session`: One mirroring session. |
 | `show etherchannel summary` | user, privileged | switches | Show information. With `etherchannel`: Port channels. With `summary`: One line per channel, with the state of each member port. |
 | `show lacp neighbor` | user, privileged | switches | Link aggregation control protocol. With `neighbor`: What each member port has heard from its partner: system, key, port, state, how long ago. |
 | `show spanning-tree` | user, privileged | switches | Root bridge, port roles and states |

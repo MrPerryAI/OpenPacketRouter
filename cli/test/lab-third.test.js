@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadDefs, freshBackend, prepare, applyConfig} from "../../tools/ccna-labs/lib.mjs";
 import {runPracticeChecks} from "../src/checks.js";
+import {spec as specMod} from "../src/engine-modules.js";
 
 const defs = await loadDefs();
 function setup(id, answer) {
@@ -169,6 +170,8 @@ for (const [on, under, command, old, exact, want] of [
   ["itn-07", "router bgp 64512", "neighbor 198.51.100.2 remote-as 64513\n network 192.0.2.0 mask 255.255.255.0", "network 192.0.2.0/25", false, missing],
   ["itn-07", "router rip", "network 10.0.0.0", "network 10.0.0.0", true, found],
   ["itn-07", "router rip", "network 172.16.0.0", "network 172.16.0.0", false, found],
+  ["itn-07", "router rip", "network 10.0.0.0", "network 10.0.0.0/8", true, found],
+  ["itn-07", "router eigrp 1", "network 192.0.2.0 0.0.0.255", "network 192.0.2.0 0.0.0.255", false, found],
   ["itn-07", "router eigrp 1", "network 10.0.0.0", "network 10.0.0.0/8", true, found],
   ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.2.0", false, found],
   ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.3.0 255.255.255.0", true, missing],
@@ -275,4 +278,40 @@ test("a PC or server says when a command needs configure terminal", () => {
   s.exec("end");
   assert.match(s.exec("service tcp-http 80").output, /type configure terminal first/);
   assert.doesNotMatch(s.exec("frobnicate now").output, /configure terminal/);
+});
+
+test("net-16: a switch port written short in a check is the same port", () => {
+  const {b} = setup("net-16"), spec = b.exportSpec();
+  spec.checks = [{type: "switchPort", device: "PC1", socket: "fa0/1", text: "PC1"}, {type: "switchPort", device: "PC1", socket: "fa0/2", text: "PC1"}];
+  b.recable?.();
+  assert.deepEqual(runPracticeChecks({...b.exportSpec(), checks: spec.checks}).map(r => r.status), ["done", "no"]);
+});
+
+// The same as saving the project and opening it again: every port and the server start together.
+const reopened = (b, {cut = [], seconds = 200} = {}) => {
+  const net = specMod.loadSpec(b.exportSpec());
+  for (const end of cut) net.setLink(end, false);
+  net._start();
+  net.run(seconds);
+  return net.node("SW1").dot1x.sessions().find(s => s.interface === "FastEthernet0/1");
+};
+
+test("net-15 reopened: a wrong password is not let in by critical access while the server's port is still starting", () => {
+  for (const [commands, status, via] of [[{}, "authorized", "server"], [{LAPTOP: "dot1x supplicant username alice password Wrong15Pass"}, "unauthorized", null]]) {
+    const got = reopened(typed("net-15", commands).b);
+    assert.deepEqual([got.status, got.via], [status, via], JSON.stringify(commands));
+  }
+});
+
+test("net-15 reopened with the server unplugged: critical access is still given, within two minutes", () => {
+  for (const password of [{}, {LAPTOP: "dot1x supplicant username alice password Wrong15Pass"}]) {
+    const got = reopened(typed("net-15", password).b, {cut: ["SRV:GigabitEthernet0"], seconds: 120});
+    assert.deepEqual([got.status, got.via], ["authorized", "critical"]);
+  }
+});
+
+test("show monitor session N shows that session, as the course types it", () => {
+  const {sessions} = setup("net-13");
+  assert.match(sessions.S1.exec("show monitor session 1").output, /FastEthernet0\/3/);
+  assert.equal(sessions.S1.exec("show monitor session 2").output, "Session 2 is not set up");
 });

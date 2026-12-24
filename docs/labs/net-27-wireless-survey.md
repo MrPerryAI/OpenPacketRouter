@@ -51,12 +51,12 @@ node cli/bin/opr-cli.mjs examples/net-27-wireless-survey/spec.json DEVICE
 
 1. **Survey the floor.** On AP-WEST and then AP-EAST run `show wlan clients`. Write down each laptop's signal in dBm, the standard used and the speed. In Studio, select an access point to see its range, and point at a wireless link to read the same figures.
    Hint: A signal nearer to 0 is stronger: -50 dBm is stronger than -70 dBm.
-2. **Time a transfer.** From LT-WEST run `speedtest 10.25.0.10`, then the same from LT-ROOM.
+2. **Time a transfer.** Wait half a minute for the switch ports to start. From LT-WEST run `speedtest 10.25.0.10`, then the same from LT-ROOM.
 3. **Explain what you see.** Run `show wlan` on each access point. Which channel is it on, and who shares its air? Why is LT-WEST slow when its adapter is new?
    Hint: A link uses the newest standard that both ends speak.
 4. **Pick channels.** Give the two access points channels that do not overlap. At 2.4 GHz only 1, 6 and 11 are clear of each other; the 5 GHz channels 36 and up are separate from all of them.
    Hint: wlan channel 11 stays at 2.4 GHz. For wlan channel 36, give the access point wlan standard 802.11ax first: 802.11g has no 5 GHz.
-5. **Pick standards.** Move AP-WEST to a newer standard and test the laptop again. A higher frequency and a wider channel carry more, but reach less far and lose more in walls.
+5. **Pick standards.** Move AP-WEST to a newer standard and test the laptop again. A higher frequency and a wider channel carry more, but reach less far.
    Hint: wlan standard 802.11ax. wlan width 40 or 80 on a 5 GHz channel.
 6. **Check the meeting room.** LT-ROOM needs 30 Mb/s through the wall. Try a newer standard on AP-EAST, at 2.4 GHz and at 5 GHz, and keep the better choice.
 

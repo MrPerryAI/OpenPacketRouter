@@ -68,7 +68,7 @@ Then run `show interfaces status` again: `Fa0/3` is `disabled` (shut down by you
 
 ## Change something
 
-- Cable PC2 with a **crossover** cable: the S24 senses the cable, so it still works. Turn off cable sensing with `no mdix auto` in SW1’s configuration mode and the link goes `notconnect` with the reason. Now put a crossover between **PC1 and PC2** directly: PCs do not sense the cable, so that is the right one.
+- Cable PC2 with a **crossover** cable: the S24 senses the cable, so it still works. Turn off cable sensing with `no mdix auto` in SW1’s configuration mode (here one command covers every port; on a Catalyst switch it is set on each interface) and the link goes `notconnect` with the reason. Now put a crossover between **PC1 and PC2** directly: PCs do not sense the cable, so that is the right one.
 - Move the router to `Fa0/24`: a copper port needs no copper module.
 
 ## Run it from a terminal

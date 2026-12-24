@@ -505,7 +505,7 @@ const TESTS = {
     const connected = c.spec.links.some(([a,b]) => {
       const peer = a.startsWith(k.device + ":") ? b : b.startsWith(k.device + ":") ? a : "";
       const [name, port] = peer.split(":");
-      return port === k.socket && nodeOf(c.spec, name)?.kind === "switch";
+      return nodeOf(c.spec, name)?.kind === "switch" && resolvePort(c.spec, name, port) === resolvePort(c.spec, name, k.socket);
     });
     return connected ? "" : `Connect ${k.device} to ${k.socket} on the switch.`;
   },

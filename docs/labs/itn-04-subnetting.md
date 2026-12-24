@@ -95,4 +95,4 @@ You should see: STUDIO reaches CLASS at the last usable address in the third blo
   | 192.168.10.128/26 | 192.168.10.129 | 192.168.10.190 | 192.168.10.191 |
   | 192.168.10.192/26 | 192.168.10.193 | 192.168.10.254 | 192.168.10.255 |
 
-- Temporarily give OFFICE a /24 mask, ping STUDIO, then restore the /26. Explain why OFFICE tries to reach STUDIO directly with the /24.
+- Temporarily give OFFICE a /24 mask, ping STUDIO, then restore the /26. The ping fails: explain why OFFICE tries to reach STUDIO directly with the /24. A Cisco router with proxy ARP turned on would answer for STUDIO and hide this mistake.

@@ -150,7 +150,7 @@
         "text": "LT-ROOM still has a usable connection through the wall",
         "device": "LT-ROOM",
         "rate": 30,
-        "hint": "A newer standard helps, and 2.4 GHz passes through walls better than 5 GHz."
+        "hint": "A newer standard helps, and 2.4 GHz reaches farther than 5 GHz."
       }
     ]
   },
