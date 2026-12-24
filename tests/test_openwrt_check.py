@@ -109,10 +109,10 @@ def test_only_the_first_pool_of_a_subnet_is_expected_and_it_keeps_its_own_lease(
     assert served(pool(10, 11, lease="60s"), range=["10.9.0.10", "10.9.0.20"], pools=[{"range": ["10.0.0.10", "10.0.0.20"], "lease": 60}]) == []
 
 
-def advertising(*, own_pool=True, **option):
-    """A router that sends advertisements on eth0, and has a pool there or not; `option` is what its export says about DHCPv4 on that port."""
-    ra = {"_type": "dhcp", "interface": "eth0", "ra": "server", "ra_lifetime": "1800", "ra_maxinterval": "600", "ra_mininterval": "200", **option}
-    node = {"ifaces": {"eth0": "10.0.0.1/24"}, "ra": {"eth0": {}}, **({"services": {"dhcp": {"range": ["10.0.0.10", "10.0.0.20"]}}} if own_pool else {})}
+def advertising(*, own_pool=True, spec=None, **option):
+    """A router that sends advertisements on eth0, set as in `spec`, and has a pool there or not; `option` is what its export says beyond the times."""
+    ra = {"_type": "dhcp", "interface": "eth0", "ra": "server", "ra_lifetime": "1800", "ra_maxinterval": "600", "ra_mininterval": "200", "ra_flags": ["none"], **option}
+    node = {"ifaces": {"eth0": "10.0.0.1/24"}, "ra": {"eth0": spec or {}}, **({"services": {"dhcp": {"range": ["10.0.0.10", "10.0.0.20"]}}} if own_pool else {})}
     secs = {"network.eth0": {"_type": "interface", "device": "eth0", "ipaddr": "10.0.0.1", "netmask": "255.255.255.0"}, "dhcp.ra_eth0": ra}
     return owrt.check("x", node, {**secs, **({"dhcp.pool0": pool(10, 11)} if own_pool else {})})
 
@@ -123,6 +123,14 @@ def test_a_router_advertisement_section_adds_no_pool_and_keeps_the_ports_own():
     assert advertising(ignore="1")                        # OpenWrt then serves no DHCPv4 on the port at all
     assert advertising()                                  # OpenWrt then adds its default range, .100 to .249
     assert advertising(own_pool=False)
+
+
+def test_the_advertisement_flags_are_compared():
+    assert advertising(dhcpv4="disabled", ra_flags=None)               # OpenWrt then sets other-config
+    assert advertising(dhcpv4="disabled", ra_flags=["other-config"])
+    assert advertising(dhcpv4="disabled", spec={"managed": True})
+    assert advertising(dhcpv4="disabled", spec={"managed": True}, ra_flags=["managed-config"]) == []
+    assert advertising(dhcpv4="disabled", spec={"managed": True, "other": True}, ra_flags=["other-config", "managed-config"]) == []
 
 
 def test_a_pool_that_runs_past_its_subnet_is_not_served_so_the_next_one_is_expected():
