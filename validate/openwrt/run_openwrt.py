@@ -204,7 +204,7 @@ def main():
     pull()
     bad = checked = 0
     rows = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json")]:   # the lab specs, plus the IPv6 validator's own
+    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json"), os.path.join(ROOT, "validate", "openwrt", "dhcp-exclusions.json")]:   # the lab specs, plus the IPv6 validator's own
         spec = os.path.relpath(path, ROOT)
         for node in json.load(open(path))["nodes"]:
             if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("slaac") or node.get("ra") or node.get("vlans") or node.get("nat")): continue

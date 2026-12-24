@@ -13,9 +13,8 @@ const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
 
 const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
 
-/** The DHCP pools served on a local subnet: {pool, host (its interface), base (the subnet's address as a number), free (the ranges to hand out),
- *  excluded (exclusions take addresses from it)}. A pool is bound to the interface whose subnet holds its range; the server only ever uses the first
- *  pool of a subnet; a pool for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out,
+/** The DHCP pools served on a local subnet: {pool, host (its interface), base (the subnet's address as a number), free (the ranges to hand out)}.
+ *  A pool is bound to the interface whose subnet holds its range; the server only ever uses the first pool of a subnet; a pool for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out,
  *  and are cut out too: OpenWrt moves a range that starts on one up by one address and keeps its length, past the end. */
 function localPools(model, ports) {
   const service = M.services(model), excluded = service.dhcpExcluded || [], out = [];
@@ -26,8 +25,7 @@ function localPools(model, ports) {
       const sh = 32 - a.prefixLength; return Math.floor(toNum(a.ip) / 2 ** sh) === Math.floor(toNum(pool.range[0]) / 2 ** sh); });
     if (!host || out.some(x => x.host === host)) continue;
     const a = M.addressesOf(M.iface(model, host, false))[0], base = Math.floor(toNum(a.ip) / 2 ** (32 - a.prefixLength)) * 2 ** (32 - a.prefixLength);
-    out.push({pool, host, base, free: dhcp.dhcpFreeRanges(pool.range, [...excluded, ...addresses]),
-      excluded: excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))});
+    out.push({pool, host, base, free: dhcp.dhcpFreeRanges(pool.range, [...excluded, ...addresses])});
   }
   return out;
 }
@@ -217,8 +215,10 @@ const SKIPPED = [
 
 export function uciNotRendered(model, opts) {
   const found = new Map();
-  // exclusions that leave a pool no address at all: there is no range to export
-  if (localPools(model, opts?.ports ?? Object.keys(M.interfaces(model))).some(x => x.excluded && !x.free.length))
+  // a pool with exclusions that is not exported: it has no address left, or no interface on its subnet
+  const service = M.services(model), local = localPools(model, opts?.ports ?? Object.keys(M.interfaces(model)));
+  const touched = pool => pool.range && (service.dhcpExcluded || []).some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]));
+  if (Object.values(service["dhcp-server"]?.pools || {}).some(pool => touched(pool) && !local.some(x => x.pool === pool && x.free.length)))
     found.set("DHCP pools with address exclusions", "render them with --render linux");
   for (const raw of portLines(model, opts)) {
     const line = raw.trim();

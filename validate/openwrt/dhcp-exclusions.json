@@ -1,0 +1,75 @@
+{
+ "name": "DHCP pools with excluded addresses",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.0.0.1/24",
+    "eth1": "10.0.1.1/24"
+   },
+   "services": {
+    "dhcp": {
+     "name": "STAFF",
+     "range": [
+      "10.0.0.1",
+      "10.0.0.254"
+     ],
+     "router": "10.0.0.1",
+     "dns": "10.0.0.53",
+     "domain": "example.com",
+     "lease": 3600,
+     "pools": [
+      {
+       "name": "LAB",
+       "range": [
+        "10.0.1.1",
+        "10.0.1.254"
+       ],
+       "router": "10.0.1.1",
+       "lease": 600
+      }
+     ]
+    },
+    "dhcpExcluded": [
+     [
+      "10.0.0.1",
+      "10.0.0.10"
+     ],
+     [
+      "10.0.0.100",
+      "10.0.0.110"
+     ],
+     [
+      "10.0.1.200",
+      "10.0.1.254"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "dhcp"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "dhcp"
+   }
+  }
+ ],
+ "links": [
+  [
+   "R1:eth0",
+   "A:eth0"
+  ],
+  [
+   "R1:eth1",
+   "B:eth0"
+  ]
+ ]
+}
