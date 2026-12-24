@@ -1,5 +1,5 @@
 {
- "name": "DHCP pools with excluded addresses",
+ "name": "DHCP pools with excluded addresses, one beside router advertisements",
  "nodes": [
   {
    "name": "R1",
@@ -45,6 +45,14 @@
       "10.0.1.254"
      ]
     ]
+   },
+   "ifaces6": {
+    "eth0": "2001:db8:1::1/64"
+   },
+   "ra": {
+    "eth0": {
+     "interval": 10
+    }
    }
   },
   {

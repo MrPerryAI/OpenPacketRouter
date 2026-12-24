@@ -103,14 +103,15 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
         if (pl[key]) out.push(`add_list dhcp.${n}.dhcp_option='${code},${pl[key]}'`);
     }
   }
-  // A router that sends advertisements: odhcpd's per-interface section in /etc/config/dhcp (ra server). `ignore` keeps odhcpd from also serving DHCPv4 there.
+  // A router that sends advertisements: odhcpd's per-interface section in /etc/config/dhcp (ra server). Without
+  // `dhcpv4` disabled, OpenWrt would add its default DHCPv4 range for this section; with `ignore` it would drop the port's own pools as well.
   // The advertised prefix is the interface's own IPv6 prefix; the spec's interval is the maximum, the minimum a third of it (at least 3 s).
   let nra = 0;
   for (const p of ports) {
     const r = M.raOf(M.iface(model, p, false) || {}); if (!r) continue;
     const mx = r.interval ?? 600, n = `ra_${sec(p)}`;
     out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='1'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
-      `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.ignore='1'`);
+      `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.dhcpv4='disabled'`);
     nra++;
   }
   // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a

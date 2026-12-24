@@ -167,7 +167,8 @@ test("openwrt renders router advertisements as odhcpd's ra server and SLAAC host
   const b = engineBackend(spec("validate/ipv6/ipv6-ra.json"));
   const r = uciCommands(b.getConfig("R"), {ports: b.ports("R")});
   for (const l of ["set dhcp.ra_eth0=dhcp", "set dhcp.ra_eth0.interface='eth0'", "set dhcp.ra_eth0.ra='server'", "set dhcp.ra_eth0.ra_lifetime='1800'",
-    "set dhcp.ra_eth0.ra_maxinterval='600'", "set dhcp.ra_eth0.ra_mininterval='200'", "commit dhcp"]) assert.ok(r.includes(l), l + "\n" + r.join("\n"));
+    "set dhcp.ra_eth0.ra_maxinterval='600'", "set dhcp.ra_eth0.ra_mininterval='200'", "set dhcp.ra_eth0.dhcpv4='disabled'", "commit dhcp"]) assert.ok(r.includes(l), l + "\n" + r.join("\n"));
+  assert.ok(!r.some(l => /\.ignore=/.test(l)), "`ignore` would stop the port's DHCP pools too");
   const h = uciCommands(b.getConfig("A"), {ports: b.ports("A")});
   for (const l of ["set network.eth0.proto='dhcpv6'", "set network.eth0.reqaddress='none'", "set network.eth0.reqprefix='no'"]) assert.ok(h.includes(l), l + "\n" + h.join("\n"));
 });

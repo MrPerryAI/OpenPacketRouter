@@ -155,6 +155,8 @@ def check(spec, node, secs):
     for name, r in (node.get("ra") or {}).items():
         mx = r.get("interval", 600); g = next((v for k, v in secs.items() if v.get("_type") == "dhcp" and v.get("interface") == name and v.get("ra") == "server"), None)
         if g is None: errs.append(f"{name}: no odhcpd ra server section"); continue
+        if g.get("ignore") == "1" or g.get("dhcpv4") != "disabled":
+            errs.append(f"{name}: the ra section must only turn off DHCPv4 for itself (dhcpv4 disabled, no ignore), have dhcpv4 {g.get('dhcpv4')}, ignore {g.get('ignore')}")
         for opt, want in (("ra_lifetime", r.get("routerLifetime", 1800)), ("ra_maxinterval", mx), ("ra_mininterval", max(3, mx // 3))):
             if g.get(opt) != str(want): errs.append(f"{name}: {opt} want {want}, have {g.get(opt)}")
     for name in node.get("slaac") or []:
