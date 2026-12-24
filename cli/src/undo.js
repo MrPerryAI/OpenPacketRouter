@@ -33,6 +33,8 @@ function resetInterface(model, name) {
   delete model["relay-agent"]?.dhcp?.interfaces?.interface?.[name];
   if (model.lacp) delete model.lacp.interfaces.interface[name];
   M.forgetOspfInterface(model, name);
+  const ospf = M.ospf(model);   // `ip ospf N area A` on this interface
+  if (ospf) ospf["openpacketrouter:networks"] = ospf["openpacketrouter:networks"].filter(n => (n.network ?? n) !== name);
   const s = M.services(model);
   if (s.hsrp) { s.hsrp = s.hsrp.filter(g => g.iface !== name); if (!s.hsrp.length) delete s.hsrp; }
   if (s.hsrpVersion) { delete s.hsrpVersion[name]; if (!Object.keys(s.hsrpVersion).length) delete s.hsrpVersion; }

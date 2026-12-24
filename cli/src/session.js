@@ -327,7 +327,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const own = name === "static6.add" && values[0] === "::/0";
       if (!own && models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
       const port = m === "config-if" && /^(hsrp|vrrp|ospf|ip-ospf|eigrp)\./.test(name) && (s.range?.[0] ?? s.iface);
-      if (port && !/^vlan\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
+      if (port && !/^(vlan|loopback)\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
         return {out: `% ${port} is a switch port: this goes on a VLAN interface or a routed port (no switchport)`};
       if (/^(ospf\.enter|ospf\.if-area|rip\.enter|eigrp\.enter)/.test(name) && svc.ipRouting === false) return {out: "% Routing is off on this switch: turn it on first with ip routing"};
     }

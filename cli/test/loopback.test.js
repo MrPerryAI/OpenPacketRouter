@@ -148,3 +148,11 @@ test("removing a loopback also takes it off the passive interfaces", () => {
   ok(run, ["conf t", "int lo1", "ip address 1.1.1.2 255.255.255.255", "exit", "router eigrp 1", "passive-interface default", "no passive-interface lo1", "exit", "no interface lo1", "end"]);
   assert.doesNotMatch(run("show running-config"), /Loopback1/);
 });
+
+for (const [kind, model, name] of [["router", "R2", "Loopback0"], ["router", "R2", "GigabitEthernet0/0.10"], ["switch", "L3-24", "Loopback0"]]) test(`${kind} ${name}: OSPF set on the interface goes with it`, () => {
+  const s = createSession(engineBackend({version: 1, nodes: [{name: "A", kind, model}], links: []}), "A"), run = l => s.exec(l).output;
+  ok(run, ["enable", "conf t", ...(kind === "switch" ? ["ip routing"] : []), `interface ${name}`, "ip address 1.1.1.1 255.255.255.0", "ip ospf 1 area 0", "exit"]);
+  assert.match(run("do show running-config"), new RegExp(`network interface ${name}`));
+  ok(run, [`no interface ${name}`, `interface ${name}`, "ip address 1.1.1.1 255.255.255.0", "end"]);
+  assert.doesNotMatch(run("show running-config"), new RegExp(`network interface ${name}`));
+});
