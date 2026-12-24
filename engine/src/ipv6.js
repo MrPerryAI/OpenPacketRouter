@@ -38,6 +38,8 @@ export class Ip6 {
     this.node = node;
     this.acl = acl6 ? new Acl(acl6, true) : null;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
+    this.dadUntil = new Map();
+    this.waitingRa = new Set();
     this.dadState = new Map();  // "iface|address" -> "tentative" | "failed"; an address with no entry is usable
     this.ipv6UnicastRouting = ipv6UnicastRouting;
     this.ra = {};
@@ -70,9 +72,22 @@ export class Ip6 {
     const listeners = this.listeners();
     for (const n of this.node.net.nodes.values()) { if (n === this.node) break; slot += n.v6?.listeners().length || 0; }
     listeners.forEach((iface, i) => { const at = (slot + i) * SLOT; if (at === 0) this.bringUp(iface); else this.node.net._after(at, () => this.bringUp(iface)); });
+    const previous = this.previousDad;
+    this.previousDad = null;
+    const retained = new Set(previous?.dad ? previous.ifaceNames() : []);
+    const check = (iface, ip) => {
+      if (!retained.has(iface) || !previous.holds(iface, ip)) return this.startDad(iface, ip);
+      // A live edit keeps the result or the remaining time of the original probe.
+      const key = iface + "|" + ip, state = previous.dadState.get(key);
+      if (state) this.dadState.set(key, state);
+      if (state === "tentative") {
+        if (previous.waitingRa.has(key)) this.waitingRa.add(key);
+        this.finishDadAt(iface, ip, previous.dadUntil.get(key));
+      }
+    };
     if (this.dad) for (const iface of this.ifaceNames()) if (!listeners.includes(iface)) {
-      this.startDad(iface, this.linkLocal(iface));
-      for (const a of this.addrs) if (a.iface === iface) this.startDad(iface, a.ip);
+      check(iface, this.linkLocal(iface));
+      for (const a of this.addrs) if (a.iface === iface) check(iface, a.ip);
     }
     for (const iface of Object.keys(this.ra)) this.scheduleRa(iface);
   }
@@ -102,7 +117,19 @@ export class Ip6 {
     this.node.log("dad", `probing ${ip} on ${iface}`);
     this.node.send(iface, {src: i.mac, dst: multicastMac(group), type: "ipv6",
       ip6: {src: "::", dst: group, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target: ip}}});
-    this.node.net._after(DAD_WAIT, () => { if (this.dadState.get(key) === "tentative") this.dadState.delete(key); });
+    this.finishDadAt(iface, ip, this.node.net.time + DAD_WAIT);
+  }
+  finishDadAt(iface, ip, deadline) {
+    const key = iface + "|" + ip;
+    this.dadUntil.set(key, deadline);
+    this.node.net._after(deadline - this.node.net.time, () => {
+      if (this.dadUntil.get(key) !== deadline) return;
+      this.dadUntil.delete(key);
+      const waiting = this.waitingRa.delete(key);
+      if (this.dadState.get(key) !== "tentative") return;
+      this.dadState.delete(key);
+      if (waiting && this.node.v6 === this && this.node.ifaces[iface] && this.linkLocal(iface) === ip) this.announce(iface);
+    });
   }
   dadFail(iface, ip) {
     this.dadState.set(`${iface}|${ip}`, "failed");
@@ -305,9 +332,7 @@ export class Ip6 {
     if (this.usable(iface, source)) return send();
     // Never withdraw a tentative address. A later edit can replace this IPv6 instance.
     if (settings?.routerLifetime === 0 || this.dadState.get(`${iface}|${source}`) !== "tentative") return;
-    this.node.net._after(DAD_WAIT, () => {
-      if (this.node.v6 === this && this.node.ifaces[iface] && this.linkLocal(iface) === source && this.usable(iface, source)) send();
-    });
+    this.waitingRa.add(iface + "|" + source);
   }
   /** A router advertisement for the interface's prefix: to `dst` (the asker's link-local address and MAC) or to all nodes. */
   sendRa(iface, dst = null, dstMac = null, r = this.ra[iface]) {

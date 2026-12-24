@@ -837,7 +837,9 @@ function travel(from, to, target = state[from].at(-1)) {
   try {
     set({pos: target.pos, selCable: null, selWall: null});
     if (!edit(keepSaved(target.spec), actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
-    set({[from]: state[from].slice(0,-1), [to]: [...state[to], reverse]});
+    // Turning the device back on can add another step above the loss.
+    const index = target.lossSeq === undefined ? -1 : state[from].findIndex(step => step.seq === target.lossSeq);
+    set({[from]: state[from].slice(0, index), [to]: [...state[to], reverse]});
     return true;
   } finally { restoring = false; }
 }
@@ -1684,7 +1686,7 @@ function offerUndo({historySeq, ...before}, device, message, button) {
   // its own entry so travelling back leaves those commands undoable too.
   const entry = {...before, seq: ++changeSeq};
   const past = state.past.at(-1)?.seq === historySeq ? [...state.past, entry].slice(-NOTE_HISTORY) : state.past;
-  set({past, future: [], undoDelete: {...entry, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
+  set({past, future: [], undoDelete: {...entry, lossSeq: past.at(-1).seq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
 }
 const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
 

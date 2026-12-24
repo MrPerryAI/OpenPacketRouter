@@ -325,7 +325,7 @@ function patchL3Ifaces(device, target) {
 
 // Send withdrawals while the old interface, MAC and link-local address are still usable.
 // Wait for carrier and the final interface table before announcing the replacement.
-function prepareAdvertisements(device, target, was, now, pending) {
+function prepareAdvertisements(device, target, was, now, pending, swapping) {
   const before = (device.l3 || device).v6, after = (target.l3 || target).v6;
   const down = (n, port, ip) => n.shutdown?.includes(port) || n.blocked?.includes(port) ||
     n.shutdown?.includes(ip?.node.ifaces[port]?.parent);
@@ -334,19 +334,20 @@ function prepareAdvertisements(device, target, was, now, pending) {
     const moved = before?.configuredLinkLocal[port] !== after?.configuredLinkLocal[port];
     if (old && (!next || moved)) before.announce(port, {...old, routerLifetime: 0});
     // linkChange announces when a routed interface or its parent comes back up.
-    if (after?.ipv6UnicastRouting && down(was, port, before)) continue;
+    if (!swapping && after?.ipv6UnicastRouting && down(was, port, before)) continue;
     if (next && (moved || !same(old, next))) pending.push([now.name, port]);
   }
 }
 
 function patchL3v6(device, target) {
   const ip = device.l3;
+  const previous = ip.v6;
   ip.v6 = target.v6;
   if (!ip.v6) return;
   ip.v6.node = ip;
   if (ip.v6.acl) ip.v6.acl.node = ip;
   for (const name of ip.v6.ifaceNames()) if (!ip.ifaces[name]) { device.addL3Iface(name, null); if (!/^vlan\d+$/.test(name)) moveBridgePorts(device, [name]); }
-  if (device.net.started) ip.v6.start();
+  if (device.net.started) { ip.v6.previousDad = previous; ip.v6.start(); }
 }
 
 /** Ports that became routed ports leave the bridge; ones that stopped being routed join it as ports that have just come up. */
@@ -590,7 +591,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (net.started) before.nodes.forEach((was, i) => {
     if (dead.has(was.name) || !(light.has(was.name) || changed.has(was.name))) return;
     const device = net.node(was.name), now = spec.nodes[i];
-    prepareAdvertisements(device, plan?.node(now.name) || device, was, now, pendingRa);
+    prepareAdvertisements(device, plan?.node(now.name) || device, was, now, pendingRa, changed.has(was.name));
   });
   const swapped = [], patched = [], subs = [];   // subs: subinterfaces and loopbacks whose own shutdown changed
   const readdressed = new Set();   // devices whose interfaces changed by configuration
@@ -704,7 +705,11 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   }
   next.thing?.keep(old.thing, fresh);   // what a lamp, lock or PLC is doing
   if (fresh) Object.assign(next, {off: true, unpowered: true});
-  else carry(old, next, net.spec.nodes[index]);
+  else {
+    carry(old, next, net.spec.nodes[index]);
+    const v6 = (next.l3 || next).v6;
+    if (v6?.dad) v6.previousDad = (old.l3 || old).v6;
+  }
 
   releaseRootGuards(old.stp);
   old.retired = true;
