@@ -26,3 +26,18 @@ for (const [name, spec, cable, get] of [["OSPFv2", v2, "R2:right", n => n.ospf],
     assert.equal(said[1], said[0], "R2 has what R1 says"); assert.equal(said[2], said[0], "R3 has what R1 says");
   }
 });
+
+test("OSPFv3: a newer copy within a second of the last one is dropped without an answer; an acknowledgment waits three seconds", () => {
+  const net = Network.fromSpec(structuredClone(v3)); net.run(30);
+  const o = net.node("R2").ospf6, n = [...o.ifs.values()].flatMap(i => [...i.nbrs.values()].map(n => ({i, n}))).find(x => x.n.rid === "1.1.1.1");
+  const [k, l] = [...o.lsdb].find(([, x]) => x.adv === "1.1.1.1" && x.type === 0x2001), sent = [];
+  const send = o._send; o._send = function (i, to, m, ...rest) { if (m.type === "ack") sent.push([+(net.time - at).toFixed(3), m.headers.map(h => h.seq)]); return send.call(this, i, to, m, ...rest); };
+  const at = net.time, copy = d => ({type: l.type, id: l.id, adv: l.adv, seq: l.seq + d, age: 1, body: l.body});
+  o._onLsu(n.i, n.n, {lsas: [copy(1)]});
+  assert.equal(o.lsdb.get(k).seq, l.seq + 1);
+  net.run(net.time + 0.5); o._onLsu(n.i, n.n, {lsas: [copy(2)]});
+  assert.equal(o.lsdb.get(k).seq, l.seq + 1, "too soon");
+  net.run(net.time + 4);
+  const own = sent.filter(([, s]) => s.includes(l.seq + 1) || s.includes(l.seq + 2));
+  assert.deepEqual(own.map(([t]) => t), [3], "one, after three seconds");
+});
