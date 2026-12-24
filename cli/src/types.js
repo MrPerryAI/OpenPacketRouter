@@ -160,6 +160,8 @@ export const TYPES = {
   "obfuscated": {hint: "HEX", help: "Saved password bytes", test: s => /^(?:[a-f0-9]{2}){1,128}$/.test(s)},
   "host-name": {hint: "HOST", help: "IPv4 address or host name", test: s => /^[a-z0-9][a-z0-9.-]*$/i.test(s)},
   "ftp-user": {hint: "USER", help: "FTP account name", test: ftp.ftpUser},
+  "ftp-rights": {hint: "read,write,delete,rename,list|all|none", help: "What the account may do", normalize: s => s.toLowerCase(),
+    test: s => { const words = s.toLowerCase().split(","); return ["all", "none"].includes(s.toLowerCase()) || (new Set(words).size === words.length && words.every(w => ftp.FTP_RIGHTS.includes(w))); }},
   "ftp-mode": {hint: "active|passive", help: "Who opens the data connection", test: s => ["active", "passive"].includes(s.toLowerCase()), normalize: s => s.toLowerCase()},
   "mail-address": {hint: "USER@DOMAIN", help: "Mailbox address", test: mail.mailAddress},
   "tftp-url": {hint: "tftp://ADDRESS/NAME", help: "TFTP server address and file name", test: s => /^tftp:\/\/[^/]+\/[^/]+$/i.test(s)},

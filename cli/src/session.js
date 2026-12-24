@@ -714,11 +714,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       else if (r.filtered.length) lines.push("Filtered ports gave no answer: something between here and the host drops those connections.");
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
-    "tools.ftp": ([dst, mode, user, password, name, data], operation) => {
-      const file = data === undefined ? undefined : JSON.parse(decodeURIComponent(data));
-      const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file});
+    "tools.ftp": ([dst, mode, user, password, name, more], operation) => {
+      const to = operation === "rename" ? more : undefined, file = operation === "rename" || more === undefined ? undefined : JSON.parse(decodeURIComponent(more));
+      const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});
       if (!r?.ok) return {out: `% ${r?.error ? pduMod.errorWords(r.error) : "FTP is unavailable in this session"}`};
-      const out = operation === "ls" ? r.names.join("\n") || "No files" :
+      const out = operation === "ls" ? r.names.join("\n") || "No files" : operation === "delete" ? `Deleted ${name}` : operation === "rename" ? `Renamed ${name} to ${to}` :
         operation === "get" ? (typeof r.file === "string" && r.file ? r.file : `Downloaded ${r.bytes} bytes`) : `Uploaded ${r.bytes} bytes`;
       return {out, changed: "actions", json: r};
     },

@@ -3,10 +3,16 @@ import {connectStream, listenStream, unlistenStream, streamEvents, runStream} fr
 
 export const servicePassword = value => typeof value === "string" && /^[\x21-\x7e]{1,128}$/.test(value);
 export const ftpUser = value => typeof value === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(value);
-export const validFtp = config => config && Object.keys(config).every(key => ["users", "files"].includes(key)) &&
+// What an account may do. An account with no list of its own has every right.
+export const FTP_RIGHTS = ["read", "write", "delete", "rename", "list"];
+export const accountRights = (config, user) => Object.hasOwn(config.rights || {}, user) ? config.rights[user] : FTP_RIGHTS;
+const validRights = (config) => config.rights === undefined || (!!config.rights && typeof config.rights === "object" && !Array.isArray(config.rights) &&
+  Object.entries(config.rights).every(([user, list]) => Object.hasOwn(config.users, user) && Array.isArray(list) &&
+    new Set(list).size === list.length && list.every(right => FTP_RIGHTS.includes(right))));
+export const validFtp = config => config && Object.keys(config).every(key => ["users", "files", "rights"].includes(key)) &&
   config.users && typeof config.users === "object" && !Array.isArray(config.users) &&
   Object.entries(config.users).every(([user, password]) => ftpUser(user) && servicePassword(password)) &&
-  (config.files === undefined || validFiles(config.files));
+  (config.files === undefined || validFiles(config.files)) && validRights(config);
 
 const addressPort = (address, port) => [...address.split("."), port >> 8, port & 255].join(",");
 function parseAddressPort(text) {
@@ -30,7 +36,9 @@ export const ftpDownloads = node => node.ftpDownloads ??= new Map();
 
 function ftpServer(control, config) {
   const files = ftpFiles(control.node);
-  let user, signedIn = false, passive, active, data, transfer;
+  let user, signedIn = false, passive, active, data, transfer, renaming;
+  const may = right => accountRights(config, user).includes(right);
+  const denied = () => reply("550 Permission denied");
   const reply = line => control.write(line + "\r\n");
   function clearData() {
     if (passive) unlistenStream(control.node, passive);
@@ -71,6 +79,8 @@ function ftpServer(control, config) {
       case "QUIT": cleanup(); reply("221 Goodbye"); return control.close();
     }
     if (!signedIn) return reply("530 Sign in first");
+    const from = renaming;
+    renaming = undefined;   // RNTO must follow its RNFR
     switch (verb.toUpperCase()) {
       case "TYPE": return reply(/^[IA]$/.test(arg) ? "200 Transfer type set" : "504 Transfer type unavailable");
       case "PASV":
@@ -93,6 +103,7 @@ function ftpServer(control, config) {
         if (transfer) return reply("425 Transfer already in progress");
         if (!passive && !active) return reply("425 Choose a data endpoint first");
         const op = verb.toUpperCase();
+        if (!may({NLST: "list", RETR: "read", STOR: "write"}[op])) { cleanup(); return denied(); }
         if (op !== "NLST" && (!validFileName(arg) || (op === "RETR" && !files.has(arg)))) {
           cleanup();
           return reply("550 File unavailable");
@@ -103,6 +114,23 @@ function ftpServer(control, config) {
         if (active) data = connectStream(control.node, control.peer, active, handlers, {address: control.local, port: 20});
         moveData();
         return;
+      }
+      case "DELE":
+        if (!may("delete")) return denied();
+        return reply(files.delete(arg) ? "250 File deleted" : "550 Delete failed");
+      case "RNFR":
+        if (!may("rename")) return denied();
+        if (!files.has(arg)) return reply("550 File unavailable");
+        renaming = arg;
+        return reply("350 Ready for the new name");
+      case "RNTO": {
+        if (!may("rename")) return denied();
+        if (from === undefined) return reply("503 Send RNFR first");
+        if (!validFileName(arg) || !files.has(from)) return reply("550 Rename failed");
+        const file = files.get(from);
+        files.delete(from);
+        files.set(arg, file);
+        return reply("250 File renamed");
       }
       default: return reply("502 Command unavailable");
     }
@@ -128,15 +156,18 @@ export function acceptFtp(conn) {
 export function ftpAction(net, a) {
   const node = net.node(a.src);
   const local = ftpDownloads(node);
-  const uploadFile = a.file ?? local.get(a.name);
+  // A file fetched since the project was opened is newer than the one saved with it.
+  const uploadFile = a.file ?? local.get(a.name) ?? net.spec?.nodes.find(n => n.name === a.src)?.pcFiles?.[a.name];
   if (!ftpUser(a.user) || !servicePassword(a.password) || !["active", "passive"].includes(a.mode) ||
-      !["ls", "get", "put"].includes(a.operation) || (a.operation !== "ls" && !validFileName(a.name)) ||
+      !["ls", "get", "put", "delete", "rename"].includes(a.operation) || (a.operation !== "ls" && !validFileName(a.name)) ||
+      (a.operation === "rename" && !validFileName(a.to)) ||
       (a.file !== undefined && !validFile(a.file))) return {ok: false, error: "Invalid FTP request"};
   if (a.operation === "put" && !validFile(uploadFile)) return {ok: false, error: "File unavailable on this device"};
   return runStream(net, a, 21, ({node, connect, finish, cleanup}) => {
     const commands = [`USER ${a.user}`, `PASS ${a.password}`, "TYPE I"];
     const codes = [], blocks = [];
-    const operation = {ls: "NLST", get: `RETR ${a.name}`, put: `STOR ${a.name}`}[a.operation];
+    const operation = {ls: "NLST", get: `RETR ${a.name}`, put: `STOR ${a.name}`, delete: `DELE ${a.name}`, rename: `RNFR ${a.name}`}[a.operation];
+    const onControl = ["delete", "rename"].includes(a.operation);   // no data connection
     let control, listener, data, refused, preliminary = false, complete = false, ended = false;
     function fail(error) { finish({ok: false, error, codes}); }
     function done() {
@@ -170,7 +201,8 @@ export function ftpAction(net, a) {
           if (code >= 400) return fail(line);
           if (commands.length) stream.write(commands.shift() + "\r\n");
           else if (code === 200 && codes.length === 4) {
-            if (a.mode === "passive") stream.write("PASV\r\n");
+            if (onControl) stream.write(operation + "\r\n");
+            else if (a.mode === "passive") stream.write("PASV\r\n");
             else {
               listener = node.nextPort++;
               listenStream(node, listener, {...dataHandlers, open(data) {
@@ -184,6 +216,8 @@ export function ftpAction(net, a) {
             if (!port) return fail("Invalid passive data endpoint");
             connect(port, dataHandlers);
           } else if (code === 200) stream.write(operation + "\r\n");
+          else if (code === 350) stream.write(`RNTO ${a.to}\r\n`);
+          else if (code === 250) stream.write("QUIT\r\n");
           else if (code === 150) { preliminary = true; upload(); }
           else if (code === 226) { complete = true; done(); }
           else if (code === 221) {
@@ -194,6 +228,7 @@ export function ftpAction(net, a) {
               local.set(a.name, file);
               finish({ok: true, file, bytes, codes});
             }
+            else if (onControl) finish({ok: true, codes});
             else finish({ok: true, bytes: fileSize(uploadFile), codes});
           }
         }

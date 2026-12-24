@@ -162,6 +162,15 @@ export const HANDLERS = {
     const config = M.services(model)[service];
     need(config && Object.hasOwn(config.users, user), "Account not found");
     delete config.users[user];
+    if (config.rights) { delete config.rights[user]; if (!Object.keys(config.rights).length) delete config.rights; }
+  },
+  "application.rights": ({model}, [user, list]) => {
+    const config = M.services(model).ftp;
+    need(config && Object.hasOwn(config.users, user), `There is no account called ${user}`);
+    const rights = {...config.rights};
+    if (list === undefined || list === "all") delete rights[user];
+    else rights[user] = list === "none" ? [] : list.split(",");
+    if (Object.keys(rights).length) config.rights = rights; else delete config.rights;
   },
   "application.file": ({model}, [name, encoded]) => {
     let file;

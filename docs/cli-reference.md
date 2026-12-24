@@ -367,6 +367,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service ftp` | config | hosts, servers | Stop the service and clear its configuration |
 | `ftp user USER PASSWORD` | config | hosts, servers | Add or update an account |
 | `no ftp user USER` | config | hosts, servers | Remove an account |
+| `ftp rights USER RIGHTS` | config | hosts, servers | Choose what an account may do |
+| `no ftp rights USER` | config | hosts, servers | Give the account every right again |
 | `service mail` | config | hosts, servers | Accept SMTP mail and serve POP3 mailboxes |
 | `no service mail` | config | hosts, servers | Stop the service and clear its configuration |
 | `mail user USER PASSWORD` | config | hosts, servers | Add or update an account |
@@ -377,6 +379,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `ftp HOST MODE USER PASSWORD get NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `get`: Read a file. |
 | `ftp HOST MODE USER PASSWORD put NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device. |
 | `ftp HOST MODE USER PASSWORD put NAME DATA` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device |
+| `ftp HOST MODE USER PASSWORD delete NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `delete`: Delete a file on the server. |
+| `ftp HOST MODE USER PASSWORD rename NAME NEWNAME` | user, privileged | hosts, servers | Connect to an FTP server. With `rename`: Rename a file on the server. |
 | `mail send HOST FROM TO SUBJECT BODY` | user, privileged | hosts, servers | Send a message through an SMTP server |
 | `mail receive HOST USER PASSWORD` | user, privileged | hosts, servers | Read messages from a POP3 mailbox |
 

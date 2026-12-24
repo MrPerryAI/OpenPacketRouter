@@ -443,6 +443,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     if (!config) continue;
     out.push(`service ${service}`);
     for (const [user, password] of Object.entries(config.users)) out.push(`${service} user ${user} ${password}`);
+    for (const [user, list] of Object.entries(config.rights || {})) out.push(`ftp rights ${user} ${list.join(",") || "none"}`);
     for (const [name, file] of Object.entries(config.files || {})) out.push(`${service} file ${name} ${encodeURIComponent(JSON.stringify(file))}`);
   }
   if (s.tftp) {
