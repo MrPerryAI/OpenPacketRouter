@@ -1562,6 +1562,12 @@ try {
   });
   check(rec[0] === "" && rec[1] === "" && /retransmission/.test(rec[2]), "a repeated sequence number is flagged as a retransmission", rec[2].slice(0, 40));
   check(rec[3] === "" && /duplicate ACK #1/.test(rec[4]) && /duplicate ACK #3.*fast-retransmit/.test(rec[6]), "repeated ACK numbers are numbered duplicate ACKs, the third names fast retransmit");
+  const again = await page.evaluate(() => {
+    const {tcpRecovery} = window.studio.sim; const st = new Map();
+    const fr = (flags, seq, len) => ({type: "ipv4", ip: {src: "a", dst: "b", proto: "tcp", tcp: {sport: 1, dport: 2, flags, seq, ack: 1, len, win: 100}}});
+    return [fr("PA", 1, 10), fr("S", 0, 0), fr("PA", 1, 10)].map(f => tcpRecovery(st, f));
+  });
+  check(again.every(note => note === ""), "a new connection on the same ports is not flagged as a retransmission", again.join("|"));
   const tcpDev = await page.evaluate(() => { const st = window.studio.S.sim.steps.find(x => Object.values(x.state).some(d => d.tcp && d.tcp.length)); return st ? Object.keys(st.state).find(n => st.state[n].tcp) : null; });
   check(!!tcpDev, "a host with a TCP connection has it in its snapshot", String(tcpDev));
   if (tcpDev) {

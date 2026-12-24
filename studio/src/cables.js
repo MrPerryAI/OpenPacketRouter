@@ -156,15 +156,19 @@ export function linkState(link) {
   return {state: /^wrong cable/.test(reason) ? "wrong-cable" : /^line protocol/.test(reason) ? "line-down" : "down", up: false, reason};
 }
 
-/** The type, connector and length of the cable `l`, its best speed (bits/s) and what it runs at now (Mb/s, null when down). */
+/** A telephone, TV cable, provider fiber or cellular run has no speed of its own: the modem's plan sets it (the modem shows it). */
+export const speedFromModem = media => ["phone", "catv", "pon", "cellular"].includes(media);
+
+/** The type, connector and length of the cable `l`, its best speed (bits/s) and what it runs at now (Mb/s, null when down,
+ *  undefined when the modem sets it). */
 export function linkFacts(spec, l, status) {
   const [a, b] = l.slice(0, 2).map(ref => ({ref, node: nodeOf(spec, splitRef(ref).node)}));
-  const facts = analyzeCable(a, b, l[3] || {}).facts;
+  const {facts, media} = analyzeCable(a, b, l[3] || {});
   if (!facts) return null;
   const serial = status && status.serial, set = [a, b].map(e => e.node.ethernet?.[splitRef(e.ref).port]?.speed ?? Infinity);
   const speed = status && !status.up ? null : serial ? (serial.clockRate ? serial.clockRate / 1e6 : null)
     : Math.min(linkSpeed(spec, l[0], l[1]) ?? 1000, ...set, engineMediaOf(a.node, splitRef(a.ref).port) === "coax" ? 10 : Infinity);
-  return {...facts, speed};
+  return {...facts, speed: speed !== null && speedFromModem(media) ? undefined : speed};
 }
 
 /** "Auto (straight-through)", "Fiber", … for the info card. */

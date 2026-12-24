@@ -268,13 +268,11 @@
    "quiet": true
   },
   {
-   "type": "config",
+   "type": "duplex",
    "task": 6,
-   "text": "No link is collecting errors",
+   "text": "Both ends of the link agree on duplex",
    "device": "FILES",
-   "under": "interface eth0",
-   "line": "duplex full",
-   "exact": true,
+   "port": "eth0",
    "hint": "Compare the error counters, then both ends of the link that has them.",
    "quiet": true
   }

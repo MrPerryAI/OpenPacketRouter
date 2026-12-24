@@ -35,6 +35,6 @@ export default {
   ],
   checks: [
     ping("PC1", "192.0.2.2"),
-    {device: "PC1", command: "show interfaces", expect: /full duplex/i, says: "The switch gives PC1 its own full duplex link.", sample: false},
+    {device: "PC1", command: "show interfaces", expect: /FastEthernet0 is up/, reject: /half duplex|collisions/, says: "PC1 is on its own switch port now: nothing about half duplex or collisions is left.", sample: false},
   ],
 };

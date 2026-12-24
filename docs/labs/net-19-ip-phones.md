@@ -166,6 +166,6 @@ You should see: The PC behind the phone reaches its own gateway.
 
 ## Go further
 
-- Start a call, then run `no telephony-service` on R1. Can the two people still hear each other? Can a new call be made?
+- Start a call, then run `no telephony-service` on R1. Can the two people still hear each other? Can a new call be made? To restore service, recreate the ephone-dns and ephones too.
 - Set the voice VLAN on Fa0/2 to 30, wait a minute, and run `show phone` on PH2. Which VLAN is it in, and why does it have no address? Then set it back to 20.
 - Block TCP port 2000 with an access list on Gi0/0.20 and watch what the phones report.

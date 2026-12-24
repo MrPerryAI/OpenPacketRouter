@@ -7,8 +7,9 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
-- Lab checks recognize older network and DHCP commands, verify remote login settings and phone numbers, and check the switch and duplex after repairs. Saved routers keep their clocks through a restart.
+- Lab checks recognize older network and DHCP commands, verify remote login settings and phone numbers, and check the switch and duplex after repairs. Saved routers keep their clocks through a restart. A wrong 802.1X password no longer passes because a port opened before the server answered.
 - Whole DHCP pools show their network and mask. Monitoring lists recent traps so a configuration change no longer hides a link failure.
+- PCs and servers say when a command needs `configure terminal` first. Telephone and TV cable runs no longer claim a speed of 1 Gb/s, and a new TCP connection is no longer labelled a retransmission.
 
 - **Check my work** checks the passwords and shared keys in the file, mail and server login labs, the type of the help desk access list and which ports can accept DHCP replies. Guides now spell out the root election, gateway failover, address reservations and backup tasks.
 - A laptop keeps asking for an address after joining Wi-Fi. A new IPv6 prefix reaches computers already listening. Turning on port security clears old dynamic addresses on that port.

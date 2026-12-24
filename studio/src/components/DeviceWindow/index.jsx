@@ -1,7 +1,7 @@
 import Firewall from "./Firewall.jsx";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
-import {linkCable, cableInfo, linkFacts, mediaOf} from "../../cables.js";
+import {linkCable, cableInfo, linkFacts, mediaOf, speedFromModem} from "../../cables.js";
 import {speedText} from "../../../../engine/src/cable.js";
 import Config from "./Config.jsx";
 import Services from "./Services.jsx";
@@ -67,7 +67,7 @@ const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bit
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
 /** A cable's type, connector, length and running speed, from the cable on link `index`. */
 const factsOf = (S, index) => index === null || index === undefined ? null : linkFacts(S.spec, S.spec.links[index], S.an?.links?.[index]);
-const factsLine = f => [f.type, `${f.connector} connector`, ...(f.length === null ? [] : [`${f.length} m`]), f.speed === null ? "not linked" : speedText(f.speed * 1e6)].join(", ");
+const factsLine = f => [f.type, `${f.connector} connector`, ...(f.length === null ? [] : [`${f.length} m`]), ...(f.speed === undefined ? [] : [f.speed === null ? "not linked" : speedText(f.speed * 1e6)])].join(", ");
 function PortDetails({n, row, power, counters, facts}) {
   if (!row) return <p className="fp-hint">Select a port to see its details.</p>;
   const v = n.vlans?.[row.name];
@@ -80,7 +80,7 @@ function PortDetails({n, row, power, counters, facts}) {
       {row.linkedTo && facts && <><dt>Cable run</dt><dd data-fact="run">{factsLine(facts)}</dd></>}
       <dt>Port type</dt><dd>{row.media}{row.role && n.kind !== "hub" ? `, ${row.role}` : ""}</dd>
       {row.channel && <><dt>Port-channel</dt><dd>part of {row.channel}</dd></>}
-      <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>
+      {!speedFromModem(row.media) && <><dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd></>}
       {n.kind === "hub" && <><dt>Duplex</dt><dd>half</dd></>}
       {counters && <><dt>Duplex</dt><dd>{counters.duplex}</dd><dt>Collisions</dt><dd>{counters.collisions}</dd><dt>Late collisions</dt><dd>{counters.lateCollisions}</dd><dt>CRC errors</dt><dd>{counters.crc}</dd><dt>Runts</dt><dd>{counters.runts}</dd></>}{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
       {n.kind === "switch" && <><dt>VLAN</dt><dd>{portVlan(v).trunk ? `Trunk, VLANs ${portVlan(v).allowedAll ? "all" : portVlan(v).list.join(", ")}${v.native ? `, native ${v.native}` : ""}` : portVlan(v).dynamic ? `${v.mode.replace("-", " ")}, access VLAN ${portVlan(v).access}` : `Access, VLAN ${portVlan(v).access}`}</dd></>}

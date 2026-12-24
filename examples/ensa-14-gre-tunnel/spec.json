@@ -268,9 +268,19 @@
    "text": "HQ keeps the provider's network out of OSPF",
    "device": "HQ",
    "under": "router ospf",
-   "line": "network 203.0.113.0 0.0.0.3",
+   "line": "network 203.0.113.1 0.0.0.0",
    "absent": true,
    "hint": "Otherwise the router tries to reach the tunnel's destination through the tunnel."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "HQ does not run OSPF on the port that faces the provider",
+   "device": "HQ",
+   "under": "router ospf",
+   "line": "network interface GigabitEthernet0/1",
+   "absent": true,
+   "hint": "Leave OSPF off that port."
   },
   {
    "type": "config",
@@ -278,9 +288,19 @@
    "text": "BRANCH keeps the provider's network out of OSPF",
    "device": "BRANCH",
    "under": "router ospf",
-   "line": "network 198.51.100.0 0.0.0.3",
+   "line": "network 198.51.100.1 0.0.0.0",
    "absent": true,
    "hint": "Otherwise the router tries to reach the tunnel's destination through the tunnel."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "BRANCH does not run OSPF on the port that faces the provider",
+   "device": "BRANCH",
+   "under": "router ospf",
+   "line": "network interface GigabitEthernet0/1",
+   "absent": true,
+   "hint": "Leave OSPF off that port."
   },
   {
    "type": "ping",

@@ -201,6 +201,7 @@
         "text": "PH1 can call PH2",
         "from": "PH1",
         "to": "PH2",
+        "number": "1002",
         "hint": "Both phones must show as registered with a number in `show ephone`."
       },
       {
@@ -209,6 +210,7 @@
         "text": "PH2 can call PH1",
         "from": "PH2",
         "to": "PH1",
+        "number": "1001",
         "hint": "Both phones must show as registered with a number in `show ephone`."
       }
     ]

@@ -118,7 +118,7 @@ test("saved clocks survive reload and legacy snapshots compare cleanly", () => {
 for (const [under, command, old] of [
   ["router ospf 1","network 192.0.2.1 0.0.0.255 area 2","network 192.0.2.0/24 area 0.0.0.2"],
   ["router ospf 1","network 192.0.2.1 0.0.0.255 area 0","network 192.0.2.0/24"],
-  ["router bgp 64512","network 192.0.2.0 mask 255.255.255.0","network 192.0.2.0/24"],
+  ["router bgp 64512","neighbor 198.51.100.2 remote-as 64513\n network 192.0.2.0 mask 255.255.255.0","network 192.0.2.0/24"],
   ["router rip","network 10.0.0.0","network 10.0.0.0/8"],
   ["router eigrp 1","network 192.0.2.0 0.0.0.255","network 192.0.2.0/24"],
   ["ip dhcp pool P","network 192.0.2.0 255.255.255.0","range 192.0.2.1 192.0.2.254"],
@@ -128,7 +128,7 @@ for (const [under, command, old] of [
   ["interface fa0/1","spanning-tree bpduguard enable","spanning-tree bpdu-guard"],
 ]) test(under+" checks "+old+" both ways", () => {
   const sw = under.startsWith("interface"), device = sw ? "EAST" : "R1";
-  const {b} = setup(sw ? "srwe-07" : "itn-07",{[device]:under+"\n"+command});
+  const {b} = setup(sw ? "srwe-07" : "itn-07",{[device]:under+"\n "+command});
   const spec = b.exportSpec();
   spec.checks = [false,true].map(absent => ({type:"config",device,under,line:old,exact:true,absent,text:old}));
   assert.deepEqual(runPracticeChecks(spec).map(r=>r.status),["done","no"]);
@@ -148,4 +148,131 @@ for (const [id,device,cmd] of [
 test("whole DHCP pools show the network and mask", () => {
   const {sessions} = setup("net-19");
   for (const vlan of [10,20]) assert.ok(sessions.R1.exec("show running-config").output.includes("network 10.19."+vlan+".0 255.255.255.0"));
+});
+
+// Every changed printed form, checked in the old spelling: found when it is there, and never "absent" while it is there.
+const found = ["done","no"], missing = ["no","done"];
+for (const [on, under, command, old, exact, want] of [
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 2", "network 192.0.2.0/24 area 2", true, found],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 2", "network 192.0.2.0/24", false, found],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 2", "network 192.0.2.0/24", true, missing],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 2", "network 192.0.2.0/24 area 0", false, missing],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 0", "network 192.0.2.0/24 area 0.0.0.0", true, found],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 0", "network 192.0.2.0 0.0.0.255 area 0", true, found],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 0", "network 192.0.3.0/24", false, missing],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 0", "network 192.0.2.0/25", false, missing],
+  ["itn-07", "router ospf 1", "network 192.0.2.1 0.0.0.255 area 0", "network 192.0.2.9/32", false, ["no","no"]],
+  ["itn-07", "router ospf 1", "network interface g0/0 area 2", "network interface GigabitEthernet0/0 area 0.0.0.2", true, found],
+  ["itn-07", "router ospf 1", "network interface g0/0 area 2", "network interface GigabitEthernet0/0", false, found],
+  ["itn-07", "", "router ospf 1\n network 192.0.2.0 0.0.0.255 area 0", "network 192.0.2.0/24", true, found],
+  ["itn-07", "router bgp 64512", "neighbor 198.51.100.2 remote-as 64513\n network 192.0.2.0 mask 255.255.255.0", "network 192.0.2.0/24", false, found],
+  ["itn-07", "router bgp 64512", "neighbor 198.51.100.2 remote-as 64513\n network 192.0.2.0 mask 255.255.255.0", "network 192.0.2.0/25", false, missing],
+  ["itn-07", "router rip", "network 10.0.0.0", "network 10.0.0.0", true, found],
+  ["itn-07", "router rip", "network 172.16.0.0", "network 172.16.0.0", false, found],
+  ["itn-07", "router eigrp 1", "network 10.0.0.0", "network 10.0.0.0/8", true, found],
+  ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.2.0", false, found],
+  ["itn-07", "ip dhcp pool P", "network 192.0.2.0 255.255.255.0", "network 192.0.3.0 255.255.255.0", true, missing],
+  ["itn-07", "", "ntp master 3", "service ntp", false, found],
+  ["itn-07", "", "logging 192.0.2.9", "logging 192.0.2.9", true, found],
+  ["srwe-07", "interface fa0/1", "spanning-tree guard root", "spanning-tree root-guard", false, found],
+  ["srwe-07", "interface fa0/1", "spanning-tree bpduguard enable", "spanning-tree bpdu-guard", false, found],
+]) test(`a check for "${old}"${exact ? " (whole line)" : ""} against ${command.replace(/\n */g, "; ")}`, () => {
+  const device = on === "srwe-07" ? "EAST" : "R1";
+  const {b} = setup(on, {[device]: (under ? under + "\n " : "") + command});
+  const spec = b.exportSpec();
+  spec.checks = [false,true].map(absent => ({type: "config", device, under, line: old, exact, absent, text: old}));
+  assert.deepEqual(runPracticeChecks(spec).map(r => r.status), want);
+});
+
+const rows = b => runPracticeChecks(b.exportSpec());
+const failing = b => rows(b).filter(r => r.status !== "done").map(r => r.text);
+const typed = (id, commands) => {
+  const s = setup(id);
+  for (const [device, lines] of Object.entries(commands)) assert.deepEqual(applyConfig({[device]: lines}, s.b, s.sessions).refused, []);
+  return s;
+};
+
+for (const command of [
+  "router ospf 1\n network 203.0.113.1 0.0.0.3 area 0",
+  "router ospf 1\n network 203.0.113.0 0.0.0.3 area 0",
+  "router ospf 1\n network 203.0.113.1 0.0.0.0 area 0",
+  "router ospf 1\n network 0.0.0.0 255.255.255.255 area 0",
+  "interface g0/1\n ip ospf 1 area 0",
+]) test("ensa-14 catches the provider's port put into OSPF by " + command.replace(/\n */g, "; "), () => {
+  const {b} = typed("ensa-14", {HQ: command});
+  assert.ok(failing(b).some(text => /HQ (keeps the provider|does not run OSPF)/.test(text)));
+});
+
+test("net-14: the login the lab teaches must work, and other correct forms pass", () => {
+  for (const good of ["aaa authentication login default group radius local",
+    "aaa authentication login REMOTE group tacacs+ local\n line vty 0 4\n  login authentication REMOTE"]) assert.deepEqual(failing(typed("net-14", {R1: good}).b), [], good);
+  for (const bad of ["aaa authentication login default group tacacs+", "aaa authentication login default local group tacacs+",
+    "aaa authentication login default group tacacs+ local none", "line vty 0 4\n login authentication NOPE"])
+    assert.deepEqual(failing(typed("net-14", {R1: bad}).b), ["R1 checks SSH logins with the server and has a local backup"], bad);
+});
+
+test("net-14: plain-text 0 before a key or password is accepted", () => {
+  const {b} = typed("net-14", {R1: "username local90 privilege 15 secret 0 Spare90Lab\n radius server SRV-RADIUS\n  key 0 Shared90Key\n exit\n tacacs server SRV-TACACS\n  key 0 Shared90Key"});
+  assert.deepEqual(failing(b), []);
+});
+
+test("net-15: a wrong password is refused although the port first opened while no server answered", () => {
+  const {b} = typed("net-15", {LAPTOP: "dot1x supplicant username alice password Wrong15Pass"});
+  const failed = failing(b);
+  assert.ok(failed.includes("The staff laptop reaches the file server"), failed.join("; "));
+});
+
+test("net-15: the RADIUS server may have any name", () => {
+  const {b} = typed("net-15", {SW1: "no radius server SRV\n radius server OFFICE\n  address ipv4 10.15.99.10\n  key Office15Key"});
+  assert.deepEqual(failing(b), []);
+});
+
+test("srwe-19: excluding the addresses one at a time passes, and leaving one out does not", () => {
+  const each = skip => "no ip dhcp excluded-address 10.6.20.1 10.6.20.9\n" + [1,2,3,4,5,6,7,8,9].filter(n => n !== skip).map(n => " ip dhcp excluded-address 10.6.20." + n).join("\n");
+  assert.deepEqual(failing(typed("srwe-19", {R1: each()}).b), []);
+  assert.deepEqual(failing(typed("srwe-19", {R1: each(5)}).b), ["The first nine addresses of 10.6.20.0 are excluded"]);
+});
+
+test("net-19: phones numbered the wrong way round are caught", () => {
+  const mac = name => defs.find(d => d.id.startsWith("net-19")).answer.R1.match(/mac-address (\S+)/g)[name === "PH1" ? 0 : 1];
+  const {b} = typed("net-19", {R1: `ephone 1\n  no mac-address\n ephone 2\n  no mac-address\n ephone 1\n  ${mac("PH2")}\n ephone 2\n  ${mac("PH1")}`});
+  assert.deepEqual(failing(b).filter(text => / can call /.test(text)), ["PH1 can call PH2", "PH2 can call PH1"]);
+});
+
+// The simulator settles "auto" opposite a port set to full on full, so those links carry no errors and pass.
+for (const [files, router, passes] of [["full","full",true], ["auto","auto",true], ["half","full",false], ["half","auto",false], ["auto","full",true], ["full","auto",true]])
+  test(`net-20: FILES ${files} with R1 ${router} ${passes ? "passes" : "is caught"}`, () => {
+    const {b} = typed("net-20", {FILES: "interface eth0\n duplex " + files, R1: "interface g0/1\n duplex " + router});
+    assert.equal(rows(b).find(r => r.text === "Both ends of the link agree on duplex").status, passes ? "done" : "no");
+  });
+
+test("net-20: the link trap stays visible after a later configuration trap", () => {
+  const {sessions} = typed("net-20", {SW1: "snmp-server host 10.90.0.10 version 2c netops\n snmp-server enable traps\n interface fa0/2\n  shutdown"});
+  sessions.NMS.exec("end");
+  sessions.NMS.exec("wait 30");
+  assert.match(sessions.NMS.exec("show monitoring").output, /Last trap: configuration changed[^\n]*\n  Earlier trap: [^\n]*(down|FastEthernet0\/2)/);
+});
+
+test("net-16: the addresses alone do not finish the lab; the switch does", () => {
+  const def = defs.find(d => d.id.startsWith("net-16"));
+  const b = freshBackend(def);
+  assert.deepEqual(applyConfig(def.answer, b, {}).refused, []);
+  assert.deepEqual(failing(b), ["PC1", "PC2", "WATCH"].map((n, i) => `${n} connects to switch port Fa0/${i + 1}`));
+  assert.deepEqual(failing(setup("net-16").b), []);
+});
+
+test("a clock set by hand is kept but not written in the configuration", () => {
+  const {sessions} = setup("ensa-07");
+  assert.match(sessions.MON.exec("show clock").output, /2026/);
+  sessions.MON.exec("end");
+  assert.doesNotMatch(sessions.MON.exec("show running-config").output, /clock set/);
+});
+
+test("a PC or server says when a command needs configure terminal", () => {
+  const {sessions} = setup("net-22");
+  const [name] = Object.keys(sessions).filter(n => /^WEB|^BLUE/.test(n));
+  const s = sessions[name];
+  s.exec("end");
+  assert.match(s.exec("service tcp-http 80").output, /type configure terminal first/);
+  assert.doesNotMatch(s.exec("frobnicate now").output, /configure terminal/);
 });

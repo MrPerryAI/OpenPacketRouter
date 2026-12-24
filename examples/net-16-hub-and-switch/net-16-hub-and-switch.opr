@@ -43,6 +43,30 @@
     ],
     "checks": [
       {
+        "type": "switchPort",
+        "task": 4,
+        "device": "PC1",
+        "socket": "FastEthernet0/1",
+        "text": "PC1 connects to switch port Fa0/1",
+        "hint": "Check the cable ends."
+      },
+      {
+        "type": "switchPort",
+        "task": 4,
+        "device": "PC2",
+        "socket": "FastEthernet0/2",
+        "text": "PC2 connects to switch port Fa0/2",
+        "hint": "Check the cable ends."
+      },
+      {
+        "type": "switchPort",
+        "task": 4,
+        "device": "WATCH",
+        "socket": "FastEthernet0/3",
+        "text": "WATCH connects to switch port Fa0/3",
+        "hint": "Check the cable ends."
+      },
+      {
         "type": "address",
         "task": 1,
         "text": "PC1 has its address",

@@ -230,7 +230,9 @@ export function describeFrame(f) {
 export function tcpRecovery(st, f, where = "") {
   if (f.type !== "ipv4" && !f.ip) return "";
   const p = f.ip; if (!p || p.proto !== "tcp") return "";
-  const t = p.tcp, key = `${where}|${p.src}:${t.sport}>${p.dst}:${t.dport}`, s = st.get(key) || {end: -1, ack: -1, dups: 0, win: undefined};
+  const t = p.tcp, key = `${where}|${p.src}:${t.sport}>${p.dst}:${t.dport}`;
+  // A SYN opens a new connection, which may reuse the ports and sequence numbers of an earlier one.
+  const s = (!(t.flags || "").includes("S") && st.get(key)) || {end: -1, ack: -1, dups: 0, win: undefined};
   let note = "";
   const carries = t.len > 0 || (t.flags || "").includes("F");
   const end = t.seq + (t.len || 0) + ((t.flags || "").includes("F") ? 1 : 0);

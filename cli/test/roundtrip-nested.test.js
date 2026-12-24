@@ -19,10 +19,10 @@ function replay(spec, device) {
 const two = (extra, r2 = {}) => ({version: 1, name: "nested", nodes: [{name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.0.1.1/24"}, ...extra}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/24"}, ...r2}, {name: "H", kind: "host", ifaces: {eth0: "10.0.1.9/24"}}],
   links: [["R:eth0", "R2:eth0"], ["R:eth1", "H:eth0"]]});
 
-test("OSPF areas: 256 prints as 0.0.1.0, replays to the same area, and the area stays what the engine sees", () => {
+test("OSPF areas: 256 prints as a number on network lines, replays to the same area, and the area stays what the engine sees", () => {
   const spec = two({ospf: {networks: ["10.0.0.0/24", {network: "10.0.1.0/24", area: 256}], ranges: [{area: 256, network: "10.0.1.0/24"}]}});
   const {text, node} = replay(spec, "R");
-  assert.match(text, /network 10\.0\.1\.0 0\.0\.0\.255 area 0\.0\.1\.0/);
+  assert.match(text, /network 10\.0\.1\.0 0\.0\.0\.255 area 256\n/);
   assert.doesNotMatch(text, /0\.0\.0\.256/);
   assert.equal(dotted(node.ospf.networks[1].area), "0.0.1.0");
   assert.equal(dotted(node.ospf.ranges[0].area), "0.0.1.0");

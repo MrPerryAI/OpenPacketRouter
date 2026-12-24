@@ -1018,7 +1018,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         return {output: !look ? head : look.ok ? `${head} It is a host name (${host} = ${look.address}, name server ${look.server}), but this CLI does not open sessions to hosts by name: try ping ${words[0]}`
           : `${head} Looked up as a host name ${host}: ${look.error}`, changed: look ? "actions" : null};
       }
-      return {output: errorText(r, words, raw, offset, cmdsFor(use)), changed: null};
+      // PCs and servers are set up in configuration mode too, which their labs' readers may not expect.
+      const needsConfig = !offset && mode === "priv" && ["host", "server"].includes(kind()) && walk(cmdsFor("config"), words, ctx()).live?.some(x => isComplete(x, words));
+      return {output: errorText(r, words, raw, offset, cmdsFor(use)) + (needsConfig ? "\n% This is a configuration command: type configure terminal first" : ""), changed: null};
     }
     if (!full.length) return {output: "% Incomplete command (type ? to see what comes next)", changed: null};
     const {c, values} = full[0];

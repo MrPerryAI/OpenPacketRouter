@@ -171,7 +171,8 @@
    "task": 2,
    "text": "SRV has the switch as a client",
    "device": "SRV",
-   "line": "radius client 10.15.99.2",
+   "line": "radius client 10.15.99.2 secret Office15Key",
+   "exact": true,
    "hint": "Add the client with its key."
   },
   {
@@ -179,7 +180,8 @@
    "task": 2,
    "text": "SRV has the user alice",
    "device": "SRV",
-   "line": "radius user alice password",
+   "line": "radius user alice password Staff15Pass",
+   "exact": true,
    "hint": "Add the user."
   },
   {
@@ -203,7 +205,7 @@
    "task": 3,
    "text": "SW1 knows the server address",
    "device": "SW1",
-   "under": "radius server SRV",
+   "under": "radius server *",
    "line": "address ipv4 10.15.99.10",
    "hint": "Describe the server."
   },
@@ -212,8 +214,9 @@
    "task": 3,
    "text": "SW1 has the server key",
    "device": "SW1",
-   "under": "radius server SRV",
-   "line": "key",
+   "under": "radius server *",
+   "line": "key Office15Key",
+   "exact": true,
    "hint": "Set the key."
   },
   {
@@ -291,7 +294,8 @@
    "task": 5,
    "text": "The laptop has the sign-in account",
    "device": "LAPTOP",
-   "line": "dot1x supplicant username alice",
+   "line": "dot1x supplicant username alice password Staff15Pass",
+   "exact": true,
    "hint": "Save the account on the laptop."
   },
   {

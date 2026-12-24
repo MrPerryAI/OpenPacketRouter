@@ -57,11 +57,10 @@
    "hint": "SSH needs a domain name, a key pair and remote lines that allow it."
   },
   {
-   "type": "config",
+   "type": "serverLogin",
    "task": 4,
-   "text": "R1 asks a server who may log in",
+   "text": "R1 checks SSH logins with the server and has a local backup",
    "device": "R1",
-   "line": "aaa authentication login default group",
    "hint": "The method list names the server group, then local."
   },
   {

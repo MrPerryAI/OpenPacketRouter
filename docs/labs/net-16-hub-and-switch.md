@@ -41,8 +41,8 @@ node cli/bin/opr-cli.mjs examples/net-16-hub-and-switch/spec.json DEVICE
 
 1. **Address the PCs.** Give PC1, PC2 and WATCH the addresses 192.0.2.1, .2 and .3 with a /24 mask. The hub has nothing to set up.
 2. **Listen on the hub.** In Simulation, ping PC2 from PC1 and step through the frames. Each one reaches WATCH too. Click a frame to see why, then run `show interfaces` on WATCH and note how many frames it received.
-3. **Send at the same time.** In Simulation, send a ping from PC1 to WATCH and another from PC2 to WATCH before you step forward. The two frames collide, and each PC waits and sends again. Run `show interfaces` on PC1 and find the collisions and the duplex.
-4. **Use a switch instead.** Delete HUB1. Add an S8 switch and cable PC1 to Fa0/1, PC2 to Fa0/2 and WATCH to Fa0/3. Give the new switch a few seconds to start. Ping PC2 from PC1 again: only broadcasts reach WATCH.
+3. **Send at the same time.** In Simulation, send a ping from PC1 to WATCH and another from PC2 to WATCH before you step forward. The two frames collide, and each PC waits and sends again. Step forward, then read the collision count and duplex with `show interfaces` on PC1 before removing the hub.
+4. **Use a switch instead.** Delete HUB1. Add an S8 switch and cable PC1 to Fa0/1, PC2 to Fa0/2 and WATCH to Fa0/3. Switch to Realtime for half a minute while the ports start, then return to Simulation. Ping PC2 from PC1 again: only broadcasts reach WATCH.
 5. **Compare.** Open the console on PC1, type `enable`, then `clear counters`. Send the two pings at the same time again. `show interfaces` on PC1 no longer mentions half duplex or collisions. Say what changed for WATCH and why.
 
 ## Check your work
@@ -59,16 +59,7 @@ PC1> ping 192.0.2.2
 You should see: 192.0.2.2 answers.
 
 ```console
-WATCH> enable
-WATCH> show interfaces
-```
-
-You should see: WATCH received the whole conversation between PC1 and PC2, though none of it was meant for it. Your counts will differ.
-
-In Simulation, send these pings before you step forward, so they start at the same time: PC1 to 192.0.2.3, PC2 to 192.0.2.3.
-
-```console
 PC1> show interfaces
 ```
 
-You should see: PC1 runs at half duplex and has counted at least one collision. Your counts will differ.
+You should see: PC1 is on its own switch port now: nothing about half duplex or collisions is left.

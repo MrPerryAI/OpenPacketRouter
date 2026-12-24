@@ -172,7 +172,7 @@ export function CableCard({tf, wrap}) {
       <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "")}</span>}</dd>
       <dt>Cable</dt><dd data-fact="type">{facts ? facts.type : cableName(v)}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
       {facts && <><dt>Connector</dt><dd><span data-fact="connector">{facts.connector}</span>, length <span data-fact="length">{facts.length === null ? "not set" : `${facts.length} m`}</span></dd>
-        <dt>Speed</dt><dd data-fact="speed">{facts.speed === null ? "none" : speedText(facts.speed * 1e6)}{facts.speed && facts.best > facts.speed * 1e6 ? `, cable rated to ${speedText(facts.best)}` : ""}</dd></>}
+        {facts.speed !== undefined && <><dt>Speed</dt><dd data-fact="speed">{facts.speed === null ? "none" : speedText(facts.speed * 1e6)}{facts.speed && facts.best > facts.speed * 1e6 ? `, cable rated to ${speedText(facts.best)}` : ""}</dd></>}</>}
       <dt>Ends</dt><dd>{splitRef(l[0]).node} <code>{v.a.port}</code> ↔ {v.b.node} <code>{v.b.port}</code></dd>
       <dt>Delay</dt><dd><form className="cc-delay" key={`${sel.i}:${v.delay}`} onSubmit={e => { e.preventDefault(); setCableDelay(sel.i, e.currentTarget.elements.delay.value); }}>
         <input name="delay" type="number" min="0" max="100000" step="any" defaultValue={v.delay} aria-label="Cable delay in milliseconds" /> ms <button data-delay="set">Set</button></form>

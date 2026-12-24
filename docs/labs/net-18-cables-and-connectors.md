@@ -57,7 +57,7 @@ node cli/bin/opr-cli.mjs examples/net-18-cables-and-connectors/spec.json DEVICE
 
 1. **Read the four runs.** Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.
    Hint: A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set.
-2. **Replace the annex run.** Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Ping the server from ANNEXPC.
+2. **Replace the annex run.** Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Wait half a minute in Realtime for the ports to start, then ping the server from ANNEXPC.
    Hint: Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber.
 3. **Fix the run to the other building.** Choose fiber and modules that reach 900 m, and set them under Type and length, keeping the length of the run. Ping the server from BRANCHPC.
    Hint: Put the same kind of module at both ends. An SX module works only on multimode fiber; LX works on both, within the fiber's reach.

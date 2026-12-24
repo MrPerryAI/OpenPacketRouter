@@ -248,7 +248,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     for (const item of og["openpacketrouter:networks"]) {
       const {network, area = 0} = typeof item === "string" ? {network: item} : item;
       const [address, bits] = network.split("/");
-      const suffix = String(String(area).includes(".") ? ipToInt(area) : area);
+      const suffix = String(String(area).includes(".") ? ipToInt(area) : area);   // one number, however it was typed
       if (/^\d+\.\d+\.\d+\.\d+$/.test(address) && bits !== undefined) {
         const wildcard = prefixToMask(+bits).split(".").map(n => 255 - n).join(".");
         out.push(` network ${address} ${wildcard} area ${suffix}`);
@@ -316,13 +316,17 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       .find(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
     const bits = p.netmask ? maskToPrefix(p.netmask) : local?.prefixLength;
     const start = p.range && bits != null ? ipToInt(networkOf(p.range[0], bits)) : null;
-    if (start !== null && bits <= 30 && ipToInt(p.range[0]) === start + 1 && ipToInt(p.range[1]) === start + 2 ** (32 - bits) - 2) {
+    const whole = start !== null && bits <= 30 && ipToInt(p.range[0]) === start + 1 && ipToInt(p.range[1]) === start + 2 ** (32 - bits) - 2;
+    // Typing `network` gives a second or later pool its own mask, so one without a mask keeps the range form and pastes back unchanged.
+    const first = name === Object.keys(s["dhcp-server"].pools)[0];
+    if (whole && (p.netmask || first)) {
       out.push(` network ${intToIp(start)} ${prefixToMask(bits)}`);
       if (forChecks) out.push(` range ${p.range.join(" ")}`, ` netmask ${prefixToMask(bits)}`);
     } else {
-    if (away) out.push(` netmask ${p.netmask}`);
-    if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
-    if (p.netmask && !away) out.push(` netmask ${p.netmask}`);
+      if (away) out.push(` netmask ${p.netmask}`);
+      if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
+      if (p.netmask && !away) out.push(` netmask ${p.netmask}`);
+      if (forChecks && whole) out.push(` network ${intToIp(start)} ${prefixToMask(bits)}`);
     }
     if (p["default-router"]) out.push(` default-router ${p["default-router"]}`);
     if (p["dns-server"]) out.push(` dns-server ${p["dns-server"]}`);

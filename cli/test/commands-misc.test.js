@@ -30,7 +30,7 @@ test("router ospf N keeps the process number; a second number is refused; ip osp
   assert.match(s.exec("ip ospf 8 area 0").output, /^% OSPF process 8 is not running on this router \(it runs process 7\)/);
   ok(s, "exit");
   assert.match(s.exec("router ospf 8").output, /^% This router already runs OSPF process 7/);
-  assert.match(at(b, "R").exec("show running-config").output, /router ospf 7\n network interface \S+\n network interface \S+ area 0\.0\.0\.1/);
+  assert.match(at(b, "R").exec("show running-config").output, /router ospf 7\n network interface \S+\n network interface \S+ area 1\n/);
   ok(s, "router ospf 7", "exit");
   assert.equal(node(b, "R").ospf.processId, 7);
 });

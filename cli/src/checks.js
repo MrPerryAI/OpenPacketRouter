@@ -10,15 +10,23 @@
 import {management as wire, spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things, pdu as pduMod} from "./engine-modules.js";
 import {ipToInt, intToIp, networkOf, maskToPrefix} from "./types.js";
 
-// A prefix in an older project and a mask in the running configuration select the same subnet.
+// A routing `network` line means a subnet (or an interface) and, for OSPF, an area. Older projects and the course write it with a
+// prefix length, a wildcard, a mask or (RIP, EIGRP, BGP) a class; all are compared by what they select. null: not such a line.
 function networkLine(text, heading) {
-  const m = /^network ([\d.]+)(?:\/(\d+)| (mask )?([\d.]+))?(?: area ([\d.]+))?$/.exec(text);
-  if (!m || !/^router (ospf|bgp|rip|eigrp)\b/.test(heading)) return text;
-  const [, address, length, mask, value, area] = m;
-  const bits = length ? +length : value ? maskToPrefix(mask ? value : intToIp(~ipToInt(value))) : null;
-  if (bits == null || bits > 32) return text;
-  const suffix = area ? " area " + (area.includes(".") ? ipToInt(area) : +area) : "";
-  return "network " + networkOf(address, bits) + "/" + bits + suffix;
+  const router = /^router (ospf|bgp|rip|eigrp)\b/.exec(heading)?.[1];
+  const m = router && /^network (interface \S+|[\d.]+(?:\/\d{1,2}| mask [\d.]+| [\d.]+)?)(?: area ([\d.]+))?$/.exec(text);
+  if (!m) return null;
+  const [, what, area] = m;
+  const number = area === undefined ? null : area.includes(".") ? ipToInt(area) : +area;
+  if (what.startsWith("interface ")) return {net: what, area: number};
+  const [, address, length, mask, wildcard] = /^([\d.]+)(?:\/(\d+)| mask ([\d.]+)| ([\d.]+))?$/.exec(what);
+  if (!isIp4(address)) return null;
+  const first = +address.split(".")[0];
+  const bits = length !== undefined ? +length
+    : mask !== undefined ? (isIp4(mask) ? maskToPrefix(mask) : null)
+    : wildcard !== undefined ? (isIp4(wildcard) ? maskToPrefix(intToIp(~ipToInt(wildcard))) : null)
+    : router !== "ospf" && first < 224 ? (first < 128 ? 8 : first < 192 ? 16 : 24) : null;
+  return bits === null || bits > 32 ? null : {net: networkOf(address, bits) + "/" + bits, address: networkOf(address, bits), bits, area: number};
 }
 
 const {DEVICES} = things;
@@ -503,7 +511,8 @@ const TESTS = {
   serverLogin(c, k) {
     const m = nodeOf(c.spec, k.device).management;
     const methods = m?.aaa?.login?.[m.vty?.authList ?? "default"];
-    return m?.rsa && m.aaa?.newModel && methods?.length === 2 && ["radius","tacacs+"].includes(methods[0]) && methods[1] === "local"
+    // A server group first, the local accounts behind it, and never "none" (which lets anyone in).
+    return m?.rsa && m.aaa?.newModel && ["radius","tacacs+"].includes(methods?.[0]) && methods.includes("local") && !methods.includes("none")
       ? "" : "Check the SSH keys and the login methods used by the remote lines.";
   },
   config(c, k) {
@@ -532,7 +541,8 @@ const TESTS = {
     let want = squash(k.line)
       .replace(/^spanning-tree bpdu-guard$/, "spanning-tree bpduguard enable")
       .replace(/^spanning-tree root-guard$/, "spanning-tree guard root")
-      .replace(/^service ntp /, "ntp master ");
+      .replace(/^service ntp(?= |$)/, "ntp master")
+      .replace(/^logging (?=\d+\.)/, "logging host ");
     // A layer 2 switch prints its gateway as `ip default-gateway`; every other device but a router prints it as a default route.
     if (models.isLayer2(nodeOf(c.spec, k.device))) want = want.replace(/^ip route 0\.0\.0\.0 0\.0\.0\.0(?= |$)/, "ip default-gateway");
     else if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
@@ -541,13 +551,15 @@ const TESTS = {
     const matches = (l, w) => {
       const same = (a, b) => a === b || !k.exact && a.startsWith(b + " ");
       if (same(l.text, w)) return true;
-      if (!w.startsWith("network ")) return false;
-      const actual = networkLine(l.text, l.section), wanted = networkLine(w, l.section);
-      if (l.section.startsWith("router ospf") && wanted.endsWith("/32") && !k.exact) {
-        const subnet = /^network ([\d.]+)\/(\d+)/.exec(actual);
-        if (subnet && networkOf(wanted.slice(8,-3), +subnet[2]) === subnet[1]) return true;
-      }
-      return same(actual, wanted) || l.section.startsWith("router ospf") && actual === wanted + " area 0";
+      const actual = networkLine(l.text, l.section), wanted = actual && networkLine(w, l.section);
+      if (!wanted) return false;
+      // With no area written, a whole-line check means area 0 (which used to be left out); otherwise any area will do.
+      const area = wanted.area ?? (k.exact ? 0 : null);
+      if (area !== null && area !== (actual.area ?? 0)) return false;
+      if (actual.net === wanted.net) return true;
+      // "This address must not be in OSPF" also catches a wider network that takes it in.
+      return !!k.absent && !k.exact && l.section.startsWith("router ospf") && wanted.bits === 32 && actual.bits !== undefined
+        && networkOf(wanted.address, actual.bits) === actual.address;
     };
     const has = block => block.some(l => credential
       ? l.line.trim() === expected || expected.startsWith("dot1x supplicant ") &&
@@ -703,7 +715,8 @@ function* start(spec, cut, layout, settleSeconds) {
     let again = false;
     for (const n of spec.nodes) {
       const dot1x = net.node(n.name).dot1x;
-      for (const p of dot1x ? [...dot1x.ports.values()] : []) if ([...p.sessions.values()].some(x => x.status !== "authorized")) { dot1x.clear(p.port); again = true; }
+      // Access given only because no server answered yet is asked about again too: the password may be wrong.
+      for (const p of dot1x ? [...dot1x.ports.values()] : []) if ([...p.sessions.values()].some(x => x.status !== "authorized" || x.via === "critical")) { dot1x.clear(p.port); again = true; }
     }
     if (again) yield* advance(net, net.time + DOT1X_SECONDS);
   }

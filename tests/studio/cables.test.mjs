@@ -50,3 +50,11 @@ test("a direct attach cable has an SFP plug", () => {
   const s = setCable(spec, 0, "dac");
   assert.equal(linkFacts(s, s.links[0], {up: true}).connector, "SFP");
 });
+
+test("a telephone or TV cable run claims no speed: the modem's plan sets it", async () => {
+  const {loadDefs, startSpec} = await import("../../tools/ccna-labs/lib.mjs");
+  const spec = startSpec((await loadDefs()).find(d => d.id === "net-26-internet-connections"));
+  const runs = spec.links.map(l => linkFacts(spec, l, {up: true})).filter(f => f && ["RJ-11", "F"].includes(f.connector));
+  assert.ok(runs.length >= 2);
+  for (const f of runs) assert.equal(f.speed, undefined);
+});

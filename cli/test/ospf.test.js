@@ -104,8 +104,8 @@ test("network ... area puts interfaces in another area; it renders and reaches t
   const b = engineBackend(spec()), s = createSession(b, "R1"); s.exec("enable");
   ok(run(s, ["configure terminal", "router ospf", "network 10.0.0.0/24 area 1", "network interface eth0 area 0.0.0.2", "network 10.9.0.0/24", "exit", "end"]));
   assert.deepEqual(b.spec().nodes[0].ospf.networks, [{network: "10.0.0.0/24", area: "0.0.0.1"}, {network: "eth0", area: "0.0.0.2"}, "10.9.0.0/24"]);
-  assert.match(s.exec("show running-config").output, / network 10\.0\.0\.0 0\.0\.0\.255 area 0\.0\.0\.1\n network interface eth0 area 0\.0\.0\.2\n network 10\.9\.0\.0 0\.0\.0\.255 area 0\n/);
-  assert.match(s.exec("show running-config").output, /area 0\.0\.0\.1/);
+  assert.match(s.exec("show running-config").output, / network 10\.0\.0\.0 0\.0\.0\.255 area 1\n network interface eth0 area 2\n network 10\.9\.0\.0 0\.0\.0\.255 area 0\n/);
+  assert.match(s.exec("show running-config").output, /network 10\.0\.0\.0 0\.0\.0\.255 area 1\n/);
 });
 
 test("redistribute connected/static with metric and metric-type: spec, running-config round trip, FRR rendering", () => {
