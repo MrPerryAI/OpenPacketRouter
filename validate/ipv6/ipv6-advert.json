@@ -1,6 +1,6 @@
 {
  "name": "IPv6 advertisements: link-local only, a second prefix, a switch with no ip routing",
- "about": "Router R has only a typed link-local address on the cable to A (a gateway and no prefix), and its connected prefix plus one from `ipv6 nd prefix` on the cable to B. Layer 3 switch S has `no ip routing` with `ipv6 unicast-routing`: it advertises to C, and forwards IPv6 but not IPv4 between its two VLANs.",
+ "about": "Router R has only a typed link-local address on the cable to A (a gateway and no prefix), and its connected prefix plus one from `ipv6 nd prefix` on the cable to B. Layer 3 switch S has `no ip routing` with `ipv6 unicast-routing`: it advertises to C, and forwards IPv6 but not IPv4 between its two VLANs. Every host has `dad`, so its routes are as old in Linux as here: Linux probes a gateway once its route is 60 s old.",
  "nodes": [
   {
    "name": "A",
@@ -73,7 +73,7 @@
   },
   {
    "name": "D",
-   "kind": "host",
+   "kind": "host", "dad": true,
    "ifaces": {
     "eth0": "10.0.1.10/24"
    },
@@ -85,7 +85,7 @@
   },
   {
    "name": "E",
-   "kind": "host",
+   "kind": "host", "dad": true,
    "ifaces": {
     "eth0": "10.0.2.10/24"
    },
