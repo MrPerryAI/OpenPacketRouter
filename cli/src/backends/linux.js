@@ -78,6 +78,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (ifc?.["openpacketrouter:routed"] && M.addressesOf6(ifc).length) {
         for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
         for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+        pushShaper(out, p, ifc);
         out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
         continue;
       }
@@ -100,12 +101,6 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
         }
       }
       pushShaper(out, p, ifc);
-      if (ifc?.["openpacketrouter:routed"] && M.addressesOf6(ifc).length) {
-        for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
-        for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
-        out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
-        continue;
-      }
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
     }
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
@@ -127,7 +122,8 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     out.push(...M.staticList(model).map(staticRoute));
     renderLldp(out,M.services(model),ifs);
-    if (v6) out.push("sysctl -w net.ipv6.conf.all.forwarding=1");
+    const routes6 = svis.length || ports.some(p => ifs[p]?.["openpacketrouter:routed"]);
+    if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + (M.services(model).ipRouting === false ? 0 : 1));
     renderAdvertisements(out, model);
     return out;
   }
