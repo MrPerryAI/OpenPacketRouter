@@ -7,7 +7,7 @@ For every device of every example lab that has addresses or static routes, this 
 
     node cli/bin/opr-cli.mjs SPEC DEVICE --render openwrt
 
-feeds it to `uci batch` inside the official OpenWrt rootfs container (an empty /etc/config/network), then reads
+feeds it to `uci batch` inside the official OpenWrt rootfs container (an empty /etc/config/network and dhcp), then reads
 the result back with `uci show network` and compares it with the spec: every interface address and mask, and
 every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade, static redirect and source rule, and the DHCP pools on local subnets as exactly the ranges left to hand out (interface, start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
 exactly the engine's configuration. It does not boot netifd (no kernel configuration is applied here).
@@ -32,7 +32,8 @@ def render(spec, dev):
     return r.stdout
 
 def apply(cmds):
-    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/dhcp /etc/config/firewall; uci batch || exit 3; uci show network; uci show dhcp; uci show firewall"
+    # the image has no network file, but its dhcp file holds sample pools for `lan` and `wan`: start without them, so every pool found comes from the export
+    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/firewall; : > /etc/config/dhcp; uci batch || exit 3; uci show network; uci show dhcp; uci show firewall"
     name = f"opr-openwrt-{os.getpid()}"
     try: r = sh(["docker", "run", "--rm", "-i", "--name", name, IMAGE, "sh", "-c", script], stdin=cmds)
     except TimeoutError:         # stopping the client leaves the container running
