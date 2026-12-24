@@ -19,7 +19,7 @@ function LossControl({S}) {
   </details>;
 }
 
-const PROTOS = [["ping", "Ping (ICMP echo)"], ["udp", "UDP datagram"], ["tcp", "TCP connection"], ["http", "HTTP GET (over TCP)"]];
+const PROTOS = [["ping", "Ping (ICMP echo)"], ["udp", "UDP datagram"], ["tcp", "TCP connection"], ["http", "HTTP GET (over TCP)"], ["https", "HTTPS GET (over TCP)"]];
 
 function useTestEndpoints(S, ipv6) {
   const [src, setSrc] = useState(""), [dstKey, setDst] = useState("");
@@ -66,13 +66,13 @@ function PduControl({S}) {
   const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, proto === "ping");
   const off = dst ? "" : proto === "ping" ? "Give another device an IP address to send a ping." :
     "Give another device an IPv4 address to use this protocol.";
-  const needsPort = proto !== "ping", pick = p => { setProto(p); setPort(p === "http" ? "80" : p === "udp" ? "53" : "80"); };
+  const needsPort = proto !== "ping", pick = p => { setProto(p); setPort(p === "https" ? "443" : p === "udp" ? "53" : "80"); };
   return <details id="pduBox" className="lossbox authoring"><summary>Send a packet</summary>
     <label>From <select id="pduSrc" value={from ? from.name : ""} disabled={!from} onChange={e => setSrc(e.target.value)}>{nodes.map(n => <option key={n.name}>{n.name}</option>)}</select></label>
     <label>To <select id="pduDst" value={dst ? dst.key : ""} disabled={!!off} onChange={e => setDst(e.target.value)}>{targets.map(t => <option key={t.key} value={t.key}>{t.dev} ({t.ip})</option>)}</select></label>
     <label>Protocol <select id="pduProto" value={proto} onChange={e => pick(e.target.value)}>{PROTOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
     {needsPort && <label>Port <input id="pduPort" type="number" min="1" max="65535" value={port} disabled={!!off} onChange={e => setPort(e.target.value)} /></label>}
-    {proto === "http" && <label>Path <input id="pduPath" value={path} disabled={!!off} onChange={e => setPath(e.target.value)} /></label>}
+    {proto.startsWith("http") && <label>Path <input id="pduPath" value={path} disabled={!!off} onChange={e => setPath(e.target.value)} /></label>}
     <button id="pduAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addPdu({src: from.name, dst: dst.ip, destination: dst.dev, proto, port, path})}>Send</button>
     {off && <p className="why-off" id="pduWhy" role="note">{off}</p>}
   </details>;

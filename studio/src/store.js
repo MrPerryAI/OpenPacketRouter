@@ -1328,6 +1328,17 @@ export function runCli(name, line) {
   } finally { cli.close(); }
 }
 
+/** A computer's files by name: text, or for a fetched file that is not text, its bytes or size. */
+export const pcFilesOf = name => { try { return live.outside(() => backend.readPcFiles(name)); } catch { return {}; } };
+/** Both return why it could not be done, or "". */
+function changePcFiles(change) {
+  try { live.outside(change); } catch (e) { return e.message; }
+  rerun(); autosave();
+  return "";
+}
+export const savePcFile = (name, file, text) => changePcFiles(() => backend.writePcFile(name, file, text));
+export const deletePcFile = (name, file) => changePcFiles(() => backend.movePcFile(name, file));
+
 /** What a device serves, read from the CLI's own model (the same one `show running-config` prints). Pool names are the CLI's: the first pool serves the device's own LAN. */
 export function servicesOf(name) {
   const m = backend.getConfig(name), s = M.services(m) || {};
@@ -1336,7 +1347,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, records: [...((s.dns && s.dns.records) || [])], tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
+    http: {...(s.http || {})}, certificate: s.certificate, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
 }
 
 function disposeConsole(c) {
@@ -1516,7 +1527,7 @@ export function addPdu({src, dst, destination, proto, port, path}) {
   const p = Number(port);
   if (proto !== "ping" && !(Number.isInteger(p) && p >= 1 && p <= 65535)) { showErrors(["Port is a whole number from 1 to 65535."]); return false; }
   const action = proto === "ping" ? {do: "ping", src, dst} : proto === "udp" ? {do: "udp", src, dst, port: p}
-    : proto === "tcp" ? {do: "tcp", src, dst, port: p} : {do: "tcp", src, dst, port: p, http: path && path.startsWith("/") ? path : "/"};
+    : proto === "tcp" ? {do: "tcp", src, dst, port: p} : {do: "tcp", src, dst, port: p, http: path && path.startsWith("/") ? path : "/", ...(proto === "https" ? {tls: true} : {})};
   if (proto !== "ping") return appendAction(action);
   const readyAt = live.testReadyAt(src, destination);
   return appendAction(action, {destination, readyAt});

@@ -9,6 +9,7 @@ import {decodeTftp} from "../../engine/src/tftp.js";
 import {describeMqtt, MQTT_PORT} from "../../engine/src/mqtt.js";
 import {describeModbus, MODBUS_PORT} from "../../engine/src/modbus.js";
 import {oidName} from "../../engine/src/snmp.js";
+import {isTls, tlsRecords, tlsSummary} from "../../engine/src/tls.js";
 import {dscpName, dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
 import {kindName} from "./constants.js";
 
@@ -172,6 +173,14 @@ export function decodeStep(st, spec) {
           "Body": `${t.bodyBytes} bytes, encrypted with the shared key`})});
       } else if (d.sccp) out.push({layer: 7, id: "l7", title: "Application · Call control", rows: rowsOf({"Message": d.sccp.type, ...d.sccp, type: undefined})});
       else if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
+      else if (st.kind === "tls" || isTls(d)) {
+        const records = tlsRecords(d), messages = records.flatMap(x => x.messages ?? []);
+        const name = messages.find(m => m.serverName)?.serverName, cert = messages.find(m => m.certificate)?.certificate;
+        const sealed = !records.length || records.some(x => x.type === "Application Data" || x.messages?.some(m => m.message === "Finished"));
+        out.push({layer: 7, id: "l7", title: "Application · TLS (HTTPS)", rows: rowsOf({"Messages": records.length ? tlsSummary(d) : "More of an encrypted record",
+          "Server name asked for": name, "Name on the certificate": cert, "Data bytes": ip.tcp.len}),
+          ...(sealed ? {text: "Encrypted: the request and the page cannot be read from this frame."} : {})});
+      }
       else if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
       else if (Array.isArray(d)) out.push({layer: 7, id: "l7", ...bytesCard(d, ip.tcp),

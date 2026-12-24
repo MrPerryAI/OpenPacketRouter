@@ -108,19 +108,30 @@ function Dns({sv, run}) {
     {rows.length > 0 && !sv.dnsOn && <Why>These names are saved, but the DNS server is off, so nothing answers queries yet.</Why>}</>;
 }
 
-function Http({sv, run}) {
-  const [msg, setMsg] = useState(""), [edit, setEdit] = useState(null), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http");
+function Https({sv, run, name}) {
+  const ports = Object.entries(sv.tcp).filter(([, k]) => k === "https").map(([port]) => port);
+  return <>
+    <h4 className="dw-sub">HTTPS</h4>
+    <div className="dw-setting"><span>HTTPS: <strong>{ports.length ? `on, port ${ports.join(", ")}` : "off"}</strong></span>
+      <button onClick={() => ports.length ? run(...ports.map(p => `no service tcp-https ${p}`)) : run("service tcp-https 443")}>{ports.length ? "Turn off" : "Turn on"}</button></div>
+    <Field label="Name on the certificate" value={sv.certificate || ""} placeholder={name} action="Save name"
+      apply={v => !v ? run("no https certificate") : run(`https certificate ${v}`)}/></>;
+}
+
+function Http({sv, run, name}) {
+  const [msg, setMsg] = useState(""), [edit, setEdit] = useState(null), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http" && k !== "https");
   const pages = Object.entries(sv.http);
   return <>
-    <p className="dw-note">An HTTP listener answers web requests on a TCP port. Pages are only served while there is a listener.</p>
+    <p className="dw-note">An HTTP listener answers web requests on a TCP port. HTTPS serves the same pages, encrypted. Pages are only served while one of them is on.</p>
     <p>Listening on: {listeners.length ? listeners.map(p => <span key={p}><code>{p}</code> <button onClick={() => run(`no service tcp-http ${p}`)}>Stop</button> </span>) : <strong>nothing</strong>}</p>
     {others.length > 0 && <p className="dw-note">Other TCP services: {others.map(([p, k]) => `${p} (${k})`).join(", ")}. Set these in the CLI.</p>}
     <form className="dw-form row" aria-label="HTTP listener" onSubmit={e => { e.preventDefault(); const p = e.currentTarget.elements.port.value.trim(); setMsg("");
       if (!(/^\d+$/.test(p) && +p >= 1 && +p <= 65535)) return setMsg("Port is a whole number from 1 to 65535.");
       run(`service tcp-http ${+p}`); }}><label>Listen on port<input name="port" size="7" defaultValue="80"/></label><button>Start listener</button><Why>{msg}</Why></form>
+    <Https sv={sv} run={run} name={name}/>
     <h4 className="dw-sub">Pages</h4>
     {pages.length ? <table className="dw-table"><thead><tr><th>Path</th><th>Text</th><th/></tr></thead><tbody>{pages.map(([path, body]) => <tr key={path}><td><code>{path}</code></td><td>{body.length > 60 ? body.slice(0, 60) + "..." : body}</td><td><button onClick={() => setEdit({path, text: body})}>Edit</button> <button onClick={() => run(`no http page ${path}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No pages yet.</p>}
-    {pages.length > 0 && !listeners.length && <Why>These pages are saved, but there is no HTTP listener, so nothing serves them. Start one above.</Why>}
+    {pages.length > 0 && !listeners.length && !Object.values(sv.tcp).includes("https") && <Why>These pages are saved, but there is no HTTP listener and HTTPS is off, so nothing serves them.</Why>}
     <form key={edit ? edit.path : "new"} className="dw-form" aria-label="HTTP page" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, path = f.path.value.trim(), text = f.text.value; setMsg("");
       if (!path.startsWith("/")) return setMsg("A path starts with /, like / or /about.");
       if (!text.trim()) return setMsg("Type the text the page shows.");
@@ -180,6 +191,17 @@ function Tftp({sv, run}) {
   </>;
 }
 
+const RIGHTS = [["read", "Read"], ["write", "Write"], ["delete", "Delete"], ["rename", "Rename"], ["list", "List"]];
+function Rights({user, config, run}) {
+  const have = config.rights?.[user] ?? RIGHTS.map(([key]) => key);
+  const set = (key, on) => {
+    const next = RIGHTS.map(([k]) => k).filter(k => k === key ? on : have.includes(k));
+    run(`ftp rights ${user} ${next.length === RIGHTS.length ? "all" : next.join(",") || "none"}`);
+  };
+  return <span className="ftp-rights" role="group" aria-label={`What ${user} may do`}>{RIGHTS.map(([key, label]) =>
+    <label key={key} className="dw-check"><input type="checkbox" checked={have.includes(key)} onChange={e => set(key, e.target.checked)}/> {label}</label>)}</span>;
+}
+
 function Accounts({service, config, run}) {
   const [message, setMessage] = useState("");
   const mail = service === "mail";
@@ -202,6 +224,7 @@ function Accounts({service, config, run}) {
       <h4>{mail ? "Mailboxes" : "Accounts"}</h4>
       <ul>{Object.keys(config.users).map(user => <li key={user}>{user}{" "}
         <button aria-label={`Remove ${user}`} onClick={() => run(`no ${service} user ${user}`)}>Remove</button>
+        {service === "ftp" && <Rights user={user} config={config} run={run}/>}
       </li>)}</ul>
       <form className="dw-form" onSubmit={add}>
         <label>{mail ? "Email address" : "Username"}<input name="user" required autoComplete="off"/></label>
@@ -312,7 +335,7 @@ export default function Services({n}) {
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" || n.kind === "switch" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
       {section === "DHCP" && <Dhcp n={n} sv={sv} run={run} setError={setError}/>}
       {section === "DNS" && <Dns sv={sv} run={run}/>}
-      {section === "HTTP" && <Http sv={sv} run={run}/>}
+      {section === "HTTP" && <Http sv={sv} run={run} name={n.hostname || n.name}/>}
       {section === "TFTP" && <Tftp sv={sv} run={run}/>}
       {section === "FTP" && <FtpServer sv={sv} run={run}/>}
       {section === "Mail" && <Accounts service="mail" config={sv.mail} run={run}/>}

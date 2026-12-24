@@ -1,4 +1,5 @@
 import {isPlainBox} from "../../engine/src/models.js";
+import {isTls, tlsSummary} from "../../engine/src/tls.js";
 import {describe} from "../../engine/src/network.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
@@ -68,6 +69,7 @@ export function frameKind(f) {
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
   if (p.proto === "tcp" && p.tcp.data?.bgp?.type) return "bgp";
   if (p.proto === "tcp" && (p.tcp.sport === 49 || p.tcp.dport === 49) && describeTacacs(p.tcp.data)) return "tacacs";
+  if (p.proto === "tcp" && isTls(p.tcp.data)) return "tls";   // HTTPS, by what the segment carries (engine/src/tls.js)
   if (p.proto === "tcp" && isHttpPayload(p.tcp.data)) return "http";   // by what the segment carries, not by port 80: a listener may sit on any port, and an echo service on 80 is not HTTP
   return p.proto;
 }
@@ -129,12 +131,14 @@ export function wireNotes(f, notes) {
   return ike?.encrypted ? notes.filter(n => !/\d+\.\d+\.\d+\.\d+\/\d+/.test(n.detail)) : notes;
 }
 
-/** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
+/** frameKind, plus: later data segments of a connection that has carried an HTTP or TLS message are the same (a long page spans segments). */
 export function httpAware(f, conns) {
   const k = frameKind(f);
   if (f.type !== "ipv4" || !f.ip || f.ip.proto !== "tcp") return k;
-  if (k === "http") { conns.add(connKey(f.ip)); return k; }
-  return f.ip.tcp.len > 0 && conns.has(connKey(f.ip)) ? "http" : k;
+  const key = connKey(f.ip);
+  if (k === "http" || k === "tls") { conns.delete(`${key}|${k === "tls" ? "http" : "tls"}`); conns.add(`${key}|${k}`); return k; }
+  if (!(f.ip.tcp.len > 0)) return k;
+  return conns.has(`${key}|tls`) ? "tls" : conns.has(`${key}|http`) ? "http" : k;
 }
 
 const ospf6Types = {
@@ -217,7 +221,8 @@ export function describeFrame(f) {
   if (frameKind(f) === "tftp") return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${describeTftp(p.udp.payload.tftp)}, TTL ${p.ttl}${tag}`;
   if (frameKind(f) === "tacacs") { const t = describeTacacs(p.tcp.data); return `IPv4 ${p.src} → ${p.dst} TACACS+ ${t.type} ${t.sequence} (body encrypted), TTL ${p.ttl}${tag}`; }
   const http = p.proto === "tcp" && typeof p.tcp.data === "string" && /^(GET |HTTP\/1\.)/.test(p.tcp.data) ? ` (${p.tcp.data.split("\r\n")[0]})` : "";
-  const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}${frameKind(f) === "bgp" ? " " + bgpSummary(p.tcp.data.bgp) : ""}`
+  const tls = p.proto === "tcp" && isTls(p.tcp.data) ? ` (TLS ${tlsSummary(p.tcp.data)})` : "";
+  const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}${tls}${frameKind(f) === "bgp" ? " " + bgpSummary(p.tcp.data.bgp) : ""}`
     : `UDP ${p.udp.sport}→${p.udp.dport}${frameKind(f) === "dhcp" ? " (DHCP)" : frameKind(f) === "dns" ? " (DNS)" : frameKind(f) === "ntp" ? " (NTP)" : frameKind(f) === "syslog" ? " (syslog)" : ""}`;
   return `IPv4 ${p.src} → ${p.dst} ${l4}, TTL ${p.ttl}${tag}`;
 }

@@ -8,7 +8,7 @@ export function FtpClient({n}) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setResult(runApplication(n.name, {do: "ftp", dst: form.get("server").trim(), user: form.get("user"),
-      password: form.get("password"), mode: form.get("mode"), operation, name: form.get("filename"), file: upload === "text" && operation === "put" ? form.get("contents") : undefined}));
+      password: form.get("password"), mode: form.get("mode"), operation, name: form.get("filename"), to: form.get("newname") ?? undefined, file: upload === "text" && operation === "put" ? form.get("contents") : undefined}));
   }
   return <>
     <h3>FTP</h3>
@@ -19,16 +19,18 @@ export function FtpClient({n}) {
       <label>Mode<select aria-label="Mode" name="mode" defaultValue="passive"><option value="passive">Passive</option><option value="active">Active</option></select></label>
       <label>Action<select aria-label="Action" value={operation} onChange={event => { choose(event.target.value); setResult(null); }}>
         <option value="ls">List files</option><option value="get">Get a file</option><option value="put">Put a file</option>
+        <option value="delete">Delete a file</option><option value="rename">Rename a file</option>
       </select></label>
       {operation !== "ls" && <label>File name<input name="filename" required spellCheck={false}/></label>}
+      {operation === "rename" && <label>New name<input name="newname" required spellCheck={false}/></label>}
       {operation === "put" && <label>Upload from<select value={upload} onChange={event => setUpload(event.target.value)}>
-        <option value="text">New text file</option><option value="saved">Downloaded file</option>
+        <option value="text">New text file</option><option value="saved">File on this computer</option>
       </select></label>}
       {operation === "put" && upload === "text" && <label>File text<textarea name="contents" rows="4"/></label>}
-      <button>{operation === "ls" ? "List files" : operation === "get" ? "Get file" : "Put file"}</button>
+      <button>{{ls: "List files", get: "Get file", put: "Put file", delete: "Delete file", rename: "Rename file"}[operation]}</button>
     </form>
     {result && (result.ok ? <div role="status">
-      {result.names ? (result.names.length ? <ul>{result.names.map(name => <li key={name}>{name}</li>)}</ul> : "No files") :
+      {operation === "delete" ? "Deleted." : operation === "rename" ? "Renamed." : result.names ? (result.names.length ? <ul>{result.names.map(name => <li key={name}>{name}</li>)}</ul> : "No files") :
         <><p>{operation === "get" ? "Received" : "Uploaded"} {result.bytes} bytes.</p>{typeof result.file === "string" && result.file && <pre>{result.file}</pre>}</>}
     </div> : <p role="alert">{result.error}</p>)}
   </>;
