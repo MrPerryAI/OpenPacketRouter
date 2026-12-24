@@ -285,8 +285,8 @@ export class Ospf {
     if (h.helloInterval !== i.hello || h.deadInterval !== i.dead) { this.log("ospf-drop", `hello from ${p.src}: timers ${h.helloInterval}/${h.deadInterval} ≠ ${i.hello}/${i.dead}`); return; }
     let n = i.nbrs.get(p.src);
     if (!n) {
-      n = {ip: p.src, rid: h.routerId, prio: h.priority, dr: h.dr, bdr: h.bdr, state: "Down", i, tInact: null, tRxmt: null, tDD: null,
-        reqList: new Map(), rxmt: new Map(), summary: [], iAmMaster: false, ddSeq: 0, lastDD: null, lastRecv: null};
+      n = {ip: p.src, rid: h.routerId, prio: h.priority, dr: h.dr, bdr: h.bdr, state: "Down", i, tInact: null, tRxmt: null, tDD: null, tReq: null,
+        reqList: new Map(), reqLast: null, rxmt: new Map(), summary: [], iAmMaster: false, ddSeq: 0, lastDD: null, lastRecv: null};
       if (i.authType === "md5") { n.authSequence = h.auth.sequence; if (h.auth.keyId === i.txKeyId) n.hasNewest = true; }
       i.nbrs.set(p.src, n);
     }
@@ -325,7 +325,7 @@ export class Ospf {
     if (was !== "Down" && this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, was, "Down", why); i.nbrs.delete(n.ip);
     if (notify) { if (i.type === "broadcast") i.changed = true; this._lsas(); }
   }
-  _resetAdj(n) { n.reqList.clear(); n.rxmt.clear(); n.summary = []; n.tRxmt = this._off(n.tRxmt); n.tDD = this._off(n.tDD); n.lastDD = null; n.lastRecv = null; }
+  _resetAdj(n) { n.reqList.clear(); n.rxmt.clear(); n.summary = []; n.tRxmt = this._off(n.tRxmt); n.tDD = this._off(n.tDD); n.tReq = this._off(n.tReq); n.reqLast = null; n.lastDD = null; n.lastRecv = null; }
   _needAdj(i, n) { return i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" || n.ip === i.dr || n.ip === i.bdr; }
   _adjOk(i, n) {
     if (n.state === "2-Way") { if (this._needAdj(i, n)) this._exStart(i, n); }
@@ -431,25 +431,53 @@ export class Ospf {
       const k = key(i.area, h.type, h.id, h.adv), mine = this.lsdb.get(k);
       if (!mine || this._cmp(h, this._hdr(mine)) > 0) n.reqList.set(k, h);
     }
+    let done;
     if (n.iAmMaster) {
-      if (!n.lastDD.flags.m && !f.m) return this._exchangeDone(i, n);
-      n.ddSeq++; this._nextDD(i, n, true);
+      done = !n.lastDD.flags.m && !f.m;
+      if (!done) { n.ddSeq++; this._nextDD(i, n, true); }
     } else {
       n.ddSeq = d.seq; this._nextDD(i, n, false);
-      if (!f.m && !n.lastDD.flags.m) this._exchangeDone(i, n);
+      done = !f.m && !n.lastDD.flags.m;
     }
+    if (!n.tReq) this._sendLsr(i, n);   // requests run alongside the exchange (10.9)
+    if (done) this._exchangeDone(i, n);
   }
   _exchangeDone(i, n) {
     n.tDD = this._off(n.tDD);
     if (n.reqList.size === 0) { this.log("ospf-nbr", `${n.rid}: databases are in sync`); return this._setState(n, "Full"); }
-    this._setState(n, "Loading"); this._sendLsr(i, n);
+    this._setState(n, "Loading");
   }
+  /**
+   * One request packet is outstanding at a time, holding as many of the wanted headers as the MTU allows. The next leaves when the
+   * last one in it arrives while Loading; otherwise on the retransmit timer, which starts with the first request. As ospfd does.
+   */
   _sendLsr(i, n) {
-    if (n.state !== "Loading") return;
-    const reqs = [...n.reqList.values()].map(h => ({type: h.type, id: h.id, adv: h.adv}));
-    const max = Math.max(1, Math.floor(this._room(i) / 12));   // each request is 12 bytes: fill each packet to the MTU, as ospfd does
-    for (let k = 0; k < reqs.length; k += max) { const part = reqs.slice(k, k + max); this._send(i, this._to(i, n), {type: "lsr", requests: part}, 24 + 12 * part.length); }
-    n.tDD = this._off(n.tDD); n.tDD = this._after(i.rxmt, () => this._sendLsr(i, n));
+    const max = Math.max(1, Math.floor(this._room(i) / 12));   // each request is 12 bytes
+    const part = [];
+    for (const [k, h] of n.reqList) { part.push({type: h.type, id: h.id, adv: h.adv}); n.reqLast = k; if (part.length === max) break; }
+    if (!part.length) return;
+    this._send(i, this._to(i, n), {type: "lsr", requests: part}, 24 + 12 * part.length);
+    if (!n.tReq) this._armLsr(i, n);
+  }
+  _armLsr(i, n) {
+    n.tReq = this._after(i.rxmt, () => {
+      n.tReq = null;
+      if (n.state !== "Exchange" && n.state !== "Loading") return;
+      this._sendLsr(i, n);
+      if (!n.tReq) this._armLsr(i, n);
+    });
+  }
+  /** A wanted LSA has arrived, from this neighbor or another. What that means while Loading is looked at once the packet is dealt with. */
+  _unrequest(n, k) {
+    n.reqList.delete(k);
+    if (n.reqLast === k) n.reqLast = null;
+    if (n.state === "Loading") this._after(0, () => this._checkLoading(n));
+  }
+  _checkLoading(n) {
+    if (n.state !== "Loading" || n.i.nbrs.get(n.ip) !== n) return;
+    if (!n.reqList.size) {
+      n.tReq = this._off(n.tReq); this.log("ospf-nbr", `${n.rid}: everything requested has arrived`); this._setState(n, "Full");
+    } else if (n.reqLast === null) { n.tReq = this._off(n.tReq); this._sendLsr(n.i, n); }
   }
   _onLsr(i, n, r) {
     if (ST[n.state] < ST.Exchange) return;
@@ -489,7 +517,7 @@ export class Ospf {
       if (c > 0) {
         if (mine && !mine.self && this.net.time - mine.t0 < MIN_LS_ARRIVAL) continue;    // MinLSArrival: too soon after the last copy, flushed or not (13, 5a)
         for (const x of this.ifs.values()) for (const m of x.nbrs.values()) m.rxmt.delete(k);       // the old instance needs no more retransmitting
-        const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) n.reqList.delete(k);
+        const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) this._unrequest(n, k);
         const self = this._isSelf(rl);
         const inst = this._install({...rl, area: i.area}, false);
         const back = this._flood(inst, n);
@@ -499,14 +527,13 @@ export class Ospf {
       } else if (c === 0) {
         if (n.rxmt.has(k)) { n.rxmt.delete(k); if (i.state === "Backup" && n.ip === i.dr) this._delayAck(i, rl); }
         else this._ack(i, n, rl);
-        const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) n.reqList.delete(k);
+        const req = n.reqList.get(k); if (req && this._cmp(rl, req) >= 0) this._unrequest(n, k);
       } else {
         const req = n.reqList.get(k);
         if (req) { this._seqMismatch(i, n, "bad LS request (older LSA than asked for)"); return; }
         if (!(mine.maxAge && mine.seq === 0xffffffff)) this._sendLsu(i, this._to(i, n), [mine]);
       }
     }
-    if (n.state === "Loading" && n.reqList.size === 0) { n.tDD = this._off(n.tDD); this.log("ospf-nbr", `${n.rid}: everything requested has arrived`); this._setState(n, "Full"); }
     this._gcMaxAge();
   }
   /** Flood lsa out of the interfaces (13.3). Returns true when it went back out the interface it arrived on. */
@@ -519,7 +546,7 @@ export class Ospf {
         if (ST[n.state] < ST.Exchange) continue;
         if (n.state === "Exchange" || n.state === "Loading") {
           const req = n.reqList.get(k);
-          if (req) { const c = this._cmp(lsa, req); if (c < 0) continue; n.reqList.delete(k); if (c === 0) continue; }
+          if (req) { const c = this._cmp(lsa, req); if (c < 0) continue; this._unrequest(n, k); if (c === 0) continue; }
         }
         if (from && n === from) continue;
         n.rxmt.set(k, lsa); added = true;
