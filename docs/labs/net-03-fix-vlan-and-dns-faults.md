@@ -2,7 +2,7 @@
 
 **Course:** NET, Computer Networking task list. **Topic:** Troubleshooting. **Time:** about 40 minutes.
 
-Trace a connectivity fault through access ports, a trunk and the name server, and fix each fault with evidence from show commands.
+Find out why the print shop cannot connect. Use show commands to check each suspected fault before you fix it.
 
 Task list:
 

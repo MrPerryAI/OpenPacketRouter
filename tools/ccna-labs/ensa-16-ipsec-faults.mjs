@@ -1,7 +1,7 @@
 import {ping} from "./lib.mjs";
 
 const VPN = "Both routers are set up for one matching VPN on their links to the provider";
-const VPN_HINT = "Read the state of the negotiation on both routers and compare their settings line by line.";
+const VPN_HINT = "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.";
 
 export default {
   id: "ensa-16-ipsec-faults",
@@ -155,8 +155,8 @@ export default {
     {type: "config", task: 1, text: VPN, device: "BRANCH", under: "interface g0/1", line: "crypto map VPN", hint: VPN_HINT},
     {type: "config", task: 1, text: VPN, device: "BRANCH", under: "interface g0/0", line: "crypto map", absent: true, hint: VPN_HINT},
     {type: "config", task: 1, text: VPN, device: "HQ", under: "interface g0/1", line: "crypto map VPN", hint: VPN_HINT},
-    {type: "config", task: 3, text: VPN, device: "BRANCH", under: "crypto isakmp policy 10", line: "group 14", hint: "Compare the Diffie-Hellman groups with the agreed group 14."},
-    {type: "config", task: 4, text: VPN, device: "BRANCH", line: "crypto isakmp key Office-Link-16 address 203.0.113.1", hint: "Check the shared key on both routers against Office-Link-16."},
+    {type: "config", task: 3, text: VPN, device: "BRANCH", under: "crypto isakmp policy 10", line: "group 14", hint: VPN_HINT},
+    {type: "config", task: 4, text: VPN, device: "BRANCH", line: "crypto isakmp key Office-Link-16 address 203.0.113.1", hint: VPN_HINT},
     {type: "config", task: 5, text: VPN, device: "BRANCH", line: "access-list 110 permit ip 10.16.2.0 0.0.0.255 10.16.11.0 0.0.0.255", absent: true, hint: VPN_HINT},
     {type: "ping", task: 2, text: "Both offices still reach the provider", from: "HPC", to: "203.0.113.2", hint: "The rest of each office's traffic must still be translated."},
     {type: "ping", task: 2, text: "Both offices still reach the provider", from: "BPC", to: "198.51.100.2", hint: "The rest of each office's traffic must still be translated."},

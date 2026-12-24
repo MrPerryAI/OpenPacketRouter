@@ -221,7 +221,7 @@
    "device": "BRANCH",
    "under": "interface g0/1",
    "line": "crypto map VPN",
-   "hint": "Read the state of the negotiation on both routers and compare their settings line by line.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {
@@ -232,7 +232,7 @@
    "under": "interface g0/0",
    "line": "crypto map",
    "absent": true,
-   "hint": "Read the state of the negotiation on both routers and compare their settings line by line.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {
@@ -242,7 +242,7 @@
    "device": "HQ",
    "under": "interface g0/1",
    "line": "crypto map VPN",
-   "hint": "Read the state of the negotiation on both routers and compare their settings line by line.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {
@@ -252,7 +252,7 @@
    "device": "BRANCH",
    "under": "crypto isakmp policy 10",
    "line": "group 14",
-   "hint": "Compare the Diffie-Hellman groups with the agreed group 14.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {
@@ -261,7 +261,7 @@
    "text": "Both routers are set up for one matching VPN on their links to the provider",
    "device": "BRANCH",
    "line": "crypto isakmp key Office-Link-16 address 203.0.113.1",
-   "hint": "Check the shared key on both routers against Office-Link-16.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {
@@ -271,7 +271,7 @@
    "device": "BRANCH",
    "line": "access-list 110 permit ip 10.16.2.0 0.0.0.255 10.16.11.0 0.0.0.255",
    "absent": true,
-   "hint": "Read the state of the negotiation on both routers and compare their settings line by line.",
+   "hint": "Compare show running-config on BRANCH and HQ. Use HQ as the reference. Compare the Diffie-Hellman number and the shared key character by character.",
    "quiet": true
   },
   {

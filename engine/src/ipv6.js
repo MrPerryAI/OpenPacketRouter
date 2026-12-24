@@ -300,7 +300,14 @@ export class Ip6 {
   // A frame already on the cable must survive the next command in a pasted configuration.
   // Keep its delivery separate from the protocol timers retired on device replacement.
   announce(iface, settings) {
-    this.node.net._forDevice(undefined, () => this.sendRa(iface, null, null, settings));
+    const source = this.linkLocal(iface);
+    const send = () => this.node.net._forDevice(undefined, () => this.sendRa(iface, null, null, settings));
+    if (this.usable(iface, source)) return send();
+    // Never withdraw a tentative address. A later edit can replace this IPv6 instance.
+    if (settings?.routerLifetime === 0 || this.dadState.get(`${iface}|${source}`) !== "tentative") return;
+    this.node.net._after(DAD_WAIT, () => {
+      if (this.node.v6 === this && this.node.ifaces[iface] && this.linkLocal(iface) === source && this.usable(iface, source)) send();
+    });
   }
   /** A router advertisement for the interface's prefix: to `dst` (the asker's link-local address and MAC) or to all nodes. */
   sendRa(iface, dst = null, dstMac = null, r = this.ra[iface]) {
