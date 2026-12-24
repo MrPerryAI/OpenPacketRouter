@@ -1677,9 +1677,15 @@ Object.assign(api, {openInspector, closeInspector});
 /** A home router is three devices in one case: its switch is for all of them. */
 const caseOf = name => isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [name];
 const managed = name => ["router", "switch"].includes(node(name)?.kind) && !isHomeRouter(state.spec, name);
-const beforeLoss = () => ({spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut});
+const beforeLoss = () => ({historySeq: state.past.at(-1)?.seq, spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut});
 /** Offer the toolbar's Undo after settings that were never written have been dropped. */
-const offerUndo = (before, device, message, button) => set({undoDelete: {...before, seq: ++changeSeq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
+function offerUndo({historySeq, ...before}, device, message, button) {
+  // A paste can fold the restart into the preceding commands. Give the restart
+  // its own entry so travelling back leaves those commands undoable too.
+  const entry = {...before, seq: ++changeSeq};
+  const past = state.past.at(-1)?.seq === historySeq ? [...state.past, entry].slice(-NOTE_HISTORY) : state.past;
+  set({past, future: [], undoDelete: {...entry, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
+}
 const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
 
 /** A small device that changed between cable and Wi-Fi changed its port, and may have lost its cable: the toolbar's Undo puts both back. */

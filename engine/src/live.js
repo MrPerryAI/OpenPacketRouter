@@ -115,6 +115,16 @@ function patchVirtual(device, plan, names, now) {
     if (kept?.parent) kept.native = device.nativeSubinterfaces.includes(name);
   }
   patchVirtual6(device, plan, names);
+  // A subinterface can gain or lose an advertised prefix without restarting IPv6.
+  if (device.v6) for (const name of names) {
+    const next = plan.v6?.ra[name];
+    if (same(device.v6.ra[name], next)) continue;
+    if (!next) delete device.v6.ra[name];
+    else {
+      device.v6.ra[name] = next;
+      if (started) device.v6.scheduleRa(name);
+    }
+  }
   if (!started) return;
   for (const name of [...fresh, ...readdressed]) {
     const i = device.ifaces[name];
@@ -313,28 +323,27 @@ function patchL3Ifaces(device, target) {
   }
 }
 
-function withdrawAdvertisements(before, after) {
-  for (const [port, r] of Object.entries(before?.ra || {})) {
-    if (!after?.ra[port]) before.announce(port, {...r, routerLifetime: 0});
-  }
-}
-
-function announceChanges(before, after) {
-  for (const [port, r] of Object.entries(after?.ra || {})) {
-    if (!same(before?.ra[port], r)) after.announce(port);
+// Send withdrawals while the old interface, MAC and link-local address are still usable.
+// Wait for carrier and the final interface table before announcing the replacement.
+function prepareAdvertisements(device, target, was, now, pending) {
+  const before = (device.l3 || device).v6, after = (target.l3 || target).v6;
+  const down = (n, port) => n.shutdown?.includes(port) || n.blocked?.includes(port);
+  for (const port of new Set([...Object.keys(before?.ra || {}), ...Object.keys(after?.ra || {})])) {
+    const old = !down(was, port) && before?.ra[port], next = !down(now, port) && after?.ra[port];
+    const moved = before?.configuredLinkLocal[port] !== after?.configuredLinkLocal[port];
+    if (old && (!next || moved)) before.announce(port, {...old, routerLifetime: 0});
+    if (next && (moved || !same(old, next))) pending.push([now.name, port]);
   }
 }
 
 function patchL3v6(device, target) {
   const ip = device.l3;
-  const before = ip.v6;
   ip.v6 = target.v6;
-  if (device.net.started) withdrawAdvertisements(before, ip.v6);
   if (!ip.v6) return;
   ip.v6.node = ip;
   if (ip.v6.acl) ip.v6.acl.node = ip;
   for (const name of ip.v6.ifaceNames()) if (!ip.ifaces[name]) { device.addL3Iface(name, null); if (!/^vlan\d+$/.test(name)) moveBridgePorts(device, [name]); }
-  if (device.net.started) { ip.v6.start(); announceChanges(before, ip.v6); }
+  if (device.net.started) ip.v6.start();
 }
 
 /** Ports that became routed ports leave the bridge; ones that stopped being routed join it as ports that have just come up. */
@@ -573,7 +582,13 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     net.spec = {...before, nodes: before.nodes.map(n => dying.has(n.name) ? {...n, powerOff: true} : n)};
     net.syncAdmin(cut, true);
   }
-  const plan = settings.size ? Network.fromSpec(spec) : null;
+  const plan = settings.size || changed.size ? Network.fromSpec(spec) : null;
+  const pendingRa = [];
+  if (net.started) before.nodes.forEach((was, i) => {
+    if (dead.has(was.name) || !(light.has(was.name) || changed.has(was.name))) return;
+    const device = net.node(was.name), now = spec.nodes[i];
+    prepareAdvertisements(device, plan?.node(now.name) || device, was, now, pendingRa);
+  });
   const swapped = [], patched = [], subs = [];   // subs: subinterfaces and loopbacks whose own shutdown changed
   const readdressed = new Set();   // devices whose interfaces changed by configuration
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
@@ -618,6 +633,10 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
+  for (const [name, port] of pendingRa) {
+    const device = net.node(name);
+    (device.l3 || device).v6?.announce(port);
+  }
   // OSPFv3 that waits for a router ID takes it as soon as an interface that is up has an IPv4 address, cable or not
   if (net.started) for (const device of net.nodes.values()) { const ip = device.l3 || device; if (ip.ospf6?.waiting) net._forDevice(device, () => ip.ospf6.start()); }
   // a dialer has no cable: PPPoE hears of its shutdown here
@@ -684,7 +703,6 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   if (fresh) Object.assign(next, {off: true, unpowered: true});
   else carry(old, next, net.spec.nodes[index]);
 
-  if (!fresh && net.started) withdrawAdvertisements(old.l3?.v6 || old.v6, next.l3?.v6 || next.v6);
   releaseRootGuards(old.stp);
   old.retired = true;
   if (old.l3) old.l3.retired = true;
@@ -712,7 +730,6 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
   if (!fresh) net._forDevice(next, () => { next.start(); next.cdp?.adopt(old.cdp); next.lldp?.adopt(old.lldp); });
-  if (!fresh && net.started) announceChanges(old.l3?.v6 || old.v6, next.l3?.v6 || next.v6);
   for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
   for (const link of cableChanged) net._setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
   if (!fresh) net.log(next.name, "reconfigured", "The device took a new configuration");

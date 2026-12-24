@@ -150,3 +150,50 @@ test("undoing a rename keeps what the device saved under its new name", () => {
   assert.ok(undoLast());
   assert.match(shows("R1")[1], /Room 5/);
 });
+
+for (const action of ["restart", "power off"]) {
+  test("Undo " + action + " keeps the preceding move", () => {
+    load(start, [], "history");
+    store.openConsole("R1");
+    const send = line => store.runInConsole("R1", line);
+    ["enable", "configure terminal", "hostname Edge", "end"].forEach(send);
+    const original = getState().pos.PC1;
+    moveNode("PC1", {x: 180, y: 150});
+    const moved = getState().pos.PC1;
+    if (action === "restart") ["reload", "no", ""].forEach(send);
+    else { store.switchPower("R1"); store.answerPower("discard"); }
+    assert.equal(getState().undoDelete?.button, "Undo " + action);
+    assert.ok(undoLast());
+    assert.equal(getState().spec.nodes[0].hostname, "Edge");
+    assert.deepEqual(getState().pos.PC1, moved);
+    assert.ok(undoLast());
+    assert.deepEqual(getState().pos.PC1, original);
+    assert.equal(getState().spec.nodes[0].hostname, "Edge");
+  });
+}
+
+test("undo delete restores an unfinished DHCP pool", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "ip dhcp pool LAN", "default-router 10.0.0.1", "end"]);
+  assert.match(shows("R1")[0], /ip dhcp pool LAN\s+default-router 10\.0\.0\.1/);
+  deleteNode("R1");
+  assert.ok(undoLast());
+  assert.match(shows("R1")[0], /ip dhcp pool LAN\s+default-router 10\.0\.0\.1/);
+});
+
+for (const command of ["reload\nno\n\n", "power off\nno\n\n"]) {
+  test("a pasted " + command.trim().split("\n")[0] + " has its own undo step", () => {
+    load(start, [], "history");
+    moveNode("PC1", {x: 180, y: 150});
+    store.openConsole("R1");
+    const text = "enable\nconfigure terminal\nhostname Edge\nend\n" + command;
+    store.pasteCommands({clipboardData: {getData: () => text}, preventDefault() {}, currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, "R1");
+    assert.ok(getState().undoDelete);
+    assert.ok(undoLast());
+    assert.equal(getState().spec.nodes[0].hostname, "Edge");
+    assert.ok(undoLast());
+    assert.equal(getState().spec.nodes[0].hostname, undefined);
+    assert.deepEqual(getState().pos.PC1, {x: 180, y: 150});
+    assert.ok(undoLast());
+  });
+}

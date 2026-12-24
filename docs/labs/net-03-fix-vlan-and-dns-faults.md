@@ -1,4 +1,4 @@
-# Find a VLAN mismatch, a trunk fault and a wrong DNS server
+# Restore connectivity in the print shop
 
 **Course:** NET, Computer Networking task list. **Topic:** Troubleshooting. **Time:** about 40 minutes.
 
@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Find a VLAN mismatch, a trunk fault and a wrong DNS server** in the Lab list, or open `examples/net-03-fix-vlan-and-dns-faults/net-03-fix-vlan-and-dns-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Restore connectivity in the print shop** in the Lab list, or open `examples/net-03-fix-vlan-and-dns-faults/net-03-fix-vlan-and-dns-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 
@@ -51,10 +51,10 @@ node cli/bin/opr-cli.mjs examples/net-03-fix-vlan-and-dns-faults/spec.json DEVIC
 
 ## Tasks
 
-1. **Test from the counter PC.** From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Both fail. A VLAN is a separate broadcast domain, so the fault is in the switches, not in the addresses. The two PCs and the server share one subnet, so there is no router or gateway to check.
-2. **Check where each device sits.** On SW2 run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan.
+1. **Test from the counter PC.** From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Repeat the server test from DESIGN. Compare the addresses and masks with the plan. Which tests cross the link between switches?
+2. **Check where each device sits.** On both switches run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan.
 3. **Check the trunk.** On both switches run `show interfaces trunk`. A trunk carries only the VLANs on its allowed list. Compare the allowed list at each end with the VLAN the devices use.
-4. **Fix the switches.** Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER.
+4. **Restore local connectivity.** Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER.
 5. **Check names.** From COUNTER run `nslookup printer.shop.test`. If the server answers a ping but the lookup fails, compare `ipconfig /all` with the plan.
 
 ## Check your work

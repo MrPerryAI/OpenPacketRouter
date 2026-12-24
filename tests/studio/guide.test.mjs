@@ -35,3 +35,10 @@ test("developer sections and their subheadings stay out of the student guide", (
   assert.match(html, /<h3>Check your work<\/h3>/);
   assert.match(html, /data-device="A" data-cmd="show ip route"/);
 });
+
+test("fault-finding guides leave the diagnosis to the student", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const guide = id => readFile(new URL("../../docs/labs/" + id + ".md", import.meta.url), "utf8");
+  assert.doesNotMatch(await guide("ensa-16-ipsec-faults"), /Office-Link-|group 14|deny ip|set the key|access list fault/i);
+  assert.doesNotMatch(await guide("net-03-fix-vlan-and-dns-faults"), /SW2 Fa0\/2|on SW1.*allow|fault is in the switches|wrong DNS server/i);
+});
