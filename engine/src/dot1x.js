@@ -23,6 +23,9 @@ import {dhcpLinkChange} from "./dhcp.js";
 
 export const PAE_MAC = "01:80:c2:00:00:03";
 const TX_PERIOD = 30, RETRIES = 3, QUIET = 60, REAUTH = 3600;
+// While the switch's own ports are still starting, silence does not mean the server is gone: it is asked again once they are up.
+// START_RETRY: how often to look; START_GRACE: how long to wait for that at most.
+const START_RETRY = 5, START_GRACE = 60;
 /** The switch's own link protocols, which pass an unauthorized port. */
 const LINK_PROTOCOLS = new Set(["cdp", "lldp", "bpdu", "dtp", "lacpdu"]);
 
@@ -313,9 +316,18 @@ export class Dot1x {
     this.askServer(s, session, null);
   }
 
+  /** Is another port of this switch still on its way to forwarding, so that the server may be behind it? */
+  pathStarting(port) {
+    const stp = this.sw.stp;
+    const trees = !stp ? [] : stp.perVlan ? [...stp.inst.values()] : [stp];
+    return trees.some(t => [...t.ports.values()].some(p => p.name !== port &&
+      (p.state === "listening" || p.state === "learning" || p.state === "blocking" && p.role === "designated")));
+  }
+
   /** One round with the RADIUS server: the supplicant's EAP packet, or the MAB request. */
   askServer(s, session, eap) {
     session.noServer = false;
+    session.askedWhileStarting = this.pathStarting(s.port);
     const node = this.node, methods = node.management?.aaa?.dot1x?.default, gen = session.gen;
     const current = () => session.gen === gen && s.sessions.get(session.mac) === session;
     if (!methods) {
@@ -338,6 +350,7 @@ export class Dot1x {
     const got = result => {
       if (!current() || this.sw.dot1x !== this) return;
       if (!result) return this.serverDead(s, session);
+      delete session.startingUntil;
       const {reply} = result;
       if (reply.code === "challenge" && reply.eap) {
         session.server = result.server; session.state = reply.state ?? null;
@@ -410,10 +423,26 @@ export class Dot1x {
     session.gen++;
     this.sw.log("dot1x", `${s.port}: no RADIUS server answered for ${session.username ?? session.mac}`);
     if (session.status === "authorized" && session.via === "server") return this.later(s, session);   // a re-authentication: keep what was granted
+    if (c.criticalVlan !== undefined && session.status !== "authorized" && (session.askedWhileStarting || this.pathStarting(s.port)) &&
+      this.net.time < (session.startingUntil ??= this.net.time + START_GRACE)) {
+      session.status = "unauthorized";
+      session.noServer = true;
+      return this.askWhenStarted(s, session);
+    }
+    delete session.startingUntil;
     if (c.criticalVlan !== undefined && this.sw.vlanActive(c.criticalVlan)) return this.authorize(s, session, {vlan: c.criticalVlan, via: "critical"});
     session.status = "unauthorized";
     session.noServer = true;
     this.later(s, session);
+  }
+  /** Ask again once the ports are up (or the time allowed for that is over). */
+  askWhenStarted(s, session) {
+    const gen = session.gen;
+    this.net._after(START_RETRY, () => {
+      if (session.gen !== gen || s.sessions.get(session.mac) !== session) return;
+      if (this.pathStarting(s.port) && this.net.time < session.startingUntil) return this.askWhenStarted(s, session);
+      this.reauthenticate(s, session);
+    }, true);
   }
   /** The VLAN database changed: a port that was given a VLAN which is gone starts over, as the server's answer no longer works. */
   checkVlans() {

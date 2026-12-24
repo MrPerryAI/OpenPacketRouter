@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadDefs, freshBackend, prepare, applyConfig} from "../../tools/ccna-labs/lib.mjs";
 import {runPracticeChecks} from "../src/checks.js";
+import {spec as specMod} from "../src/engine-modules.js";
 
 const defs = await loadDefs();
 function setup(id, answer) {
@@ -282,4 +283,27 @@ test("net-16: a switch port written short in a check is the same port", () => {
   spec.checks = [{type: "switchPort", device: "PC1", socket: "fa0/1", text: "PC1"}, {type: "switchPort", device: "PC1", socket: "fa0/2", text: "PC1"}];
   b.recable?.();
   assert.deepEqual(runPracticeChecks({...b.exportSpec(), checks: spec.checks}).map(r => r.status), ["done", "no"]);
+});
+
+// The same as saving the project and opening it again: every port and the server start together.
+const reopened = (b, {cut = [], seconds = 200} = {}) => {
+  const net = specMod.loadSpec(b.exportSpec());
+  for (const end of cut) net.setLink(end, false);
+  net._start();
+  net.run(seconds);
+  return net.node("SW1").dot1x.sessions().find(s => s.interface === "FastEthernet0/1");
+};
+
+test("net-15 reopened: a wrong password is not let in by critical access while the server's port is still starting", () => {
+  for (const [commands, status, via] of [[{}, "authorized", "server"], [{LAPTOP: "dot1x supplicant username alice password Wrong15Pass"}, "unauthorized", null]]) {
+    const got = reopened(typed("net-15", commands).b);
+    assert.deepEqual([got.status, got.via], [status, via], JSON.stringify(commands));
+  }
+});
+
+test("net-15 reopened with the server unplugged: critical access is still given, within two minutes", () => {
+  for (const password of [{}, {LAPTOP: "dot1x supplicant username alice password Wrong15Pass"}]) {
+    const got = reopened(typed("net-15", password).b, {cut: ["SRV:GigabitEthernet0"], seconds: 120});
+    assert.deepEqual([got.status, got.via], ["authorized", "critical"]);
+  }
 });
