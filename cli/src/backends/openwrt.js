@@ -6,9 +6,31 @@ import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
 import {DIALER, PPPOE_CLIENT} from "../wan.js";
+import {dhcp} from "../engine-modules.js";
 
 const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
+
+const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
+
+/** The DHCP pools served on a local subnet: {pool, host (its interface), base (the subnet's address as a number), free (the ranges to hand out),
+ *  excluded (exclusions take addresses from it)}. A pool is bound to the interface whose subnet holds its range; the server only ever uses the first
+ *  pool of a subnet; a pool for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out,
+ *  and are cut out too: OpenWrt moves a range that starts on one up by one address and keeps its length, past the end. */
+function localPools(model, ports) {
+  const service = M.services(model), excluded = service.dhcpExcluded || [], out = [];
+  const addresses = ports.flatMap(p => M.addressesOf(M.iface(model, p, false) || {}).map(a => [a.ip, a.ip]));
+  for (const pool of Object.values(service["dhcp-server"]?.pools || {})) {
+    if (!pool.range) continue;
+    const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
+      const sh = 32 - a.prefixLength; return Math.floor(toNum(a.ip) / 2 ** sh) === Math.floor(toNum(pool.range[0]) / 2 ** sh); });
+    if (!host || out.some(x => x.host === host)) continue;
+    const a = M.addressesOf(M.iface(model, host, false))[0], base = Math.floor(toNum(a.ip) / 2 ** (32 - a.prefixLength)) * 2 ** (32 - a.prefixLength);
+    out.push({pool, host, base, free: dhcp.dhcpFreeRanges(pool.range, [...excluded, ...addresses]),
+      excluded: excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))});
+  }
+  return out;
+}
 
 export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
@@ -70,22 +92,18 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     if (bridged.length) out.push("set network.br0=device", "set network.br0.name='br0'", "set network.br0.type='bridge'", ...bridged.map(p => `add_list network.br0.ports='${p}'`));
     for (const [v, members] of carried) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
   }
-  // DHCP server pools (dnsmasq's UCI `dhcp` sections): a pool is bound to the interface whose subnet holds its range.
-  // `start` is the offset of the first address from the subnet's network address, `limit` how many addresses.
-  const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
-  const service = M.services(model);
-  const pools = service.dhcpExcluded?.length ? [] : Object.values(service["dhcp-server"]?.pools || {}).filter(p => p.range);
+  // DHCP server pools (dnsmasq's UCI `dhcp` sections). `start` is the offset of the first address from the subnet's network address, `limit` how
+  // many addresses. A section holds one unbroken range, so a pool with excluded addresses is one section per range left. dnsmasq's init script
+  // makes a dhcp-range of each and tags it with the interface name; the options go by that tag, and each section repeats them.
   let np = 0;
-  for (const pl of pools) {
-    const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
-      const sh = 32 - a.prefixLength; return Math.floor(toNum(a.ip) / 2 ** sh) === Math.floor(toNum(pl.range[0]) / 2 ** sh); });
-    if (!host) continue;                                   // a pool for a remote subnet (served through a relay) has no local interface
-    const a = M.addressesOf(M.iface(model, host, false))[0], base = Math.floor(toNum(a.ip) / 2 ** (32 - a.prefixLength)) * 2 ** (32 - a.prefixLength);
-    const n = `pool${np++}`;
-    out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(host)}'`, `set dhcp.${n}.start='${toNum(pl.range[0]) - base}'`,
-      `set dhcp.${n}.limit='${toNum(pl.range[1]) - toNum(pl.range[0]) + 1}'`, `set dhcp.${n}.leasetime='${pl.lease ?? 3600}s'`);
-    if (pl["default-router"]) out.push(`add_list dhcp.${n}.dhcp_option='3,${pl["default-router"]}'`);
-    if (pl["dns-server"]) out.push(`add_list dhcp.${n}.dhcp_option='6,${pl["dns-server"]}'`);
+  for (const {pool: pl, host, base, free} of localPools(model, ports)) {
+    for (const [first, last] of free) {
+      const n = `pool${np++}`;
+      out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(host)}'`, `set dhcp.${n}.start='${toNum(first) - base}'`,
+        `set dhcp.${n}.limit='${toNum(last) - toNum(first) + 1}'`, `set dhcp.${n}.leasetime='${pl.lease ?? 3600}s'`);
+      for (const [code, key] of [[3, "default-router"], [6, "dns-server"], [15, "domain"], [150, "option150"]])
+        if (pl[key]) out.push(`add_list dhcp.${n}.dhcp_option='${code},${pl[key]}'`);
+    }
   }
   // A router that sends advertisements: odhcpd's per-interface section in /etc/config/dhcp (ra server). `ignore` keeps odhcpd from also serving DHCPv4 there.
   // The advertised prefix is the interface's own IPv6 prefix; the spec's interval is the maximum, the minimum a third of it (at least 3 s).
@@ -172,7 +190,6 @@ const SKIPPED = [
   [/^ip nat inside source list \S+ pool\b/, "NAT to a pool of addresses", "render it with --render linux"],
   [/^ip nat inside source list \S+ interface\b/, "ACL-selected NAT overload", "render it with --render linux"],
   [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],
-  [/^ip dhcp excluded-address\b/, "DHCP pools with address exclusions", "render them with --render linux"],
   [/^(?:access-list|ip (?:access-list|access-group))\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
   [/^ipv6 nd (valid-lifetime|preferred-lifetime)\b/, "the advertised prefix's valid and preferred lifetimes", "UCI has the router lifetime and the advertisement interval; the advertised prefix is the interface's own IPv6 prefix"],
   [/^crypto\b/, "IPsec VPNs"],
@@ -200,6 +217,9 @@ const SKIPPED = [
 
 export function uciNotRendered(model, opts) {
   const found = new Map();
+  // exclusions that leave a pool no address at all: there is no range to export
+  if (localPools(model, opts?.ports ?? Object.keys(M.interfaces(model))).some(x => x.excluded && !x.free.length))
+    found.set("DHCP pools with address exclusions", "render them with --render linux");
   for (const raw of portLines(model, opts)) {
     const line = raw.trim();
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);

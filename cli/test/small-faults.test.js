@@ -30,7 +30,7 @@ test("OpenWrt export leaves a port with no forwarding VLAN out of the bridge", (
 });
 test("excluded pool warning",()=>{
   const {backend,ok}=open();
-  ok("conf t","ip dhcp excluded-address 192.0.2.1","ip dhcp pool P","network 192.0.2.0 255.255.255.0");
+  ok("conf t","int g0/0","ip address 192.0.2.1 255.255.255.0","no shutdown","exit","ip dhcp excluded-address 192.0.2.1 192.0.2.254","ip dhcp pool P","network 192.0.2.0 255.255.255.0");
   assert.match(JSON.stringify(uciNotRendered(backend.getConfig("R"),{kind:"router",ports:backend.ports("R")})),/exclusions/);
 });
 for(const cmd of ["show ipv6 ospf","show ipv6 ospf neighbor"]) test(cmd,()=>{
