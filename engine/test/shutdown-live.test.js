@@ -128,10 +128,10 @@ function raLab(port, extra = {}) {
     frames.push([packet.src, packet.icmp.routerLifetime]);
     return receive(iface, packet);
   };
-  const edit = changes => {
+  const edit = (changes, wait = true) => {
     Object.assign(spec.nodes[0], changes);
     assert.ok(applySpec(net, clone(spec)).ok);
-    net.run(net.time + 2);
+    if (wait) net.run(net.time + 2);
   };
   return {net, host, gateways, frames, edit};
 }
@@ -188,6 +188,27 @@ test("removing an explicit prefix and readdressing a routed port retain valid SL
   assert.deepEqual(prefixes(), ["3"]);
 });
 
+test("a subinterface coming up during a router swap announces once", () => {
+  const spec = {nodes: [
+    {name: "R", kind: "router", ipv6UnicastRouting: true, subifVlan: {"eth0.10": 10},
+      ifaces: {"eth0.10": "10.0.10.1/24"}, ifaces6: {"eth0.10": "2001:db8:a::1/64"}, linkLocal6: {"eth0.10": "fe80::1"}},
+    {name: "S", kind: "switch", vlans: {p1: {mode: "trunk"}, p2: {mode: "access", access: 10}}},
+    {name: "H", kind: "host", slaac: ["eth0"]}],
+    links: [["R:eth0", "S:p1"], ["S:p2", "H:eth0"]]};
+  spec.nodes[0].shutdown = ["eth0.10"];
+  const net = start(clone(spec)), host = net.node("H").v6;
+  const frames = [], receive = host.onRa.bind(host);
+  host.onRa = (iface, packet) => {
+    frames.push(packet.icmp.routerLifetime);
+    return receive(iface, packet);
+  };
+  spec.nodes[0].shutdown = [];
+  spec.nodes[0].ifaces.eth1 = "192.0.2.1/24";
+  assert.deepEqual(applySpec(net, clone(spec)).swapped, ["R"]);
+  net.run(net.time + 20);
+  assert.deepEqual(frames, [1800]);
+});
+
 test("parent shutdown withdraws the VLAN gateway and bringing it up announces once", () => {
   const spec = {nodes: [
     {name: "R", kind: "router", ipv6UnicastRouting: true, subifVlan: {"eth0.10": 10},
@@ -223,4 +244,29 @@ test("a changed gateway waits for duplicate address detection", () => {
   edit({linkLocal6: {vlan1: "fe80::2"}});
   assert.deepEqual(frames, [["fe80::1", 0], ["fe80::2", 1800]]);
   assert.ok(times[1] >= 1);
+});
+
+for (const port of ["vlan1", "eth0"]) {
+  test("DAD keeps a waiting announcement across replacement on " + port, () => {
+    const {edit, frames, gateways, net} = raLab(port, {dad: true});
+    const at = net.time;
+    edit({linkLocal6: {[port]: "fe80::2"}}, false);
+    if (port === "eth0") net.run(net.time + 0.5);
+    edit({ifaces6: {[port === "eth0" ? "eth1" : "vlan20"]: "2001:db8:20::1/64"}}, false);
+    net.run(at + 0.99);
+    assert.deepEqual(frames, [["fe80::1", 0]]);
+    net.run(at + 1.1);
+    assert.deepEqual(frames, [["fe80::1", 0], ["fe80::2", 1800]]);
+    net.run(at + 20);
+    assert.deepEqual(frames, [["fe80::1", 0], ["fe80::2", 1800]]);
+    assert.deepEqual(gateways(), ["fe80::2"]);
+  });
+}
+
+test("DAD keeps an unchanged gateway usable for immediate withdrawal", () => {
+  const {edit, frames, gateways} = raLab("vlan1", {dad: true});
+  edit({ifaces6: {vlan20: "2001:db8:20::1/64"}}, false);
+  edit({shutdown: ["vlan1"]});
+  assert.deepEqual(frames, [["fe80::1", 0]]);
+  assert.deepEqual(gateways(), []);
 });

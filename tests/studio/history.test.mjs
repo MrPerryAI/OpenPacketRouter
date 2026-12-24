@@ -197,3 +197,21 @@ for (const command of ["reload\nno\n\n", "power off\nno\n\n"]) {
     assert.ok(undoLast());
   });
 }
+
+test("Undo power off after power on leaves the hostname and move as separate steps", () => {
+  load(start, [], "history");
+  const original = getState().pos.PC1;
+  moveNode("PC1", {x: 180, y: 150});
+  type("R1", ["enable", "configure terminal", "hostname Edge", "end"]);
+  store.switchPower("R1");
+  store.answerPower("discard");
+  store.switchPower("R1");
+  assert.equal(getState().undoDelete.button, "Undo power off");
+  assert.ok(undoLast());
+  assert.equal(getState().spec.nodes[0].hostname, "Edge");
+  assert.ok(undoLast());
+  assert.equal(getState().spec.nodes[0].hostname, undefined);
+  assert.deepEqual(getState().pos.PC1, {x: 180, y: 150});
+  assert.ok(undoLast());
+  assert.deepEqual(getState().pos.PC1, original);
+});
