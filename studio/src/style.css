@@ -984,12 +984,15 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .tools { margin: 3px 0; }
   .tools button, .tools select { padding-block: 2px; }
   .bar :empty:is(span) { display:none; }
+  .bar #examples { max-width: 230px; }   /* the bar stays one row, also with a wide font: a second row comes off the map */
+  .bar button, .bar summary { padding-inline: 8px; }
+  .player { padding: 4px 0; gap: 4px 6px; }
+  .player button { padding-block: 3px; }
   #map { height: max(215px, var(--map-room, 100vh - 265px)); max-height: none; }
   body[data-mode="sim"] #map { height: 48vh; max-height: none; }
   body[data-mode="sim"] .map-wrap { position: sticky; top: 0; z-index: 3; background: var(--opr-body); }
 }
 @media screen and (min-width:701px) and (max-height:510px) {
-  .bar #examples { max-width: 230px; }
   .bar button, .bar select, .bar summary { padding-block: 2px; }
   .tools .toolhint { margin: 0; }
 }

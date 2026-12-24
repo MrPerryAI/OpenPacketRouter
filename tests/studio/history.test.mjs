@@ -139,3 +139,14 @@ test("a run of nudges is one step, and so is a pasted configuration", () => {
   assert.ok(undoLast());
   assert.equal(getState().spec.nodes[0].routes?.length ?? 0, 0);
 });
+
+test("undoing a rename keeps what the device saved under its new name", () => {
+  load(start, [], "history");
+  type("R1", ["enable", "configure terminal", "banner motd #Room 5#", "end"]);
+  const mac = macs("R1");
+  store.renameNode("R1", "EDGE");
+  assert.deepEqual(macs("EDGE"), mac);
+  type("EDGE", ["enable", "write memory"]);
+  assert.ok(undoLast());
+  assert.match(shows("R1")[1], /Room 5/);
+});

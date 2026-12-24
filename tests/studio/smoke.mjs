@@ -107,7 +107,6 @@ try {
   await page.evaluate(()=>{window.print=()=>{window.printed=!!document.querySelector("#printedMap")}});
   await page.click("#printMap");
   check(await page.evaluate(()=>window.printed && !document.querySelector("#printedMap")),"print prints the map and leaves the page as it was");
-  await page.locator("summary", {hasText: "Network and actions files"}).click();
   await page.locator('[data-annotate="note"]').press("Enter");
   await page.locator('[data-annotate="note"]').press("Enter");
   check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA" && studio.S.annotations.length===1),"a note from the keyboard, ready for typing");

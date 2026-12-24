@@ -114,7 +114,7 @@ export function attributor(net) {
       for (const pair of cause.sent) if (pair[0].from === node || (pair[0].to === node && event.startsWith("drop-"))) put(pair, entry);
       if (!cause.frame && STATE_EVENT.test(event) && !cause.sent.some(([step]) => step.from === node)) {
         const held = waiting.get(node) ?? [];
-        waiting.set(node, [...held, {cause, entry}].slice(-20));
+        waiting.set(node, [...held, {cause, entry}].slice(-500));
       }
       const pair = arrived(cause);
       if (pair && pair[0].to === node) put(pair, entry);

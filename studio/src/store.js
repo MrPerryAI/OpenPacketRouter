@@ -785,10 +785,13 @@ const SAVED = ["startupConfig", "configOld", "flash"];
 const shape = ({spec, pos, cut}) => [JSON.stringify([{...spec, nodes: spec.nodes.map(n => ({...n, ...Object.fromEntries(SAVED.map(k => [k, undefined]))}))}, [...cut]]), JSON.stringify(pos)];
 /** `spec` with what the devices of the present network have saved. */
 function keepSaved(spec) {
-  const now = new Map(state.spec.nodes.map(n => [n.name, n]));
+  const nodes = backend.exportSpec().nodes, addresses = n => Object.values(n.macs ?? {});
+  const byAddress = new Map(nodes.flatMap(n => addresses(n).map(mac => [mac, n]))), byName = new Map(nodes.map(n => [n.name, n]));
   return {...spec, nodes: spec.nodes.map(n => {
-    const kept = SAVED.filter(k => now.get(n.name)?.kind === n.kind && Object.hasOwn(now.get(n.name), k));
-    return kept.length ? {...n, ...Object.fromEntries(kept.map(k => [k, now.get(n.name)[k]]))} : n;
+    // the same hardware, also under another name
+    const now = addresses(n).map(mac => byAddress.get(mac)).find(Boolean) ?? byName.get(n.name);
+    const kept = SAVED.filter(k => now?.kind === n.kind && Object.hasOwn(now, k));
+    return kept.length ? {...n, ...Object.fromEntries(kept.map(k => [k, now[k]]))} : n;
   })};
 }
 let pasted = null, nudge = {at: 0};   // the paste that is running; the last device moved
