@@ -841,3 +841,90 @@ export async function runPracticeChecksSlowly(spec, opts) {
     if (Date.now() - last > 90) { await new Promise(resolve => setTimeout(resolve, 0)); last = Date.now(); }
   }
 }
+
+/** Draft practice checks from observed state. Use the same bounded start and
+ * final tests as Check my work, including its baseline for blocked traffic. */
+export function suggestChecks(source, options = {}) {
+  const spec = structuredClone({...source, checks: undefined});
+  if (!specMod.validateSpec(spec).ok) return [];
+  const boot = start(spec, new Set(options.cut), options.layout, options.settleSeconds ?? null);
+  let step;
+  do { step = boot.next(); } while (!step.done);
+  const {pings, others} = observedChecks(spec, step.value);
+  const run = checks => runPracticeChecks({...source, checks}, options);
+  if (pings.length) run(pings).forEach((r, i) => {
+    const k = pings[i];
+    if (r.status === "no") Object.assign(k, {reach: false, text: k.from + " cannot reach " + k.to});
+  });
+  let list = [...pings, ...others].slice(0, MAX_CHECKS);
+  // Removing a probe may remove traffic that helped a later probe succeed.
+  while (list.length) {
+    const results = run(list);
+    const passed = list.filter((_, i) => results[i].status === "done");
+    if (passed.length === list.length) break;
+    list = passed;
+  }
+  return list;
+}
+
+function observedChecks(spec, c) {
+  const ends = new Set(), owners = new Map(), subnets = new Map();
+  const pings = [], leases = [], services = [], peers = [], roles = [], channels = [], ports = [], routes = [];
+  for (const n of spec.nodes) {
+    const device = n.name, s = c.state(device);
+    for (const ip of c.addresses(device)) owners.set(ip, device);
+    if (["host", "server"].includes(n.kind)) {
+      ends.add(device);
+      const address = s.interfaces?.find(i => i.address)?.address ?? s.addresses6?.flatMap(a => a.addresses)[0]?.address;
+      if (address) {
+        const key = canonPrefix(address);
+        if (!subnets.has(key)) subnets.set(key, device);
+      }
+    }
+    if (s.interfaces?.some(i => i.dhcp && i.address) || s.addresses6?.some(a => a.addresses.some(x => x.dhcp6)))
+      leases.push({type: "address", device, dhcp: true, text: device + " gets an address from DHCP"});
+    for (const {group, state} of s.hsrp || [])
+      roles.push({type: "hsrp", device, group, state, text: device + " has the expected role in HSRP group " + group});
+    for (const channel of s.lacp || []) for (const {port, aggregated} of channel.members)
+      if (aggregated) channels.push({type: "port", device, port, state: "in a port-channel", text: device + " " + port + " carries traffic in a port channel"});
+    for (const r of [...s.routes || [], ...s.routes6 || []]) {
+      const protocol = ["ospf", "eigrp", "bgp", "rip"].find(p => r.protocol.startsWith(p));
+      if (protocol) routes.push({type: "route", device, protocol, prefix: r.prefix, text: device + " learns a route to " + r.prefix});
+    }
+  }
+  // A device target follows the address it gets when the student runs the check.
+  const hosts = [...subnets.values()];
+  for (let i = 0; i < hosts.length && pings.length < MAX_CHECKS; i++)
+    for (let j = i + 1; j < hosts.length && pings.length < MAX_CHECKS; j++) {
+      const from = hosts[i], to = hosts[j];
+      pings.push({type: "ping", from, to, text: from + " can reach " + to});
+    }
+  for (const n of spec.nodes) {
+    const device = n.name, s = c.state(device);
+    for (const protocol of ["ospf", "eigrp", "bgp"]) for (const row of s[protocol]?.neighbors || []) {
+      const neighbor = owners.get(row.ip ?? row.address);
+      if (neighbor) peers.push({type: "neighbor", device, protocol, neighbor, text: device + " and " + neighbor + " are " + protocolName[protocol] + " neighbors"});
+    }
+    if (!n.services) continue;
+    const from = [...ends].find(x => x !== device);
+    if (from) {
+      const url = c.addresses(device)[0];
+      if (!url) continue;
+      if (n.services.http || n.services.tcp?.[80] === "http")
+        services.push({type: "web", from, url, result: "the page loads", text: from + " can open the page on " + device});
+      for (const [name, address] of Object.entries(n.services.dns || {}).slice(0, 5))
+        services.push({type: "lookup", from, name, address, server: url, text: from + " can look up " + name});
+    }
+  }
+  for (const link of spec.links) for (const i of [0, 1]) {
+    const [device, port] = link[i].split(":");
+    if (nodeOf(spec, device)?.kind !== "switch") continue;
+    const {sw, name} = sameVlans(c, device, port);
+    const other = link[1 - i].split(":")[0];
+    if (operating(sw, name) === "trunk")
+      ports.push({type: "trunk", device, port, text: device + " " + port + " is a trunk"});
+    else if (ends.has(other))
+      ports.push({type: "access", device, port, vlan: sw.vlans ? sw.vcfg(name).pvid : 1, text: other + " is in the expected VLAN on " + device});
+  }
+  return {pings, others: [...leases, ...services, ...peers, ...roles, ...channels, ...ports, ...routes]};
+}

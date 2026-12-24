@@ -1,5 +1,5 @@
-import {runPracticeChecks} from "../../cli/src/checks.js";
+import {runPracticeChecks, suggestChecks} from "../../cli/src/checks.js";
 
-self.onmessage = ({data: {spec, options}}) => {
-  self.postMessage(runPracticeChecks(spec, options));
+self.onmessage = ({data: {spec, options, suggest}}) => {
+  self.postMessage(suggest ? suggestChecks(spec, options) : runPracticeChecks(spec, options));
 };

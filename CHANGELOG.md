@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Teachers can write instructions in Studio and choose practice checks suggested from a finished network.
+
 - IPv6 advertisements with `ipv6 unicast-routing`: a port with only a link-local address gives PCs their gateway, `ipv6 nd prefix` adds to the connected prefix instead of replacing it, and a layer 3 switch with `no ip routing` still forwards IPv6. `ipv6 nd suppress-ra` is accepted. Saved projects without `ipv6 unicast-routing` behave as before.
 - Desktop app: Save, Save As, New, Open and Open Recent in the File menu act at once; they waited ten seconds. Closing the app with unsaved changes works: Save saves and closes, Discard closes, and text not saved in a computer's text editor is asked about.
 - `ipv6 unicast-routing` alone now makes a router or layer 3 switch advertise its connected /64 prefixes, so PCs set to autoconfigure get an address. Older projects behave as before until the command is typed. In a finished copy of lab SRWE-21 saved before this version, type it once on R1 and R2 for **Check my work** to pass again.

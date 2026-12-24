@@ -5,6 +5,7 @@ import {useStore, set, setChecks, specJson, cliState} from "../store.js";
 import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, mergeRows, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
 import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../checkEdit.js";
 import {radioLayout} from "../wireless.js";
+import {renderInstructions} from "../guide.js";
 import {inlineCode} from "../inline-code.js";
 
 const STATE = {done: "Done", no: "Not yet", wait: "Settling", broken: "Cannot run"};
@@ -107,8 +108,58 @@ const starting = type => Object.fromEntries((CHECK_KINDS[type]?.fields ?? []).fi
 let nextId = 0;
 const draftOf = check => ({...draftFields(check), id: ++nextId});
 
+function Suggestions({S, room, append}) {
+  const worker = useRef(null);
+  const [busy, working] = useState(false), [offers, offer] = useState(null);
+  const [message, report] = useState("");
+  useEffect(() => () => worker.current?.terminate(), []);
+  const cancel = () => {
+    worker.current?.terminate();
+    worker.current = null;
+    working(false);
+    offer(null);
+    report("");
+  };
+  const suggest = () => {
+    working(true);
+    report("Trying checks on a copy of the network…");
+    const failed = () => { cancel(); report("Could not suggest checks for this network."); };
+    try {
+      const w = new Worker(new URL("../checks.worker.js", import.meta.url), {type: "module"});
+      worker.current = w;
+      w.onmessage = ({data}) => {
+        if (w !== worker.current) return;
+        cancel();
+        if (!data.length) return report("No checks found.");
+        offer(data.map(check => ({check, tick: data.length <= 20 && check.type === "ping"})));
+      };
+      w.onerror = w.onmessageerror = failed;
+      w.postMessage({suggest: true, spec: JSON.parse(specJson()), options: {cut: new Set(S.cut), layout: radioLayout(S.pos)}});
+    } catch { failed(); }
+  };
+  const selected = offers?.filter(o => o.tick) ?? [];
+  return <div className="suggestions">
+    {busy || offers ? <button type="button" onClick={cancel}>Cancel suggestions</button>
+      : <button type="button" disabled={!room} onClick={suggest}>Suggest checks</button>}
+    <span role="status">{selected.length > room ? ` Choose up to ${room} more checks.` : message}</span>
+    {offers && <>
+      {offers.map(({check, tick}, i) => <label key={i}>
+        <input type="checkbox" checked={tick} onChange={() => offer(offers.map((o, j) => i === j ? {...o, tick: !tick} : o))} />
+        {check.text}
+      </label>)}
+      <button type="button" disabled={!selected.length || selected.length > room} onClick={() => {
+        append(selected.map(o => draftOf(o.check)));
+        cancel();
+      }}>Add selected</button>
+    </>}
+  </div>;
+}
+
 function Editor({S}) {
   const dialog = useRef(null), focus = useRef(null);
+  const initial = typeof S.spec.instructions === "string" ? S.spec.instructions : "";
+  const [instructions, write] = useState(initial);
+  const preview = useMemo(() => renderInstructions(instructions, S.spec.nodes), [instructions, S.spec.nodes]);
   const saved = Array.isArray(S.spec.checks) ? S.spec.checks.slice(0, MAX_CHECKS) : [];
   const [drafts, setDrafts] = useState(() => saved.map(draftOf));
   const [open, setOpen] = useState(() => new Set());
@@ -180,16 +231,25 @@ function Editor({S}) {
     e.preventDefault();
     const list = stored();
     if (problem(list)) return;
-    setChecks(list);
+    if ([...instructions].length > 20000) return setMessage("Keep instructions within 20,000 characters.");
+    setChecks(list, instructions);
     close();
   };
   return <dialog ref={dialog} className="project-dialog check-editor" aria-labelledby="checkEditorTitle" onKeyDown={e => e.stopPropagation()}
     onClose={() => { if (!dialog.current?.open) close(); }} onCancel={e => {
       e.preventDefault();
-      if (JSON.stringify(stored()) === started) close(); else setMessage("Choose Save, or Cancel to discard your changes.");
+      if (!dialog.current.querySelector(".suggestions input:checked") && instructions === initial && JSON.stringify(stored()) === started) close(); else setMessage("Choose Save, or Cancel to discard your changes.");
     }}>
-    <h2 id="checkEditorTitle">Checks</h2>
+    <h2 id="checkEditorTitle">Instructions and checks</h2>
     <form onSubmit={save}>
+      <label>Instructions<textarea rows={5} value={instructions} onChange={e => write(e.target.value)} /></label>
+      {instructions && <section><h3>Preview</h3><div className="guide" inert="" dangerouslySetInnerHTML={{__html: preview}} /></section>}
+      <h3>Checks</h3>
+      <Suggestions S={S} room={MAX_CHECKS - drafts.length} append={items => {
+        setDrafts(list => [...list, ...items]);
+        focus.current = [`[data-check="${items[0].id}"] summary`];
+        setMessage("");
+      }} />
       {!drafts.length && <p className="hint">No checks yet.</p>}
       <ol>{drafts.map((d, i) => <li key={d.id} data-check={d.id}>
         <details open={open.has(d.id)} onToggle={e => { const now = e.currentTarget.open; setOpen(o => { if (o.has(d.id) === now) return o; const n = new Set(o); if (now) n.add(d.id); else n.delete(d.id); return n; }); }}>
@@ -218,7 +278,7 @@ function Editor({S}) {
         <button type="button" id="checkTry" disabled={!drafts.length} onClick={tryAll}>Try checks</button>
         <span className="check-end">
           <button type="button" id="checkCancel" onClick={close}>Cancel</button>
-          <button type="submit" id="checkSave">Save checks</button>
+          <button type="submit" id="checkSave">Save</button>
         </span>
       </div>
     </form>

@@ -992,7 +992,9 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks", "walls", "macsUsed"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  if (Object.hasOwn(spec, "instructions") && (typeof spec.instructions !== "string" || [...spec.instructions].length > 20000))
+    err("$.instructions", "Instructions must be text with at most 20,000 characters.");
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "instructions", "checks", "walls", "macsUsed"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
   if (spec.walls !== undefined && !(Array.isArray(spec.walls) && spec.walls.length <= 100 && spec.walls.every(w => isObj(w) &&
       Object.keys(w).every(k => ["x", "y", "w", "h", "loss"].includes(k)) && ["x", "y", "w", "h"].every(k => Number.isFinite(w[k])) && w.w > 0 && w.h > 0 &&
       (w.loss === undefined || Number.isFinite(w.loss) && w.loss >= 0 && w.loss <= 60))))

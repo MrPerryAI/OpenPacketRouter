@@ -153,7 +153,7 @@ async function showGuide(ex, spec, revision) {
 }
 
 export const showErrors = list => set({errors: list});
-const networkProblem = ({path, message}) => `The network file has a problem at ${path}: ${message}`;
+const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
 const notices = (spec, warnings) => warnings.filter(({path, message}) => { const i = /^\$\.links\[(\d+)\]/.exec(path); return !(i && message.endsWith("stays down)") && hasDetail(spec.links[+i[1]][3])); })
@@ -208,8 +208,9 @@ export function load(spec, actions = [], name = "", options = {}) {
 }
 
 /** Save the teacher's practice checks in the project. The network itself does not change. */
-export function setChecks(checks) {
+export function setChecks(checks, instructions = state.spec.instructions) {
   const spec = {...state.spec};
+  if (instructions) spec.instructions = instructions; else delete spec.instructions;
   if (checks.length) spec.checks = checks; else delete spec.checks;
   set({spec});
   autosave();

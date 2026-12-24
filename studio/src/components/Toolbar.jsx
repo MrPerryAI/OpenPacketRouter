@@ -51,7 +51,7 @@ function ExportMenu() {
       <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Download actions (JSON)</button>
       <FileButton id="specFile" onFile={file => { close(); openSpecFile(file); }}>Open network file…</FileButton>
       <FileButton id="actionsFile" onFile={file => { close(); openActionsFile(file); }}>Open actions file…</FileButton>
-      <button id="editChecks" type="button" onClick={() => { close(); set({editingChecks: true}); }}>Edit checks…</button>
+      <button id="editChecks" type="button" onClick={() => { close(); set({editingChecks: true}); }}>Instructions and checks…</button>
     </div>
   </details>;
 }

@@ -52,9 +52,9 @@ export function renderGuide(md, devices = [], fallback = null, {student = true, 
       if (m[1] !== undefined) out += `<code>${esc(m[1])}</code>${VERBS.test(m[1]) ? button(m[1]) : ""}`;
       else if (m[2] !== undefined) out += `<strong>${esc(m[2])}</strong>`;
       else if (m[3] !== undefined) out += `<em>${esc(m[3])}</em>`;
-      else if (!SAFE_HREF.test(m[6])) out += esc(m[5]);
+      else if (!links || !SAFE_HREF.test(m[6])) out += esc(m[5]);
       else if (m[4]) out += `<img src="${esc(m[6])}" alt="${esc(m[5])}">`;
-      else out += links ? `<a href="${esc(m[6])}" target="_blank" rel="noopener">${esc(m[5])}</a>` : esc(m[5]);
+      else out += `<a href="${esc(m[6])}" target="_blank" rel="noopener">${esc(m[5])}</a>`;
     }
     return out + esc(rest);
   };
@@ -101,4 +101,9 @@ export function renderGuide(md, devices = [], fallback = null, {student = true, 
     else { const para = []; while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|\s*\||\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) para.push(lines[i++]); const t = para.join(" "); nameIn(t); out.push(`<p>${inline(t)}</p>`); }
   }
   return out.join("\n");
+}
+
+export function renderInstructions(text, nodes) {
+  const first = nodes.find(n => n.kind === "router") ?? nodes.find(n => n.kind !== "switch");
+  return renderGuide(text, nodes.map(n => n.name), first?.name, {student: false, links: false});
 }

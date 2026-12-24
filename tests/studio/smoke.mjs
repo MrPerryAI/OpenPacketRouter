@@ -2723,6 +2723,56 @@ try {
   check(await page.locator(".check-editor").isVisible(), "Edit checks still opens after Escape is pressed several times");
   await page.click("#checkCancel");
 
+  // Teacher and student views of the same file.
+  await page.setViewportSize({width:1366, height:768});
+  await page.evaluate(() => window.studio.load({nodes: [
+    {kind:"host", name:"PC1", ifaces:{eth0:"10.0.1.2/24"}, gw:"10.0.1.1"},
+    {kind:"host", name:"PC2", ifaces:{eth0:"10.0.2.2/24"}, gw:"10.0.2.1"},
+    {kind:"router", name:"R", ifaces:{eth0:"10.0.1.1/24",eth1:"10.0.2.1/24"}}
+  ], links: [["PC1:eth0","R:eth0"],["PC2:eth0","R:eth1"]]}));
+  await page.locator(".export-menu summary").press("Enter");
+  await page.locator("#editChecks").press("Enter");
+  await page.getByLabel("Instructions", {exact:true}).fill("On PC1 `ping PC2` [read](a.md)");
+  await page.keyboard.press("Escape");
+  await page.locator("#checkSave").press("Enter");
+  check(await page.evaluate(() => window.studio.S.autosaves.some(a => JSON.parse(a.contents).spec.instructions === window.studio.S.spec.instructions)),
+    "instructions are in autosave");
+  await page.evaluate(() => window.studio.deleteLink(0));
+  await page.keyboard.press("Control+z");
+  check(await page.evaluate(() => window.studio.S.spec.links.length === 2 && window.studio.S.spec.instructions.includes("ping PC2")),
+    "undo restores the cable and keeps instructions");
+  const [activity] = await Promise.all([page.waitForEvent("download"), page.click("#saveProject")]);
+  await page.locator("#newBlank").press("Enter");
+  await page.waitForFunction(() => !window.studio.S.spec.nodes.length);
+  await page.setInputFiles("#projectFile", {name:"activity.opr", mimeType:"application/json", buffer:fs.readFileSync(await activity.path())});
+  await page.waitForFunction(() => document.querySelector("#guide summary").textContent === "Instructions");
+  check(await page.locator("#guideBody .run-cmd").count() === 1 && !await page.locator("#guideBody a").count(), "project instructions reopen with a command and plain link text");
+
+  await page.locator(".export-menu summary").press("Enter");
+  await page.locator("#editChecks").press("Enter");
+  await page.getByRole("button", {name:"Suggest checks"}).press("Enter");
+  await page.getByRole("button", {name:"Cancel suggestions"}).press("Enter");
+  check(!await page.locator("[data-check]").count(), "cancelling leaves the draft list empty");
+  await page.getByRole("button", {name:"Suggest checks"}).press("Enter");
+  const pingOffer = page.locator(".suggestions input").first();
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({width, height:768});
+    check(await page.locator(".check-editor").evaluate(d => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth), "activity editor fits at " + width);
+  }
+  await pingOffer.press("Space");
+  check(!await pingOffer.isChecked() && !await page.locator("[data-check]").count(), "no drafts added by suggesting");
+  await pingOffer.press("Space");
+  await page.getByRole("button", {name:"Add selected"}).press("Enter");
+  await page.locator("#checkSave").press("Enter");
+  await page.locator("#checkRun").press("Enter");
+  await page.locator("#checkScope").waitFor();
+  check(await page.locator(".check-state").first().innerText() === "Done", "student runs the saved ping");
+
+  check(await page.evaluate(async () => {
+    const s = window.studio, text = s.S.spec.instructions;
+    return await s.loadShareHash(await s.shareHash()) && s.S.spec.instructions === text && s.S.spec.checks.length === 1;
+  }), "instructions and checks survive a share link");
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

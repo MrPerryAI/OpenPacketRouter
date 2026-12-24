@@ -160,9 +160,21 @@ counters, a port shut down by a violation) are not part of the copy; the panel n
 **All checks pass** means the listed checks pass, not that every step of a lab has been done. This is for practice: nothing is
 graded or sent anywhere.
 
+## Write an activity
+
+Open your finished network and choose **Files → Instructions and checks**. Write the task and
+review the preview. You can use headings, lists, emphasis and backticks. For example,
+“On PC1, try `ping 10.0.2.1`” gives the student a command to run. Links and pictures
+appear as plain text. A built-in lab keeps its guide until you open the saved project file.
+
+Choose **Suggest checks**. Review the ticks, then choose **Add selected**. With up to 20
+suggestions, pings start ticked. Edit the sentences and try the checks. Choose **Save**,
+then **Save project** to keep your finished copy. Remove the settings students should
+supply and try the checks again. Save that starting network as a separate project.
+
 ## 6c. Practice checks (teachers)
 
-To add checks to your own network, open **Files** and choose **Edit checks**. A project that already has checks
+To add checks to your own network, open **Files** and choose **Instructions and checks**. A project that already has checks
 also has an **Edit checks** button beside them.
 
 1. **Add check** and write the sentence the student reads, such as "PC1 can reach the file server".
@@ -175,7 +187,7 @@ also has an **Edit checks** button beside them.
 3. Add a hint if you like, and use **Move up** and **Move down** to order the list. In a fault-finding exercise, tick **Show only
    whether it is done**, so that the result does not say what is wrong.
 4. **Try checks** runs them on the network as it is now. On your finished network they should all pass; on the starting one they should not.
-5. **Save checks**, then **Save project**. The checks are stored in the project file as plain text; students can read them.
+5. **Save**, then **Save project**. The checks are stored in the project file as plain text; students can read them.
 
 The same checks run from a terminal, on a project or network file:
 

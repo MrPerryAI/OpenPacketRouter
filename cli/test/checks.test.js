@@ -182,6 +182,9 @@ test("opr-cli --check runs the checks of a network or project file and sets the 
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Done\s+PC1 can reach PC2/);
   const layout = Object.fromEntries(spec.nodes.map((n, i) => [n.name, {x: i * 100, y: 0}]));
+  const activity = run("activity.opr", {format: "opr-project", version: 1, spec: {...spec, instructions: "# Try a ping"}, actions: [], layout});
+  assert.equal(activity.status, 0, activity.stderr);
+  assert.match(activity.stdout, /Done\s+PC1 can reach PC2/);
   r = run("b.opr", {format: "opr-project", version: 1, spec: {...spec, checks: [{...spec.checks[0], to: "10.0.0.99"}]}, actions: [], layout});
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /Not yet\s+PC1 can reach PC2/);
