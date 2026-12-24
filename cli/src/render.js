@@ -98,7 +98,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     out.push("!");
   }
 
-  if (model.ipv6UnicastRouting) out.push("ipv6 unicast-routing", "!");
+  if (model.ipv6UnicastRouting !== undefined) out.push((model.ipv6UnicastRouting ? "" : "no ") + "ipv6 unicast-routing", "!");
   const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
   if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   out.push(...cryptoLines(model));   // before the interfaces that name a crypto map or profile

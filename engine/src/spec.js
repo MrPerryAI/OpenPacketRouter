@@ -190,7 +190,7 @@ const RA_KEYS = {suppress: v => typeof v === "boolean", prefix: v => isCidr6(v) 
 /** Router advertisements and SLAAC (ipv6.js): ra {eth0: {prefix?: "2001:db8:1::/64", interval, routerLifetime, validLifetime, preferredLifetime}} on a router, slaac ["eth0"] on a host. */
 function checkRa(n, p, err) {
   if (n.slaac !== undefined && (!Array.isArray(n.slaac) || !n.slaac.length || n.slaac.some(x => typeof x !== "string" || !x))) err(`${p}.slaac`, `node "${n.name}": slaac is a list of interface names like ["eth0"]`);
-  if (n.ipv6UnicastRouting !== undefined && n.ipv6UnicastRouting !== true) err(p, "IPv6 routing must be enabled or omitted");
+  if (n.ipv6UnicastRouting !== undefined && typeof n.ipv6UnicastRouting !== "boolean") err(`${p}.ipv6UnicastRouting`, `node "${n.name}": ipv6UnicastRouting is true or false`);
   if (n.ra === undefined) return;
   if (!isObj(n.ra)) return err(`${p}.ra`, `node "${n.name}": ra maps an interface name to {"prefix": "2001:db8:1::/64"}`);
   for (const [ifn, r] of Object.entries(n.ra)) {

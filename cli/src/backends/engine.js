@@ -196,7 +196,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   for (const [p, t] of Object.entries(n.tunnels || {})) M.iface(m, p)[TUNNEL] = clone(t);
   loadCrypto(m, n.crypto);
   wanFromSpec(m, n);
-  if (n.ipv6UnicastRouting) m.ipv6UnicastRouting = true;
+  if (n.ipv6UnicastRouting !== undefined) m.ipv6UnicastRouting = n.ipv6UnicastRouting;
   for (const [name, r] of Object.entries(n.ra || {})) M.ipv6(M.iface(m, name))["router-advertisement"] = {config: {...r, ...(r.prefix ? {prefix: parseCidr6(r.prefix).cidr} : {})}};
   if (n.dad) M.services(m).dad = true;
   for (const [name, address] of Object.entries(n.ifaces6 || {})) {
@@ -484,7 +484,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (cryptoSpec(m)) n.crypto = cryptoSpec(m);
   for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller", "powerAdapter"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
-  if (m.ipv6UnicastRouting) n.ipv6UnicastRouting = true;
+  if (m.ipv6UnicastRouting !== undefined) n.ipv6UnicastRouting = m.ipv6UnicastRouting;
   for (const [p, ifc] of Object.entries(ifs)) {
     const r = M.raOf(ifc);
     if (r) (n.ra ||= {})[p] = {...r};
@@ -624,7 +624,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
     for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
-      if (!computer && !n.ipv6UnicastRouting) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
+      if (!computer && n.ipv6UnicastRouting === undefined) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);

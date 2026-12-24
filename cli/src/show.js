@@ -577,8 +577,8 @@ export const SHOWS = {
   },
   "show.ipv6-interface": (ctx, [name]) => {
     if (!name) {
-      const rows = interfaceStates(ctx).map(r => SHOWS["show.ipv6-interface"](ctx, [r.interface]));
-      return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n")};
+      const rows = interfaceStates(ctx).map(r => SHOWS["show.ipv6-interface"](ctx, [r.interface])).filter(r => r.json.addresses.length);
+      return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n") || "No interface has an IPv6 address"};
     }
     const row = interfaceStates(ctx).find(r => r.interface === name);
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};

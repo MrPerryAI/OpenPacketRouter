@@ -371,7 +371,7 @@
       },
       "allOf": [
         {"if": {"properties": {"kind": {"enum": ["router", "switch"]}}}, "then": {"properties": {
-          "ipv6UnicastRouting": {"const": true},
+          "ipv6UnicastRouting": {"type": "boolean"},
           "pendingOspf": {"allOf": [{"$ref": "#/$defs/ospfProcess"}, {"properties": {"networks": {"maxItems": 0}}}]}
         }}},
         {"if": {"properties": {"kind": {"enum": ["host", "server"]}}}, "then": {"properties": {

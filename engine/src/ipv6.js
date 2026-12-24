@@ -34,7 +34,7 @@ export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] |
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, ipv6UnicastRouting = false, slaac = null, dad = false, acl6 = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, ipv6UnicastRouting = null, slaac = null, dad = false, acl6 = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null} = {}) {
     this.node = node;
     this.acl = acl6 ? new Acl(acl6, true) : null;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)

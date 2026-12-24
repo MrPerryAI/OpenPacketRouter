@@ -449,12 +449,10 @@ export const HANDLERS = {
   },
   "ipv6.unicast-routing": ({model}) => { model.ipv6UnicastRouting = true; },
   "ipv6.no-unicast-routing": ({model}) => {
-    delete model.ipv6UnicastRouting;
-    for (const i of Object.values(M.interfaces(model))) {
-      const v6 = M.ipv6(i, false);
-      if (v6) delete v6["router-advertisement"];
-    }
-    return {out: "Router advertisements are off and their settings were cleared. This simulator still forwards IPv6 packets."};
+    // Port settings are kept, as on a router. Stored even when nothing advertises yet: a pasted
+    // configuration has this line before its interfaces.
+    model.ipv6UnicastRouting = false;
+    return {out: "Router advertisements are off on every interface; their settings are kept. This simulator still forwards IPv6 packets."};
   },
   "ipv6.dad": ctx => { M.services(ctx.model).dad = true; },
   "ipv6.no-dad": ctx => { delete M.services(ctx.model).dad; },

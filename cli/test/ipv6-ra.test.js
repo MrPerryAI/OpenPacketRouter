@@ -72,7 +72,7 @@ for (const length of [64, 80]) test(`late unicast-routing advertises /${length} 
   assert.match(r.exec("no ipv6 unicast-routing").output, /forward/);
   b.advance(2);
   assert.doesNotMatch(routes(), /::\/0 via fe80/);
-  assert.ok(!("ipv6UnicastRouting" in node(b,"R")));
+  assert.equal(node(b,"R").ipv6UnicastRouting, false);
 });
 
 test("a pasted two-port configuration reaches a waiting PC and updates the connected prefix", () => {
@@ -121,4 +121,96 @@ test("a multilayer switch answers solicitations and exports only active prefixes
   const uci = uciCommands(model).join("\n");
   assert.match(uci, /ra_p1.ra='server'/);
   assert.doesNotMatch(uci, /ra_p2/);
+});
+
+// The course's commands on the lab, typed one at a time.
+const itn07 = () => JSON.parse(fs.readFileSync(path.join(ROOT, "examples/itn-07-ipv6-slaac/spec.json")));
+const typed = (backend, device, ...commands) => {
+  const s = createSession(backend, device, {mode: "config", authenticate: false});
+  for (const command of commands) assert.doesNotMatch(s.exec(command).output || "", /%/, command);
+  return s;
+};
+const running = (backend, device) => createSession(backend, device, {mode: "priv", authenticate: false}).exec("show running-config").output;
+const learnedBy = backend => createSession(backend, "EDIT", {mode: "priv", authenticate: false}).exec("show ipv6 autoconfig").output;
+const pasted = text => {
+  const backend = engineBackend(itn07());
+  typed(backend, "R1", ...text.split("\n").map(l => l.trim()).filter(l => l && l !== "!" && l !== "end"));
+  typed(backend, "EDIT", "interface fa0", "ipv6 address autoconfig");
+  backend.advance(5);
+  return backend;
+};
+const R1 = ["ipv6 unicast-routing", "interface g0/0", "ipv6 address 2001:db8:70:1::1/64", "ipv6 nd other-config-flag", "no shutdown", "exit"];
+
+test("no ipv6 unicast-routing silences every port but keeps the port settings", () => {
+  const b = engineBackend(itn07());
+  typed(b, "EDIT", "interface fa0", "ipv6 address autoconfig");
+  typed(b, "R1", ...R1, "interface g0/0", "ipv6 nd prefix 2001:db8:70:1::/64");
+  b.advance(5);
+  assert.match(learnedBy(b), /fe80:/);
+  typed(b, "R1", "no ipv6 unicast-routing");
+  b.advance(5);
+  assert.doesNotMatch(learnedBy(b), /fe80:/);
+  const text = running(b, "R1");
+  assert.match(text, /^no ipv6 unicast-routing$/m);
+  assert.match(text, /ipv6 nd other-config-flag/);
+  assert.match(text, /ipv6 nd prefix 2001:db8:70:1::\/64/);
+  // saved and reopened, or pasted into a fresh copy: still silent
+  for (const copy of [engineBackend(JSON.parse(JSON.stringify(b.spec()))), pasted(text)]) {
+    assert.equal(running(copy, "R1"), text);
+    copy.advance(30);
+    assert.doesNotMatch(learnedBy(copy), /fe80:/);
+  }
+  typed(b, "R1", "ipv6 unicast-routing");
+  b.advance(5);
+  assert.match(learnedBy(b), /fe80:/);
+  assert.match(running(b, "R1"), /ipv6 nd other-config-flag/);
+});
+
+test("the printed configuration behaves the same saved, reopened and pasted back", () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1);
+  const text = running(b, "R1");
+  for (const copy of [engineBackend(JSON.parse(JSON.stringify(b.spec()))), pasted(text)]) {
+    assert.equal(running(copy, "R1"), text);
+    typed(copy, "EDIT", "interface fa0", "ipv6 address autoconfig");
+    copy.advance(5);
+    assert.match(learnedBy(copy), /2001:db8:70:1:/);
+  }
+});
+
+test("a saved startup configuration keeps the setting over a reload", () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1);
+  const s = createSession(b, "R1", {mode: "priv", authenticate: false});
+  s.exec("copy running-config startup-config"); s.exec(""); s.exec("reload"); s.exec("");
+  b.advance(120);
+  assert.match(running(b, "R1"), /^ipv6 unicast-routing$/m);
+});
+
+test("show ipv6 interface lists only the interfaces that have IPv6", () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1);
+  const out = createSession(b, "R1", {mode: "priv", authenticate: false}).exec("show ipv6 interface").output;
+  assert.match(out, /GigabitEthernet0\/0 is up/);
+  assert.doesNotMatch(out, /GigabitEthernet0\/1|not configured/);
+});
+
+test("the Linux export of a switch forwards IPv6 only when the switch routes", async () => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const text = extra => {
+    const b = engineBackend({nodes: [{name: "S", kind: "switch", ifaces6: {vlan1: "2001:db8:1::2/64"}, ...extra}, {name: "PC", kind: "host"}], links: [["S:p1", "PC:eth0"]]});
+    return linuxCommands(b.getConfig("S"), {kind: "switch"}).join("\n");
+  };
+  assert.match(text({}), /ip -6 addr add 2001:db8:1::2\/64 dev vlan1/);
+  assert.match(text({}), /net\.ipv6\.conf\.all\.forwarding=1/);
+  assert.match(text({ipRouting: false}), /net\.ipv6\.conf\.all\.forwarding=0/);
+});
+
+test("an L3 switch told to route after the PC asked advertises its VLAN interface live", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch", model: "L3-24"}, {name: "EDIT", kind: "host", model: "PC"}], links: [["S:GigabitEthernet1/0/1", "EDIT:FastEthernet0"]]});
+  typed(b, "EDIT", "interface fa0", "ipv6 address autoconfig");
+  b.advance(30);
+  typed(b, "S", "interface vlan 1", "ipv6 address 2001:db8:9::1/64", "no shutdown", "exit", "ipv6 unicast-routing");
+  b.advance(5);
+  assert.match(learnedBy(b), /2001:db8:9:/);
 });
