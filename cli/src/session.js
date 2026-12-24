@@ -23,7 +23,8 @@ import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
 import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
 import {management as wire, aaaConfig, speed, addr6} from "./engine-modules.js";
-import {TYPES, parseRange, isIp} from "./types.js";
+import {TYPES, typeOf, parseRange, isIp} from "./types.js";
+import {isStandardList} from "./classic.js";
 import {models, logbus as logmod, pdu as pduMod} from "./engine-modules.js";
 import {iotTools} from "./iot.js";
 
@@ -1048,6 +1049,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {output: filters.reduce((output, filter) => filterOutput(output, json, filter), out), changed: changedByTool, json};
   }
 
+  function suggestedCommands(mode) {
+    const cmds = cmdsFor(mode);
+    return mode === "config-acl" && isStandardList(services(backend.getConfig(s.device)).acl, s.acl)
+      ? cmds.filter(c => !c.tokens.some(t => t.arg === "MATCH" && t.type === typeOf("acl-match"))) : cmds;
+  }
   function help(text) {
     if (closed || s.auth) return "";
     if (inMonitor()) return atConsole() ? monitorHelp(backend.kind(s.device)) : "";
@@ -1055,7 +1061,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (splitPipes(body).length > 1) return PIPE_HELP.map(([name, description]) => "  " + name.padEnd(10) + description).join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
     const sp = split(all), mode = sp.mode, words = joinName(joinRange(sp.words));
-    const cmds = cmdsFor(mode);
+    const cmds = suggestedCommands(mode);
     if (trailing && loopbackWord(words.slice(0, -1), words.at(-1))) return "  <0-2147483647>  Loopback number";
     if (trailing) {
       let r = nextChoices(table, mode, cmds, words, ctx());
@@ -1080,7 +1086,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return device === "router" || device === "switch" && !models.isLayer2({kind: device, model: services(backend.getConfig(s.device)).hardware?.model});
   }
   function completeWord(mode, words, partial) {
-    let opts = completions(cmdsFor(mode), words, partial, ctx());
+    let opts = completions(suggestedCommands(mode), words, partial, ctx());
     if (!opts.length && canFallback(mode)) opts = completions(cmdsFor("config"), words, partial, ctx());
     return loopbackWord(words, partial) ? [...opts, "loopback"].sort() : opts;
   }

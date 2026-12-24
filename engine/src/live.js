@@ -9,6 +9,7 @@
 // guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
+import {rootGuardState} from "./stp.js";
 import {applyModems} from "./wan.js";
 import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
@@ -432,10 +433,20 @@ function patchMirror(device, now) {
   for (const t of trees()) t.renumber();
 }
 
+// Replacing a tree bypasses linkChange. Close its guard events before a
+// replacement can hear another superior BPDU and start a new block.
+function releaseRootGuards(tree) {
+  if (!tree) return;
+  for (const instance of tree.perVlan ? tree.inst.values() : [tree]) {
+    for (const port of instance.ports.values()) rootGuardState(instance.sw, port, false);
+  }
+}
+
 function patchTree(device, plan, was, now) {
   const tree = device.stp;
   if (!tree?.perVlan || !same({...was.stp, edge:null}, {...now.stp, edge:null})) {
     // Retire only spanning tree. Its timers must never send from the old bridge again.
+    releaseRootGuards(tree);
     if (tree) tree.retired = true;
     for (const instance of tree?.inst?.values() || []) instance.retired = true;
     device.stp = plan.stp;
@@ -659,6 +670,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   if (fresh) Object.assign(next, {off: true, unpowered: true});
   else carry(old, next, net.spec.nodes[index]);
 
+  releaseRootGuards(old.stp);
   old.retired = true;
   if (old.l3) old.l3.retired = true;
   net.nodes = new Map([...net.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));

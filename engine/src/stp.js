@@ -18,13 +18,11 @@
 // While a bridge has the flag, its MAC entries expire after one forward delay instead of the aging time (it
 // does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
-import {sharedPort} from "./duplex.js";
-
 /** Loop guard blocking or releasing a port, for the event log and the device's messages. */
 export function loopGuardLog(sw, port, blocked) {
   const text = blocked ? `Loop guard is blocking ${port}: BPDUs stopped arriving` : `Loop guard released ${port}: BPDUs are arriving again`;
   sw.log("stp", text);
-  sw.net.logbus?.emit(sw.name, {facility: "SPANTREE", severity: 2, mnemonic: blocked ? "LOOPGUARD_BLOCK" : "LOOPGUARD_UNBLOCK", text});
+  sw.net.logbus?.emit(sw.sw?.name ?? sw.name, {facility: "SPANTREE", severity: 2, mnemonic: blocked ? "LOOPGUARD_BLOCK" : "LOOPGUARD_UNBLOCK", text});
 }
 export const STP_MAC = "01:80:c2:00:00:00";
 export const BLOCKING = "blocking", LISTENING = "listening", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
@@ -41,6 +39,16 @@ export function unchanged(owner, key, build) {
   const value = build();
   owner._told = {key, value};
   return value;
+}
+
+export function rootGuardState(sw, p, blocked) {
+  if (!!p.rootBlocked === blocked) return;
+  p.rootBlocked = blocked;
+  const port = sw.vid ? `${p.name} in VLAN ${sw.vid}` : p.name;
+  const text = blocked ? `Root guard blocked ${port} after a better root was advertised` : `Root guard released ${port}`;
+  const device = sw.sw ?? sw;
+  device.log("stp", text);
+  device.net.logbus?.emit(device.name, {facility: "SPANTREE", severity: 2, mnemonic: blocked ? "ROOTGUARD_BLOCK" : "ROOTGUARD_UNBLOCK", text});
 }
 
 export class Stp {
@@ -110,6 +118,7 @@ export class Stp {
     if (!quiet) { this._configUpdate(); this._portStateSelection(); this._maybeRootHello(); }
   }
   _disable(p) {
+    rootGuardState(this.sw, p, false);
     p.loopBlocked = false;
     const wasRoot = this.isRoot();
     this._becomeDesignated(p); this._setState(p, DISABLED); p.role = "disabled";
@@ -184,7 +193,7 @@ export class Stp {
    *  designated-port selection (its information names another root), the port state selection leaves a listening port alone,
    *  and every new BPDU from the better root restarts the timer, so the port never reaches forwarding while it keeps hearing it. */
   _rootBlock(p) {
-    this.sw.log("stp", `port ${p.name} tried to become root port (blocked by root guard)`);
+    rootGuardState(this.sw, p, true);
     this._setState(p, LISTENING); this._timer("fd:" + p.name, this.curFwd, () => this._fdExpired(p));
   }
   _betterRoot(a, b) {
@@ -215,6 +224,7 @@ export class Stp {
     this._timer("fd:" + p.name, this.curFwd, () => this._fdExpired(p));
   }
   _fdExpired(p) {
+    rootGuardState(this.sw, p, false);
     if (p.state === LISTENING) { this._setState(p, LEARNING); this._timer("fd:" + p.name, this.curFwd, () => this._fdExpired(p)); }
     else if (p.state === LEARNING) {
       this._setState(p, FORWARDING);
@@ -271,8 +281,10 @@ export class Stp {
       if (this._isDesignated(p)) { this.sw.log("stp", `TCN on ${ifname}: acknowledging it`); this._topologyChange(); p.tcAck = true; this._transmit(p); }
       return;
     }
-    // My own BPDU back. On a shared cable (a hub) the port with the lower number wins and the other blocks, as 802.1D says; otherwise it is a reflection.
-    if (cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
+    // My own BPDU back, from another of my ports: a hub, a switch without spanning tree, or a single-tree switch that floods per-VLAN BPDUs
+    // (pvst.js) loops two of my ports together. As on real switches (and Linux) it is compared like any other BPDU, so the higher-numbered port
+    // blocks and the lower one answers. A port hearing exactly what it sends itself is ignored (802.1D-2004 9.3.4).
+    if (cmpId(b.bridge, this.bid) === 0 && b.port === p.id) { this.sw.log("stp", `BPDU from myself on ${ifname}: reflection, ignored`); return; }
     if (p.loopBlocked) { p.loopBlocked = false; loopGuardLog(this.sw, ifname, false); this._portStateSelection(); }
     if (this._supersedes(p, b)) {
       const wasRoot = this.isRoot();
@@ -304,12 +316,12 @@ export class Stp {
   /** What an engineer would read off `show spanning-tree`. */
   describe() {
     const key = [this.bid[0], this.bid[1], this.rootId[0], this.rootId[1], this.tc, this.tcd, this.rootCost, this.rootPort];
-    for (const p of this.ports.values()) key.push(p.name, p.role, p.state, p.no, p.id, p.cost, p.desRoot?.[0], p.desRoot?.[1], p.desCost, p.desBridge?.[0], p.desBridge?.[1], p.desPort);
+    for (const p of this.ports.values()) key.push(p.name, p.rootBlocked, p.role, p.state, p.no, p.id, p.cost, p.desRoot?.[0], p.desRoot?.[1], p.desCost, p.desBridge?.[0], p.desBridge?.[1], p.desPort);
     return unchanged(this, key, () => this._describe());
   }
   _describe() {
     return {bridgeId: idStr(this.bid), root: idStr(this.rootId), isRoot: this.isRoot(), topologyChange: this.tc, topologyChangeDetected: this.tcd, rootCost: this.rootCost, rootPort: this.rootPort,
-      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.role, state: p.state, no: p.no, id: p.id, cost: p.cost,
+      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {...(p.rootBlocked ? {inconsistent: "root"} : p.loopBlocked ? {inconsistent: "loop"} : {}), role: p.role, state: p.state, no: p.no, id: p.id, cost: p.cost,
         designatedRoot: idStr(p.desRoot ?? this.bid), designatedCost: p.desCost, designatedBridge: idStr(p.desBridge ?? this.bid), designatedPort: p.desPort}]))};
   }
 }

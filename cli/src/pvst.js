@@ -86,13 +86,14 @@ const portPrio = (x, rapid) => rapid ? (x.id >> 12) << 4 : x.id >> 8;
 const vname = v => "VLAN" + String(v).padStart(4, "0");
 const protocol = d => d.mode === "rapid-pvst" ? "Rapid PVST+ (802.1w state machines, one tree per VLAN)" : "PVST+ (802.1D state machines, one tree per VLAN)";
 
+export const guardMark = x => x.inconsistent ? `*${x.inconsistent.toUpperCase()}_Inc` : "";
 function vlanBlock(ctx, d, vid, t, detail) {
   const g = ctx.model.stp.global.config, bridge = parseId(t.bridgeId, vid), root = parseId(t.root, vid), rapid = d.mode === "rapid-pvst";
   const lines = [vname(vid), `  Protocol: ${protocol(d)}`,
     `  Root ID    priority ${root.priority}, address ${root.address}${t.isRoot ? "  (this switch is the root)" : `, cost ${t.rootCost}, root port ${models.shortName(t.rootPort)}`}`,
     `             hello ${g["hello-time"] ?? 2} s, max age ${g["max-age"] ?? 20} s, forward delay ${g["forwarding-delay"] ?? 15} s`,
     `  Bridge ID  priority ${bridge.priority} (priority ${bridge.base} + VLAN ${vid}), address ${bridge.address}`, ""];
-  const rows = Object.entries(t.ports).map(([p, x]) => [models.shortName(p), ROLE[x.role] ?? x.role, STATE[x.state] ?? x.state, x.cost, `${portPrio(x, rapid)}.${x.no}`, rapid ? (x.edge ? "P2p Edge" : "P2p") : "P2p"]);
+  const rows = Object.entries(t.ports).map(([p, x]) => [models.shortName(p), ROLE[x.role] ?? x.role, x.inconsistent ? "BKN*" : STATE[x.state] ?? x.state, x.cost, `${portPrio(x, rapid)}.${x.no}`, [rapid && x.edge ? "P2p Edge" : "P2p", guardMark(x)].filter(Boolean).join(" ")]);
   lines.push(table(["Interface", "Role", "Sts", "Cost", "Prio.Nbr", "Type"], rows));
   if (detail) for (const [p, x] of Object.entries(t.ports)) {
     const dr = parseId(x.designatedRoot, vid), db = parseId(x.designatedBridge, vid);
@@ -105,6 +106,16 @@ const off = {json: null, text: "Spanning tree is off on this switch"};
 const wantVlan = (d, vid) => { const t = d.vlans?.[vid]; return t; };
 
 export const PVST_SHOWS = {
+  "show.spanning-tree-inconsistentports": ctx => {
+    const d = ctx.state().stp;
+    if (!d) return off;
+    const rows = [];
+    for (const [v, t] of Object.entries(d.vlans ?? {all: d})) {
+      for (const [port, x] of Object.entries(t.ports)) if (x.inconsistent)
+        rows.push({tree: d.perVlan ? vname(+v) : "All", port, reason: guardMark(x)});
+    }
+    return {json: rows, text: rows.length ? table(["Tree", "Interface", "Reason"], rows.map(r => [r.tree, models.shortName(r.port), r.reason])) : "No inconsistent ports"};
+  },
   /** the per-VLAN view of `show spanning-tree`, with optional `detail` */
   "show.spanning-tree-pvst": (ctx, values, detail) => {
     const d = ctx.state().stp; if (!d) return off;

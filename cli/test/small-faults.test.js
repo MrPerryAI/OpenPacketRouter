@@ -99,10 +99,10 @@ for(const [proto,command] of [["ospf","clear ip ospf process"],["eigrp","clear i
   ok("conf t","int Loopback1","ip address 198.51.100.9 255.255.255.255","end",command);
   assert.equal(process().routerId(),"198.51.100.9");
 });
-test("native VLAN unset",()=>{
+test("a trunk without a native VLAN configured reports VLAN 1, which the engine uses",()=>{
   const {ok,out}=open("S");
   ok("conf t","int gi0/1","switchport mode trunk","end");
-  assert.match(out("show interfaces | json"),/"nativeVlan":\s*null/);
+  assert.match(out("show interfaces | json"),/"nativeVlan":\s*1\b/);
 });
 test("layer 3 switch: show ip ospf interface NAME and clear ip ospf process", () => {
   const {ok, out} = open("S", {nodes: [{name: "S", kind: "switch", model: "L3-24"}], links: []});

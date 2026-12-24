@@ -72,10 +72,10 @@ VLAN0070
              hello 2 s, max age 20 s, forward delay 15 s
   Bridge ID  priority 4166 (priority 4096 + VLAN 70), address 0200.0000.0001
 
-Interface  Role  Sts  Cost   Prio.Nbr  Type
-Fa0/1      Desg  FWD  20000  128.1     P2p Edge
-Fa0/8      Altn  BLK  20000  128.8     P2p
-Gi0/1      Desg  FWD  20000  128.9     P2p
+Interface  Role  Sts   Cost   Prio.Nbr  Type
+Fa0/1      Desg  FWD   20000  128.1     P2p Edge
+Fa0/8      Altn  BKN*  20000  128.8     P2p *ROOT_Inc
+Gi0/1      Desg  FWD   20000  128.9     P2p
 
   Port Fa0/1 of VLAN0070 is designated forwarding
     Port path cost 20000, port priority 128, port number 1

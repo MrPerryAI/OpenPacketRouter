@@ -269,14 +269,14 @@ export class Switch extends Device {
   vlanActive(id) { return !this.vlanDb || this.vlanDb.active(id); }
   /** Replace the VLAN database while running (teaching/tests); null goes back to the implicit database. */
   setVlanDb(cfg) { this.vlanDb = cfg ? new VlanDb(cfg) : null; if (cfg && !this.vlans) this.vlans = {}; this._vc.clear(); this.flush(); this.dot1x?.checkVlans(); }
-  /** {pvid, member: Set, untagged: Set} for a port of a VLAN-aware switch. A VLAN missing from the database (or suspended) is not a member. */
+  /** {pvid, member: Set, untagged: Set, access: true on an access port} for a port of a VLAN-aware switch. A VLAN missing from the database (or suspended) is not a member. */
   vcfg(port) { let v = this._vc.get(port); if (!v) { v = this._vcfg(port); this._vc.set(port, v); } return v; }
   _vcfg(port) {
     const configured = portConfig(this.vlans?.[port], this.defaultMode), assigned = this.dot1x?.vlanOf(port);
     const c = assigned ? {...configured, access: assigned} : configured;
     const keep = set => { if (this.vlanDb) for (const v of [...set]) if (!this.vlanDb.active(v)) set.delete(v); return set; };
     const oper = this.dtp ? this.dtp.oper(port) : c.admin === "trunk" ? "trunk" : "access";
-    if (oper === "access") return {pvid: c.access, member: keep(new Set([c.access, ...(c.voice ? [c.voice] : [])])), untagged: new Set([c.access])};   // a voice VLAN rides the access port tagged
+    if (oper === "access") return {access: true, pvid: c.access, member: keep(new Set([c.access, ...(c.voice ? [c.voice] : [])])), untagged: new Set([c.access])};   // a voice VLAN rides the access port tagged
     const native = c.native;   // untagged frames belong to the native VLAN; they cross only if it is on the allowed list, like any other VLAN
     return {pvid: native, member: keep(new Set(c.trunk || [])), untagged: new Set(native !== null ? [native] : [])};
   }
