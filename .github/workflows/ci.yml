@@ -75,6 +75,7 @@ jobs:
           npm ci --prefix studio
           npm ci --prefix desktop
           npm run studio:build
+          node desktop/node_modules/electron/install.js   # otherwise it is downloaded on first use, after the next lines
           # Electron's own sandbox helper has to belong to root, as it does after the .deb is installed
           sudo chown root:root desktop/node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 desktop/node_modules/electron/dist/chrome-sandbox

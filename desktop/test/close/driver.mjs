@@ -1,8 +1,8 @@
 // Runs inside Electron for ../close.mjs: starts the app, leaves work unsaved, closes, quits or reloads, and writes what happened.
-import {app, dialog, BrowserWindow} from "electron";
+import {app, dialog, BrowserWindow, Menu} from "electron";
 import fs from "node:fs";
 let {how, work, answer, result} = JSON.parse(process.env.OPR_CLOSE_CASE), asked = [];
-const reply = (...args) => { const o = args.at(-1), i = o.buttons.indexOf(answer); asked.push(o.message); return i < 0 ? o.cancelId : i; };
+const reply = (...args) => { const o = args.at(-1), i = (o.buttons ?? []).indexOf(answer); asked.push(o.message); return i < 0 ? o.cancelId : i; };
 dialog.showMessageBox = async (...args) => ({response: reply(...args)});
 dialog.showMessageBoxSync = reply;
 const write = gone => fs.writeFileSync(result, JSON.stringify({asked, gone}));
@@ -28,6 +28,28 @@ app.whenReady().then(async () => {
   }
   if (work.includes("project")) { await js(`window.studio.addDevice("host"); 1`); await until("window.studio.S.dirty"); }
   await wait(300);   // the window hears of the change
+  if (how.startsWith("slow")) {
+    // The file dialogs themselves: each takes its time (seconds) and gives a file or is cancelled.
+    const file = process.env.OPR_TEST_DIALOG_FILE, menu = id => Menu.getApplicationMenu().getMenuItemById(id).click();
+    delete process.env.OPR_TEST_DIALOG_FILE;
+    const answers = [], next = async (_win, o) => { asked.push(o.title); const [seconds, chosen] = answers.shift(); await wait(seconds * 1000); return chosen ? {filePath: file, filePaths: [file]} : {filePath: "", filePaths: []}; };
+    dialog.showSaveDialog = dialog.showOpenDialog = next;
+    if (how === "slow open, close") {
+      answers.push([11, false], [0, true]);
+      menu("open"); await wait(300); win.close(); await wait(15000);
+    } else if (how === "slow open, save as") {
+      answers.push([0, true], [22, false], [0, false]);
+      menu("save"); await wait(1000);
+      await js(`window.studio.addDevice("host"); 1`); await wait(300);
+      menu("open"); await wait(300); menu("save-as"); await wait(24000);
+    } else {
+      answers.push([12, true], [0, false]);
+      menu("save-as"); await wait(300); menu("new"); await wait(13500);
+      await js(`window.studio.addDevice("host"); 1`); await wait(300);
+      menu("save"); await wait(1000);
+    }
+    write(false); process.exit();
+  }
   if (how === "crash" || how === "hang") {
     if (how === "crash") win.webContents.forcefullyCrashRenderer(); else void js("for (;;);").catch(() => {});
     await wait(500);

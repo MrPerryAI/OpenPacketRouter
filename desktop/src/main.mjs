@@ -25,7 +25,7 @@ const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 let studio, terminalWindow, terminal, settings = {}, initialized = false, quitting = false, allowClose = false, closing = false;
 // The project file format and every Open/Save decision live in Studio (store.js); this process only shows the dialogs and touches the disk.
 // currentFile: the one-file project Save writes to. docName: the name shown in the title. chosenFile: picked in the menu, not read yet. pendingOpen: the file the last Open handed to Studio.
-let dirty = false, currentFile = null, docName = null, chosenFile = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, ready = false;
+let dirty = false, currentFile = null, docName = null, chosenFile = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, loads = 0, ready = false;   // loads: how many projects have come on screen
 let serial = 0;
 const requests = new Map();
 const pendingFiles = [];
@@ -138,11 +138,9 @@ async function snapshot() {
 }
 
 // Save: Studio builds the one-file project text and calls saveProject (its Save project button, or File > Save / Save As, which only
-// ask Studio to do so). Save writes to the project file already in use; the first save, Save As and a plain spec ask for a name.
-async function saveProject(contents) {
-  if (typeof contents !== "string") throw new Error("Invalid project contents.");
-  let file = forceSaveAs ? null : currentFile;
-  forceSaveAs = false;
+// ask Studio to do so). Save writes to the project file already in use; the first save, Save As and a plain spec ask for a name (file null).
+// `load`: which project on screen the contents belong to.
+async function saveProject(contents, file, load) {
   if (!file) {
     let base = "network";
     try { base = String(JSON.parse(contents).spec?.name || base).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || base; } catch { /* the write check below reports it */ }
@@ -152,6 +150,7 @@ async function saveProject(contents) {
     file = projectName(choice);
   }
   writeProjectFile(file, contents);
+  if (load !== loads) { remember(file); return true; }   // another project came on screen meanwhile; this file is not the one it is saved in
   currentFile = file;
   docName = path.basename(file);
   dirty = false;
@@ -184,16 +183,19 @@ function openFile(file) {
 
 /** The window is closing or the app is quitting with unsaved changes: Save asks Studio to save and waits for the file to be written. */
 async function saveFromStudio() {
-  let saved = false, timer;
+  let saved = false, timer, writing = null, written;
   // Studio answers once it has noted the save, so its page no longer holds the window. The file dialog may stay open for a while,
   // but a page that does not even begin, or does not come back after the file work, has crashed or hangs: the app must still close.
   const lost = new Promise(resolve => {
     const patience = () => { clearTimeout(timer); timer = setTimeout(resolve, 10000, null); };
-    saveWaiter = {begin: () => clearTimeout(timer), end: ok => { saved = ok; patience(); }};
+    saveWaiter = {begin: () => { clearTimeout(timer); writing = new Promise(done => { written = done; }); },
+      end: ok => { saved = ok; written(); patience(); }};
     patience();
   });
   try {
-    if (await Promise.race([askStudio("save", undefined, 600000), lost]) === null && !saved)
+    const reply = await Promise.race([askStudio("save", undefined, 600000), lost]);
+    await writing;   // the page may have crashed while the file dialog was open
+    if (reply === null && !saved)
       report("The project could not be saved because its window does not respond. To leave without saving, close it again and choose Discard.");
   } finally { clearTimeout(timer); saveWaiter = null; }
   return saved;
@@ -227,11 +229,14 @@ function registerIPC() {
   });
   fromStudio("project:save", (...args) => {
     if (args.length !== 1 || typeof args[0] !== "string") throw new Error("Invalid save request.");
+    // Where it goes is settled now: the save may wait behind an open dialog while the menu or the project on screen changes.
+    const file = forceSaveAs ? null : currentFile, load = loads, waiter = saveWaiter;
+    forceSaveAs = false;
+    waiter?.begin();
     return enqueue(async () => {
       let ok = false;
-      saveWaiter?.begin();
-      try { ok = await saveProject(args[0]); }
-      finally { saveWaiter?.end(ok); }
+      try { ok = await saveProject(args[0], file, load); }
+      finally { waiter?.end(ok); }
       return ok;
     });
   });
@@ -249,6 +254,7 @@ function registerIPC() {
     const [state] = args;
     if (!trusted(event, studio, studioURL) || args.length !== 1 || !state || typeof state !== "object") return;
     if (state.loaded === true) {
+      loads++;
       // A new project is on screen. Save may write back only to a one-file project that was just opened from disk.
       const opened = state.fromFile === true ? pendingOpen : null;
       currentFile = opened?.bundled ? opened.file : null;
@@ -313,7 +319,7 @@ function installMenu() {
       ]},
       {type: "separator"},
       {label: "Save", id: "save", accelerator: "CmdOrCtrl+S", click: () => run(() => askStudio("save"))},
-      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(async () => { forceSaveAs = true; try { await askStudio("save"); } finally { forceSaveAs = false; } })},
+      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(async () => { forceSaveAs = true; if (await askStudio("save") !== null) forceSaveAs = false; })},
       {type: "separator"},
       mac ? {role: "close"} : {label: process.platform === "win32" ? "Exit" : "Quit", role: "quit"},
     ]},
