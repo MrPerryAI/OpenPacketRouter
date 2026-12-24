@@ -399,10 +399,11 @@ def remover_phase(kr):
 
 
 def replay_times(kr):
-    """The seconds after the start at which the ospfd run really changed each cable and read each snapshot. Its pings take real time (and longer on a
+    """The seconds after the start at which the ospfd run really changed each cable, took each snapshot and asked each router for its state. Its pings take real time (and longer on a
     loaded machine), so these come later than the steps' own times; the engine does the same events at the same seconds, so a timer ospfd armed at
     start-up (the MaxAge remover) is as far from each cable event in the engine as in ospfd."""
-    return {"links": kr.get("links") or [], "snapshots": [x["t"] for x in kr["steps"] if "snapshot" in x]}
+    snaps = [x for x in kr["steps"] if "snapshot" in x]
+    return {"links": kr.get("links") or [], "snapshots": [x["t"] for x in snaps], "reads": [x.get("read") or {} for x in snaps]}
 
 
 def remover_check(eng, kr):
@@ -445,7 +446,10 @@ def kernel_run(name):
                 k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
             elif "snapshot" in s:
-                out.append({"t": time.time() - k.t0, "snapshot": s["snapshot"], "routers": {n["name"]: k.state(n["name"]) for n in spec["nodes"] if n.get("ospf")}})
+                t, routers, read = time.time() - k.t0, {}, {}
+                for n in [n["name"] for n in spec["nodes"] if n.get("ospf")]:
+                    a = time.time(); routers[n] = k.state(n); read[n] = (a + time.time()) / 2 - k.t0   # asking takes a while: the middle of it
+                out.append({"t": t, "snapshot": s["snapshot"], "routers": routers, "read": read})
         dbglogs = {n['name']: k.debug_log(n['name']) for n in spec['nodes'] if n.get('ospf')}
         packets = k.packets()
         if os.environ.get("OSPF_RAW"): print(f"=== {name} packets", json.dumps([p for p in packets if p["type"] != "hello"]), file=open(os.environ["OSPF_RAW"], "a"))

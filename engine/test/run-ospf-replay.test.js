@@ -33,3 +33,15 @@ test("replay: each snapshot is taken at the second the ospfd run took it, also w
 test("without a replay the steps' own waits decide the times", () => {
   assert.deepEqual(run(steps).steps.filter(s => s.snapshot).map(s => s.t), [10, 20, 30]);
 });
+
+// ospfd's routers are asked one after another, which takes seconds on a busy machine: what the last one says is that much
+// later than the snapshot's time (where the packets of that snapshot end). The engine reads each router when ospfd was asked.
+test("replay: each router is read at the second ospfd was asked, and the snapshot's packets still end at its own time", () => {
+  const back = [{wait: 10}, {linkDown: "R1:eth0"}, {wait: 2}, {linkUp: "R1:eth0"}, {wait: 1}, {snapshot: "back"}];
+  const read = reads => run(back, {links: [10, 12], snapshots: [12.5], reads}).steps.find(s => s.snapshot);
+  const states = s => ["R1", "R2"].map(r => s.routers[r].neighbors.map(n => n.state).join());
+  const early = read([{R1: 12.5, R2: 12.5}]), late = read([{R1: 12.5, R2: 18}]);   // the adjacency is Full again between those seconds
+  assert.notEqual(states(early)[1], "Full");
+  assert.deepEqual(states(late), [states(early)[0], "Full"]);
+  assert.deepEqual([late.t, late.packets], [early.t, early.packets]);
+});
