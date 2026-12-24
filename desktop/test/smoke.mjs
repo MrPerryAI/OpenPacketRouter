@@ -154,18 +154,37 @@ try {
   await reopened.waitForFunction(() => window.studio.S.name === "test.opr");
   assert.equal((await deviceNames(reopened)).length, names.length + 2);
 
+  // A file that cannot be opened must not take the place of the one the student is still being asked about: Save would overwrite it.
+  const newer = path.join(work, "newer.opr"), newerText = JSON.stringify({...JSON.parse(await fs.readFile(file, "utf8")), version: 2});
+  await fs.writeFile(newer, newerText);
+  const choose = destination => app.evaluate((_electron, f) => { process.env.OPR_TEST_DIALOG_FILE = f; }, destination);
+  const question = reopened.getByRole("alertdialog", {name: "Replace unsaved project?"});
+  await reopened.evaluate(() => window.studio.addDevice("host"));
+  await openMenu(app, "open");
+  await question.waitFor();
+  await choose(newer);
+  await openMenu(app, "open");
+  await reopened.waitForFunction(() => window.studio.S.errors.some(e => /version/.test(e)));
+  assert.equal(await question.count(), 0, "the earlier question is gone");
+  await choose(file);
+  await openMenu(app, "save");
+  await titleIs(app, t => !t.startsWith("*"));
+  assert.equal(await fs.readFile(newer, "utf8"), newerText);
+  await openMenu(app, "open");
+  await titleIs(app, t => t.includes("test.opr"));
+
   // Save As asks for a new file and Save then keeps writing to that one.
   const second = path.join(work, "copy.opr");
   await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, second);
   await openMenu(app, "save-as");
   await titleIs(app, t => t.includes("copy.opr"));
-  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 2);
+  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 3);
   await reopened.evaluate(() => window.studio.addDevice("host"));
   await titleIs(app, t => t.startsWith("*"));
   await openMenu(app, "save");
   await titleIs(app, t => !t.startsWith("*"));
-  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 3);
-  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 2);
+  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 4);
+  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 3);
   console.log("ok Save project / Open project buttons and Save As use the one-file project");
 
   // Open still accepts a plain spec (YAML here) with the actions file beside it. Save then asks for a project file instead of overwriting the spec.
@@ -196,7 +215,7 @@ try {
   });
   await forward([second]);
   await reopened.waitForFunction(() => window.studio.S.name === "copy.opr");
-  assert.equal((await deviceNames(reopened)).length, names.length + 3);
+  assert.equal((await deviceNames(reopened)).length, names.length + 4);
   await titleIs(app, t => t.includes("copy.opr"));
   console.log("ok a .opr path forwarded by a second launch opens in the running app");
 

@@ -24,8 +24,8 @@ const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 
 let studio, terminalWindow, terminal, settings = {}, initialized = false, quitting = false, allowClose = false, closing = false;
 // The project file format and every Open/Save decision live in Studio (store.js); this process only shows the dialogs and touches the disk.
-// currentFile: the one-file project Save writes to. docName: the name shown in the title. pendingOpen: the file the last Open handed to Studio.
-let dirty = false, currentFile = null, docName = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, ready = false;
+// currentFile: the one-file project Save writes to. docName: the name shown in the title. chosenFile: picked in the menu, not read yet. pendingOpen: the file the last Open handed to Studio.
+let dirty = false, currentFile = null, docName = null, chosenFile = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, ready = false;
 let serial = 0;
 const requests = new Map();
 const pendingFiles = [];
@@ -114,7 +114,7 @@ function trusted(event, win, origin) {
 }
 
 function askStudio(action, value, patience = 10000) {
-  if (!ready || !studio || studio.isDestroyed()) return Promise.resolve(null);
+  if (!ready || !studio || studio.isDestroyed() || studio.webContents.isCrashed()) return Promise.resolve(null);
   const id = ++serial;
   return new Promise(resolve => {
     const timer = setTimeout(() => { requests.delete(id); resolve(null); }, patience);
@@ -161,10 +161,10 @@ async function saveProject(contents) {
 }
 
 // Open: Studio asks for the project (its Open project button, or File > Open / Open Recent, which only ask Studio to do so).
-// `pendingOpen` is the file the menu already chose (Open Recent, a file argument); otherwise the dialog picks one.
+// `chosenFile` is the file the menu already chose (Open Recent, a file argument); otherwise the dialog picks one.
 async function openProject() {
-  let file = pendingOpen?.file ?? null;
-  pendingOpen = null;
+  let file = chosenFile;
+  chosenFile = pendingOpen = null;
   if (!file) {
     const picked = testMode && process.env.OPR_TEST_DIALOG_FILE ? [process.env.OPR_TEST_DIALOG_FILE] :
       (await dialog.showOpenDialog(studio, {title: "Open Project", properties: ["openFile"], filters: openFilters})).filePaths;
@@ -178,16 +178,24 @@ async function openProject() {
 
 /** File > Open Recent and file arguments: remember the choice, then have Studio run its own Open (which confirms replacing unsaved work). */
 function openFile(file) {
-  pendingOpen = {file, bundled: false};
+  chosenFile = file;
   return askStudio("open");
 }
 
 /** The window is closing or the app is quitting with unsaved changes: Save asks Studio to save and waits for the file to be written. */
 async function saveFromStudio() {
-  let saved = false;
-  saveWaiter = ok => { saved = ok; };
-  // Studio answers once it has noted the save, so its page no longer holds the window. The file dialog may stay open for a while.
-  try { await askStudio("save", undefined, 600000); } finally { saveWaiter = null; }
+  let saved = false, timer;
+  // Studio answers once it has noted the save, so its page no longer holds the window. The file dialog may stay open for a while,
+  // but a page that does not even begin, or does not come back after the file work, has crashed or hangs: the app must still close.
+  const lost = new Promise(resolve => {
+    const patience = () => { clearTimeout(timer); timer = setTimeout(resolve, 10000, null); };
+    saveWaiter = {begin: () => clearTimeout(timer), end: ok => { saved = ok; patience(); }};
+    patience();
+  });
+  try {
+    if (await Promise.race([askStudio("save", undefined, 600000), lost]) === null && !saved)
+      report("The project could not be saved because its window does not respond. To leave without saving, close it again and choose Discard.");
+  } finally { clearTimeout(timer); saveWaiter = null; }
   return saved;
 }
 
@@ -221,8 +229,9 @@ function registerIPC() {
     if (args.length !== 1 || typeof args[0] !== "string") throw new Error("Invalid save request.");
     return enqueue(async () => {
       let ok = false;
+      saveWaiter?.begin();
       try { ok = await saveProject(args[0]); }
-      finally { saveWaiter?.(ok); }
+      finally { saveWaiter?.end(ok); }
       return ok;
     });
   });
@@ -304,7 +313,7 @@ function installMenu() {
       ]},
       {type: "separator"},
       {label: "Save", id: "save", accelerator: "CmdOrCtrl+S", click: () => run(() => askStudio("save"))},
-      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(() => { forceSaveAs = true; return askStudio("save"); })},
+      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(async () => { forceSaveAs = true; try { await askStudio("save"); } finally { forceSaveAs = false; } })},
       {type: "separator"},
       mac ? {role: "close"} : {label: process.platform === "win32" ? "Exit" : "Quit", role: "quit"},
     ]},
@@ -314,7 +323,7 @@ function installMenu() {
       {type: "separator"},
       {role: "resetZoom"}, {role: "zoomIn"}, {role: "zoomOut"}, {role: "togglefullscreen"},
       ...(dev ? [{type: "separator"}, {label: "Reload", accelerator: "CmdOrCtrl+R", click: () => run(async () => {
-        if (studio && await confirmClose()) {
+        if (studio && (!dirty || await confirmClose() !== "cancel")) {
           if (currentFile) pendingFiles.push(currentFile);
           studio.reload();
         }
@@ -350,11 +359,12 @@ function createStudio() {
     ready = false;
     currentFile = null;
     docName = null;
-    pendingOpen = null;
+    chosenFile = pendingOpen = null;
     dirty = false;
     for (const reply of requests.values()) reply(null);
     setTitle();
   });
+  win.webContents.on("render-process-gone", () => { for (const reply of [...requests.values()]) reply(null); });
   const rememberWindow = () => {
     if (win.isMinimized() || win.isFullScreen()) return;
     settings.window = {bounds: win.getNormalBounds(), maximized: win.isMaximized()};
@@ -376,6 +386,7 @@ function createStudio() {
       if (answer === "cancel") { quitting = false; return; }
       allowClose = answer === "discard";   // after a save, text in a computer's editor is still asked about below
       if (quitting) app.quit(); else win.close();
+      if (allowClose) setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 3000);   // a page that hangs never agrees to go
     }).catch(error => { closing = false; quitting = false; report(error); });
   });
   // Studio holds the page while something is not saved. Electron then keeps the window without a word, so the question is asked here.

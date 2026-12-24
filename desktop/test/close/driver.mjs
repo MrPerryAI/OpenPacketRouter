@@ -1,7 +1,7 @@
 // Runs inside Electron for ../close.mjs: starts the app, leaves work unsaved, closes, quits or reloads, and writes what happened.
 import {app, dialog, BrowserWindow} from "electron";
 import fs from "node:fs";
-const {how, work, answer, result} = JSON.parse(process.env.OPR_CLOSE_CASE), asked = [];
+let {how, work, answer, result} = JSON.parse(process.env.OPR_CLOSE_CASE), asked = [];
 const reply = (...args) => { const o = args.at(-1), i = o.buttons.indexOf(answer); asked.push(o.message); return i < 0 ? o.cancelId : i; };
 dialog.showMessageBox = async (...args) => ({response: reply(...args)});
 dialog.showMessageBoxSync = reply;
@@ -28,6 +28,13 @@ app.whenReady().then(async () => {
   }
   if (work.includes("project")) { await js(`window.studio.addDevice("host"); 1`); await until("window.studio.S.dirty"); }
   await wait(300);   // the window hears of the change
+  if (how === "crash" || how === "hang") {
+    if (how === "crash") win.webContents.forcefullyCrashRenderer(); else void js("for (;;);").catch(() => {});
+    await wait(500);
+    win.close(); await wait(how === "crash" ? 1500 : 11500);   // a page that hangs gets ten seconds to begin
+    answer = "Discard"; win.close(); await wait(5000);
+    write(false); process.exit();
+  }
   if (how === "reload") win.webContents.reload(); else if (how === "quit") app.quit(); else win.close();
   await wait(3000);
   write(how === "reload" && !await js(`!!document.querySelector("[data-unsaved]")`));

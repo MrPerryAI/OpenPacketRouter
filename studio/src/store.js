@@ -298,6 +298,7 @@ function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
  *  (a plain spec JSON/YAML plus the `.actions.json` beside it), or null when the dialog was cancelled. */
 export async function openDesktopProject() {
   const request = ++replacementRequest;
+  if (state.replacement) set({replacement: null});   // a question about an earlier file: answered later, that project would be saved over this file
   try {
     const result = await window.oprDesktop.openProject();
     if (request !== replacementRequest || result == null) return;

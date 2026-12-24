@@ -23,6 +23,8 @@ const cases = [
   ["close", ["text", "project"], "Save", [project, rest], false, true],   // the text is not part of the project: asked about by itself
   ["quit", ["project"], "Discard", [project], true, false],
   ["quit", ["text"], "Discard", [rest], true, false],
+  ["crash", ["project"], "Save", [project, project], true, false],   // nothing left to save: the second time the answer is Discard
+  ["hang", ["project"], "Save", [project, project], true, false],
   ["reload", ["text"], "Cancel", [rest], false, false],
   ["reload", ["text"], "Discard", [rest], true, false],
 ];
