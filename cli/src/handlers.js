@@ -447,8 +447,13 @@ export const HANDLERS = {
     need(set && ip6ToInt(set) === ip6ToInt(address), `${address} is not this interface's link-local address`);
     delete v6.config["openpacketrouter:link-local"];
   },
-  "ipv6.unicast-routing": () => {},   // routers forward IPv6 already; the line is taken as on real gear
-  "ipv6.no-unicast-routing": () => need(false, "This device always forwards IPv6 between its interfaces; that cannot be turned off here"),
+  "ipv6.unicast-routing": ({model}) => { model.ipv6UnicastRouting = true; },
+  "ipv6.no-unicast-routing": ({model}) => {
+    // Port settings are kept, as on a router. Stored even when nothing advertises yet: a pasted
+    // configuration has this line before its interfaces.
+    model.ipv6UnicastRouting = false;
+    return {out: "Router advertisements are off on every interface; their settings are kept. This simulator still forwards IPv6 packets."};
+  },
   "ipv6.dad": ctx => { M.services(ctx.model).dad = true; },
   "ipv6.no-dad": ctx => { delete M.services(ctx.model).dad; },
   "ipv6.autoconfig": ctx => { const v6 = M.ipv6(curIface(ctx)); v6.config = {...v6.config, autoconfig: true}; },
@@ -457,7 +462,7 @@ export const HANDLERS = {
     need(v6?.config?.autoconfig, "This interface is not autoconfigured");
     delete v6.config.autoconfig;
   },
-  "ipv6.nd.remove": (ctx, [prefix]) => {
+  "ipv6.nd.remove-prefix": (ctx, [prefix]) => {
     const v6 = M.ipv6(curIface(ctx)), ra = v6["router-advertisement"]?.config;
     need(ra?.prefix && (!prefix || parseCidr6(prefix).cidr === ra.prefix), "That prefix is not advertised here");
     delete ra.prefix;
@@ -475,7 +480,8 @@ export const HANDLERS = {
     }])),
   "ipv6.nd.flag": (ctx, args, flag) => {
     const [key, value] = flag.split("/");
-    raSettings(ctx)[key] = value === "true";
+    if (key === "suppress" && value === "false") delete raSettings(ctx).suppress;
+    else raSettings(ctx)[key] = value === "true";
     // nothing left but the flags' defaults: the interface is as if never set
     const v6 = M.ipv6(curIface(ctx));
     if (Object.entries(v6["router-advertisement"].config).every(([k, x]) => (k === "managed" || k === "other") && !x)) delete v6["router-advertisement"];

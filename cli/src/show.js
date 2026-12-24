@@ -375,10 +375,9 @@ export const SHOWS = {
       : "No interface listens for router advertisements (turn it on with ipv6 address autoconfig)"};
   },
   "show.ipv6-nd": ctx => {
-    const rows = ctx.ports().map(p => [p, M.iface(ctx.model, p, false)]).filter(([, ifc]) => ifc && M.raOf(ifc))
-      .map(([p, ifc]) => ({interface: p, ...M.raOf(ifc)}));
+    const rows = ctx.ports().flatMap(p => { const r = M.advertisement(ctx.model, p); return r ? [{interface: p, ...r}] : []; });
     return {json: rows, text: rows.length ? table(["Interface", "Prefix", "Interval", "Router lifetime", "Valid", "Preferred"], rows.map(r => [r.interface, r.prefix, r.interval ?? "default", r.routerLifetime ?? "default", r.validLifetime ?? "default", r.preferredLifetime ?? "default"]))
-      : "No interface sends router advertisements (start with ipv6 nd prefix PREFIX)"};
+      : "No interface sends router advertisements (start with ipv6 unicast-routing)"};
   },
   "show.ipv6-neighbors": ctx => {
     const rows = ctx.state().neighbors6;
@@ -577,13 +576,20 @@ export const SHOWS = {
     return {json: {...row, helpers, accessListIn: acl.in ?? null, accessListOut: acl.out ?? null}, text: lines.join("\n")};
   },
   "show.ipv6-interface": (ctx, [name]) => {
+    if (!name) {
+      const rows = interfaceStates(ctx).map(r => SHOWS["show.ipv6-interface"](ctx, [r.interface])).filter(r => r.json.addresses.length);
+      return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n") || "No interface has an IPv6 address"};
+    }
     const row = interfaceStates(ctx).find(r => r.interface === name);
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     const live = (ctx.state().addresses6 || []).find(x => x.interface === name), configured = M.addressesOf6(M.iface(ctx.model, name, false) || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!live && !configured.length) return {json: {...row, addresses: []}, text: `${name} is ${row.status}, line protocol is ${row.protocol}\n  IPv6 is not configured on this interface`};
     const addresses = live?.addresses?.length ? live.addresses.map(a => a.address) : configured;
     const lines = [`${name} is ${row.status}, line protocol is ${row.protocol}`, `  Link-local address: ${live?.linkLocal ?? "none while the interface is down"}`, `  Global addresses: ${addresses.join(", ") || "none"}`];
-    return {json: {...row, addresses, linkLocal: live?.linkLocal ?? null}, text: lines.join("\n")};
+    const ra = M.advertisement(ctx.model, name);
+    if (ra) lines.push(`  Router advertisements: ${ra.prefix} every ${ra.interval}s, router lifetime ${ra.routerLifetime}s, valid ${ra.validLifetime}s, preferred ${ra.preferredLifetime}s`);
+    else if (M.raOf(M.iface(ctx.model, name, false) || {})?.suppress) lines.push("  Router advertisements suppressed");
+    return {json: {...row, addresses, ra, linkLocal: live?.linkLocal ?? null}, text: lines.join("\n")};
   },
   "show.cdp-entry": (ctx, [name]) => oneNeighbor(ctx, "cdp", r => name === "*" || r.deviceId.toLowerCase() === name.toLowerCase(), name, c => CDP_SHOWS["show.cdp-neighbors"](c, [], "detail")),
   "show.lldp-entry": (ctx, [name]) => oneNeighbor(ctx, "lldp", r => name === "*" || String(r.sysName).toLowerCase() === name.toLowerCase(), name, c => SHOWS["show.lldp-detail"](c, [])),

@@ -29,6 +29,8 @@
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
    "ospfInterfaces": {"vlan10": {"cost": 5}},
+   "ipv6UnicastRouting": true,
+   "ra": {"vlan10": {"suppress": true}},
    "ifaces6": {"vlan10": "2001:db8:10::2/64"},
    "linkLocal6": {"vlan10": "fe80::2"},
    "gw6": "2001:db8:10::1",
@@ -307,6 +309,7 @@
    ],
    "acl6": {"lists": {"FILTER6": [{"action": "permit", "proto": "icmp6", "src": "2001:db8:10::/64", "icmpType": 128, "seq": 5}, {"action": "deny", "proto": "tcp", "sport": "1000-2000", "dport": 443, "established": true, "seq": 20}]}},
    "dhcp6": {"e0": {"mode": "address", "start": "2001:db8:10::100", "end": "2001:db8:10::1ff", "dns": "2001:db8:10::30"}},
+   "ipv6UnicastRouting": true,
    "ra": {
     "e0": {
      "managed": true,

@@ -38,3 +38,13 @@ export const multicastMac = ip => { const v = ip6ToInt(ip) & 0xffffffffn; return
 export const ALL_NODES = "ff02::1";
 
 export const isLinkLocal6 = ip => (ip6ToInt(ip) >> 118n) === 0x3fan;   // fe80::/10
+
+// Keep implicit prefixes out of saved settings. Older projects opt in per port.
+export function advertisement6(address, enabled, settings) {
+  if (settings?.suppress || enabled === false || (!enabled && !settings)) return null;   // false: `no ipv6 unicast-routing`; absent: only ports with settings of their own
+  const a = address && parseCidr6(address);
+  if (!a || isLinkLocal6(a.ip) || ["::", "::1"].includes(a.ip) || (ip6ToInt(a.ip) >> 120n) === 255n) return null;
+  if (!enabled && !settings.prefix && a.prefix !== 64) return null;
+  return {interval: 600, routerLifetime: 1800, validLifetime: enabled ? 2592000 : 86400,
+    preferredLifetime: enabled ? 604800 : 14400, prefix: a.cidr, ...settings};
+}

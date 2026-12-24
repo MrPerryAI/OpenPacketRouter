@@ -114,7 +114,8 @@ function FeaturePanels({n, d}) {
     })}
     {d.v6 && <>
       <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (SLAAC)" : a.dhcp6 ? " (DHCPv6)" : "")])} />
-      {d.v6.ra.length > 0 && <Section title="Router advertisements sent" head={["iface", "prefix", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime])} />}
+      {Object.entries(n.ra || {}).filter(([, r]) => r.suppress).map(([port]) => <p key={port}>Router advertisements are suppressed on {port}.</p>)}
+      {d.v6.ra.length > 0 && <Section title="Router advertisements" head={["iface", "prefix", "status", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.up ? "sending" : "port down", r.interval, r.routerLifetime])} />}
       {d.v6.dhcp?.some(r => r.dns || r.address) && <Section title="DHCPv6" head={["Interface", "Role", "Leased addresses", "DNS server"]}
         rows={d.v6.dhcp.map(r => [r.interface, r.mode === "client" ? "Client" : "Server", r.address ?? r.leases?.join(", "), r.dns])} />}
       {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.iface ? " on " + r.iface : "") + (r.distance > 1 ? " (distance " + r.distance + ")" : "") + (r.learned ? " (learned from a router advertisement)" : "")])} />}

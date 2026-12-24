@@ -57,8 +57,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -184,19 +184,20 @@ const IP_LINK_KEYWORDS = ["address", "broadcast", "mtu", "name", "netns", "maste
 const SUBIF_RE = /^([^.]+)\.(\d+)$/;
 const ambiguousIfname = n => IP_LINK_KEYWORDS.find(k => k.startsWith(n));
 
-const RA_KEYS = {prefix: v => isCidr6(v) && parseCidr6(v).prefix === 64, interval: v => typeof v === "number" && v >= 1, routerLifetime: v => Number.isInteger(v) && v >= 0 && v <= 9000,
+const RA_KEYS = {suppress: v => typeof v === "boolean", prefix: v => isCidr6(v) && parseCidr6(v).prefix === 64, interval: v => typeof v === "number" && v >= 1, routerLifetime: v => Number.isInteger(v) && v >= 0 && v <= 9000,
   managed: v => typeof v === "boolean", other: v => typeof v === "boolean", autonomous: v => typeof v === "boolean",
   validLifetime: v => Number.isInteger(v) && v >= 0, preferredLifetime: v => Number.isInteger(v) && v >= 0};
 /** Router advertisements and SLAAC (ipv6.js): ra {eth0: {prefix?: "2001:db8:1::/64", interval, routerLifetime, validLifetime, preferredLifetime}} on a router, slaac ["eth0"] on a host. */
 function checkRa(n, p, err) {
   if (n.slaac !== undefined && (!Array.isArray(n.slaac) || !n.slaac.length || n.slaac.some(x => typeof x !== "string" || !x))) err(`${p}.slaac`, `node "${n.name}": slaac is a list of interface names like ["eth0"]`);
+  if (n.ipv6UnicastRouting !== undefined && typeof n.ipv6UnicastRouting !== "boolean") err(`${p}.ipv6UnicastRouting`, `node "${n.name}": ipv6UnicastRouting is true or false`);
   if (n.ra === undefined) return;
   if (!isObj(n.ra)) return err(`${p}.ra`, `node "${n.name}": ra maps an interface name to {"prefix": "2001:db8:1::/64"}`);
   for (const [ifn, r] of Object.entries(n.ra)) {
     const rp = `${p}.ra.${ifn}`;
     if (!isObj(r)) { err(rp, `node "${n.name}": ra.${ifn} must be an object like {"prefix": "2001:db8:1::/64"}`); continue; }
     // without "prefix" the advertisement carries the interface's own /64, and none is sent until it has one
-    if (r.prefix !== undefined && (!isObj(n.ifaces6) || !(ifn in n.ifaces6))) err(rp, `node "${n.name}": ra.${ifn}: the router needs an IPv6 address (ifaces6) on ${ifn}`);
+    if (r.prefix !== undefined && !n.ipv6UnicastRouting && (!isObj(n.ifaces6) || !(ifn in n.ifaces6))) err(rp, `node "${n.name}": ra.${ifn}: the router needs an IPv6 address (ifaces6) on ${ifn}`);
     for (const [k, v] of Object.entries(r)) {
       if (!(k in RA_KEYS)) err(`${rp}.${k}`, `node "${n.name}": unknown router advertisement setting "${k}" (${Object.keys(RA_KEYS).join(", ")})`);
       else if (!RA_KEYS[k](v)) err(`${rp}.${k}`, `node "${n.name}": ra.${ifn}.${k} is not valid` + (k === "prefix" ? " (a /64 prefix, since hosts build 64-bit interface identifiers)" : ""));
@@ -1396,7 +1397,7 @@ export function validateSpec(spec) {
     const leftover = layer2Warning(n, spec);
     if (leftover) warnings.push({path: p, message: leftover, plain: true});   // plain: already names the device, shown as it is
     nativeNotAllowed(n, p, spec, warnings);
-    if (isLayer2(n)) for (const k of ["ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
+    if (isLayer2(n)) for (const k of ["ipv6UnicastRouting", "ra", "ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
       err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded", "dhcpPing"].includes(k))
       err(`${p}.services.${k}`, `node "${n.name}": a switch can serve or relay DHCP; it runs no "${k}" service`);

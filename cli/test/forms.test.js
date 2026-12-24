@@ -50,7 +50,8 @@ test("ipv6 unicast-routing is accepted and printed on a router with IPv6", () =>
   r.t("conf t", "ipv6 unicast-routing", "interface eth0", "ipv6 address 2001:db8:1::1/64");
   assert.match(running(r), /^ipv6 unicast-routing$/m);
   r.t("conf t");
-  assert.match(r.refused("no ipv6 unicast-routing"), /always/);
+  assert.match(r.t("no ipv6 unicast-routing"), /still forwards IPv6/);
+  assert.doesNotMatch(running(r), /^ipv6 unicast-routing$/m);
 });
 
 test("ipv6 address ... link-local sets the link-local address", () => {

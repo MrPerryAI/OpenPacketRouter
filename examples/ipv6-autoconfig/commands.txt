@@ -32,8 +32,6 @@ end
 ! ===== R (router) =====
 hostname R
 !
-ipv6 unicast-routing
-!
 interface eth0
  ipv6 address 2001:db8:1::1/64
  ipv6 nd prefix 2001:db8:1::/64

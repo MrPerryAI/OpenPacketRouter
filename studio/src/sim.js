@@ -346,7 +346,7 @@ export function snapshotDevices(net, again) {
     if (v6) out[n.name].v6 = {
       addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
       routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, iface: r.iface, distance: r.distance, learned: !!r.learned})),
-      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, prefix: r.prefix ?? "the interface's own", interval: r.interval, routerLifetime: r.routerLifetime})),
+      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, up: ip.linkUp(ip.ifaces[iface]), prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})),
       neighbors: [...v6.cache.values()].map(e => ({...e})),
       dhcp: v6.dhcp?.status(),
     };

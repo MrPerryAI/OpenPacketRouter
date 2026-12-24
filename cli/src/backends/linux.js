@@ -29,7 +29,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
   // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
-  const v6 = kind !== "switch" && (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0);
+  const v6 = (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0);
   const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
   if (labParity) {
     if (!v6) out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1");
@@ -75,6 +75,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     const hooks = new Set();
     for (const p of [...ports.filter(p => !(ifs[p] && M.lagOf(ifs[p]))), ...bonds]) {   // bridge ports: plain ports and channels
       const ifc = ifs[p];
+      if (ifc?.["openpacketrouter:routed"] && M.addressesOf6(ifc).length) {
+        for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+        for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+        pushShaper(out, p, ifc);
+        out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
+        continue;
+      }
       if (!bonds.includes(p) && !monDest.has(p)) out.push(`ip link set ${p} master br0`);   // a monitor destination leaves the bridge
       const sp = M.stpPort(model, p, false);
       // Always set the cost: the engine's default is 19 (802.1D, 100 Mbit/s), the kernel's depends on the link speed.
@@ -108,12 +115,16 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     for (const p of svis) {
       const v = p.slice(4), ifc = ifs[p];
       out.push(`bridge vlan add dev br0 vid ${v} self`, `ip link add link br0 name ${p} type vlan id ${v}`);
+      for (const a of M.addressesOf6(ifc || {})) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       for (const a of M.addressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
       if (labParity) out.push(...parity(p));
     }
     out.push(...M.staticList(model).map(staticRoute));
     renderLldp(out,M.services(model),ifs);
+    const routes6 = svis.length || ports.some(p => ifs[p]?.["openpacketrouter:routed"]);
+    if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + (M.services(model).ipRouting === false ? 0 : 1));
+    renderAdvertisements(out, model);
     return out;
   }
 
@@ -193,6 +204,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     out.push(`printf '%s\\n' ${conf.map(l => `'${l}'`).join(" ")} > /etc/keepalived/keepalived.conf`, "keepalived -P -f /etc/keepalived/keepalived.conf");
   }
+  renderAdvertisements(out, model);
   for (const [port, app] of Object.entries(s.tcp || {})) if (app === "echo") out.push(`socat TCP-LISTEN:${port},fork,reuseaddr EXEC:cat`);
   return out;
 }
@@ -312,4 +324,18 @@ function renderLldp(out,s,ifs) {
       if (tx || rx) out.push(`lldpcli configure ports ${port} lldp status ${tx && rx ? "disabled" : tx ? "rx-only" : "tx-only"}`);
     }
   }
+}
+
+function renderAdvertisements(out, model) {
+  const conf = [];
+  for (const port of Object.keys(M.interfaces(model))) {
+    const r = M.advertisement(model, port);
+    if (!r) continue;
+    const flag = value => value ? "on" : "off";
+    conf.push(`interface ${port} { AdvSendAdvert on; MaxRtrAdvInterval ${r.interval}; AdvDefaultLifetime ${r.routerLifetime};`,
+      `AdvManagedFlag ${flag(r.managed)}; AdvOtherConfigFlag ${flag(r.other)};`,
+      `prefix ${r.prefix} { AdvOnLink on; AdvAutonomous ${flag(r.autonomous !== false)};`,
+      `AdvValidLifetime ${r.validLifetime}; AdvPreferredLifetime ${r.preferredLifetime}; }; };`);
+  }
+  if (conf.length) out.push(`printf '%s\\n' ${conf.map(l => "'" + l.replaceAll("'", "'\\''") + "'").join(" ")} > /etc/radvd.conf`, "radvd -C /etc/radvd.conf");
 }

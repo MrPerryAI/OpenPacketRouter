@@ -98,7 +98,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     out.push("!");
   }
 
-  if (kind === "router" && Object.values(M.interfaces(model)).some(i => M.addressesOf6(i).length || M.linkLocal6(i))) out.push("ipv6 unicast-routing", "!");
+  if (model.ipv6UnicastRouting !== undefined) out.push((model.ipv6UnicastRouting ? "" : "no ") + "ipv6 unicast-routing", "!");
   const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
   if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   out.push(...cryptoLines(model));   // before the interfaces that name a crypto map or profile
@@ -123,6 +123,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
       const ra = M.raOf(ifc);
       if (ra) {
+        if (ra.suppress) out.push(" ipv6 nd ra suppress");
         if (ra.prefix) out.push(` ipv6 nd prefix ${ra.prefix}`);
         for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
           if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);

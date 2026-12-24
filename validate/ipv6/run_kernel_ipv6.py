@@ -18,9 +18,9 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad", "ipv6-ll"]
-# IPV6_RENDER=cli covers the statically addressed network only: the Linux renderer does not yet write router-advertisement/SLAAC or duplicate-detection settings.
-if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-dad")]
+SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-connected", "ipv6-dad", "ipv6-ll"]
+# IPV6_RENDER=cli covers the statically addressed network only: the harness brings SLAAC and duplicate detection up in stages.
+if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-connected", "ipv6-dad")]
 
 CHATTER = """table ip6 opr_quiet {
   chain out { type filter hook output priority 0; policy accept;
@@ -44,7 +44,14 @@ def radvd_conf(n):
     is the maximum, the minimum is a third of it (radvd's default). The validator never waits as long as the minimum, so the jitter between them
     does not show; the start-up burst of unsolicited advertisements (up to three, at most 16 s apart) is waited out before the first action."""
     out = []
-    for ifn, r in n["ra"].items():
+    settings = dict(n.get("ra", {}))
+    if n.get("ipv6UnicastRouting"):
+        for port, address in n["ifaces6"].items():
+            settings[port] = {"prefix": str(ipaddress.ip_interface(address).network),
+                              "validLifetime": 2592000, "preferredLifetime": 604800, **settings.get(port, {})}
+    for ifn, r in settings.items():
+        if r.get("suppress"):
+            continue
         mx = r.get("interval", 600); mn = max(3, int(mx / 3))
         out.append(f"interface {ifn} {{\n  AdvSendAdvert on;\n  MinRtrAdvInterval {mn};\n  MaxRtrAdvInterval {mx};\n  AdvDefaultLifetime {r.get('routerLifetime', 1800)};\n"
                    f"  AdvManagedFlag {'on' if r.get('managed') else 'off'};\n  AdvOtherConfigFlag {'on' if r.get('other') else 'off'};\n"
@@ -63,7 +70,7 @@ class Net6(l3.KernelNet):
         finally:
             l3.no_ipv6 = keep
         self.commands = {}
-        self.auto = any(n.get("slaac") or n.get("ra") for n in spec["nodes"])
+        self.auto = any(n.get("slaac") or n.get("ra") or n.get("ipv6UnicastRouting") for n in spec["nodes"])
         self.pin = self.auto or any(n.get("dad") for n in spec["nodes"]) or any(len(r) == 4 for n in spec["nodes"] for r in n.get("routes6", []))   # engine MACs, and interfaces of `dad` nodes stay off until the first action
         self.tmp = tempfile.mkdtemp(); self.enabled = False
         if self.pin:
@@ -123,7 +130,7 @@ class Net6(l3.KernelNet):
         self.setup_services()
         self.radvd = []
         for n in spec["nodes"]:
-            if not n.get("ra"): continue
+            if not (n.get("ra") or n.get("ipv6UnicastRouting")): continue
             conf = f"{self.tmp}/{n['name']}.radvd.conf"; open(conf, "w").write(radvd_conf(n)); os.chmod(conf, 0o644)
             log = open(f"{self.tmp}/{n['name']}.radvd.log", "w"); self.radvd.append(log.name)
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "radvd", "-n", "-C", conf, "-p", f"{self.tmp}/{n['name']}.radvd.pid", "-u", "root", "-m", "stderr"],

@@ -114,8 +114,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `no ipv6 nd prefix PREFIX` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it |
-| `no ipv6 nd prefix` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
+| `no ipv6 nd prefix PREFIX` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it |
+| `no ipv6 nd prefix` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
 | `interface vlan VLAN` | config | switches | Select a VLAN interface |
 | `interface IFNAME` | config | all devices | Configure one interface |
 | `interface range RANGE` | config | all devices | Configure one interface. With `range`: Configure several interfaces at once: the commands that follow apply to every port of the range. |
@@ -137,26 +137,28 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
 | `ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Use this as the interface's link-local address |
 | `no ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `link-local`: Go back to the link-local address made from the MAC address. |
-| `ipv6 unicast-routing` | config | routers, switches | IPv6 settings of this device. With `unicast-routing`: Forward IPv6 packets between interfaces (always on here). |
-| `no ipv6 unicast-routing` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this device; `unicast-routing`: Stop forwarding IPv6. |
+| `ipv6 unicast-routing` | config | routers, switches | IPv6 settings of this device. With `unicast-routing`: Advertise connected IPv6 networks so hosts can learn a gateway and build addresses on /64 links. |
+| `ipv6 nd ra suppress` | interface | routers, switches | Router advertisements. With `suppress`: Stop advertisements on this interface. |
+| `no ipv6 nd ra suppress` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `ra`: Router advertisements; `suppress`: Allow advertisements on this interface. |
+| `no ipv6 unicast-routing` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this device; `unicast-routing`: Stop router advertisements; this simulator still forwards IPv6. |
 | `ipv6 dad` | config | routers, switches, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
 | `no ipv6 dad` | config | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
 | `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
 | `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
-| `ipv6 nd prefix PREFIX` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
-| `ipv6 nd interval SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `interval`: Seconds between unsolicited advertisements. |
-| `ipv6 nd router-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `router-lifetime`: How long hosts may use this router as their default gateway (0 = not a gateway). |
-| `ipv6 nd valid-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `valid-lifetime`: How long an address built from the advertised network stays usable. |
-| `ipv6 nd preferred-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses). |
-| `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
+| `ipv6 nd prefix PREFIX` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
+| `ipv6 nd interval SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `interval`: Seconds between unsolicited advertisements. |
+| `ipv6 nd router-lifetime SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `router-lifetime`: How long hosts may use this router as their default gateway (0 = not a gateway). |
+| `ipv6 nd valid-lifetime SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `valid-lifetime`: How long an address built from the advertised network stays usable. |
+| `ipv6 nd preferred-lifetime SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses). |
+| `no ipv6 nd` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. |
 | `no interface IFNAME` | config | all devices | Undo a setting. With `interface`: Delete a logical interface (VLAN, port-channel, loopback, subinterface). |
 | `default interface IFNAME` | config | all devices | Return something to its default. With `interface`: Clear every setting of one interface. |
-| `ipv6 nd managed-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
-| `no ipv6 nd managed-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
-| `ipv6 nd other-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
-| `no ipv6 nd other-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
-| `ipv6 nd autonomous` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `autonomous`: Allow hosts to build addresses from the advertised prefix. |
-| `no ipv6 nd autonomous` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `autonomous`: Allow hosts to build addresses from the advertised prefix. |
+| `ipv6 nd managed-config-flag` | interface | routers, switches | IPv6 settings. With `nd`: Router advertisements; `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `no ipv6 nd managed-config-flag` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `ipv6 nd other-config-flag` | interface | routers, switches | IPv6 settings. With `nd`: Router advertisements; `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `no ipv6 nd other-config-flag` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `ipv6 nd autonomous` | interface | routers, switches | IPv6 settings. With `nd`: Router advertisements; `autonomous`: Allow hosts to build addresses from the advertised prefix. |
+| `no ipv6 nd autonomous` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Clear advertisement overrides. With IPv6 routing enabled, use ipv6 nd ra suppress to silence this port. With `autonomous`: Allow hosts to build addresses from the advertised prefix. |
 
 ### Ip-routing
 
@@ -798,9 +800,10 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
 | `show ip rip` | user, privileged | routers, switches | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
 | `show ipv6 route` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
-| `show ipv6 interface brief` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
+| `show ipv6 interface` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Show addresses and router advertisements on each interface. |
+| `show ipv6 interface brief` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Show addresses and router advertisements on each interface. With `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
 | `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
-| `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
+| `show ipv6 nd` | user, privileged | routers, switches | The router advertisements each interface sends: network, interval and lifetimes |
 | `show ipv6 neighbors` | user, privileged | routers, switches, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
@@ -2156,7 +2159,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |
 | `clear ipv6 neighbors` | privileged | routers, switches | Empty a table or counter. With `ipv6`: IPv6 settings; `neighbors`: Learned neighbors. |
 | `show ip interface IFNAME` | user, privileged | all devices | Show information. With `ip`: IPv4 settings; `interface`: One interface. |
-| `show ipv6 interface IFNAME` | user, privileged | all devices | Show information. With `ipv6`: IPv6 settings; `interface`: One interface. |
+| `show ipv6 interface IFNAME` | user, privileged | all devices | IPv6 status. With `interface`: Show addresses and router advertisements on each interface |
 | `show ip ospf interface IFNAME` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface |
 | `show cdp entry NAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
 | `show cdp entry ALL` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |

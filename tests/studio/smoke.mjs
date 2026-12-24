@@ -2498,6 +2498,31 @@ try {
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
 
+  // A PC can finish soliciting before the router has any addresses.
+  {
+    await page.goto(BASE + "?lab=itn-07-ipv6-slaac");
+    await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const answer = fs.readFileSync(path.join(root, "examples/itn-07-ipv6-slaac/answer.cfg"), "utf8");
+    for (const [, name, block] of [...answer.matchAll(/^! ===== (\S+) =====\n([^!]*)/gm)].reverse()) {
+      const error = await page.evaluate(([d, lines]) => {
+        const result = window.studio.configureDevice(d, lines);
+        window.studio.advance(20);
+        return result.error;
+      }, [name, block.trim().split("\n")]);
+      check(!error, "SLAAC configuration on " + name, error);
+    }
+    const result = await page.evaluate(async () => {
+      const s = window.studio, run = cmd => s.runCli("EDIT", cmd).output;
+      const address = run("show ipv6 autoconfig"), ping = run("ping 2001:db8:70:2::20");
+      const hash = await s.shareHash();
+      await s.loadShareHash(hash);
+      return {address, ping, enabled: s.S.spec.nodes.find(n => n.name === "R1").ipv6UnicastRouting};
+    });
+    check(/2001:db8:70:1:/.test(result.address) && /fe80:/.test(result.address), "EDIT learns its address and gateway live", result.address);
+    check(/[1-9]\d* answered/.test(result.ping), "EDIT reaches ARCHIVE over IPv6", result.ping);
+    check(result.enabled, "The SLAAC share link keeps IPv6 routing enabled");
+  }
+
   // Serve one LAN directly and relay the other through R2.
   {
     await page.goto(BASE + "?lab=srwe-21-dhcpv6");
