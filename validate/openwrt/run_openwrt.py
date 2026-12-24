@@ -52,7 +52,7 @@ def parse(show):
         if opt:
             vals = re.findall(r"'([^']*)'", val)
             d[opt] = val.strip("'") if len(vals) < 2 else vals      # a UCI list prints as 'a' 'b'
-            if opt in ("ip6addr", "ports", "dhcp_option", "network", "masq_src"): d[opt] = vals
+            if opt in ("ip6addr", "ports", "dhcp_option", "network", "masq_src", "ra_flags"): d[opt] = vals
         else: d["_type"] = val.strip("'")
     return secs
 
