@@ -41,8 +41,8 @@ export class Ip6 {
     this.dadState = new Map();  // "iface|address" -> "tentative" | "failed"; an address with no entry is usable
     this.ipv6UnicastRouting = ipv6UnicastRouting;
     this.ra = {};
-    for (const [port, address] of Object.entries(ifaces6)) {
-      const r = advertisement6(address, ipv6UnicastRouting, ra?.[port]);
+    for (const port of new Set([...Object.keys(ifaces6), ...Object.keys(linkLocal6 || {})])) {
+      const r = advertisement6(ifaces6[port], ipv6UnicastRouting, ra?.[port], !!linkLocal6?.[port]);
       if (r) this.ra[port] = r;
     }
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6, dhcp6Pools) : null;
@@ -55,6 +55,8 @@ export class Ip6 {
     this.cache = new Map();     // iface|address -> {ip, mac, iface, confirmed?, checking?} (neigh.js)
     this.pending = new Map();   // iface|address -> {iface, packets, tries, forwarded}
   }
+  /** Does this node route IPv6? A Layer 3 switch with `no ip routing` still does when `ipv6 unicast-routing` is set. */
+  get forwards() { return this.node.forwarding || (!!this.node.bridge && this.ipv6UnicastRouting === true); }
   /** Every interface this node uses IPv6 on (addresses, advertisements sent, or addresses learned from advertisements). */
   ifaceNames() { return [...new Set([...this.addrs.map(a => a.iface), ...Object.keys(this.ra), ...Object.keys(this.dhcp?.config || {}), ...this.slaac, ...Object.keys(this.configuredLinkLocal)])]; }
   listeners() { return [...new Set([...this.slaac, ...Object.keys(this.dhcp?.config || {}).filter(i => this.dhcp.config[i].mode === "client")])]; }
@@ -133,7 +135,7 @@ export class Ip6 {
     if (mac === RIPNG_MAC && this.node.ripng && this.node.ripng.joined(iface)) return true;
     if (this.node.ospf6 && ((mac === OSPF6_ALL_SPF_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_SPF)) || (mac === OSPF6_ALL_DR_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_DR)))) return true;
     if (mac === multicastMac(ALL_NODES_GROUP)) return true;
-    if (mac === multicastMac(ALL_ROUTERS_GROUP) && (this.node.forwarding || this.ipv6UnicastRouting)) return true;
+    if (mac === multicastMac(ALL_ROUTERS_GROUP) && (this.forwards || this.ipv6UnicastRouting)) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
   }
   /** confirmed: a solicited advertisement. Anything else leaves an unchanged entry in the state it has. */
@@ -171,7 +173,7 @@ export class Ip6 {
       if (r.iface && !this.ifaceNames().includes(r.iface)) continue;   // typed before the port speaks IPv6: not usable yet
       let out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask)), hop = r.via;
       // A router's next hop on no connected prefix is looked up in the other routes, never in the default route.
-      if (!out && this.node.forwarding && !seen?.has(r)) {
+      if (!out && this.forwards && !seen?.has(r)) {
         const to = this.route(r.via, 128, new Set([...(seen || []), r]));
         if (to && to.prefix > 0) { out = to; hop = to.nextHop; }
       }
@@ -218,7 +220,7 @@ export class Ip6 {
    *  (the kernel does it from a work queue, so on the wire it follows the first packet). */
   routeProbeDue(r, p) {
     const rt = r.route, now = this.node.net.time;
-    if (this.node.forwarding || !rt || r.nextHop === p.dst || this.cache.has(`${r.iface}|${r.nextHop}`)) return false;
+    if (this.forwards || !rt || r.nextHop === p.dst || this.cache.has(`${r.iface}|${r.nextHop}`)) return false;
     if (now - (rt.probedAt ?? rt.born ?? 0) < PROBE_INTERVAL) return false;
     rt.probedAt = now;
     return true;
@@ -280,7 +282,7 @@ export class Ip6 {
     if (p.dst === RIPNG_GROUP) { if (this.node.ripng && this.node.ripng.joined(iface)) this.deliver(iface, p); return; }   // link-local multicast: never routed
     if (p.dst === OSPF6_ALL_SPF || p.dst === OSPF6_ALL_DR) { if (this.node.ospf6 && this.node.ospf6.joined(iface, p.dst)) this.deliver(iface, p); return; }
     if (p.dst.startsWith("ff")) return;   // multicast we did not ask for
-    if (!this.node.forwarding) { this.node.log("drop", `${p.src} → ${p.dst}: not for me and I don't route`); return; }
+    if (!this.forwards) { this.node.log("drop", `${p.src} → ${p.dst}: not for me and I don't route`); return; }
     if (p.hl <= 1) { this.node.log("ttl-expired", `${p.src} → ${p.dst}: hop limit ran out here`); return this.icmpError(p, ICMP6.timeExceeded, 0); }
     const r = this.route(p.dst);
     if (!r) { this.node.log("no-route", `no route to ${p.dst}`); return this.icmpError(p, ICMP6.unreach, 0); }
@@ -304,16 +306,17 @@ export class Ip6 {
   sendRa(iface, dst = null, dstMac = null, r = this.ra[iface]) {
     const i = this.node.ifaces[iface];
     if (!r || !i || !this.node.linkUp(i)) return;
-    const pf = parseCidr6(r.prefix);
-    this.node.log("ra", `advertising ${pf.cidr} on ${iface}` + (dst ? ` to ${dst}` : ""));
+    const info = prefix => ({cidr: parseCidr6(prefix).cidr, onLink: true, autonomous: r.autonomous !== false, validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime});
+    const pf = r.prefix && info(r.prefix), more = r.extraPrefix && info(r.extraPrefix);
+    this.node.log("ra", `advertising ${[pf, more].filter(Boolean).map(x => x.cidr).join(" and ") || "itself as a router, with no prefix,"} on ${iface}` + (dst ? ` to ${dst}` : ""));
     this.node.send(iface, {src: i.mac, dst: dstMac || multicastMac(ALL_NODES_GROUP), type: "ipv6",
       ip6: {src: this.linkLocal(iface), dst: dst || ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ra, code: 0, curHopLimit: 64, routerLifetime: r.routerLifetime, slla: i.mac,
         ...(r.managed ? {managed: true} : {}), ...(r.other ? {other: true} : {}),
-        prefix: {cidr: pf.cidr, onLink: true, autonomous: r.autonomous !== false, validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime}}}});
+        ...(pf ? {prefix: pf} : {}), ...(more ? {extraPrefix: more} : {})}}});
   }
   periodicRa(iface) { if (this.node.v6 !== this) return; this.sendRa(iface); this.node.net._after(this.ra[iface].interval, () => this.periodicRa(iface), true); }
   onRs(iface, p) {
-    if (!this.ra[iface] || (!this.node.forwarding && !this.ipv6UnicastRouting)) return;
+    if (!this.ra[iface] || (!this.forwards && !this.ipv6UnicastRouting)) return;
     // radvd answers a solicitation from a real address with a unicast advertisement; the engine does the same.
     if (p.src === "::" || !p.icmp.slla) return this.sendRa(iface);
     if (this.dhcp?.config[iface]) this.remember(iface, p.src, p.icmp.slla);
@@ -326,25 +329,26 @@ export class Ip6 {
    *  lifetime is carried but not modelled (no deprecated state). */
   onRa(iface, p) {
     const c = p.icmp;
-    if (!this.listeners().includes(iface) || this.node.forwarding || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
+    if (!this.listeners().includes(iface) || this.forwards || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
     if (c.slla) this.remember(iface, p.src, c.slla);
-    const pf = c.prefix;
-    const autonomous = pf?.autonomous && parseCidr6(pf.cidr).prefix === 64 && this.slaac.includes(iface);
-    if (pf?.onLink && !autonomous) {
-      const r = {...parseCidr6(pf.cidr), iface}, key = `${iface}|${r.cidr}`;
-      if (pf.validLifetime === 0) this.onLink.delete(key);
-      else {
-        this.onLink.set(key, r);
-        this.node.net._after(pf.validLifetime, () => { if (this.onLink.get(key) === r) this.onLink.delete(key); }, true);
+    for (const pf of [c.prefix, c.extraPrefix]) {
+      const autonomous = pf?.autonomous && parseCidr6(pf.cidr).prefix === 64 && this.slaac.includes(iface);
+      if (pf?.onLink && !autonomous) {
+        const r = {...parseCidr6(pf.cidr), iface}, key = `${iface}|${r.cidr}`;
+        if (pf.validLifetime === 0) this.onLink.delete(key);
+        else {
+          this.onLink.set(key, r);
+          this.node.net._after(pf.validLifetime, () => { if (this.onLink.get(key) === r) this.onLink.delete(key); }, true);
+        }
       }
-    }
-    if (autonomous && pf.onLink) {
-      const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
-      let own = this.addrs.find(x => x.iface === iface && x.ip === a.ip);
-      if (!own) { own = a; this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
-      if (own.slaac && Number.isFinite(pf.validLifetime)) {
-        const until = own.validUntil = this.node.net.time + pf.validLifetime;
-        this.node.net._after(pf.validLifetime, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${iface}: valid lifetime over, address removed`); } }, true);
+      if (autonomous && pf.onLink) {
+        const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
+        let own = this.addrs.find(x => x.iface === iface && x.ip === a.ip);
+        if (!own) { own = a; this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
+        if (own.slaac && Number.isFinite(pf.validLifetime)) {
+          const until = own.validUntil = this.node.net.time + pf.validLifetime;
+          this.node.net._after(pf.validLifetime, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${iface}: valid lifetime over, address removed`); } }, true);
+        }
       }
     }
     this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
@@ -369,13 +373,13 @@ export class Ip6 {
       if (state) return;
       this.node.log("na", `${c.target} is being probed by another node: defending it`);
       return this.node.send(iface, {src: i.mac, dst: multicastMac(ALL_NODES_GROUP), type: "ipv6",
-        ip6: {src: c.target, dst: ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.node.forwarding, S: false, O: true}}}});
+        ip6: {src: c.target, dst: ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.forwards, S: false, O: true}}}});
     }
     if (state) return;   // a tentative or failed address answers nothing
     if (c.slla && p.src !== "::") this.remember(iface, p.src, c.slla);   // the asker is learned from the solicitation
     this.node.log("na", `${p.src} asked who has ${c.target}: answering with ${i.mac}`);
     this.node.send(iface, {src: i.mac, dst: c.slla, type: "ipv6",
-      ip6: {src: c.target, dst: p.src, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, ...(p.dst.startsWith("ff") ? {tlla: i.mac} : {}), flags: {R: this.node.forwarding, S: true, O: true}}}});
+      ip6: {src: c.target, dst: p.src, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, ...(p.dst.startsWith("ff") ? {tlla: i.mac} : {}), flags: {R: this.forwards, S: true, O: true}}}});
   }
   onNa(iface, p) {
     const c = p.icmp;

@@ -189,7 +189,7 @@ export function describeFrame(f) {
       return `OSPFv3 ${ospf6Name(o)} from ${o.routerId}, area ${o.area}${count}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`;
     }
     if (p.proto !== "icmp6" || i.type == null) return `IPv6 ${p.src} → ${p.dst} ${(p.proto || "unknown").toUpperCase()}${tag}`;
-    const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
+    const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${[i.prefix, i.extraPrefix].filter(Boolean).map(x => x.cidr).join(" and ") || "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
       : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
       : i.type === 128 ? "echo request" : i.type === 129 ? "echo reply" : i.type === 1 ? "destination unreachable" : i.type === 3 ? "time exceeded" : `type ${i.type}`;
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
@@ -346,7 +346,7 @@ export function snapshotDevices(net, again) {
     if (v6) out[n.name].v6 = {
       addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
       routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, iface: r.iface, distance: r.distance, learned: !!r.learned})),
-      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, up: ip.linkUp(ip.ifaces[iface]), prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})),
+      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, up: ip.linkUp(ip.ifaces[iface]), prefix: [r.prefix, r.extraPrefix].filter(Boolean).join(", ") || "none", interval: r.interval, routerLifetime: r.routerLifetime})),
       neighbors: [...v6.cache.values()].map(e => ({...e})),
       dhcp: v6.dhcp?.status(),
     };

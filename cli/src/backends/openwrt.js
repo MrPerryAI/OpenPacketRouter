@@ -6,7 +6,7 @@ import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
 import {DIALER, PPPOE_CLIENT} from "../wan.js";
-import {dhcp} from "../engine-modules.js";
+import {dhcp, addr6} from "../engine-modules.js";
 
 const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
@@ -50,7 +50,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     }
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
     const auto6 = M.autoconfig6(ifc);
-    if (!a && !dhcp && !a6.length && !auto6) continue;
+    if (!a && !dhcp && !a6.length && !auto6 && !M.advertisement(model, p)) continue;
     out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${p}'`);
     // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
     if (auto6 && !a && !dhcp && !a6.length) { out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`); continue; }
@@ -112,7 +112,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   for (const p of ports) {
     const r = M.advertisement(model, p); if (!r) continue;
     const mx = r.interval ?? 600, n = `ra_${sec(p)}`;
-    out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='1'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
+    out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='${r.prefix ? 1 : 2}'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
       `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.dhcpv4='disabled'`);
     if (r.autonomous === false) out.push(`set dhcp.${n}.ra_slaac='0'`);
     if (!r.managed && !r.other) out.push(`add_list dhcp.${n}.ra_flags='none'`);   // left out, odhcpd sets other-config
@@ -229,6 +229,13 @@ export function uciNotRendered(model, opts) {
     if (spare) found.set("more than one DHCP pool on a subnet", "only the first pool of a subnet hands out addresses");
     else if (excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))) found.set("DHCP pools with address exclusions", "render them with --render linux");
     else found.set("DHCP pools with no interface on their subnet", "render them with --render linux");
+  }
+  // odhcpd advertises the prefixes of the interface's own addresses; one named by `ipv6 nd prefix` is not among them.
+  for (const p of opts?.ports ?? Object.keys(M.interfaces(model))) {
+    const ifc = M.iface(model, p, false), named = ifc && M.raOf(ifc)?.prefix;
+    if (!named || !M.advertisement(model, p)) continue;
+    const a = M.addressesOf6(ifc)[0];
+    if (!a || addr6.parseCidr6(`${a.ip}/${a.prefixLength}`).cidr !== addr6.parseCidr6(named).cidr) found.set("an advertised prefix other than the interface's own IPv6 prefix", "render it with --render linux");
   }
   for (const raw of portLines(model, opts)) {
     const line = raw.trim();

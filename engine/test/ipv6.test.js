@@ -215,7 +215,9 @@ test("connected advertisements use both ports and honor a per-port prefix, flags
   const first = sent.find(r => r.port === "eth0" && r.time === 20);
   assert.equal(first.managed, true);
   assert.equal(first.other, true);
-  assert.deepEqual(first.prefix, {cidr:"2001:db8:7::/64", autonomous:false, onLink:true, validLifetime:2592000, preferredLifetime:604800});
+  // with the setting stored, the named prefix is advertised beside the connected one, each with the port's flags and timers
+  assert.deepEqual(first.prefix, {cidr:"2001:db8:1::/64", autonomous:false, onLink:true, validLifetime:2592000, preferredLifetime:604800});
+  assert.deepEqual(first.extraPrefix, {cidr:"2001:db8:7::/64", autonomous:false, onLink:true, validLifetime:2592000, preferredLifetime:604800});
   const second = sent.find(r => r.port === "eth1");
   assert.equal(second.time, 600);
   assert.equal(second.routerLifetime, 1800);

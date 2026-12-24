@@ -45,7 +45,8 @@ const cabled = (ctx, what) => {
   need(!sub || ctx.kind === "switch", `${name} is a subinterface: it shares the cable of ${sub?.[1]}, and ${what} would change every VLAN on it. Set it on ${sub?.[1]} instead.`);
 };
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
-/** The router advertisement settings of the selected interface, made if new: the prefix is the interface's own unless `ipv6 nd prefix` names one. */
+/** The router advertisement settings of the selected interface, made if new. The interface's own prefix is advertised; `ipv6 nd prefix` names one
+ *  more with `ipv6 unicast-routing`, and one in its place without it (advertisement6). */
 const raSettings = ctx => (M.ipv6(curIface(ctx))["router-advertisement"] ||= {config: {}}).config;
 const ripng = ctx => { need(ctx.s.router === "ripng" && M.services(ctx.model).ripng, "Not in RIPng configuration"); return M.services(ctx.model).ripng; };
 const ospf6 = ctx => { need(M.services(ctx.model).ospf6, "OSPFv3 is not running: use ipv6 router ospf first"); return M.services(ctx.model).ospf6; };
@@ -328,7 +329,7 @@ export const HANDLERS = {
       aging: "Aging of secure addresses is not simulated: they stay until the port goes down or you remove them.",
       "static-mac": "Fixed entries in the MAC address table are not simulated. To tie an address to a port, use switchport port-security mac-address.",
       "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
-      "v6-enable": "A link-local address alone is not simulated: give the interface an IPv6 address (ipv6 address).",
+      "v6-enable": "ipv6 enable is not simulated: give the interface an IPv6 address (ipv6 address), or a link-local address of your own (ipv6 address FE80::1 link-local).",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
       "mac-address": "Changing an interface's MAC address is not simulated.",
       "proxy-arp": "Proxy ARP is not simulated: a device answers ARP only for its own addresses.",

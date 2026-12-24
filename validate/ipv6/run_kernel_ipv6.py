@@ -46,16 +46,21 @@ def radvd_conf(n):
     out = []
     settings = dict(n.get("ra", {}))
     if n.get("ipv6UnicastRouting"):
-        for port, address in n["ifaces6"].items():
-            settings[port] = {"prefix": str(ipaddress.ip_interface(address).network),
-                              "validLifetime": 2592000, "preferredLifetime": 604800, **settings.get(port, {})}
+        # the connected prefix (none on a port with only a link-local address), and the one `ipv6 nd prefix` names beside it
+        for port in {**n.get("ifaces6", {}), **n.get("linkLocal6", {})}:
+            address = n.get("ifaces6", {}).get(port)
+            own = [str(ipaddress.ip_interface(address).network)] if address and not ipaddress.ip_interface(address).is_link_local else []
+            named = settings.get(port, {}).get("prefix")
+            more = [named] if named and (not own or ipaddress.ip_network(named) != ipaddress.ip_network(own[0])) else []
+            settings[port] = {"validLifetime": 2592000, "preferredLifetime": 604800, **settings.get(port, {}), "prefixes": own + more}
     for ifn, r in settings.items():
         if r.get("suppress"):
             continue
         mx = r.get("interval", 600); mn = max(3, int(mx / 3))
+        prefixes = "".join(f"  prefix {p} {{\n    AdvOnLink on;\n    AdvAutonomous {'on' if r.get('autonomous', True) else 'off'};\n    AdvValidLifetime {r.get('validLifetime', 86400)};\n    AdvPreferredLifetime {r.get('preferredLifetime', 14400)};\n  }};\n"
+                           for p in r.get("prefixes", [r["prefix"]] if "prefix" in r else []))
         out.append(f"interface {ifn} {{\n  AdvSendAdvert on;\n  MinRtrAdvInterval {mn};\n  MaxRtrAdvInterval {mx};\n  AdvDefaultLifetime {r.get('routerLifetime', 1800)};\n"
-                   f"  AdvManagedFlag {'on' if r.get('managed') else 'off'};\n  AdvOtherConfigFlag {'on' if r.get('other') else 'off'};\n"
-                   f"  prefix {r['prefix']} {{\n    AdvOnLink on;\n    AdvAutonomous {'on' if r.get('autonomous', True) else 'off'};\n    AdvValidLifetime {r.get('validLifetime', 86400)};\n    AdvPreferredLifetime {r.get('preferredLifetime', 14400)};\n  }};\n}};\n")
+                   f"  AdvManagedFlag {'on' if r.get('managed') else 'off'};\n  AdvOtherConfigFlag {'on' if r.get('other') else 'off'};\n{prefixes}}};\n")
     return "\n".join(out)
 
 

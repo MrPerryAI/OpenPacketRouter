@@ -250,3 +250,93 @@ test("an L3 switch that advertises answers a solicitation also with ip routing o
   b.advance(5);
   assert.match(learnedBy(b), /2001:db8:9:/);
 });
+
+const exportsOf = async (b, device, kind = "router") => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const {frrConfig} = await import("../src/backends/frr.js");
+  const {uciCommands, uciNotRendered} = await import("../src/backends/openwrt.js");
+  const model = b.getConfig(device), ports = b.ports(device);
+  return {linux: linuxCommands(model, {kind, ports}).join("\n"), frr: frrConfig(model, {kind, ports}), uci: uciCommands(model, {ports}).join("\n"),
+    skipped: uciNotRendered(model, {ports}).map(x => x.what)};
+};
+const linkLocalOnly = extra => engineBackend({nodes: [{name: "R", kind: "router", linkLocal6: {eth0: "fe80::1"}, ...extra}, {name: "PC", kind: "host", slaac: ["eth0"]}], links: [["R:eth0", "PC:eth0"]]});
+const seen = (b, device = "PC") => createSession(b, device, {mode: "priv", authenticate: false}).exec("show ipv6 autoconfig | json").output;
+
+test("a port with only a link-local address advertises the gateway and no prefix", async () => {
+  const b = linkLocalOnly({ipv6UnicastRouting: true});
+  b.advance(5);
+  assert.deepEqual(JSON.parse(seen(b)), [{interface: "eth0", addresses: [], gateways: ["fe80::1"]}]);
+  const r = createSession(b, "R", {mode: "priv"});
+  assert.match(r.exec("show ipv6 nd").output, /eth0 +none/);
+  assert.match(r.exec("show ipv6 interface eth0").output, /Router advertisements: no prefix, every 600s, router lifetime 1800s/);
+  const out = await exportsOf(b, "R");
+  assert.match(out.linux, /interface eth0 \{ AdvSendAdvert on;/);
+  assert.doesNotMatch(out.linux, /prefix /);
+  assert.match(out.linux, /net\.ipv6\.conf\.all\.forwarding=1/);
+  assert.match(out.frr, /interface eth0\n no ipv6 nd suppress-ra/);
+  assert.doesNotMatch(out.frr, /ipv6 nd prefix/);
+  assert.match(out.uci, /network\.eth0\.proto='static'/);
+  assert.match(out.uci, /ra_eth0\.ra_default='2'/);
+});
+
+test("a link-local address alone sends nothing without ipv6 unicast-routing", () => {
+  for (const extra of [{}, {ipv6UnicastRouting: false}, {ra: {eth0: {interval: 30}}}]) {
+    const b = linkLocalOnly(extra);
+    b.advance(5);
+    assert.deepEqual(JSON.parse(seen(b))[0].gateways, [], JSON.stringify(extra));
+  }
+});
+
+test("ipv6 nd prefix adds to the connected prefix where ipv6 unicast-routing is stored", async () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1, "interface g0/0", "ipv6 nd prefix 2001:db8:99::/64");
+  typed(b, "EDIT", "interface fa0", "ipv6 address autoconfig");
+  b.advance(5);
+  assert.match(learnedBy(b), /2001:db8:70:1:/);
+  assert.match(learnedBy(b), /2001:db8:99:/);
+  const r = createSession(b, "R1", {mode: "priv", authenticate: false});
+  assert.match(r.exec("show ipv6 nd").output, /2001:db8:70:1::\/64[\s\S]*2001:db8:99::\/64/);
+  assert.match(r.exec("show ipv6 interface g0/0").output, /Router advertisements: 2001:db8:70:1::\/64 and 2001:db8:99::\/64 every/);
+  const out = await exportsOf(b, "R1");
+  for (const text of [out.linux, out.frr]) { assert.match(text, /prefix 2001:db8:70:1::\/64/); assert.match(text, /prefix 2001:db8:99::\/64/); }
+  assert.ok(out.skipped.some(x => /advertised prefix other than/.test(x)), out.skipped.join());
+  typed(b, "R1", "interface g0/0", "ipv6 nd prefix 2001:db8:70:1::/64");
+  assert.equal((await exportsOf(b, "R1")).linux.match(/prefix 2001:db8:70:1::\/64/g).length, 1);
+});
+
+test("without the stored setting ipv6 nd prefix still replaces the connected prefix", async () => {
+  const b = engineBackend({nodes: [{name: "R", kind: "router", ifaces6: {eth0: "2001:db8:1::1/64"}, ra: {eth0: {prefix: "2001:db8:99::/64"}}},
+    {name: "PC", kind: "host", slaac: ["eth0"]}], links: [["R:eth0", "PC:eth0"]]});
+  b.advance(5);
+  assert.match(seen(b), /2001:db8:99:/);
+  assert.doesNotMatch(seen(b), /2001:db8:1:/);
+  const out = await exportsOf(b, "R");
+  for (const text of [out.linux, out.frr]) assert.doesNotMatch(text, /prefix 2001:db8:1::\/64/);
+});
+
+test("ipv6 nd suppress-ra is the older spelling of ipv6 nd ra suppress", () => {
+  const b = engineBackend(itn07());
+  typed(b, "R1", ...R1, "interface g0/0", "ipv6 nd suppress-ra");
+  assert.match(running(b, "R1"), /^ ipv6 nd ra suppress$/m);
+  assert.doesNotMatch(running(b, "R1"), /suppress-ra/);
+  typed(b, "R1", "interface g0/0", "no ipv6 nd suppress-ra");
+  assert.doesNotMatch(running(b, "R1"), /suppress/);
+});
+
+const twoVlans = extra => engineBackend({nodes: [
+  {name: "S", kind: "switch", model: "L3-24", ipRouting: false, vlans: {"GigabitEthernet1/0/1": {mode: "access", access: 1}, "GigabitEthernet1/0/2": {mode: "access", access: 2}},
+    ifaces: {vlan1: "10.0.1.1/24", vlan2: "10.0.2.1/24"}, ifaces6: {vlan1: "2001:db8:1::1/64", vlan2: "2001:db8:2::1/64"}, ...extra},
+  {name: "A", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.1.10/24"}, gw: "10.0.1.1", ifaces6: {FastEthernet0: "2001:db8:1::10/64"}, gw6: "2001:db8:1::1"},
+  {name: "B", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.2.10/24"}, gw: "10.0.2.1", ifaces6: {FastEthernet0: "2001:db8:2::10/64"}, gw6: "2001:db8:2::1"}],
+  links: [["S:GigabitEthernet1/0/1", "A:FastEthernet0"], ["S:GigabitEthernet1/0/2", "B:FastEthernet0"]]});
+const pingFrom = (b, address) => createSession(b, "A", {mode: "priv", authenticate: false}).exec("ping " + address).output;
+
+test("an L3 switch with no ip routing but ipv6 unicast-routing forwards IPv6 and not IPv4", async () => {
+  const b = twoVlans({ipv6UnicastRouting: true});
+  assert.match(pingFrom(b, "2001:db8:2::10"), /4 answered/);
+  assert.match(pingFrom(b, "10.0.2.10"), / 0 answered/);
+  const {linux} = await exportsOf(b, "S", "switch");
+  assert.match(linux, /net\.ipv6\.conf\.all\.forwarding=1/);
+  assert.match(linux, /net\.ipv4\.ip_forward=0/);
+  assert.match(pingFrom(twoVlans({}), "2001:db8:2::10"), / 0 answered/);
+});

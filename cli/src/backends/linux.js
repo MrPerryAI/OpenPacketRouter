@@ -29,7 +29,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
   // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
-  const v6 = (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0);
+  const v6 = (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0 || Object.keys(ifs).some(p => M.advertisement(model, p)));
+  // A Layer 3 switch with `no ip routing` still routes IPv6 when `ipv6 unicast-routing` is set.
+  const forwarding6 = M.services(model).ipRouting === false && model.ipv6UnicastRouting !== true ? 0 : 1;
   const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
   if (labParity) {
     if (!v6) out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1");
@@ -123,7 +125,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push(...M.staticList(model).map(staticRoute));
     renderLldp(out,M.services(model),ifs);
     const routes6 = svis.length || ports.some(p => ifs[p]?.["openpacketrouter:routed"]);
-    if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + (M.services(model).ipRouting === false ? 0 : 1));
+    if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + forwarding6);
     renderAdvertisements(out, model);
     return out;
   }
@@ -336,9 +338,10 @@ function renderAdvertisements(out, model) {
     const interval = Math.max(4, r.interval), lifetime = r.routerLifetime && Math.max(interval, r.routerLifetime);
     const flag = value => value ? "on" : "off";
     conf.push(`interface ${port} { AdvSendAdvert on; MaxRtrAdvInterval ${interval};${interval < 10 ? " MinRtrAdvInterval 3;" : ""} AdvDefaultLifetime ${lifetime};`,
-      `AdvManagedFlag ${flag(r.managed)}; AdvOtherConfigFlag ${flag(r.other)};`,
-      `prefix ${r.prefix} { AdvOnLink on; AdvAutonomous ${flag(r.autonomous !== false)};`,
-      `AdvValidLifetime ${r.validLifetime}; AdvPreferredLifetime ${Math.min(r.validLifetime, r.preferredLifetime)}; }; };`);
+      `AdvManagedFlag ${flag(r.managed)}; AdvOtherConfigFlag ${flag(r.other)};`);
+    for (const prefix of [r.prefix, r.extraPrefix].filter(Boolean)) conf.push(`prefix ${prefix} { AdvOnLink on; AdvAutonomous ${flag(r.autonomous !== false)};`,
+      `AdvValidLifetime ${r.validLifetime}; AdvPreferredLifetime ${Math.min(r.validLifetime, r.preferredLifetime)}; };`);
+    conf[conf.length - 1] += " };";
   }
   if (conf.length) out.push(`printf '%s\\n' ${conf.map(l => "'" + l.replaceAll("'", "'\\''") + "'").join(" ")} > /etc/radvd.conf`, "radvd -C /etc/radvd.conf");
 }

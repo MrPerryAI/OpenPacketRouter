@@ -54,6 +54,8 @@
      "help": {"ipv6": "IPv6 settings of this device", "unicast-routing": "Advertise connected IPv6 networks so hosts can learn a gateway and build addresses on /64 links"}},
     {"layer3": true, "modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "ipv6 nd ra suppress", "handler": "ipv6.nd.flag:suppress/true", "help": {"ra": "Router advertisements", "suppress": "Stop advertisements on this interface"}},
     {"layer3": true, "modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "no ipv6 nd ra suppress", "handler": "ipv6.nd.flag:suppress/false", "help": {"ra": "Router advertisements", "suppress": "Allow advertisements on this interface"}},
+    {"layer3": true, "modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "ipv6 nd suppress-ra", "handler": "ipv6.nd.flag:suppress/true", "help": {"suppress-ra": "Stop advertisements on this interface (older form of ra suppress)"}},
+    {"layer3": true, "modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "no ipv6 nd suppress-ra", "handler": "ipv6.nd.flag:suppress/false", "help": {"suppress-ra": "Allow advertisements on this interface (older form of ra suppress)"}},
     {"layer3": true, "modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ipv6 unicast-routing", "handler": "ipv6.no-unicast-routing",
      "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this device", "unicast-routing": "Stop router advertisements; this simulator still forwards IPv6"}},
     {"modes": ["config"], "kinds": ["router", "switch", "host", "server"], "syntax": "ipv6 dad", "handler": "ipv6.dad",

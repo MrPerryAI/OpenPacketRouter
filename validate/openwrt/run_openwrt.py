@@ -155,13 +155,15 @@ def check(spec, node, secs):
     errs += check_pools(node, secs)
     advertisements = dict(node.get("ra") or {})
     if node.get("ipv6UnicastRouting"):
-        for port in node.get("ifaces6", {}):
+        for port in {**node.get("ifaces6", {}), **node.get("linkLocal6", {})}:
             advertisements.setdefault(port, {})
     for name, r in advertisements.items():
         mx = r.get("interval", 600); g = next((v for k, v in secs.items() if v.get("_type") == "dhcp" and v.get("interface") == name and v.get("ra") == "server"), None)
         if g is None: errs.append(f"{name}: no odhcpd ra server section"); continue
         if g.get("ignore") == "1" or g.get("dhcpv4") != "disabled":
             errs.append(f"{name}: the ra section must only turn off DHCPv4 for itself (dhcpv4 disabled, no ignore), have dhcpv4 {g.get('dhcpv4')}, ignore {g.get('ignore')}")
+        bare = name in node.get("linkLocal6", {}) and name not in node.get("ifaces6", {}) and "prefix" not in r
+        if bare and g.get("ra_default") != "2": errs.append(f"{name}: with no prefix to announce odhcpd must name itself a router anyway (ra_default 2), have {g.get('ra_default')}")
         for opt, want in (("ra_lifetime", r.get("routerLifetime", 1800)), ("ra_maxinterval", mx), ("ra_mininterval", max(3, mx // 3))):
             if g.get(opt) != str(want): errs.append(f"{name}: {opt} want {want}, have {g.get(opt)}")
         flags = [f for f, k in (("managed-config", "managed"), ("other-config", "other")) if r.get(k)] or ["none"]   # with no list odhcpd sets other-config

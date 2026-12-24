@@ -185,5 +185,5 @@ export function advertisement(model, port) {
   const i = iface(model, port, false);
   if (!i || i.config.enabled === false) return null;
   const a = addressesOf6(i)[0];
-  return addr6.advertisement6(a && `${a.ip}/${a.prefixLength}`, model.ipv6UnicastRouting, raOf(i));
+  return addr6.advertisement6(a && `${a.ip}/${a.prefixLength}`, model.ipv6UnicastRouting, raOf(i), !!linkLocal6(i));
 }
