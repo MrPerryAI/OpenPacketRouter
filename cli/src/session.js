@@ -15,6 +15,7 @@ import {phoneSummary} from "./cdp.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS, pcFiles} from "./show.js";
+import {pcLine} from "./pc-words.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {addressesOf6, clone, hostname, services, isLagName} from "./model.js";
 import {syncBundles} from "./switchport.js";
@@ -979,6 +980,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
     const quotedWireless = CONFIG_MODES.has(s.mode) && /^(?:wl\w*|wi\w*)\s/i.test(text) && text.includes('"');
     const wirelessWords = quotedWireless && text.match(/"(?:[^"\\]|\\.)*"|\S+/g);
+    if (["host", "server"].includes(kind()) && !s.auth && ["user", "priv"].includes(s.mode)) text = pcLine(text);
     // `command > NAME` on a PC keeps what it prints in a file
     const redirect = ["host", "server"].includes(kind()) && !s.auth && /^([^>]*[^>\s])\s*>\s*([A-Za-z0-9._-]+)$/.exec(text);
     if (redirect) {
