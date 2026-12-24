@@ -359,6 +359,12 @@ function badRequest(conn, text) {
   sendData(conn, resp.length, resp);
   closeConn(conn);
 }
+/** The load balancer passes on HTTP only: an HTTPS visitor is told so instead of being shown this server's own pages. */
+function balancedOverHttp() {
+  const text = "This server's load balancer carries HTTP only. Use an http:// address.\n";
+  return `HTTP/1.0 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: ${text.length}\r\n\r\n${text}`;
+}
+
 /** The "https" server: the same pages as the "http" server, inside the TLS exchange of tls.js. */
 function httpsServe(conn, t) {
   if (conn.answered) return;
@@ -369,6 +375,7 @@ function httpsServe(conn, t) {
       send(bytes, last) { sendData(conn, bytes.length, bytes); if (last) { conn.answered = true; closeConn(conn); } },
       request(asked) {
         const path = asked.split(" ")[1] || "/";
+        if (conn.node.services.balancer) return balancedOverHttp();
         conn.node.log("tcp", `HTTPS GET ${path}: answering, then closing`);
         return httpResponse(conn.node.services.http, path);
       }});

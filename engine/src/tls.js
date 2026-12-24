@@ -35,7 +35,8 @@ const mix = (text, keys) => { const k = keys(text.length); let out = ""; for (le
 // ---------------------------------------------------------------- the certificate: just enough X.509 (DER) for a capture tool to read the name
 const tlv = (tag, body) => chr(tag) + (body.length < 128 ? chr(body.length) : body.length < 256 ? chr(0x81, body.length) : chr(0x82) + u16(body.length)) + body;
 const seq = (...parts) => tlv(0x30, parts.join(""));
-const bytes = text => String.fromCharCode(...encoder.encode(text));
+// A piece at a time: a long page is too many arguments for one String.fromCharCode call.
+const bytes = text => { const b = encoder.encode(text); let out = ""; for (let i = 0; i < b.length; i += 8192) out += String.fromCharCode(...b.subarray(i, i + 8192)); return out; };
 const text = binary => decoder.decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
 const algorithm = last => seq(tlv(6, chr(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, last)), tlv(5, ""));
 const NAME_OID = chr(0x55, 4, 3);   // commonName

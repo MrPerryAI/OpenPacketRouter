@@ -94,3 +94,21 @@ test("the project format", () => {
   assert.deepEqual(validateSpec(spec({tcp: {443: "https"}, certificate: "www.school.lan"})).errors, []);
   assert.notDeepEqual(validateSpec(spec({certificate: "two words"})).errors, []);
 });
+
+test("a page of 300,000 characters arrives over HTTPS, as over HTTP", () => {
+  const page = "a".repeat(300000);
+  for (const [port, tls] of [[80, false], [443, true]]) {
+    const net = Network.fromSpec(spec({tcp: {80: "http", 443: "https"}, http: {"/": page}}));
+    const r = get(net, {port, tls, timeout: 30});
+    assert.equal(r.error, undefined);
+    assert.equal(r.body, page);
+  }
+});
+
+test("a server that balances web requests says in plain words that HTTPS is not balanced, and keeps its own pages back", () => {
+  const net = Network.fromSpec(spec({tcp: {443: "https"}, http: {"/": "the balancer's own page"}, balancer: {pool: ["10.0.2.11"]}}));
+  const r = get(net);
+  assert.equal(r.status, 503);
+  assert.match(r.body, /load balancer.*HTTP only.*http:\/\//);
+  assert.doesNotMatch(r.body, /own page/);
+});
