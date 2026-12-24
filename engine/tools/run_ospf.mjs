@@ -46,12 +46,14 @@ const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null,
 // phase._replay (validation only): {links: [s], snapshots: [s]}, the seconds after the start at which the ospfd run really changed each cable and read each
 // snapshot. Its pings take real time, so its cable events come later than the steps say; the engine does them at the same seconds, so timers armed at
 // start-up (the MaxAge remover above) sit at the same distance from each cable event in both runs. Without it the steps' own times are used.
+// A wait that ends in a snapshot ends at that snapshot's second: ospfd's waits run on their own schedule, so reading one snapshot slowly leaves less than
+// the step's wait between the cable change after it and the next snapshot.
 const replay = phase?._replay || null; let snapN = -1;
 if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerStartup(t);
 const at = t => { if (t !== undefined && t > net.time) net.run(t); if (net.time < t) net.time = t; clock = Math.max(clock, net.time); };
 const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerRelease(); };
-for (const s of steps) {
-  if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
+for (const [n, s] of steps.entries()) {
+  if (s.wait !== undefined) { clock = (steps[n + 1]?.snapshot && replay?.snapshots[snapN + 1]) || clock + s.wait; if (clock > net.time) net.run(clock); if (net.time < clock) net.time = clock; }
   else if (s.linkDown) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkDown, false); cableEvent(); }
   else if (s.linkUp) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkUp, true); cableEvent(); }
   else if (s.shutdown) change(s.shutdown, (n, i) => { n.shutdown = [...(n.shutdown || []), i]; });

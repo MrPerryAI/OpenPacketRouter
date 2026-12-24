@@ -1,0 +1,35 @@
+// tools/run_ospf.mjs, replaying an ospfd run (validate/ospf): cable changes and snapshots happen at the seconds that run gives.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const router = (name, id, ip) => ({name, kind: "router", ifaces: {eth0: ip}, ospf: {routerId: id, networks: ["10.0.0.0/8"], interfaces: {eth0: {hello: 1, dead: 4, type: "point-to-point"}}}});
+
+function run(steps, replay) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opr-replay-"));
+  try {
+    const file = (name, data) => { const p = path.join(dir, name); fs.writeFileSync(p, JSON.stringify(data)); return p; };
+    const spec = {version: 1, nodes: [router("R1", "1.1.1.1", "10.12.0.1/24"), router("R2", "2.2.2.2", "10.12.0.2/24")], links: [["R1:eth0", "R2:eth0", 1]]};
+    const args = [path.join(here, "..", "tools", "run_ospf.mjs"), file("net.json", spec), file("steps.json", steps), ...(replay ? [file("phase.json", {_replay: replay})] : [])];
+    return JSON.parse(execFileSync(process.execPath, args, {encoding: "utf8"}));
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+}
+
+// ospfd's waits run on a schedule of their own, so reading one snapshot slowly leaves less than the step's wait between a
+// cable change and the next snapshot. The engine has to look when ospfd looked, not a full wait after the change.
+const steps = [{wait: 10}, {snapshot: "converged"}, {linkDown: "R1:eth0"}, {wait: 10}, {snapshot: "cut"}, {linkUp: "R1:eth0"}, {wait: 10}, {snapshot: "restored"}];
+
+test("replay: each snapshot is taken at the second the ospfd run took it, also when that is less than the step's wait after a cable change", () => {
+  const out = run(steps, {links: [14, 27], snapshots: [10, 21, 33]});
+  assert.deepEqual(out.steps.filter(s => s.snapshot).map(s => s.t), [10, 21, 33]);
+  assert.deepEqual(out.linkTimes, [14, 27]);
+});
+
+test("without a replay the steps' own waits decide the times", () => {
+  assert.deepEqual(run(steps).steps.filter(s => s.snapshot).map(s => s.t), [10, 20, 30]);
+});
