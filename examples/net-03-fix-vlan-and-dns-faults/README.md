@@ -1,4 +1,4 @@
-# Find a VLAN mismatch, a trunk fault and a wrong DNS server
+# Restore connectivity in the print shop
 
 A NET lab: Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.
 

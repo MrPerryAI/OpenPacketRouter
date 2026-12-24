@@ -417,7 +417,7 @@
   },
   {
    "id": "net-03-fix-vlan-and-dns-faults",
-   "name": "Find a VLAN mismatch, a trunk fault and a wrong DNS server",
+   "name": "Restore connectivity in the print shop",
    "about": "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
    "group": "NET: Troubleshooting",
    "tasks": [

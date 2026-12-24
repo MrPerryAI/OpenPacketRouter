@@ -74,7 +74,7 @@ export class Ip6 {
       this.startDad(iface, this.linkLocal(iface));
       for (const a of this.addrs) if (a.iface === iface) this.startDad(iface, a.ip);
     }
-    for (const [iface, r] of Object.entries(this.ra)) this.node.net._after(r.interval, () => this.periodicRa(iface), true);
+    for (const iface of Object.keys(this.ra)) this.scheduleRa(iface);
   }
   /** An autoconfigured interface comes up: its link-local address is probed first (when DAD is on), and the first router solicitation follows once
    *  that address is usable (Linux sends it when the probe completes). */
@@ -314,7 +314,14 @@ export class Ip6 {
         ...(r.managed ? {managed: true} : {}), ...(r.other ? {other: true} : {}),
         ...(pf ? {prefix: pf} : {}), ...(more ? {extraPrefix: more} : {})}}});
   }
-  periodicRa(iface) { if (this.node.v6 !== this) return; this.sendRa(iface); this.node.net._after(this.ra[iface].interval, () => this.periodicRa(iface), true); }
+  scheduleRa(iface) {
+    const settings = this.ra[iface];
+    this.node.net._after(settings.interval, () => {
+      if (this.node.v6 !== this || this.ra[iface] !== settings) return;
+      this.sendRa(iface);
+      this.scheduleRa(iface);
+    }, true);
+  }
   onRs(iface, p) {
     if (!this.ra[iface] || (!this.forwards && !this.ipv6UnicastRouting)) return;
     // radvd answers a solicitation from a real address with a unicast advertisement; the engine does the same.

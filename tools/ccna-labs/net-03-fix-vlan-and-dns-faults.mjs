@@ -8,7 +8,7 @@ export default {
   topic: "Troubleshooting",
   covers: ["troubleshooting-methodology", "connectivity-faults", "switch-features", "cli-tools"],
   faultFinding: true,
-  title: "Find a VLAN mismatch, a trunk fault and a wrong DNS server",
+  title: "Restore connectivity in the print shop",
   about: "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
   minutes: 40,
   goal: "Trace a connectivity fault through access ports, a trunk and the name server, and fix each fault with evidence from show commands.",
@@ -82,10 +82,10 @@ export default {
     "COUNTER asks a DNS server at 10.61.10.55 instead of 10.61.10.53.",
   ],
   tasks: [
-    {title: "Test from the counter PC", text: "From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Both fail. A VLAN is a separate broadcast domain, so the fault is in the switches, not in the addresses. The two PCs and the server share one subnet, so there is no router or gateway to check."},
-    {title: "Check where each device sits", text: "On SW2 run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan."},
+    {title: "Test from the counter PC", text: "From COUNTER ping DESIGN (10.61.10.12) and SRV (10.61.10.53). Repeat the server test from DESIGN. Compare the addresses and masks with the plan. Which tests cross the link between switches?"},
+    {title: "Check where each device sits", text: "On both switches run `show vlan brief`. Find the VLAN of each port that has a device. Compare each with the plan."},
     {title: "Check the trunk", text: "On both switches run `show interfaces trunk`. A trunk carries only the VLANs on its allowed list. Compare the allowed list at each end with the VLAN the devices use."},
-    {title: "Fix the switches", text: "Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER."},
+    {title: "Restore local connectivity", text: "Correct each difference from the plan that you found. Then ping DESIGN and SRV from COUNTER."},
     {title: "Check names", text: "From COUNTER run `nslookup printer.shop.test`. If the server answers a ping but the lookup fails, compare `ipconfig /all` with the plan."},
   ],
   answer: {

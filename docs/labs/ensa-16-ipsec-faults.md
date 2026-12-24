@@ -13,7 +13,7 @@ Task list:
 
 ## The network
 
-The offices agreed on Diffie-Hellman group 14 and the shared key `Office-Link-16`. The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.
+Use HQ as the reference for the agreed phase 1 settings. The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.
 
 | Device | Model | Role |
 |---|---|---|
@@ -55,12 +55,12 @@ node cli/bin/opr-cli.mjs examples/ensa-16-ipsec-faults/spec.json DEVICE
 
 ## Tasks
 
-1. **Start a conversation.** Ping from HPC to BPC and from BPC to HPC. Then run `show crypto isakmp sa` and `show crypto ipsec sa` on both routers. Neither router even starts to negotiate. A router starts only when a packet the tunnel should protect leaves through an interface that has the crypto map. Check on each router that this can happen.
+1. **Start a conversation.** Ping from HPC to BPC and from BPC to HPC. Then run `show crypto isakmp sa` and `show crypto ipsec sa` on both routers. Does either router start to negotiate? A router starts only when a packet the tunnel should protect leaves through an interface that has the crypto map. Check on each router that this can happen.
    Hint: Compare `show crypto map` with `show ip route`: by which interface does a packet for the other office leave?
 2. **Watch HQ's packets leave.** Ping BPC from HPC. On HQ compare `show ip nat translations` and `show access-lists` before and after the ping. Which rules counted that packet? Change what is needed so the tunnel can take it, and leave internet traffic working.
    Hint: Compare the source address the packet leaves with and the addresses the crypto access list names.
-3. **Read the state of phase 1.** Turn on `debug crypto isakmp` on BRANCH with `terminal monitor`, ping again, and read what BRANCH says. MM_NO_STATE means the two policies have nothing in common.
-4. **Read it again.** When the policies match, the negotiation gets further and stops at MM_KEY_EXCH. Find out why, and set the key on the router that has it wrong.
+3. **Read the state of phase 1.** Turn on `debug crypto isakmp` on BRANCH with `terminal monitor`, ping again, and read what BRANCH says. Which policy settings must match for the exchange to begin?
+4. **Read it again.** Ping again. How far does the negotiation get now? Compare how each router proves its identity to its peer.
 5. **Check phase 2.** `show crypto isakmp sa` now says QM_IDLE, but the PCs still cannot talk. Use `debug crypto ipsec` and compare `show access-lists` on both routers.
 6. **Prove it.** Ping in both directions, then show that the counters in `show crypto ipsec sa` rise, and that HPC still reaches 203.0.113.2 through NAT. For each fault write the symptom, the command that showed it and the command that fixed it.
 
@@ -123,4 +123,4 @@ You should see: HQ still translates internet traffic with NAT.
 
 ## Go further
 
-- Break the link again with a transform set that differs on one router, and compare what you see with the access list fault.
+- Break the link again with a transform set that differs on one router, and compare what you see with your earlier observations.

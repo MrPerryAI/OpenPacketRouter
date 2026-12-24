@@ -111,3 +111,77 @@ test("router advertisement lifetimes expire: the learned address and default rou
   net.run(net.time + 30);
   assert.equal(learned().addresses.length, 0, "address gone after its valid lifetime");
 });
+
+function raLab(port, extra = {}) {
+  const svi = port === "vlan1";
+  const spec = {nodes: [
+    {name: "R", kind: port === "eth0" ? "router" : "switch", ipv6UnicastRouting: true,
+      linkLocal6: {[port]: "fe80::1"}, ...extra},
+    {name: "H", kind: "host", slaac: ["eth0"]}],
+    links: [["R:" + (svi ? "p1" : port), "H:eth0"]]};
+  if (svi) spec.nodes[0].vlans = {p1: {mode: "access", access: 1}};
+  const net = start(clone(spec)), host = net.node("H").v6, frames = [];
+  const gateways = () => host.learned().routes.map(r => r.via);
+  assert.deepEqual(gateways(), ["fe80::1"]);
+  const receive = host.onRa.bind(host);
+  host.onRa = (iface, packet) => {
+    frames.push([packet.src, packet.icmp.routerLifetime]);
+    return receive(iface, packet);
+  };
+  const edit = changes => {
+    Object.assign(spec.nodes[0], changes);
+    assert.ok(applySpec(net, clone(spec)).ok);
+    net.run(net.time + 2);
+  };
+  return {net, host, gateways, frames, edit};
+}
+
+for (const port of ["eth0", "vlan1", "p1"]) {
+  test(port + " changes its advertised gateway and withdraws before shutdown", () => {
+    const {edit, gateways, frames} = raLab(port, {ifaces6: {[port]: "2001:db8::1/64"}});
+    edit({linkLocal6: {[port]: "fe80::2"}});
+    assert.deepEqual(frames[0], ["fe80::1", 0]);
+    assert.deepEqual(gateways(), ["fe80::2"]);
+    edit({linkLocal6: undefined});
+    assert.equal(gateways().length, 1);
+    assert.notEqual(gateways()[0], "fe80::2");
+    edit({linkLocal6: {[port]: "fe80::3"}});
+    assert.deepEqual(gateways(), ["fe80::3"]);
+    const key = port === "p1" ? "blocked" : "shutdown";
+    edit({[key]: [port]});
+    assert.deepEqual(gateways(), []);
+    edit({[key]: []});
+    assert.deepEqual(gateways(), ["fe80::3"]);
+  });
+}
+
+test("removing a link-local-only SVI withdraws its gateway", () => {
+  const {edit, gateways} = raLab("vlan1");
+  edit({linkLocal6: undefined});
+  assert.deepEqual(gateways(), []);
+});
+
+test("a pulled cable leaves the gateway until timeout", () => {
+  const {net, gateways, frames} = raLab("eth0");
+  net.setLink("R:eth0", false);
+  net.run(net.time + 5);
+  assert.deepEqual(gateways(), ["fe80::1"]);
+  assert.deepEqual(frames, []);
+  net.run(net.time + 2000);
+  assert.deepEqual(gateways(), []);
+});
+
+test("removing an explicit prefix and readdressing a routed port retain valid SLAAC addresses", () => {
+  // Default radvd stops listing removed prefixes. Without a shorter lifetime in a prefix
+  // option the host keeps each address until the last advertised valid lifetime expires.
+  const settings = {validLifetime: 100, preferredLifetime: 50, interval: 90};
+  const {net, host, edit} = raLab("p1", {ifaces6: {p1: "2001:db8:1::1/64"},
+    ra: {p1: {...settings, prefix: "2001:db8:2::/64"}}});
+  const prefixes = () => host.learned().addresses.map(a => a.address.split(":")[2]).sort();
+  assert.deepEqual(prefixes(), ["1", "2"]);
+  edit({ra: {p1: settings}});
+  edit({ifaces6: {p1: "2001:db8:3::1/64"}});
+  assert.deepEqual(prefixes(), ["1", "2", "3"]);
+  net.run(net.time + 105);
+  assert.deepEqual(prefixes(), ["3"]);
+});
