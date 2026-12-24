@@ -98,7 +98,7 @@ export default {
     {device: "SW1", command: "show ip dhcp snooping", expect: [/^Gi0\/1\s+yes\s/m, /^Fa0\/2\s+no\s+unlimited\s+[1-9]\d*$/m], says: "Gi0/1 is trusted and snooping has dropped server replies that came in on Fa0/2.", sample: false},
     {device: "SW1", command: "show ip dhcp snooping binding", expect: /10\.90\.9\.10\d\s+\d+\s+dhcp-snooping\s+90\s+Fa0\/1/, says: "SW1 recorded VICTIM's lease on Fa0/1."},
     ping("VICTIM", "10.90.9.1", "VICTIM reaches the real router."),
-    noPing("SPOOF", "10.90.9.10", "SPOOF sends ARP messages for VICTIM and gets no answer. The counter in the next check shows what inspection did with them."),
+    noPing("SPOOF", "10.90.9.100", "SPOOF sends ARP messages for VICTIM (10.90.9.100) and gets no answer. The counter in the next check shows what inspection did with them."),
     {device: "SW1", command: "show ip arp inspection", expect: [/inspection is on for VLAN 90/, /^90\s+[1-9]\d*\s+[1-9]\d*$/m], says: "For VLAN 90 the dropped ARP counter is above zero.", sample: false},
   ],
   troubleshooting: [

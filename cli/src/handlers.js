@@ -13,7 +13,7 @@ import {addr6, acl as aclModule} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
-import {extendedRule, standardRule, isStandardList, wildcardPrefix} from "./classic.js";
+import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardPrefix} from "./classic.js";
 import {joinBundle, notMember, canJoin} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -244,7 +244,7 @@ export const HANDLERS = {
   "classic.rip-no-summary": ctx => {
     need(rip(ctx).version !== 1, "RIPv1 uses classful summaries. Select version 2 to send subnet masks.");
   },
-  "classic.acl-standard": (ctx, [number, match], action) => { append(numberedList(ctx, number), standardRule(action, match), typedFor(ctx, number)); },
+  "classic.acl-standard": (ctx, [number, match], action) => { if (!ctx.fromFile) refuseOldStandard(match); append(numberedList(ctx, number), standardRule(action, match), typedFor(ctx, number)); },
   "classic.acl-extended": (ctx, [number, match], form) => {
     const [action, proto] = form.split("/");
     append(numberedList(ctx, number), extendedRule(action, proto, match), typedFor(ctx, number));

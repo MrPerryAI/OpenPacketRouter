@@ -98,8 +98,8 @@ GigabitEthernet0/0  EDGE      GigabitEthernet0/1  02:00:00:00:00:02  router     
 
 ## If a check fails
 
-- If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. Allow a few seconds for an advertisement.
+- If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. CDP sends every 60 seconds and LLDP every 30, so allow up to a minute after a change.
 
 ## Go further
 
-- Disable CDP on EDGE Gi0/1 and compare the CDP and LLDP tables after the CDP hold timer expires.
+- Turn CDP off on EDGE Gi0/1 with `no cdp enable`. EDGE drops WAN from its CDP table at once and keeps SW1. Look at WAN again after three minutes, when its CDP entry for EDGE has expired. The LLDP tables do not change.

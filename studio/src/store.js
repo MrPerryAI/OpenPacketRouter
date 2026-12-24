@@ -11,7 +11,7 @@ import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
-import {canPause} from "../../engine/src/pdu.js";
+import {canPause, errorWords} from "../../engine/src/pdu.js";
 import {radioLayout, MAP_UNITS_PER_METRE} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
@@ -1274,11 +1274,13 @@ export function deviceCli(name, options) {
 /** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
 function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
 export function runApplication(name, action) {
-  try { return live.outside(() => backend.application(name, action)); }
+  try { return shownResult(live.outside(() => backend.application(name, action))); }
   catch (e) { return {ok: false, error: e.message}; }
 }
 
-export const runDeviceAction = (name, action) => live.outside(() => backend.run(name, action));
+export const runDeviceAction = (name, action) => shownResult(live.outside(() => backend.run(name, action)));
+/** These two only feed what the windows show: an error arrives in words. */
+const shownResult = r => r?.error ? {...r, error: errorWords(r.error)} : r;
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
  * before it are undone too (the network goes back to how it was), so a form never leaves half of its change behind.

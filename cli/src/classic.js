@@ -124,6 +124,14 @@ export function standardRule(action, match) {
   return ordered({action, src: src.address, log});
 }
 
+/** A standard list typed at a console takes IOS's forms only. Files saved earlier may hold "permit ip SOURCE any" or a
+ *  "/length" source, which standardRule and listRule still read. `badWord` is where the console puts its ^ marker. */
+export function refuseOldStandard(match) {
+  const word = match.trim().split(/\s+/)[0];
+  if (PROTOCOLS[word.toLowerCase()] || word.includes("/"))
+    throw Object.assign(new Error("a standard access list takes only the source: any, host ADDRESS or ADDRESS WILDCARD"), {badWord: word});
+}
+
 /** A rule typed inside a list: "tcp any host 10.0.0.2 eq www" after permit or deny, or just a source in a standard list. */
 export function listRule(action, match, standard) {
   const words = match.trim().split(/\s+/), proto = PROTOCOLS[words[0].toLowerCase()];

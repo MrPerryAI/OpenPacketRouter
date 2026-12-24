@@ -62,6 +62,29 @@ export class Cdp {
     const p = this._p(port); p.timer = this._off(p.timer); if (!up) this._clearPort(port, "carrier lost");
     if (up && this._enabled(port)) this._arm(port, FIRST_GAP);
   }
+  /** New settings into the running process: only the ports they touch lose neighbors or send early. */
+  reconfigure(next) {
+    const was = this.disabled, retimed = next.timer !== this.timer || next.holdtime !== this.holdtime;
+    for (const k of ["timer", "holdtime", "disabled", "hostname", "platform", "version"]) this[k] = next[k];
+    if (!this.started) return true;
+    for (const port of this._ports()) {
+      if (!this._enabled(port)) {
+        if (!was.has(port)) { const p = this._p(port); p.timer = this._off(p.timer); this._clearPort(port, "turned off on this port"); }
+      } else if ((was.has(port) || retimed) && this._up(port)) this._arm(port, FIRST_GAP);
+    }
+    return true;
+  }
+  /** The table of the process this one replaces when the device takes new settings: neighbors on ports that are still up stay. */
+  adopt(old) {
+    if (!old) return;
+    this.counters = old.counters;
+    for (const [port, p] of old.ports) if (this._up(port) && this._enabled(port)) for (const [key, e] of p.nbrs) this._keep(port, key, e, e.expires - this.net.time);
+  }
+  _keep(port, key, entry, left) {
+    const p = this._p(port);
+    const token = this._after(Math.max(0, left), () => { if (p.nbrs.get(key)?.token === token) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${entry.deviceId} gone (holdtime expired)`); } });
+    p.nbrs.set(key, {...entry, token});
+  }
   _arm(port, dt) { const p = this._p(port); p.timer = this._off(p.timer); p.timer = this._after(dt, () => { this._send(port); this._arm(port, this.timer); }); }
   /** The address advertised out of `port`: that port's own, else the first of its subinterfaces, else a switch's management address. */
   address(port) {

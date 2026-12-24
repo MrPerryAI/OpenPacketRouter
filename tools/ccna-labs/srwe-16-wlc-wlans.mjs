@@ -39,8 +39,8 @@ export default {
     ],
   },
   tasks: [
-    {title: "Address the gateway and controller", text: "Set the management addresses in the plan. Bring up R1 Gi0/0. Add two tagged subinterfaces for VLANs 20 and 30. Create DHCP pools for all three /24 networks and exclude the first nine usable addresses of each subnet."},
-    {title: "Configure the switch", text: "Create VLANs 20 and 30. Set SW1 Gi0/1 and Fa0/2 to trunk mode. Allow VLANs 1, 20 and 30 and leave VLAN 1 native. Keep the WLC on access VLAN 1."},
+    {title: "Address the gateway and controller", text: "Set the management addresses in the plan. Bring up R1 Gi0/0. Add two tagged subinterfaces for VLANs 20 and 30. Create DHCP pools for all three /24 networks, named OFFICE for management, STAFF for VLAN 20 and GUEST for VLAN 30, and exclude the first nine usable addresses of each subnet."},
+    {title: "Configure the switch", text: "Create VLANs 20 and 30. Set SW1 Gi0/1 and Fa0/2 to trunk mode. Allow VLANs 1, 20 and 30 and leave VLAN 1 native. Make SW1 Fa0/1, the port to the WLC, an access port with `switchport mode access` and leave it in VLAN 1."},
     {title: "Define both WLANs", text: "Open the Wireless tab on WLC1. Add WLAN 1 named Staff on VLAN 20 and require the WPA2 passphrase office-staff-26. Add WLAN 2 named Guest on VLAN 30 with open security. Leave both WLANs enabled.", hint: "Use `wlan ID ssid NAME` and `wlan ID security ?`."},
     {title: "Join the access point", text: "Set LAP1 Ethernet0 to get an address by DHCP. Set the controller address to 10.41.0.2.", hint: "On LAP1 use `controller 10.41.0.2`."},
     {title: "Connect the laptops", text: "Select Staff on LT1 with the staff passphrase and Guest on LT2. Set both Wlan0 interfaces to use DHCP."},

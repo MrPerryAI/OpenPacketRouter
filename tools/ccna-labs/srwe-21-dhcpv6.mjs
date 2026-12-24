@@ -32,7 +32,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Address and route", text: "Set the router names with `hostname R1` and `hostname R2`. Enable all four links with `no shutdown`. Give both routers the addresses in the plan, verify that `ipv6 unicast-routing` is on by default, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
+    {title: "Address and route", text: "Set the router names with `hostname R1` and `hostname R2`. Bring up all four router ports with `no shutdown`. Give both routers the addresses in the plan, type `ipv6 unicast-routing` on both (this simulator has it on already; a Cisco router has it off until you type it), and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
     {title: "Stateless pool for the office", text: "On R1, create the pool OFFICE with a DNS server of 2001:db8:21::53 and the domain name shop.example. Serve it on GigabitEthernet0/0 and set the flag that tells hosts to ask for other settings.", hint: "`ipv6 dhcp pool OFFICE`, then `ipv6 dhcp server OFFICE` and `ipv6 nd other-config-flag` on the interface."},
     {title: "Stateful pool for the press room", text: "On R1, create the pool PRESS with the prefix 2001:db8:21:2::/64 and the same DNS server. Serve it on the link to R2."},
     {title: "Relay", text: "On R2's press-room interface, set the managed address flag and send DHCPv6 requests to R1's address on the link between the routers.", hint: "`ipv6 dhcp relay destination 2001:db8:21:12::1`"},

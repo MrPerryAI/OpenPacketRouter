@@ -679,7 +679,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
-  if (!fresh) net._forDevice(next, () => next.start());
+  if (!fresh) net._forDevice(next, () => { next.start(); next.cdp?.adopt(old.cdp); next.lldp?.adopt(old.lldp); });
   for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
   for (const link of cableChanged) net._setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
   if (!fresh) net.log(next.name, "reconfigured", "The device took a new configuration");

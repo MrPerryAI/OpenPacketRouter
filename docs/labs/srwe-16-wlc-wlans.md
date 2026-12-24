@@ -52,8 +52,8 @@ node cli/bin/opr-cli.mjs examples/srwe-16-wlc-wlans/spec.json DEVICE
 
 ## Tasks
 
-1. **Address the gateway and controller.** Set the management addresses in the plan. Bring up R1 Gi0/0. Add two tagged subinterfaces for VLANs 20 and 30. Create DHCP pools for all three /24 networks and exclude the first nine usable addresses of each subnet.
-2. **Configure the switch.** Create VLANs 20 and 30. Set SW1 Gi0/1 and Fa0/2 to trunk mode. Allow VLANs 1, 20 and 30 and leave VLAN 1 native. Keep the WLC on access VLAN 1.
+1. **Address the gateway and controller.** Set the management addresses in the plan. Bring up R1 Gi0/0. Add two tagged subinterfaces for VLANs 20 and 30. Create DHCP pools for all three /24 networks, named OFFICE for management, STAFF for VLAN 20 and GUEST for VLAN 30, and exclude the first nine usable addresses of each subnet.
+2. **Configure the switch.** Create VLANs 20 and 30. Set SW1 Gi0/1 and Fa0/2 to trunk mode. Allow VLANs 1, 20 and 30 and leave VLAN 1 native. Make SW1 Fa0/1, the port to the WLC, an access port with `switchport mode access` and leave it in VLAN 1.
 3. **Define both WLANs.** Open the Wireless tab on WLC1. Add WLAN 1 named Staff on VLAN 20 and require the WPA2 passphrase office-staff-26. Add WLAN 2 named Guest on VLAN 30 with open security. Leave both WLANs enabled.
    Hint: Use `wlan ID ssid NAME` and `wlan ID security ?`.
 4. **Join the access point.** Set LAP1 Ethernet0 to get an address by DHCP. Set the controller address to 10.41.0.2.

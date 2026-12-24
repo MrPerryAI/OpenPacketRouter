@@ -1,4 +1,5 @@
 // Plain-English report of a run (the CLI's --text): what each action did, why, and what it cost on the wire.
+import {errorWords} from "./pdu.js";
 
 const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 2 : 1).padStart(8)} ms`;
 
@@ -7,7 +8,7 @@ export function describeResult(a, r) {
   if (a.do === "reload") return `${r.device} restarted`;
   if (a.do === "management") {
     const activity = a.stage === "probe" ? "connect" : "sign in";
-    return `${a.protocol.toUpperCase()} ${activity} from ${a.src} to ${a.dst}: ${r.ok ? "ok" : r.error}`;
+    return `${a.protocol.toUpperCase()} ${activity} from ${a.src} to ${a.dst}: ${r.ok ? "ok" : errorWords(r.error)}`;
   }
   if (a.do === "aaa") {
     const what = a.kind === "stop" ? `Session end reported by ${a.src}` : a.kind === "enable" ? `Enable password check on ${a.src}` : `${a.line === "vty" ? "Remote" : "Console"} sign-in on ${a.src}`;
@@ -41,7 +42,7 @@ export function describeResult(a, r) {
   else if (a.do === "udpBurst") how = `${r.sent} sent`;
   else if (r.ok) how = "ok" + (r.answer !== undefined ? `, answer ${r.answer}` : "") + (r.ip ? `, got ${r.ip} from ${r.server} for ${r.lease} s` : "") + (r.released ? `, released ${r.released}` : "") + (r.name && r.address ? `, ${r.name} = ${r.address}${r.server ? " (asked " + r.server + ")" : ""}` : "") +
     (r.from && !r.ip ? ` from ${r.from}` : "") + (r.rtt_ms !== undefined ? ` in ${r.rtt_ms} ms` : "");
-  else how = `failed: ${r.error}` + (r.from ? ` (from ${r.from})` : "");
+  else how = `failed: ${errorWords(r.error)}` + (r.from ? ` (from ${r.from})` : "");
   return `${what}: ${how}`;
 }
 

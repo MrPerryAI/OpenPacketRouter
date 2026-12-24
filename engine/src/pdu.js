@@ -59,3 +59,8 @@ export function startPdu(net, a, onDone) {
   }
   return h;
 }
+
+// A connection an ICMP error ended carries Linux's errno ("os error 113"), which validate/ compares with a real kernel. People get words.
+const ERRNO_WORDS = {13: "blocked by a filter", 90: "the packet is too big", 101: "no route to the network", 113: "no route to the host, or a filter blocked it"};
+/** `text` as it is shown to a person. */
+export const errorWords = text => String(text).replace(/\bos error (\d+)\b/g, (_, n) => ERRNO_WORDS[n] ?? "the connection failed");

@@ -5,6 +5,7 @@ import {useStore, set, setChecks, specJson, cliState} from "../store.js";
 import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, mergeRows, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
 import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../checkEdit.js";
 import {radioLayout} from "../wireless.js";
+import {inlineCode} from "../inline-code.js";
 
 const STATE = {done: "Done", no: "Not yet", wait: "Settling", broken: "Cannot run"};
 /** Run `checks` on a copy of the network as it is now (unplugged cables included). */
@@ -72,7 +73,7 @@ export function Checks() {
     <ol className={`check-list${changed ? " stale" : ""}`}>{rows.map((r, i) => <li key={`${current ? "r" : "c"}${i}`} data-status={r.status}>
       <span className="check-text">{r.text}</span>
       {r.status && <Result result={r} />}
-      {r.hint && <details><summary>Hint</summary><p>{r.hint}</p></details>}
+      {r.hint && <details><summary>Hint</summary><p>{inlineCode(r.hint).map((part, n) => typeof part === "string" ? part : <code key={n}>{part.code}</code>)}</p></details>}
     </li>)}</ol>
   </section>;
 }

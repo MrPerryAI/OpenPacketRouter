@@ -4,7 +4,7 @@
 // numbered stays a list of bare rules in the spec and in the running configuration.
 import * as M from "./model.js";
 import {acl as aclMod} from "./engine-modules.js";
-import {listRule, isStandardList} from "./classic.js";
+import {listRule, isStandardList, refuseOldStandard} from "./classic.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const {effectiveSeqs, SEQ_STEP, SEQ_MAX} = aclMod;
@@ -15,6 +15,12 @@ const list = ctx => { const l = ctx.s.acl && M.services(ctx.model).acl?.lists[ct
 export function typedRule(ctx, match, leaf) {
   const [action, proto] = leaf.split("/");
   return listRule(action, proto ? `${proto} ${match}` : match, isStandardList(M.services(ctx.model).acl, ctx.s.acl));
+}
+/** The same for a line that adds a rule. */
+function addedRule(ctx, match, leaf) {
+  const proto = leaf.split("/")[1];
+  if (!ctx.fromFile && isStandardList(M.services(ctx.model).acl, ctx.s.acl)) refuseOldStandard(proto ? `${proto} ${match}` : match);
+  return typedRule(ctx, match, leaf);
 }
 
 /** Write every number out, so a change does not renumber the entries that had none. */
@@ -75,8 +81,8 @@ export function removeAt(rules, at) {
 }
 
 export const ACLSEQ_HANDLERS = {
-  "acl.ios": (ctx, [match], leaf) => append(list(ctx), typedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
-  "acl.ios-seq": (ctx, [seq, match], leaf) => insert(list(ctx), +seq, typedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
+  "acl.ios": (ctx, [match], leaf) => append(list(ctx), addedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
+  "acl.ios-seq": (ctx, [seq, match], leaf) => insert(list(ctx), +seq, addedRule(ctx, match, leaf), typedFor(ctx, ctx.s.acl)),
   "acl.remark": (ctx, [seq, text]) => {
     const typed = typedFor(ctx, ctx.s.acl);
     if (text === undefined) append(list(ctx), {remark: seq}, typed); else insert(list(ctx), +seq, {remark: text}, typed);

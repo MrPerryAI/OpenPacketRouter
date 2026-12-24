@@ -65,6 +65,6 @@ export default {
     {device: "EDGE", command: "show lldp neighbors", expect: /^GigabitEthernet0\/1\s+WAN\s+GigabitEthernet0\/0\s/m, says: "LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Neighbor port."},
     {device: "WAN", command: "show lldp neighbors", expect: /^GigabitEthernet0\/0\s+EDGE\s+GigabitEthernet0\/1\s/m, says: "WAN hears EDGE on Gi0/0 and sees EDGE Gi0/1 as the remote port."},
   ],
-  troubleshooting: ["If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. Allow a few seconds for an advertisement."],
-  further: ["Disable CDP on EDGE Gi0/1 and compare the CDP and LLDP tables after the CDP hold timer expires."],
+  troubleshooting: ["If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. CDP sends every 60 seconds and LLDP every 30, so allow up to a minute after a change."],
+  further: ["Turn CDP off on EDGE Gi0/1 with `no cdp enable`. EDGE drops WAN from its CDP table at once and keeps SW1. Look at WAN again after three minutes, when its CDP entry for EDGE has expired. The LLDP tables do not change."],
 };

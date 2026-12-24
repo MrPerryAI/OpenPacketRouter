@@ -223,7 +223,7 @@ export const SHOWS = {
     const interfaces = ctx.ports().filter(p => !/^vlan\d+$/.test(p)).map(p => ({port: p, trusted: s.trusted.includes(p), rateLimit: rate[p] ?? null, dropped: s.dropped[p] ?? 0}));
     return {json: {enabled: true, trusted: s.trusted, dropped: s.dropped, vlans, option82, interfaces, bindings},
       text: ["DHCP snooping is on.", `Snooped VLANs: ${vlans ? formatVlanList(vlans) : "all"}`,
-        `Insertion of option 82 is ${o.insertion ? "enabled" : "disabled"} (teaching model: circuit ID = VLAN and port, remote ID = the switch's MAC)`,
+        `Insertion of option 82 is ${o.insertion ? "enabled" : "disabled"} (it names the VLAN and port, and the switch's MAC address)`,
         `Option 82 on untrusted port is ${o.allowUntrusted ? "allowed" : "not allowed (client messages that already carry it are dropped)"}`,
         ...(o.insertion || o.dropped || o.inserted ? [`Option 82 added ${o.inserted}, removed from replies ${o.removed}, client messages dropped for carrying it ${o.dropped}`] : []), "",
         ...(interfaces.length ? [table(["Interface", "Trusted", "Rate limit (pps)", "Server messages dropped"], interfaces.map(i => [models.shortName(i.port), i.trusted ? "yes" : "no", i.rateLimit ?? "unlimited", i.dropped])), ""] : []),
