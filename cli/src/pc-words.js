@@ -16,5 +16,5 @@ export const PC_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, n
 export function pcLine(text) {
   const login = /^ssh\s+([^@\s]+)@([^@\s]+)$/i.exec(text.trim());
   if (login) return `ssh -l ${login[1]} ${login[2]}`;
-  return /^arp$/i.test(text.trim()) ? "arp -a" : text;
+  return /^arp(\s+[-/][ag])?$/i.test(text.trim()) ? "arp -a" : text;   // `arp -g` and `arp /a` show the table on Windows too
 }

@@ -68,6 +68,8 @@ export const WEB_HANDLERS = {
     need(!own, `${address} is this server's own address: add the other web servers`);
     const taken = services(ctx).tcp?.[80];
     need(!taken, `TCP port 80 already has this server's ${taken} service, which the load balancer would replace. Turn that off first: no service tcp-${taken} 80`);
+    const secure = Object.entries(services(ctx).tcp || {}).find(([, program]) => program === "https")?.[0];
+    need(!secure, `The load balancer carries HTTP only, so it cannot be used while this server serves HTTPS. Turn HTTPS off first: no service tcp-https ${secure}`);
     const b = services(ctx).balancer ||= {pool: []};
     if (!b.pool.includes(address)) b.pool.push(address);
   },

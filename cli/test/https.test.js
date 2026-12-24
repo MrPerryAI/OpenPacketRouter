@@ -43,3 +43,12 @@ test("a web check can ask for an https page", () => {
   const [plain] = runPracticeChecks({...backend.spec(), checks: [{...check, url: "http://10.0.0.2"}]});
   assert.equal(plain.status, "no", plain.seen);
 });
+
+test("the load balancer and HTTPS refuse each other in plain words", () => {
+  const backend = engineBackend({version: 1, nodes: [{name: "S", kind: "server", ifaces: {eth0: "10.0.0.2/24"}}], links: []});
+  const s = createSession(backend, "S"), run = line => s.exec(line).output;
+  for (const line of ["enable", "configure terminal", "balancer server 10.0.0.3"]) run(line);
+  assert.match(run("service tcp-https 443"), /load balancer carries HTTP only.*no balancer/);
+  run("no balancer"); assert.equal(run("service tcp-https 443"), "");
+  assert.match(run("balancer server 10.0.0.3"), /load balancer carries HTTP only.*no service tcp-https 443/);
+});

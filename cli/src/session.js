@@ -719,7 +719,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.move-file": ([name, to], how) => {
       const gone = how === "del" ? undefined : to;
       let found;
-      if (backend.movePcFile) found = backend.movePcFile(s.device, name, gone);
+      if (backend.movePcFile) {
+        try { found = backend.movePcFile(s.device, name, gone); }
+        catch (e) { return {out: `% ${e.message}`}; }
+      }
       else {
         const held = pcFiles(backend, s.device);
         found = held.has(name);
@@ -994,6 +997,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       pcFiles(backend, s.device).set(redirect[2], r.output);
       return {output: "", changed: r.changed};
     }
+    else if (["host", "server"].includes(kind()) && !s.auth && /^echo\s[^>]*>/i.test(text))
+      return {output: "% A file name has letters, numbers, dots, dashes or underscores, and no spaces: echo TEXT > NAME", changed: null};
     let [cmdText, ...pipes] = isTail || literalPipe || quotedWireless ? [text] : splitPipes(text);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
     const words0 = cmdText.trim().split(/\s+/);

@@ -20,4 +20,5 @@ test("arp alone and ssh user@address work at the prompt as on a PC", () => {
   assert.match(pc.exec("arp -a").output, /10\.0\.0\.2 /);
   assert.equal(pc.exec("ssh ana@10.0.0.2").output, pc.exec("ssh -l ana 10.0.0.2").output);
   assert.equal(pcLine("ssh -l ana 10.0.0.2"), "ssh -l ana 10.0.0.2");
+  for (const line of ["arp -g", "arp /a", "ARP /A", "arp -A"]) assert.equal(pc.exec(line).output, pc.exec("arp -a").output, line);
 });

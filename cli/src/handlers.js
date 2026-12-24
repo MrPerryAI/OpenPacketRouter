@@ -147,6 +147,7 @@ const numberedList = (ctx, number) => {
 function addTcp(ctx, port, program) {
   const s = M.services(ctx.model);
   need(!(+port === 80 && s.balancer), "The load balancer uses TCP port 80. Turn it off first: no balancer");
+  need(!(program === "https" && s.balancer), "The load balancer carries HTTP only, so this server cannot also serve HTTPS. Turn the balancer off first: no balancer");
   need(!(+port === 8080 && s.filter), "The web filter uses TCP port 8080. Turn it off first: no webfilter (this clears its lists)");
   (s.tcp ||= {})[port] = program;
 }

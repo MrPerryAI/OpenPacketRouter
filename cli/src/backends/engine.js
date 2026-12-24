@@ -14,6 +14,7 @@
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
 import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt} from "../engine-modules.js";
+const PC_FILE_LIMIT = 100000;   // characters in one of a computer's text files
 const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -1212,6 +1213,7 @@ export function engineBackend(init, opts = {}) {
     readPcFiles(device) { return {...node(device).pcFiles, ...Object.fromEntries(downloads(device) ?? [])}; },
     writePcFile(device, name, text) {
       if (!files.validFileName(name)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
+      if (text.length > PC_FILE_LIMIT) throw new Error(`A file on this computer holds up to ${PC_FILE_LIMIT.toLocaleString("en-US")} characters.`);
       downloads(device)?.delete(name);
       keepPcFiles(device, {...node(device).pcFiles, [name]: text});
     },
@@ -1221,6 +1223,7 @@ export function engineBackend(init, opts = {}) {
       if (file === undefined) return false;
       if (to !== undefined && !files.validFileName(to)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
       if (to === name) return true;
+      if (to !== undefined && this.readPcFiles(device)[to] !== undefined) throw new Error(`There is already a file called ${to}. Delete it or choose another name.`);
       const fetched = downloads(device), saved = {...node(device).pcFiles};
       const wasFetched = fetched?.has(name), wasSaved = Object.hasOwn(saved, name);
       fetched?.delete(name);

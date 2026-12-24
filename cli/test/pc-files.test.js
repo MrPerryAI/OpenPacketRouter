@@ -51,3 +51,24 @@ test("fetched files are listed with the rest, and editing one keeps the new text
   run("del pic.bin"); run("del menu.txt");
   assert.match(run("dir"), /^No files/);
 });
+
+test("ren will not take the name of another file, as on Windows", () => {
+  const {run, ftp} = lab({"a.txt": "first", "b.txt": "second"});
+  assert.match(run("ren a.txt b.txt"), /There is already a file called b\.txt/);
+  assert.equal(run("type a.txt"), "first");
+  assert.equal(run("type b.txt"), "second");
+  ftp("get menu.txt");
+  assert.match(run("ren a.txt menu.txt"), /already a file called menu\.txt/);
+  assert.match(run("ren menu.txt b.txt"), /already a file called b\.txt/);
+  assert.equal(run("dir"), "a.txt\nb.txt\nmenu.txt");
+});
+
+test("a file name with a space is refused when saving, and so is a file that is too long", () => {
+  const {run, backend, files} = lab();
+  assert.match(run("echo hi > my file.txt"), /^% A file name .*no spaces/);
+  assert.match(run("echo hi >"), /^% /);
+  assert.equal(files(), undefined);
+  assert.equal(run("echo 3 is more than 2"), "3 is more than 2");
+  assert.throws(() => backend.writePcFile("PC", "big.txt", "x".repeat(100001)), /100,000 characters/);
+  backend.writePcFile("PC", "ok.txt", "x".repeat(100000));
+});
