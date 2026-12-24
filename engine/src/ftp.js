@@ -197,7 +197,7 @@ export function ftpAction(net, a) {
           const code = Number(line.slice(0, 3));
           codes.push(code);
           if (refused && code === 221) return fail(refused);
-          if (code === 530) { refused = line; stream.write("QUIT\r\n"); continue; }   // like ftplib, say goodbye after a refused sign-in
+          if (code === 530 || code === 550) { refused = line; stream.write("QUIT\r\n"); continue; }   // like ftplib, say goodbye after a refusal
           if (code >= 400) return fail(line);
           if (commands.length) stream.write(commands.shift() + "\r\n");
           else if (code === 200 && codes.length === 4) {
