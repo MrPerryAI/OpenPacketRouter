@@ -59,6 +59,33 @@ export class Lldp {
     p.timer = this._off(p.timer);
     p.timer = this._after(dt, () => { this._send(ifname); this._arm(ifname, this.txInterval); });
   }
+  /** New settings into the running process: only the ports they touch lose neighbors or send early. */
+  reconfigure(next) {
+    const was = this.disabled, off = (set, port, dir) => !!set[port]?.includes(dir);
+    const resend = ["txInterval", "holdMultiplier", "description"].some(k => next[k] !== this[k]);
+    for (const k of ["txInterval", "holdMultiplier", "description", "disabled"]) this[k] = next[k];
+    if (!this.started) return true;
+    for (const {name} of this._physical()) {
+      if (off(this.disabled, name, "receive") && !off(was, name, "receive"))
+        for (const key of [...this._port(name).nbrs.keys()]) this._drop(name, key, "turned off on this port");
+      if (off(this.disabled, name, "transmit")) {
+        if (off(was, name, "transmit")) continue;
+        const p = this._port(name); p.timer = this._off(p.timer); this._send(name, 0);
+      } else if ((off(was, name, "transmit") || resend) && this._up(this.node.ifaces[name])) this._arm(name, FIRST_GAP);
+    }
+    return true;
+  }
+  /** The table of the process this one replaces when the device takes new settings: neighbors on ports that are still up stay. */
+  adopt(old) {
+    if (!old) return;
+    for (const [ifname, p] of old.ports) {
+      if (!this._up(this.node.ifaces[ifname]) || this.disabled[ifname]?.includes("receive")) continue;
+      for (const [key, nbr] of p.nbrs) {
+        const token = this._after(Math.max(0, nbr.since + nbr.ttl - this.net.time), () => this._drop(ifname, key, "TTL expired"));
+        this._port(ifname).nbrs.set(key, {...nbr, token});
+      }
+    }
+  }
   shutdown() {
     for (const i of this._physical()) if (!this.disabled[i.name]?.includes("transmit")) this._send(i.name,0);
   }

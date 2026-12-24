@@ -88,3 +88,48 @@ test("ensa-03 teaches the standard form", () => {
   assert.ok(def.tasks[2].text.includes("`ip access-list standard HELP-CLIENTS`"));
   assert.ok(def.tasks[2].hint.includes("`permit 10.13.1.0 0.0.0.255`"));
 });
+
+/** srwe-09 finished and running in real time, after every device has been heard. */
+function neighbors() {
+  const def = lab("srwe-09-cdp-lldp"), backend = freshBackend(def), {sessions} = applyAnswer(def, backend);
+  const s = sessions.EDGE;
+  s.exec("wait 65"); backend.setRealtime(true); s.exec("enable");
+  const heard = (device, protocol) => (sessions[device].exec(`show ${protocol} neighbors | json`).json || []).map(n => n.iface).sort();
+  sessions.SW1.exec("enable");
+  const change = (device, port, line) => {
+    const c = sessions[device];
+    c.exec("configure terminal"); c.exec(`interface ${port}`);
+    assert.equal(c.exec(line).output, "", line); c.exec("end");
+  };
+  return {change, heard, sessions};
+}
+const G0 = "GigabitEthernet0/0", G1 = "GigabitEthernet0/1";
+
+test("no cdp enable on one port keeps the CDP neighbors heard on the others", () => {
+  const {change, heard} = neighbors();
+  assert.deepEqual(heard("EDGE", "cdp"), [G0, G1]);
+  change("EDGE", "g0/1", "no cdp enable");
+  assert.deepEqual(heard("EDGE", "cdp"), [G0]);
+  change("EDGE", "g0/1", "cdp enable");
+  assert.deepEqual(heard("EDGE", "cdp"), [G0]);
+});
+
+test("other settings on one port keep the neighbors", () => {
+  for (const line of ["speed 100", "duplex full", "bandwidth 5000", "no mdix auto", "ip address 10.29.9.1 255.255.255.0"]) {
+    const {change, heard} = neighbors();
+    change("EDGE", "g0/1", line);
+    assert.ok(heard("EDGE", "cdp").includes(G0), `${line}: CDP ${heard("EDGE", "cdp")}`);
+    if (!/speed|duplex/.test(line)) assert.deepEqual(heard("EDGE", "lldp"), [G1], `${line}: LLDP`);
+  }
+});
+
+test("LLDP turned off on one switch port keeps the neighbors on the others", () => {
+  const {change, heard, sessions} = neighbors();
+  for (const line of ["configure terminal", "lldp run", "end", "wait 35"]) sessions.SW1.exec(line);
+  for (const line of ["configure terminal", "lldp run", "end"]) sessions.EDGE.exec(line);
+  const before = heard("SW1", "lldp");
+  assert.equal(before.length, 1, "SW1 hears EDGE");
+  change("SW1", "f0/5", "no lldp receive");
+  change("SW1", "f0/5", "no lldp transmit");
+  assert.deepEqual(heard("SW1", "lldp"), before);
+});
