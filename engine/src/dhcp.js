@@ -174,6 +174,19 @@ export function dhcpBindings(node) {
     ({mac: b.mac, ip: b.ip, pool: b.pool, lease: b.lease, bound: b.bound, expires: b.expires === Infinity ? null : b.expires, remaining: b.expires === Infinity ? null : +(b.expires - t).toFixed(3)}));
 }
 
+/** What is left of a pool's [first, last] range without the `taken` [first, last] ranges (exclusions, the server's own addresses), in order. */
+export function dhcpFreeRanges([first, last], taken = []) {
+  const out = [], end = ipToInt(last);
+  let next = ipToInt(first);
+  for (const [lo, hi] of taken.map(([a, b]) => [ipToInt(a), ipToInt(b)]).sort((a, b) => a[0] - b[0])) {
+    if (hi < next || lo > end) continue;
+    if (lo > next) out.push([intToIp(next), intToIp(lo - 1)]);
+    next = hi + 1;
+  }
+  if (next <= end) out.push([intToIp(next), last]);
+  return out;
+}
+
 /** The server's pools: [{name, interface, network, range, mask, router, dns, lease, size, leased}] (`interface` is null for a pool only reachable through a relay). */
 export function dhcpPoolInfo(node) {
   const cfg = node.services && node.services.dhcp; if (!cfg) return [];
