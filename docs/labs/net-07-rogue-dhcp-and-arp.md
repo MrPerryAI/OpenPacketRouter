@@ -113,10 +113,10 @@ You should see: VICTIM reaches the real router.
 
 ```console
 SPOOF> enable
-SPOOF> ping 10.90.9.10
+SPOOF> ping 10.90.9.100
 ```
 
-You should see: SPOOF sends ARP messages for VICTIM and gets no answer. The counter in the next check shows what inspection did with them.
+You should see: SPOOF sends ARP messages for VICTIM (10.90.9.100) and gets no answer. The counter in the next check shows what inspection did with them.
 
 ```console
 SW1> show ip arp inspection

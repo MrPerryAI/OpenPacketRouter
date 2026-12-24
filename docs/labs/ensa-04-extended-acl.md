@@ -51,13 +51,13 @@ node cli/bin/opr-cli.mjs examples/ensa-04-extended-acl/spec.json DEVICE
 
 ## Tasks
 
-1. **Address the devices and start the services.** Use the addressing plan and bring up both routed ports. On WEB, enable TCP echo on port 7 and HTTP on port 80. Serve the text `Reading room` at path `/`. Write the space as %20 in the page command.
+1. **Address the devices and start the services.** Use the addressing plan and bring up both routed ports. On WEB, enable TCP echo on port 7 and HTTP on port 80. Serve the text `Reading room` at path `/` with `http page / Reading%20room`; %20 stands for the space.
 2. **Filter client requests.** On R1, create CLIENT-IN. Permit TCP from the client subnet to WEB port 80, TCP from ADMIN to WEB port 7, ICMP from ADMIN to WEB, and TCP from the client subnet to the router’s own port 22. Apply it inbound on Gi0/0 and let the implicit deny cover other traffic.
    Hint: Name the port after the destination, for example `permit tcp 10.14.1.0 0.0.0.255 host 10.14.2.10 eq 80`.
 3. **Filter server replies.** Create CLIENT-OUT and apply it outbound on Gi0/0. Permit TCP from WEB to the client subnet only when the ACK or RST flag is set, permit ICMP from WEB to ADMIN, and permit established TCP from the router’s port 22 to the client subnet.
    Hint: Add `established` after the TCP endpoints.
-4. **Restrict remote logins.** On R1, create the local user `operator` with password `ops14lab`, set the domain to `lab.example`, generate an RSA identity and select SSH version 2. Set vty lines 0 through 15 to use local login and SSH. Apply a numbered standard ACL 14 with `access-class` to allow only ADMIN to open a session. Try `ssh -l operator 10.14.1.1` from both PCs and sign in from ADMIN.
-5. **Test the ports in Studio.** Use Add PDU to send HTTP GET requests for `/` from both PCs to WEB on port 80. Both should succeed. Send a TCP connection to WEB port 7 from each PC and confirm that only ADMIN gets an echo.
+4. **Restrict remote logins.** On R1, set the name with `hostname R1` (the RSA key needs it). Create the local user `operator` with password `ops14lab`, set the domain to `lab.example`, generate an RSA identity and select SSH version 2. Set vty lines 0 through 15 to use local login and SSH. Apply a numbered standard ACL 14 with `access-class` to allow only ADMIN to open a session. Try `ssh -l operator 10.14.1.1` from both PCs and sign in from ADMIN.
+5. **Test the ports in Studio.** In the right panel, open Send a packet. Send HTTP GET requests for `/` from both PCs to WEB on port 80. Both should succeed. Send a TCP connection to WEB port 7 from each PC and confirm that only ADMIN gets an echo.
 
 ## Check your work
 
