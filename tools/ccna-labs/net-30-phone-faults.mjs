@@ -60,6 +60,7 @@ export default {
        name VOICE
       interface gi0/1
        switchport mode trunk
+       switchport trunk allowed vlan 1,10,20,30
       ${phonePort(1, 20)}
        power inline never
       ${phonePort(2, 30)}
