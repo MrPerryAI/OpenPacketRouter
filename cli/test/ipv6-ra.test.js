@@ -274,7 +274,7 @@ test("a port with only a link-local address advertises the gateway and no prefix
   assert.match(out.linux, /interface eth0 \{ AdvSendAdvert on;/);
   assert.doesNotMatch(out.linux, /prefix /);
   assert.match(out.linux, /net\.ipv6\.conf\.all\.forwarding=1/);
-  assert.match(out.frr, /interface eth0\n no ipv6 nd suppress-ra/);
+  assert.match(out.frr, /interface eth0\n ipv6 address fe80::1\/64\n no ipv6 nd suppress-ra/);
   assert.doesNotMatch(out.frr, /ipv6 nd prefix/);
   assert.match(out.uci, /network\.eth0\.proto='static'/);
   assert.match(out.uci, /ra_eth0\.ra_default='2'/);
