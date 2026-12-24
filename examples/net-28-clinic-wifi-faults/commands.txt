@@ -20,7 +20,7 @@ interface Serial0/1/1
  shutdown
 !
 ip dhcp pool CLINIC
- range 10.28.10.1 10.28.10.254
+ network 10.28.10.0 255.255.255.0
  default-router 10.28.10.1
 !
 end

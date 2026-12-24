@@ -115,8 +115,8 @@ export default {
     {type: "config", task: 3, text: "The call manager listens on 10.19.20.1", device: "R1", under: "telephony-service", line: "ip source-address 10.19.20.1", hint: "Set the source address."},
     {type: "config", task: 4, text: "ephone 1 is tied to ephone-dn 1", device: "R1", under: "ephone 1", line: "button 1:1", hint: "Tie the button to the number."},
     {type: "config", task: 4, text: "ephone 2 is tied to ephone-dn 2", device: "R1", under: "ephone 2", line: "button 1:2", hint: "Tie the button to the number."},
-    {type: "call", task: 5, text: "PH1 can call PH2", from: "PH1", to: "PH2", hint: "Both phones must show as registered with a number in `show ephone`."},
-    {type: "call", task: 5, text: "PH2 can call PH1", from: "PH2", to: "PH1", hint: "Both phones must show as registered with a number in `show ephone`."},
+    {type: "call", task: 5, text: "PH1 can call PH2", from: "PH1", to: "PH2", number: "1002", hint: "Both phones must show as registered with a number in `show ephone`."},
+    {type: "call", task: 5, text: "PH2 can call PH1", from: "PH2", to: "PH1", number: "1001", hint: "Both phones must show as registered with a number in `show ephone`."},
   ],
   checks: [
     {device: "R1", command: "show ephone", wait: 60, expect: [/1001/, /1002/, /registered/i], says: "Both phones are registered, each with its number."},
@@ -135,7 +135,7 @@ export default {
     "A call that connects but is silent: look for an access list that blocks UDP ports 16384 to 32767.",
   ],
   further: [
-    "Start a call, then run `no telephony-service` on R1. Can the two people still hear each other? Can a new call be made?",
+    "Start a call, then run `no telephony-service` on R1. Can the two people still hear each other? Can a new call be made? To restore service, recreate the ephone-dns and ephones too.",
     "Set the voice VLAN on Fa0/2 to 30, wait a minute, and run `show phone` on PH2. Which VLAN is it in, and why does it have no address? Then set it back to 20.",
     "Block TCP port 2000 with an access list on Gi0/0.20 and watch what the phones report.",
   ],

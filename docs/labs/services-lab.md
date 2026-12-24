@@ -2,7 +2,7 @@
 
 **What it shows:** A server that offers two network services, a log receiver and a time server, and a client that uses both.
 
-**The network:** Client A (`10.0.0.1`) and server SRV (`10.0.0.10`) connect to switch SW. SRV has `service syslog` and `service ntp 2`.
+**The network:** Client A (`10.0.0.1`) and server SRV (`10.0.0.10`) connect to switch SW. SRV has `service syslog` and `ntp master 2`.
 
 ## On a device console
 
@@ -20,7 +20,7 @@ SRV> show running-config
 - `enable`: Privileged mode.
 - `show ntp`: Whether the time server is running, its stratum, and how many queries it has answered.
 - `show syslog`: The messages the receiver has stored.
-- `show running-config`: The `service ntp 2` and `service syslog` lines.
+- `show running-config`: The `ntp master 2` and `service syslog` lines.
 
 On **A**:
 

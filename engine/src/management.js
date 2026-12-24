@@ -220,6 +220,7 @@ export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
   const {name: previousName, ...config} = saved.node;
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
+  if (old.management?.clock) (config.management ||= {}).clock = old.management.clock;
   if (old.flash !== undefined) config.flash = old.flash;
   if (old.kind === "switch" && vlanDat) keepVlanDatabase(config, old);
   for (const key of HARDWARE_STATE) if (old[key] !== undefined) config[key] = old[key];

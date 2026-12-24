@@ -98,3 +98,54 @@ test("a practice result preserves user-entered text containing an errno", () => 
   spec.checks = [{type:"file", device:"SERVER", name:"os error 113", text:"File is present"}];
   assert.match(runPracticeChecks(spec)[0].seen, /os error 113/);
 });
+
+test("saved clocks survive reload and legacy snapshots compare cleanly", () => {
+  const {b,sessions} = setup("ensa-07");
+  for (const name of ["MON","SITE"]) {
+    const s = sessions[name];
+    s.exec("write memory");
+    const n = b.spec().nodes.find(x => x.name === name);
+    (n.startupConfig.node.management ||= {}).clock = n.management.clock;
+    assert.equal(b.unsaved(name), false);
+    delete n.startupConfig.node.management.clock;
+    s.exec("reload");
+    s.exec("");
+    assert.ok(b.spec().nodes.find(x => x.name === name).management.clock);
+  }
+  assert.deepEqual(runPracticeChecks(b.exportSpec()).filter(r => r.status !== "done"), []);
+});
+
+for (const [under, command, old] of [
+  ["router ospf 1","network 192.0.2.1 0.0.0.255 area 2","network 192.0.2.0/24 area 0.0.0.2"],
+  ["router ospf 1","network 192.0.2.1 0.0.0.255 area 0","network 192.0.2.0/24"],
+  ["router bgp 64512","network 192.0.2.0 mask 255.255.255.0","network 192.0.2.0/24"],
+  ["router rip","network 10.0.0.0","network 10.0.0.0/8"],
+  ["router eigrp 1","network 192.0.2.0 0.0.0.255","network 192.0.2.0/24"],
+  ["ip dhcp pool P","network 192.0.2.0 255.255.255.0","range 192.0.2.1 192.0.2.254"],
+  ["ip dhcp pool P","network 192.0.2.0 255.255.255.0","netmask 255.255.255.0"],
+  ["","ntp master 3","service ntp 3"],
+  ["interface fa0/1","spanning-tree guard root","spanning-tree root-guard"],
+  ["interface fa0/1","spanning-tree bpduguard enable","spanning-tree bpdu-guard"],
+]) test(under+" checks "+old+" both ways", () => {
+  const sw = under.startsWith("interface"), device = sw ? "EAST" : "R1";
+  const {b} = setup(sw ? "srwe-07" : "itn-07",{[device]:under+"\n"+command});
+  const spec = b.exportSpec();
+  spec.checks = [false,true].map(absent => ({type:"config",device,under,line:old,exact:true,absent,text:old}));
+  assert.deepEqual(runPracticeChecks(spec).map(r=>r.status),["done","no"]);
+});
+
+for (const [id,device,cmd] of [
+  ["net-14","R1","aaa authentication login default group tacacs+"],
+  ["net-14","R1","line vty 0 4\n login authentication NOPE"],
+  ["net-15","LAPTOP","dot1x supplicant username alice password wrong"],
+  ["net-15","SRV","radius user alice password wrong"],
+]) test(id+" catches "+device+" "+cmd, () => {
+  const {b,sessions} = setup(id);
+  assert.deepEqual(applyConfig({[device]:cmd},b,sessions).refused,[]);
+  assert.ok(runPracticeChecks(b.exportSpec()).some(r=>r.status==="no"));
+});
+
+test("whole DHCP pools show the network and mask", () => {
+  const {sessions} = setup("net-19");
+  for (const vlan of [10,20]) assert.ok(sessions.R1.exec("show running-config").output.includes("network 10.19."+vlan+".0 255.255.255.0"));
+});

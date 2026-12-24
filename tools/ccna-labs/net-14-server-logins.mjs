@@ -84,7 +84,7 @@ export default {
   practice: [
     {type: "ping", task: 1, text: "ADMIN can reach R1", from: "ADMIN", to: "10.90.1.1", hint: "Check the addresses."},
     {type: "connect", task: 3, text: "R1 accepts SSH", from: "ADMIN", to: "10.90.1.1", port: 22, hint: "SSH needs a domain name, a key pair and remote lines that allow it."},
-    {type: "config", task: 4, text: "R1 asks a server who may log in", device: "R1", line: "aaa authentication login default group", hint: "The method list names the server group, then local."},
+    {type: "serverLogin", task: 4, text: "R1 checks SSH logins with the server and has a local backup", device: "R1", hint: "The method list names the server group, then local."},
     {type: "config", task: 4, text: "R1 knows where the server is", device: "R1", under: "tacacs server SRV-TACACS", line: "address ipv4 10.90.1.10", hint: "Define the server by name."},
     {type: "config", task: 4, text: "R1 reports sessions to the server", device: "R1", line: "aaa accounting exec default start-stop group tacacs+", hint: "Look at the accounting commands."},
     {type: "config", task: 2, text: "SRV runs TACACS+", device: "SRV", line: "tacacs service", hint: "Add this under Services on SRV."},

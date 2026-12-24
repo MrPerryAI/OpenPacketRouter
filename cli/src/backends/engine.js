@@ -1297,9 +1297,14 @@ export function engineBackend(init, opts = {}) {
     unsaved(device) {
       if (boxOf(device).length > 1) return false;
       const saved = startup(device);
-      const base = saved ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
+      const base = clone(saved) ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
       const now = captureStartup(spec(), device), pending = pendingOf(device);
       if (Object.keys(pending).length) now.pending = pending;
+      // Older projects included the hardware clock in their saved configuration.
+      if (base.node.management?.clock) {
+        delete base.node.management.clock;
+        if (!Object.keys(base.node.management).length) delete base.node.management;
+      }
       // A switch keeps its VLANs in flash, so they are never something a restart would lose.
       if (node(device).kind === "switch") for (const snapshot of [now, base]) {
         for (const key of ["vlanDb", "vlanIds", "vlanNames"]) delete snapshot.node[key];

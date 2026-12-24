@@ -140,6 +140,7 @@ export const freshBackend = def => {
   // a lab whose faults are in the cables (`fixedLinks`) holds its own spec, so the fix can change them: no console command moves a cable
   const host = def.fixedLinks ? {spec: () => spec, setSpec: next => { spec = next; return []; }, cut: () => unplugged} : null;
   const backend = host ? engineBackend(host) : engineBackend(spec, {cut: () => unplugged});
-  if (host) backend.recable = () => { spec = {...spec, links: structuredClone(def.fixedLinks)}; };
+  if (host) backend.recable = () => { spec = {...spec, links: structuredClone(def.fixedLinks)};
+    if (def.replacement) spec.nodes = spec.nodes.map(n => n.kind === "hub" ? {...def.replacement} : n); };
   return Object.assign(backend, {unplugged});
 };

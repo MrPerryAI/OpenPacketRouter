@@ -8,6 +8,19 @@
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
 import {management as wire, spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things, pdu as pduMod} from "./engine-modules.js";
+import {ipToInt, intToIp, networkOf, maskToPrefix} from "./types.js";
+
+// A prefix in an older project and a mask in the running configuration select the same subnet.
+function networkLine(text, heading) {
+  const m = /^network ([\d.]+)(?:\/(\d+)| (mask )?([\d.]+))?(?: area ([\d.]+))?$/.exec(text);
+  if (!m || !/^router (ospf|bgp|rip|eigrp)\b/.test(heading)) return text;
+  const [, address, length, mask, value, area] = m;
+  const bits = length ? +length : value ? maskToPrefix(mask ? value : intToIp(~ipToInt(value))) : null;
+  if (bits == null || bits > 32) return text;
+  const suffix = area ? " area " + (area.includes(".") ? ipToInt(area) : +area) : "";
+  return "network " + networkOf(address, bits) + "/" + bits + suffix;
+}
+
 const {DEVICES} = things;
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
@@ -52,6 +65,9 @@ export const CHECK_KINDS = {
   root: {label: "Spanning tree root", fields: [device(), number("vlan", "VLAN", 1, 4094)]},
   hsrp: {label: "HSRP role", fields: [device(), choice("state", "Role", ["active", "standby"]), number("group", "Group", 0, 4095, {optional: true})]},
   file: {label: "Stored file", fields: [device(), text("name", "File name")]},
+  serverLogin: {label: "SSH uses a server with local fallback", fields: [device()]},
+  duplex: {label: "Duplex matches on both ends", fields: [device(), port()]},
+  switchPort: {label: "Connected to a switch port", fields: [device(), text("socket", "Switch port")]},
   config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
   saved: {label: "Configuration saved", fields: [device()]},
   register: {label: "Router starts with its saved configuration", fields: [device()]},
@@ -472,6 +488,24 @@ const TESTS = {
     const n = c.net.spec.nodes.find(x => x.name === k.device), name = String(k.name);
     return [n.flash, n.services?.tftp?.files, n.services?.ftp?.files].some(files => own(files || {}, name)) ? "" : `${k.device} has no file called ${name}.`;
   },
+  duplex(c, k) {
+    const link = c.net.node(k.device).ifaces[resolvePort(c.spec, k.device, k.port)]?.link;
+    return link?.up && !link.duplexMismatch ? "" : "Check the link and the duplex at both ends.";
+  },
+  switchPort(c, k) {
+    const connected = c.spec.links.some(([a,b]) => {
+      const peer = a.startsWith(k.device + ":") ? b : b.startsWith(k.device + ":") ? a : "";
+      const [name, port] = peer.split(":");
+      return port === k.socket && nodeOf(c.spec, name)?.kind === "switch";
+    });
+    return connected ? "" : `Connect ${k.device} to ${k.socket} on the switch.`;
+  },
+  serverLogin(c, k) {
+    const m = nodeOf(c.spec, k.device).management;
+    const methods = m?.aaa?.login?.[m.vty?.authList ?? "default"];
+    return m?.rsa && m.aaa?.newModel && methods?.length === 2 && ["radius","tacacs+"].includes(methods[0]) && methods[1] === "local"
+      ? "" : "Check the SSH keys and the login methods used by the remote lines.";
+  },
   config(c, k) {
     const iosForm = line => {
       const m = /^((?:access-list \d+ |\d+ )?)(permit|deny) (.+)$/.exec(line);
@@ -487,9 +521,13 @@ const TESTS = {
     const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase().split(" ")
       .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ")
       .replace(/^interface (?:po|port-channel) ?(?=\d+$)/, "interface port-channel");
-    const lines = runningConfig(b.getConfig(k.device), {kind, ports, forChecks: true}).split("\n").map(line => ({line, text: squash(line)}));
+    let section = "";
+    const lines = runningConfig(b.getConfig(k.device), {kind, ports, forChecks: true}).split("\n").map(line => {
+      if (!/^\s/.test(line)) section = squash(line);
+      return {line, text: squash(line), section};
+    });
     // Compare credentials in the selected block without folding the case of names or passwords.
-    const credential = k.exact && /^(ftp user |mail user |(?:radius|tacacs) (?:user|client) |key |username )/.test(k.line);
+    const credential = k.exact && /^(ftp user |mail user |(?:radius|tacacs) (?:user|client) |key |dot1x supplicant |username )/.test(k.line);
     const expected = credential && k.line.replace(/^(username \S+ privilege \d+ secret )([^ ]+)$/, (_, head, value) => head + "digest " + wire.credentialDigest(value));
     let want = squash(k.line)
       .replace(/^spanning-tree bpdu-guard$/, "spanning-tree bpduguard enable")
@@ -500,12 +538,32 @@ const TESTS = {
     else if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
     // An access-list line may be written in any form the command line takes (port names, a prefix in place of a wildcard).
     const wants = [want, iosForm(want)];
+    const matches = (l, w) => {
+      const same = (a, b) => a === b || !k.exact && a.startsWith(b + " ");
+      if (same(l.text, w)) return true;
+      if (!w.startsWith("network ")) return false;
+      const actual = networkLine(l.text, l.section), wanted = networkLine(w, l.section);
+      if (l.section.startsWith("router ospf") && wanted.endsWith("/32") && !k.exact) {
+        const subnet = /^network ([\d.]+)\/(\d+)/.exec(actual);
+        if (subnet && networkOf(wanted.slice(8,-3), +subnet[2]) === subnet[1]) return true;
+      }
+      return same(actual, wanted) || l.section.startsWith("router ospf") && actual === wanted + " area 0";
+    };
     const has = block => block.some(l => credential
-      ? l.line.trim() === expected || expected.startsWith("key ") && l.line.trim() === "key 7 " + wire.obscurePassword(expected.slice(4))
-      : wants.some(w => l.text === w || !k.exact && l.text.startsWith(w + " ")));
+      ? l.line.trim() === expected || expected.startsWith("dot1x supplicant ") &&
+        l.line.trim() === expected.replace(/ password (\S+)$/, (_, value) => " password 7 " + wire.obscurePassword(value)) || expected.startsWith("key ") && l.line.trim() === "key 7 " + wire.obscurePassword(expected.slice(4))
+      : wants.some(w => matches(l, w)));
     const where = under => blank(under) ? "" : ` under ${under}`;
     const verdict = (block, under) => has(block) === !k.absent ? ""
       : k.absent ? `The setting is still in ${k.device}'s configuration${where(under)}.` : `The setting is not in ${k.device}'s configuration${where(under)}.`;
+    const exclude = /^ip dhcp excluded-address ([\d.]+) ([\d.]+)$/.exec(want);
+    if (exclude && !k.exact && !k.absent) {
+      let next = ipToInt(exclude[1]);
+      const intervals = lines.map(l => /^ip dhcp excluded-address ([\d.]+)(?: ([\d.]+))?$/.exec(l.text))
+        .filter(Boolean).map(([,a,b]) => [ipToInt(a), ipToInt(b || a)]).sort(([a],[b]) => a-b);
+      for (const [a,b] of intervals) if (a <= next) next = Math.max(next, b+1);
+      if (next > ipToInt(exclude[2])) return "";
+    }
     if (blank(k.under)) return verdict(lines);
     const heading = squash(k.under), names = /^interface (.+)$/.exec(heading);
     // "interface fa0/1, fa0/2" means each of those interfaces.
@@ -518,7 +576,7 @@ const TESTS = {
       const block = lines.filter(l => {
         if (/^\s/.test(l.line)) return inside;
         // Remote lines 0 to 4 are among lines 0 to 15.
-        inside = l.text === one || !!list && [`ip access-list standard ${list[1]}`, `ip access-list extended ${list[1]}`].includes(l.text) || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
+        inside = one === "radius server *" && l.text.startsWith("radius server ") || l.text === one || !!list && [`ip access-list standard ${list[1]}`, `ip access-list extended ${list[1]}`].includes(l.text) || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
         found ||= inside;
         return false;
       });

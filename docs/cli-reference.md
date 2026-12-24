@@ -1587,6 +1587,7 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `ip radius source-interface IF` | config | routers, switches | IPv4 settings. With `radius`: RADIUS servers; `source-interface`: Send requests from this interface's address. |
 | `no ip radius source-interface` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `radius`: RADIUS servers; `source-interface`: Send requests from this interface's address. |
 | `key KEY` | config-radius | routers, switches | Shared key |
+| `key 0 KEY` | config-radius | routers, switches | Shared key. With `0`: Enter plain text. |
 | `key 7 VALUE` | config-radius | routers, switches | Shared key. With `7`: Use the exported representation. |
 | `no key` | config-radius | routers, switches | Undo a setting. With `key`: Shared key. |
 | `timeout SECONDS` | config-radius | routers, switches | Seconds to wait for an answer (default 5) |
@@ -1608,6 +1609,7 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `ip tacacs source-interface IF` | config | routers, switches | IPv4 settings. With `tacacs`: TACACS+ servers; `source-interface`: Send requests from this interface's address. |
 | `no ip tacacs source-interface` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `tacacs`: TACACS+ servers; `source-interface`: Send requests from this interface's address. |
 | `key KEY` | config-tacacs | routers, switches | Shared key |
+| `key 0 KEY` | config-tacacs | routers, switches | Shared key. With `0`: Enter plain text. |
 | `key 7 VALUE` | config-tacacs | routers, switches | Shared key. With `7`: Use the exported representation. |
 | `no key` | config-tacacs | routers, switches | Undo a setting. With `key`: Shared key. |
 | `timeout SECONDS` | config-tacacs | routers, switches | Seconds to wait for an answer (default 5) |
@@ -1625,6 +1627,7 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `authorization exec NAME` | line | routers, switches | What a signed-in user may do. With `exec`: Command line sessions. |
 | `no authorization exec` | line | routers, switches | Undo a setting. With `authorization`: What a signed-in user may do; `exec`: Use the default list. |
 | `username NAME privilege LEVEL secret WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential. |
+| `username NAME privilege LEVEL secret 0 WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential; `0`: Enter plain text. |
 | `username NAME privilege LEVEL secret digest DIGEST` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential; `digest`: Use the exported representation. |
 | `username NAME privilege LEVEL password WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential. |
 | `username NAME privilege LEVEL password 7 VALUE` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential; `7`: Use the exported representation. |

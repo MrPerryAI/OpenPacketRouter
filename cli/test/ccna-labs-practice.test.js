@@ -38,7 +38,7 @@ const NOT_CHECKABLE = {
   "net-26-internet-connections": {1: OBSERVE, 2: OBSERVE, 6: TRAFFIC},
   "net-27-wireless-survey": {1: OBSERVE, 2: TRAFFIC, 3: OBSERVE},
   "net-23-password-recovery": {1: OBSERVE, 2: "It interrupts a start; nothing is left behind.", 3: "The register and the empty start are undone by the later tasks."},
-  "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 4: "The student may name the new switch anything; the reachability checks still hold.", 5: OBSERVE},
+  "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 5: OBSERVE},
   "net-17-document-a-network": {2: PAPER, 3: DRAWN, 4: DRAWN},
   "net-20-network-monitoring": {3: PAPER, 7: "It reads captured frames."},
   "srwe-20-layer3-switch-gateways": {5: "Cables are pulled and plugged back."},

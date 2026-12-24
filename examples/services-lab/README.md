@@ -1,6 +1,6 @@
 # Syslog and NTP services
 
-Server SRV runs two services on one address, `10.0.0.10`: a syslog receiver on UDP 514 (`service syslog`) and an NTP server on UDP 123 at stratum 2 (`service ntp 2`). Client A sends one log message, then asks SRV for the time.
+Server SRV runs two services on one address, `10.0.0.10`: a syslog receiver on UDP 514 (`service syslog`) and an NTP server on UDP 123 at stratum 2 (`ntp master 2`). Client A sends one log message, then asks SRV for the time.
 
 ```bash
 node engine/bin/openpacketrouter.mjs run examples/services-lab/spec.json examples/services-lab/actions.json --text

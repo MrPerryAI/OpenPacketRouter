@@ -22,6 +22,8 @@ export default {
   goal: "Get every computer to the file server by choosing cable that suits each run.",
   scenario: "A company has its file server in a rack next to the core switch, an office down the hall, an annex at the far end of the same building and a second building across the parking lot. The installer's notes give the route of each run: 3 m in the rack, 95 m to the office, 160 m to the annex and 900 m to the other building. The office PC works. The annex and the other building do not.",
   roles: {CORE: "Core switch", RACK: "Server rack switch", ANNEX: "Annex switch", BRANCH: "Switch in the other building", SERVER: "File server", OFFICE: "Office PC", ANNEXPC: "Annex PC", BRANCHPC: "PC in the other building"},
+  layout: {CORE:{x:420,y:260}, RACK:{x:210,y:100}, SERVER:{x:50,y:100}, OFFICE:{x:120,y:380},
+    ANNEX:{x:640,y:100}, ANNEXPC:{x:820,y:100}, BRANCH:{x:640,y:420}, BRANCHPC:{x:820,y:420}},
   nodes: [
     {name: "CORE", kind: "switch", model: "L3-24"},
     {name: "RACK", kind: "switch", model: "S24"},
@@ -56,7 +58,7 @@ export default {
   },
   tasks: [
     {title: "Read the four runs", text: "Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.", hint: "A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set."},
-    {title: "Replace the annex run", text: "Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Ping the server from ANNEXPC.", hint: "Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber."},
+    {title: "Replace the annex run", text: "Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Wait half a minute in Realtime for the ports to start, then ping the server from ANNEXPC.", hint: "Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber."},
     {title: "Fix the run to the other building", text: "Choose fiber and modules that reach 900 m, and set them under Type and length, keeping the length of the run. Ping the server from BRANCHPC.", hint: "Put the same kind of module at both ends. An SX module works only on multimode fiber; LX works on both, within the fiber's reach."},
   ],
   practice: [

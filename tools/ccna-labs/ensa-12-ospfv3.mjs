@@ -34,7 +34,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Address the devices", text: "Enable `ipv6 unicast-routing` on each router (already on in this simulator). Give each router interface its IPv6 address and bring it up. Give each host its address and an IPv6 default route to its router."},
+    {title: "Address the devices", text: "Enable `ipv6 unicast-routing` on each router. Give each router interface its IPv6 address and bring it up. Give each host its address and an IPv6 default route to its router."},
     {title: "Start OSPFv3", text: "On each router create OSPFv3 process 1 with the router ID from the plan."},
     {title: "Enable it on the interfaces", text: "Put every router interface in area 0. Keep the host-facing interfaces passive.", hint: "`ipv6 ospf 1 area 0` on the interface, `passive-interface` under the process."},
     {title: "Verify", text: "Wait for the neighbors, then show the IPv6 routes on WEST and ping H2 from H1."},

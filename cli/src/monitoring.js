@@ -169,6 +169,8 @@ export const MONITORING_SHOWS = {
       const s = data.devices[d.address] || {}, trap = node ? netmgmt.lastTrap(node, d.address) : null;
       const silent = s.reachable === false;   // what it said before is history, not how it stands now
       return {address: d.address, name: s.sysName ?? null, reachable: s.reachable ?? null, lastAnswerAt: s.lastAnswer === null || s.lastAnswer === undefined ? null : Math.round(s.lastAnswer), lastTrap: trap ? netmgmt.trapText(trap) : null,
+        earlier: data.traps.filter(t => t !== trap && (t.from === d.address || s.sysName && t.sysName === s.sysName))
+          .slice(-4).reverse().map(t => `${netmgmt.trapText(t)}, at ${Math.round(t.t)} s`),
         lastTrapAt: trap ? Math.round(trap.t) : null,
         interfaces: Object.values(s.interfaces || {}).map(i => { const last = i.samples.at(-1) || {};
           return silent ? {name: i.name, status: "unknown", inRate: null, outRate: null, errors: null, drops: null}
@@ -177,6 +179,7 @@ export const MONITORING_SHOWS = {
     const text = devices.map(d => [
       `${d.name ?? d.address} (${d.address}): ${d.reachable === null ? "not polled yet" : d.reachable ? "answering" : d.lastAnswerAt === null ? "no answer" : `no answer since ${d.lastAnswerAt} s`}`,
       ...(d.lastTrap ? [`  Last trap: ${d.lastTrap}, at ${d.lastTrapAt} s`] : ["  No trap received"]),
+      ...d.earlier.map(t => `  Earlier trap: ${t}`),
       ...(d.interfaces.length ? [ctx.table(["Interface", "Status", "In", "Out", "Input errors", "Output drops"],
         d.interfaces.map(i => [i.name, i.status, ...(i.inRate === null ? ["-", "-", "-", "-"] : [rateText(i.inRate), rateText(i.outRate), i.errors, i.drops])]))] : [])].join("\n")).join("\n\n");
     return {json: devices, text: `Polling every ${cfg.interval ?? 10} seconds\n\n${text || "No devices added yet"}`};

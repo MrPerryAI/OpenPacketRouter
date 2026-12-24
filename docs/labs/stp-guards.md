@@ -17,7 +17,7 @@ SW1> show running-config
 ```
 
 - `show spanning-tree`: `p1` is in listening and `p2` is disabled.
-- `show running-config`: `spanning-tree root-guard` under `p1`, `spanning-tree bpdu-guard` under `p2`.
+- `show running-config`: `spanning-tree guard root` under `p1`, `spanning-tree bpduguard enable` under `p2`.
 
 ## What to expect
 

@@ -27,12 +27,11 @@ interface GigabitEthernet0/0.20
  ip address 10.30.20.1 255.255.255.0
 !
 ip dhcp pool DATA
- range 10.30.10.1 10.30.10.254
+ network 10.30.10.0 255.255.255.0
  default-router 10.30.10.1
 !
 ip dhcp pool VOICE
- range 10.30.20.1 10.30.20.254
- netmask 255.255.255.0
+ network 10.30.20.0 255.255.255.0
  default-router 10.30.20.1
  option 150 ip 10.30.20.10
 !

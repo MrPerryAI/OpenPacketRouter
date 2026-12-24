@@ -22,7 +22,7 @@ test("a DHCP pool network typed before the interface has its address", () => {
   ok("conf t", "ip dhcp excluded-address 192.168.10.1 192.168.10.9", "ip dhcp pool P", "network 192.168.10.0 255.255.255.0", "default-router 192.168.10.1", "exit",
     "ip dhcp pool FAR", "network 192.168.20.0 255.255.255.0", "exit",
     "interface g0/0", "ip address 192.168.10.1 255.255.255.0", "no shutdown");
-  assert.match(running(), /ip dhcp pool P\n(?: .*\n)*? range 192\.168\.10\.1 192\.168\.10\.254/);
+  assert.match(running(), /ip dhcp pool P\n(?: .*\n)*? network 192\.168\.10\.0 255\.255\.255\.0/);
 });
 
 test("DHCP snooping settings typed before snooping is turned on", () => {
@@ -149,7 +149,7 @@ test("a relayed pool typed first is printed so it pastes back, and leases throug
   ok("conf t", "ip dhcp pool FAR", "network 192.168.20.0 255.255.255.0", "default-router 192.168.20.1", "exit",
     "interface g0/0", "ip address 10.0.0.1 255.255.255.0", "no shutdown", "exit", "ip route 192.168.20.0 255.255.255.0 10.0.0.2");
   const text = running();
-  assert.match(text, / netmask 255\.255\.255\.0\n range 192\.168\.20\.1 192\.168\.20\.254/);
+  assert.match(text, / network 192\.168\.20\.0 255\.255\.255\.0/);
   const again = open("SRV", net);
   again.ok("conf t", ...text.split("\n").map(l => l.trim()).filter(l => l && l !== "!" && l !== "end"));
   assert.equal(again.running(), text);

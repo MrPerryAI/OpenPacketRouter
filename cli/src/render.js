@@ -8,7 +8,7 @@ import {wirelessLines} from "./wireless.js";
 import {numberedRuleText, iosRuleText, isStandardList} from "./classic.js";
 import {acl as aclMod, models} from "./engine-modules.js";
 import * as M from "./model.js";
-import {formatVlanList, networkOf, prefixToMask} from "./types.js";
+import {formatVlanList, networkOf, prefixToMask, ipToInt, intToIp, maskToPrefix} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
@@ -248,7 +248,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     for (const item of og["openpacketrouter:networks"]) {
       const {network, area = 0} = typeof item === "string" ? {network: item} : item;
       const [address, bits] = network.split("/");
-      const suffix = /^(0|0\.0\.0\.0)$/.test(area) ? "0" : areaText(area);
+      const suffix = String(String(area).includes(".") ? ipToInt(area) : area);
       if (/^\d+\.\d+\.\d+\.\d+$/.test(address) && bits !== undefined) {
         const wildcard = prefixToMask(+bits).split(".").map(n => 255 - n).join(".");
         out.push(` network ${address} ${wildcard} area ${suffix}`);
@@ -312,9 +312,18 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     // a pool for a network no interface is on (relayed, or typed before the address) gives its mask first, so the range can be typed back
     const away = p.netmask && p.range && !Object.values(M.interfaces(model)).flatMap(M.addressesOf)
       .some(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
+    const local = p.range && Object.values(M.interfaces(model)).flatMap(M.addressesOf)
+      .find(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
+    const bits = p.netmask ? maskToPrefix(p.netmask) : local?.prefixLength;
+    const start = p.range && bits != null ? ipToInt(networkOf(p.range[0], bits)) : null;
+    if (start !== null && bits <= 30 && ipToInt(p.range[0]) === start + 1 && ipToInt(p.range[1]) === start + 2 ** (32 - bits) - 2) {
+      out.push(` network ${intToIp(start)} ${prefixToMask(bits)}`);
+      if (forChecks) out.push(` range ${p.range.join(" ")}`, ` netmask ${prefixToMask(bits)}`);
+    } else {
     if (away) out.push(` netmask ${p.netmask}`);
     if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
     if (p.netmask && !away) out.push(` netmask ${p.netmask}`);
+    }
     if (p["default-router"]) out.push(` default-router ${p["default-router"]}`);
     if (p["dns-server"]) out.push(` dns-server ${p["dns-server"]}`);
     if (p.lease !== undefined) out.push(` lease ${p.lease}`);
