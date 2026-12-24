@@ -75,7 +75,7 @@
    "port": 80,
    "reach": false,
    "refusal": false,
-   "text": "SRV no longer answers over HTTP",
+   "text": "SRV no longer answers on port 80",
    "hint": "On SRV: no service tcp-http 80"
   }
  ]

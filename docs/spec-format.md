@@ -412,7 +412,8 @@ Application Data that shows neither the request nor the page. A capture of HTTP 
 
 **This is not encryption.** The stream that hides the data is made from numbers sent in the clear, nothing is authenticated, certificates are not
 checked (there is no warning for a wrong name), and the exported capture cannot be decrypted by a capture tool. The load balancer, the web filter
-and the web proxy carry plain HTTP only. Not compared with a real server.
+and the web proxy carry plain HTTP only: the CLI will not combine a load balancer with HTTPS, and a project file that does both answers HTTPS
+with a page saying so. Not compared with a real server.
 
 ## TFTP and flash files
 

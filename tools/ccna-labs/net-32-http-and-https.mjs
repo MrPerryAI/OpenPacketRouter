@@ -22,7 +22,7 @@ export default {
     {title: "Set up the server", text: `Give PC1 and SRV their addresses from the plan. On SRV run \`ip dns server\`, \`ip host www.school.lan ${address.SRV}\`, \`service tcp-http 80\` and \`http page / Locker%20code%204821\` (\`%20\` stands for a space; in Studio you can type the page on SRV under Services, HTTP). On PC1 run \`ip name-server ${address.SRV}\`. Open \`http://www.school.lan\` in PC1's Web Browser.`},
     {title: "Capture an HTTP request", text: `Switch to Simulation. Under Actions open **Send a packet**, choose From PC1, To SRV, the protocol **HTTP GET**, port 80, and send it. Step forward until the exchange ends. In the event table select the frames marked HTTP and choose **Inspect frame**. Find the request line and the locker code.`},
     {title: "Turn on HTTPS", text: "On SRV run `service tcp-https 443` and `https certificate www.school.lan` (in Studio: Services, HTTP). HTTPS serves the same pages."},
-    {title: "Capture an HTTPS request", text: "Send a packet again, this time **HTTPS GET** on port 443. Inspect the frames marked HTTPS (TLS) in order: Client Hello, then Server Hello with the certificate, then the key exchange, then Application Data. Which frame shows the server's name? Look for the locker code. Then open `https://www.school.lan` in PC1's Web Browser: the browser can read the page, because it is one of the two ends."},
+    {title: "Capture an HTTPS request", text: "Send a packet again, this time **HTTPS GET** on port 443. Inspect the frames marked HTTPS (TLS) in order: Client Hello, then Server Hello with the certificate, then the key exchange, then Application Data. Which frame shows the server's name? A packet sent this way goes to an address, so its Client Hello names no server; the certificate does. Look for the locker code. Then open `https://www.school.lan` in PC1's Web Browser: its Client Hello names the server too, and the browser can read the page, because it is one of the two ends."},
     {title: "Stop answering over HTTP", text: "On SRV run `no service tcp-http 80`. From PC1 run `portscan 10.32.0.2 80,443`: port 443 is open and port 80 is closed. Try both addresses in the Web Browser."},
   ],
   answer: {
@@ -46,7 +46,7 @@ export default {
     inConfig(3, "SRV", "service tcp-https 443", "SRV serves HTTPS on port 443", "On SRV: service tcp-https 443"),
     inConfig(3, "SRV", "https certificate www.school.lan", "The certificate carries the site's name", "On SRV: https certificate www.school.lan"),
     web(4, "https://www.school.lan", "PC1 can open the page over HTTPS", "Check the DNS name, the HTTPS service and the page.", "4821"),
-    {type: "connect", task: 5, from: "PC1", to: address.SRV, port: 80, reach: false, refusal: false, text: "SRV no longer answers over HTTP", hint: "On SRV: no service tcp-http 80"},
+    {type: "connect", task: 5, from: "PC1", to: address.SRV, port: 80, reach: false, refusal: false, text: "SRV no longer answers on port 80", hint: "On SRV: no service tcp-http 80"},
   ],
   checks: [
     {device: "PC1", command: "browse https://www.school.lan", expect: [/HTTP 200 \(certificate: www\.school\.lan\)/, /Locker code 4821/], says: "The page loads over HTTPS, and the certificate has the site's name."},

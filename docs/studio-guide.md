@@ -82,7 +82,8 @@ a TLS connection is put together; it is not real encryption.
 
 **Text Editor.** A PC or server's **Desktop** has a Text Editor for its own files. FTP can send them (choose **File on this computer**), and
 `dir`, `type`, `echo TEXT > NAME`, `ren` and `del` work on the same files at the prompt. A file fetched with FTP can be opened here; it is kept
-with the project once you save it.
+with the project once you save it. If the open file is changed, renamed or deleted elsewhere, the editor says so and asks which text to keep.
+Closing the window with text that is not saved asks first. A file holds up to 100,000 characters, and `ren` will not take another file's name.
 
 **MIB Browser.** It reads an SNMP agent on a router or switch: give its address and community, pick an object, and use **Get** or **Get next**. A
 wrong community gets no answer, as with a real agent. The simulator's agents have no objects that can be set. In the CLI: `snmpget`,
