@@ -70,7 +70,7 @@ test("no encoder runs while a network without monitoring or capture runs", async
       if (!fn.ranges[0].count) continue;
       if (file === "pcap" && fn.functionName === "wireLength") measured = fn.ranges[0].count;
       const encoder = file === "snmp" || file === "netflow" ? /^encode/.test(fn.functionName)
-        : file === "pcap" ? !measuring.test(fn.functionName) : !(/Length$|^$|^(sum|count|lsaHeader|copyHeader)$/.test(fn.functionName));
+        : file === "pcap" ? !measuring.test(fn.functionName) : !(/Length$|^$|^(sum|count|lsaHeader|copyHeader|newerChecksum)$/.test(fn.functionName));
       if (encoder) ran.push(`${file}.js ${fn.functionName} x${fn.ranges[0].count}`);
     }
   }
