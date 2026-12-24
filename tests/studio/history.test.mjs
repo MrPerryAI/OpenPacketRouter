@@ -144,7 +144,7 @@ test("undoing a rename keeps what the device saved under its new name", () => {
   load(start, [], "history");
   type("R1", ["enable", "configure terminal", "banner motd #Room 5#", "end"]);
   const mac = macs("R1");
-  store.renameNode("R1", "EDGE");
+  assert.ok(store.editField(getState().spec.nodes[0], "name", "EDGE"));
   assert.deepEqual(macs("EDGE"), mac);
   type("EDGE", ["enable", "write memory"]);
   assert.ok(undoLast());
