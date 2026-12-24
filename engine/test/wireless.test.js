@@ -237,3 +237,18 @@ test("Enterprise blocks rejected credentials and opens the link after EAP succes
   assert.equal(net.wireless.controllers()[0].wlans[0].clients.length, 0);
   assert.equal(ping(net, "Alice", "10.55.0.10").ok, false);
 });
+
+test("a manual renew during association does not stop automatic DHCP retries", async () => {
+  const {dhcp} = await import("../src/dhcp.js");
+  const spec = network({secured: true, dhcp: true});
+  const services = spec.nodes[2].services;
+  delete spec.nodes[2].services;
+  const net = loadSpec(spec);
+  net.run(.001);
+  assert.equal(dhcp(net, "PC").ok, false);
+  const ready = structuredClone(spec);
+  ready.nodes[2].services = services;
+  assert.ok(applySpec(net, ready).ok);
+  net.run(35);
+  assert.equal(net.node("PC").ifaces.Wlan0.ip, "10.0.0.10");
+});

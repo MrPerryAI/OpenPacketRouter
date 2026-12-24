@@ -43,8 +43,8 @@ function ripTimerLines(t, split) {
   return out;
 }
 
-export function configLines(model, {kind, ports}) {
-  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model), ...adapterLines(model), ...dot1xLines(model)];
+export function configLines(model, {kind, ports, forChecks = false}) {
+  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model, forChecks), ...wirelessLines(model), ...adapterLines(model), ...dot1xLines(model)];
   const sw = kind === "switch";
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
@@ -71,7 +71,7 @@ export function configLines(model, {kind, ports}) {
     if (!M.services(model).hardware) out.push("spanning-tree");
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
-    if (g["enabled-protocol"][0] === "PVST" && !M.services(model).hardware) out.push("spanning-tree mode pvst");   // (a hardware switch boots in pvst: its default is not printed)
+    if (g["enabled-protocol"][0] === "PVST" && (forChecks || !M.services(model).hardware)) out.push("spanning-tree mode pvst");   // (a hardware switch boots in pvst: its default is not printed)
     if (g["enabled-protocol"][0] === "STP" && M.services(model).hardware) out.push("spanning-tree mode stp");
     if (g["enabled-protocol"][0] === "RAPID_PVST") out.push("spanning-tree mode rapid-pvst");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
@@ -87,31 +87,7 @@ export function configLines(model, {kind, ports}) {
   }
 
   const og = M.ospf(model);
-  // Networks and passive interfaces that name an interface come after the interface blocks: replaying the text, the
-  // interface must have its address before the router process can refer to it.
-  const ospfNets = og ? og["openpacketrouter:networks"].map(e => typeof e === "object" ? e : {network: e}) : [];
-  const ospfLate = [], lateNets = ospfNets.some(e => !/^\d/.test(e.network));   // all networks stay together, so their order survives
-  if (og) {
-    out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
-    if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
-    const def = og.global.config["openpacketrouter:default-originate"];
-    if (og.global.config.maximumPaths) out.push(" maximum-paths "+og.global.config.maximumPaths);
-    for (const [a,c] of Object.entries(og.global.config.areas || {})) {
-      if (c.type === "stub") out.push(" area "+a+" stub"+(c.noSummary ? " no-summary" : ""));
-      if (c.authentication) out.push(" area "+a+" authentication"+(c.authentication === "md5" ? " message-digest" : ""));
-    }
-    const ref = og.global.config["openpacketrouter:reference-bandwidth"];
-    if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
-    if (ref !== undefined) out.push(" auto-cost reference-bandwidth " + ref);
-    for (const e of ospfNets) {
-      const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${areaText(e.area)}` : ""}`;
-      (lateNets ? ospfLate : out).push(text);
-    }
-    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) ospfLate.push(` passive-interface ${p}`);
-    for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${areaText(r.area)} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
-    for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source}${r.metric !== undefined ? ` metric ${r.metric}` : ""}${r.metricType !== undefined ? ` metric-type ${r.metricType}` : ""}`);
-    out.push("!");
-  }
+
 
   const nat = M.services(model).nat;
   if (nat) {
@@ -198,8 +174,8 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["edge-port"] === "EDGE_ENABLE") out.push(" spanning-tree portfast");
       if (sp && sp["edge-port"] === "EDGE_DISABLE") out.push(" spanning-tree portfast disable");
       out.push(...pvstIfaceLines(model, name));
-      if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
-      if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
+      if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpduguard enable");
+      if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree guard root");
       if (sp && sp["openpacketrouter:loop-guard"]) out.push(" spanning-tree guard loop");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
@@ -257,7 +233,32 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
 
-  if (ospfLate.length) out.push(`router ospf${og?.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`, ...ospfLate, "!");
+  if (og) {
+    out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
+    if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
+    const def = og.global.config["openpacketrouter:default-originate"];
+    if (og.global.config.maximumPaths) out.push(" maximum-paths "+og.global.config.maximumPaths);
+    for (const [a,c] of Object.entries(og.global.config.areas || {})) {
+      if (c.type === "stub") out.push(" area "+a+" stub"+(c.noSummary ? " no-summary" : ""));
+      if (c.authentication) out.push(" area "+a+" authentication"+(c.authentication === "md5" ? " message-digest" : ""));
+    }
+    const ref = og.global.config["openpacketrouter:reference-bandwidth"];
+    if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
+    if (ref !== undefined) out.push(" auto-cost reference-bandwidth " + ref);
+    for (const item of og["openpacketrouter:networks"]) {
+      const {network, area = 0} = typeof item === "string" ? {network: item} : item;
+      const [address, bits] = network.split("/");
+      const suffix = /^(0|0\.0\.0\.0)$/.test(area) ? "0" : areaText(area);
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(address) && bits !== undefined) {
+        const wildcard = prefixToMask(+bits).split(".").map(n => 255 - n).join(".");
+        out.push(` network ${address} ${wildcard} area ${suffix}`);
+      } else out.push(` network interface ${network}${suffix === "0" ? "" : " area " + suffix}`);
+    }
+    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
+    for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${areaText(r.area)} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
+    for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source}${r.metric !== undefined ? ` metric ${r.metric}` : ""}${r.metricType !== undefined ? ` metric-type ${r.metricType}` : ""}`);
+    out.push("!");
+  }
 
   // Access lists come after the interfaces, routing and routes, as on real gear. An interface may name a list that does not exist yet
   // (it then permits everything until the list is created), so replaying this text in order works.
@@ -402,7 +403,10 @@ export function configLines(model, {kind, ports}) {
       if (x.localPref !== undefined) out.push(` neighbor ${x.ip} local-preference ${x.localPref}`);
       if (x.med !== undefined) out.push(` neighbor ${x.ip} med ${x.med}`);
     }
-    for (const n of b.networks) out.push(` network ${n}`);
+    for (const n of b.networks) {
+      const [address, bits] = n.split("/");
+      out.push(` network ${address} mask ${prefixToMask(+bits)}`);
+    }
     if (t.keepalive !== undefined) out.push(` timers bgp ${t.keepalive} ${t.hold}`);
     if (t.connect !== undefined) out.push(` timers connect ${t.connect}`);
     out.push("!");
@@ -434,7 +438,7 @@ export function configLines(model, {kind, ports}) {
     if (s.tftp.enabled === false) out.push("no service tftp");
     out.push("!");
   }
-  if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
+  if (s.ntp) out.push(`ntp master ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
   out.push(...monitoringServiceLines(s));
   out.push(...tacacsServiceLines(s));

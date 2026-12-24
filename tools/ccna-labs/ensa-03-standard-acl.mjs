@@ -80,6 +80,7 @@ export default {
       ip default-gateway 10.13.3.1`,
   },
   practice: [
+    {type: "config", task: 3, text: "HELP-CLIENTS is a standard list", device: "R1", line: "ip access-list standard HELP-CLIENTS", exact: true, hint: "Select the list type that checks only the source."},
     {type: "ping", task: 1, text: "The staff PC can reach the records server", from: "STAFF", to: "10.13.2.10", hint: "Check addresses first, then what the access list permits."},
     {type: "ping", task: 2, text: "The guest PC cannot reach the records server", from: "GUEST", to: "10.13.2.10", reach: false, hint: "Deny the one host, permit the rest, and apply the list near the server."},
     {type: "ping", task: 3, text: "The staff PC can reach the help desk", from: "STAFF", to: "10.13.3.10", hint: "An access list ends with a hidden deny."},

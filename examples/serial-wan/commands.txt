@@ -15,9 +15,6 @@ end
 ! ===== R1 (router) =====
 hostname R1
 !
-router ospf
- network 10.0.0.0/8
-!
 interface eth0
  ip address 10.1.0.1 255.255.255.0
 !
@@ -27,15 +24,13 @@ interface s0/0/0
  clock rate 64000
 !
 router ospf
+ network 10.0.0.0 0.255.255.255 area 0
  passive-interface eth0
 !
 end
 
 ! ===== R2 (router) =====
 hostname R2
-!
-router ospf
- network 10.0.0.0/8
 !
 interface s0/0/0
  ip address 10.0.0.2 255.255.255.252
@@ -45,6 +40,7 @@ interface eth0
  ip address 10.2.0.1 255.255.255.0
 !
 router ospf
+ network 10.0.0.0 0.255.255.255 area 0
  passive-interface eth0
 !
 end

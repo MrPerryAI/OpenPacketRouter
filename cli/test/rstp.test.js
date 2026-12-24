@@ -50,7 +50,7 @@ test("Linux rendering of an RSTP switch uses stp_state 2 and mstpctl", () => {
 test("spanning-tree bpdu-guard / root-guard: running-config, spec round trip, show json, Linux flags, and the guards under rstp", () => {
   const b = engineBackend(load("stp-guards")), s = createSession(b, "SW2");
   for (const c of ["enable", "configure terminal", "interface p1", "spanning-tree bpdu-guard", "spanning-tree root-guard", "end"]) assert.ok(!/^%/m.test(s.exec(c).output), c);
-  assert.match(s.exec("show running-config").output, /^ spanning-tree bpdu-guard\n spanning-tree root-guard$/m);
+  assert.match(s.exec("show running-config").output, /^ spanning-tree bpduguard enable\n spanning-tree guard root$/m);
   const n = b.spec().nodes.find(x => x.name === "SW2");
   assert.deepEqual(n.stp.bpduGuard, {p1: true}); assert.deepEqual(n.stp.rootGuard, {p1: true});
   assert.deepEqual(JSON.parse(s.exec("show interfaces p1 | json").output).stp, {cost: null, portPriority: null, bpduGuard: true, rootGuard: true});

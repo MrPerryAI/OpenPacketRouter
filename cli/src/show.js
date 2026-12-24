@@ -10,7 +10,7 @@ import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText6} from "./render.js";
 import {iosRuleText, isStandardList} from "./classic.js";
-import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
+import {formatVlanList, ospfNetworkKey, prefixToMask as prefixMask} from "./types.js";
 import {models, logbus, acl as aclMod, addr6} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
@@ -195,7 +195,8 @@ export const SHOWS = {
   "show.protocols": ctx => {
     const ospf = M.ospf(ctx.model), rip = M.services(ctx.model).rip;
     const json = {
-      ...(ospf ? {ospf: {distance: 110, networks: ospf["openpacketrouter:networks"],
+      ...(ospf ? {ospf: {distance: 110, networks: ospf["openpacketrouter:networks"].map(n =>
+        typeof n === "string" ? ospfNetworkKey(n) : {...n, network: ospfNetworkKey(n.network)}),
         passive: Object.entries(ospf.areas.area["0"].interfaces.interface).filter(([, i]) => i.config.passive).map(([name]) => name)}} : {}),
       ...(rip ? {rip: {...rip, distance: 120, version: rip.version ?? 2, autoSummary: rip.version === 1}} : {}),
     };
@@ -320,12 +321,17 @@ export const SHOWS = {
       const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
       const status = errdisabled.some(x => x.port === p) ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? (ctx.kind === "switch" && portInactive(ctx, p) ? "inactive" : "connected") : "notconnect";
       const type = ifc?.["openpacketrouter:media"] ?? l.media ?? "copper";
-      const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? (Number.isFinite(l.speed) ? Math.min(l.speed, l.ratedSpeed ?? Infinity) : l.ratedSpeed ?? null) : null;
+      const speed = status !== "connected" ? null : type === "serial" ? l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null
+        : l.cable?.speed ?? l.operationalSpeed ?? (Number.isFinite(l.speed) ? Math.min(l.speed, l.ratedSpeed ?? Infinity) : l.ratedSpeed ?? null);
+      const ethernet = ifc?.["openpacketrouter:ethernet"];
+      const duplex = ethernet?.duplex ?? "auto";
       return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : portVlanCell(ctx, p),
+        autoSpeed: type !== "serial" && !Number.isFinite(ethernet?.speed),
+        duplex: type === "serial" ? "-" : duplex === "auto" && status === "connected" ? "a-" + (l.operationalDuplex ?? "full") : duplex,
         speed, type, ...(l.reason ? {reason: l.reason} : {})};
     });
-    const cell = r => r.speed ? String(r.speed) : r.status === "connected" ? "-" : r.type === "serial" ? "-" : "auto";
-    return {json: rows, text: [table(["Port", "Name", "Status", "VLAN", "Speed", "Type"], rows.map(r => [r.short, r.description, r.status, r.vlan, cell(r), r.type])),
+    const cell = r => r.speed ? (r.autoSpeed ? "a-" : "") + String(r.speed) : r.status === "connected" ? "-" : r.type === "serial" ? "-" : "auto";
+    return {json: rows, text: [table(["Port", "Name", "Status", "VLAN", "Duplex", "Speed", "Type"], rows.map(r => [r.short, r.description, r.status, r.vlan, r.duplex, cell(r), r.type])),
       ...rows.filter(r => r.reason).map(r => `${r.short} is notconnect: ${r.reason}`)].join("\n")};
   },
 
@@ -389,7 +395,7 @@ export const SHOWS = {
 
   "show.ntp": ctx => {
     const r = ctx.state().ntp;
-    if (!r) return {json: {}, text: "The NTP service is not running (service ntp STRATUM)"};
+    if (!r) return {json: {}, text: "The NTP service is not running (ntp master STRATUM)"};
     return {json: r, text: `NTP server at stratum ${r.stratum}; ${r.requests.length} client ${r.requests.length === 1 ? "query" : "queries"} answered`};
   },
 
@@ -672,7 +678,7 @@ export const SHOWS = {
     const pools = (st.pools || []).map(p => ({...p}));
     if (pools.length) json.pools = pools;
     const text = [`Inside interfaces:  ${json.inside.join(", ") || "none"}`, `Outside interfaces: ${json.outside.join(", ") || "none"}`,
-      `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? "off"}   Fixed mappings: ${json.static}`,
+      `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? (pools.some(p => p.rules.some(r => r.overload)) ? "on" : "off")}   Fixed mappings: ${json.static}`,
       `Flows being translated: ${json.translations}   Table hits: ${json.hits}   Misses: ${json.misses}`,
       ...pools.map(p => `Pool ${p.name}: ${p.start} - ${p.end}, netmask ${prefixMask(p.prefix)}, ${p.total} address${p.total === 1 ? "" : "es"}, ${p.allocated} in use (${Math.round(100 * p.allocated / p.total)}%), ${p.misses} miss${p.misses === 1 ? "" : "es"}` +
         (p.rules.length ? `; used by ${p.rules.map(r => `list ${r.acl}${r.overload ? " (overload)" : ""}`).join(", ")}` : "")), ...waits()].join("\n");

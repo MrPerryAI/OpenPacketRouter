@@ -61,6 +61,15 @@
     ],
     "checks": [
       {
+        "type": "config",
+        "task": 3,
+        "text": "HELP-CLIENTS is a standard list",
+        "device": "R1",
+        "line": "ip access-list standard HELP-CLIENTS",
+        "exact": true,
+        "hint": "Select the list type that checks only the source."
+      },
+      {
         "type": "ping",
         "task": 1,
         "text": "The staff PC can reach the records server",

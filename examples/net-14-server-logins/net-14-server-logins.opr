@@ -97,7 +97,8 @@
         "task": 2,
         "text": "SRV has R1 as a TACACS+ client",
         "device": "SRV",
-        "line": "tacacs client 10.90.1.1",
+        "line": "tacacs client 10.90.1.1 key Shared90Key",
+        "exact": true,
         "hint": "Add this under Services on SRV."
       },
       {
@@ -105,7 +106,8 @@
         "task": 2,
         "text": "SRV has the TACACS+ user netadmin",
         "device": "SRV",
-        "line": "tacacs user netadmin password",
+        "line": "tacacs user netadmin password Server90Lab",
+        "exact": true,
         "hint": "Add this under Services on SRV."
       },
       {
@@ -129,7 +131,8 @@
         "task": 2,
         "text": "SRV has R1 as a RADIUS client",
         "device": "SRV",
-        "line": "radius client 10.90.1.1",
+        "line": "radius client 10.90.1.1 secret Shared90Key",
+        "exact": true,
         "hint": "Add this under Services on SRV."
       },
       {
@@ -137,7 +140,8 @@
         "task": 2,
         "text": "SRV has the RADIUS user netadmin",
         "device": "SRV",
-        "line": "radius user netadmin password",
+        "line": "radius user netadmin password Server90Lab",
+        "exact": true,
         "hint": "Add this under Services on SRV."
       },
       {
@@ -177,7 +181,8 @@
         "task": 3,
         "text": "R1 has the local user",
         "device": "R1",
-        "line": "username local90",
+        "line": "username local90 privilege 15 secret Spare90Lab",
+        "exact": true,
         "hint": "Create the user."
       },
       {
@@ -204,7 +209,8 @@
         "text": "R1 has the TACACS+ key",
         "device": "R1",
         "under": "tacacs server SRV-TACACS",
-        "line": "key",
+        "line": "key Shared90Key",
+        "exact": true,
         "hint": "Set the key."
       },
       {
@@ -213,7 +219,8 @@
         "text": "R1 has the RADIUS key",
         "device": "R1",
         "under": "radius server SRV-RADIUS",
-        "line": "key",
+        "line": "key Shared90Key",
+        "exact": true,
         "hint": "Set the key."
       },
       {

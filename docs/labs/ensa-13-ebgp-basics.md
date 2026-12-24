@@ -53,7 +53,7 @@ node cli/bin/opr-cli.mjs examples/ensa-13-ebgp-basics/spec.json DEVICE
 1. **Address the links.** Assign the addresses and gateways in the plan. Bring up the router interfaces.
 2. **Configure the BGP neighbors.** Start BGP in AS 64512 on CAMPUS and AS 64513 on ISP. On each router, configure the other router’s transit address and AS number. Wait for the session to reach Established.
    Hint: On CAMPUS, use `neighbor 192.0.2.2 remote-as 64513` under `router bgp 64512`.
-3. **Advertise the LANs.** On each router, add a BGP network statement for its local LAN. Use the exact prefix and length from the routing table.
+3. **Advertise the LANs.** On each router, add a BGP network statement for its local LAN. Use `network ADDRESS mask MASK` with the exact prefix and length from the routing table.
 4. **Follow the learned routes.** On CAMPUS, identify the provider’s AS in the path to its LAN. Check the routing table on ISP for the return route, then ping between the PCs in both directions.
 
 ## Check your work

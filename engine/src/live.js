@@ -364,6 +364,11 @@ function patchSwitch(device, plan, was, now, changed) {
     if (device.guard) Object.assign(device.guard, {sw: device, net: device.net});
   }
   if (changed("portSecurity") || changed("blocked")) {
+    // Addresses learned before enforcement have never passed the port's admission check.
+    for (const [key, port] of device.table) if (plan.portSec?.has(port) && !device.portSec?.has(port)) {
+      device.table.delete(key);
+      device.seen.delete(key);
+    }
     preserveSecurePorts(device, plan);
     device.portSec = plan.portSec;
   }
@@ -680,6 +685,13 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
   if (!fresh) net._forDevice(next, () => { next.start(); next.cdp?.adopt(old.cdp); next.lldp?.adopt(old.lldp); });
+  // Hosts may already have finished soliciting. Announce a newly enabled or changed prefix now.
+  if (!fresh && net.started && next.forwarding && next.v6) {
+    for (const [port, ra] of Object.entries(next.v6.ra)) {
+      if (!same(old.v6?.ra[port], ra) && next.linkUp(next.ifaces[port]))
+        net._forDevice(next, () => next.v6.sendRa(port));
+    }
+  }
   for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
   for (const link of cableChanged) net._setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
   if (!fresh) net.log(next.name, "reconfigured", "The device took a new configuration");

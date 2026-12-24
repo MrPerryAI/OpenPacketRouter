@@ -117,7 +117,9 @@ for (const def of defs.filter(d => d.practice).filter((_, i) => i % PARTS === pa
       const lines = answerLines(text);
       for (const [i, line] of lines.entries()) {
         if (PLACE.test(line) || NOT_NOTICED.some(([lab, what]) => (!lab || lab === def.id) && (what instanceof RegExp ? what.test(line) : what === line))) continue;
-        if (allDone(def, {...def.answer, [device]: lines.filter((_, k) => k !== i).join("\n")})) unnoticed.push(`${device}: ${line}`);
+        // A hardware switch already runs PVST at boot. Change that default to test the mode check.
+        const changed = lines.flatMap((l, k) => k !== i ? [l] : line === "spanning-tree mode pvst" ? ["spanning-tree mode rapid-pvst"] : []);
+        if (allDone(def, {...def.answer, [device]: changed.join("\n")})) unnoticed.push(`${device}: ${line}`);
       }
     }
     assert.deepEqual(unnoticed, []);

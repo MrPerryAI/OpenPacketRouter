@@ -95,7 +95,8 @@
    "task": 2,
    "text": "ANA has the FTP user share",
    "device": "ANA",
-   "line": "ftp user share",
+   "line": "ftp user share peer92",
+   "exact": true,
    "hint": "Add the account."
   },
   {
@@ -111,7 +112,8 @@
    "task": 3,
    "text": "SRV has the FTP user staff",
    "device": "SRV",
-   "line": "ftp user staff",
+   "line": "ftp user staff srv92",
+   "exact": true,
    "hint": "Add the account."
   },
   {

@@ -2,6 +2,7 @@
   "feature": "services",
   "about": "What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard and slow reader.",
   "commands": [
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip host NAME ADDRESS", "args": {"NAME": "word", "ADDRESS": "ipv4-address"}, "handler": "dns.no-host", "help": {"host": "Forget a name"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip name-server ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "dns.name-server",
      "help": {"ip": "IPv4 settings", "name-server": "The DNS server this device asks to turn host names into addresses (it overrides one learned from DHCP)", "ADDRESS": "DNS server address"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip name-server", "handler": "dns.no-name-server",

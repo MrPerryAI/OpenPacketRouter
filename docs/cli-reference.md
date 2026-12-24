@@ -114,6 +114,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no ipv6 nd prefix PREFIX` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it |
+| `no ipv6 nd prefix` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
 | `interface vlan VLAN` | config | switches | Select a VLAN interface |
 | `interface IFNAME` | config | all devices | Configure one interface |
 | `interface range RANGE` | config | all devices | Configure one interface. With `range`: Configure several interfaces at once: the commands that follow apply to every port of the range. |
@@ -291,6 +293,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no ip host NAME ADDRESS` | config | routers, hosts, servers | Forget a name |
 | `ip name-server ADDRESS` | config | routers, hosts, servers | IPv4 settings. With `name-server`: The DNS server this device asks to turn host names into addresses (it overrides one learned from DHCP). |
 | `no ip name-server` | config | routers, hosts, servers | Undo a setting. With `name-server`: Stop using a configured DNS server (one learned from DHCP still applies). |
 | `ip dns server` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `server`: Answer DNS questions for the names set with ip host. |
@@ -733,6 +736,7 @@ First-hop redundancy on routers (Cisco's protocol, a teaching model without a Li
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `standby GROUP track IFNAME AMOUNT` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link |
 | `standby version VERSION` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `version`: Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095). |
 | `standby GROUP ip ADDRESS` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `ip`: The virtual address hosts use as their gateway. |
 | `no standby GROUP ip` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `ip`: Leave the group (the address is the group). |
@@ -849,7 +853,7 @@ Commands that run something on the device now instead of reading or changing con
 | `clear access-list counters` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists). |
 | `clear access-list counters NAME` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
-| `clear arp-cache` | privileged | routers, switches | Empty a table or counter. With `arp-cache`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
+| `clear arp-cache` | privileged | routers, switches, hosts, servers | Empty a table or counter. With `arp-cache`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 | `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
@@ -1034,6 +1038,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no switchport trunk allowed vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `vlan`: Allow all VLANs again. |
 | `network ADDRESS WILDCARD area AREA` | OSPF routing | routers, switches | Inverse of a contiguous IPv4 network mask |
 | `network ADDRESS` | routing | routers, switches | IPv4 class A, B or C major network |
 | `no network ADDRESS WILDCARD area AREA` | OSPF routing | routers, switches | Inverse of a contiguous IPv4 network mask |
@@ -1231,6 +1236,9 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no logging ADDRESS` | config | routers, switches | Stop sending messages to this server |
+| `logging on` | config | routers, switches | Logging is enabled by default |
+| `logging ADDRESS` | config | routers, switches | Syslog server address |
 | `logging console` | config | routers, switches | Where this device sends its event messages. With `console`: The console line (what you see on the screen): every severity until you pick one. |
 | `logging console LEVEL` | config | routers, switches | Where this device sends its event messages. With `console`: The console line (what you see on the screen): every severity until you pick one |
 | `no logging console` | config | routers, switches | Undo a setting. With `logging`: Event messages; `console`: Stop showing messages on the console. |
@@ -1373,6 +1381,8 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no network ADDRESS mask MASK` | BGP routing | routers | Specify the subnet mask |
+| `network ADDRESS mask MASK` | BGP routing | routers | Specify the subnet mask |
 | `neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network. |
 | `neighbor ADDRESS ebgp-multihop HOPS` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network |
 | `no neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `ebgp-multihop`: Require a directly connected peer again. |
@@ -2172,9 +2182,9 @@ Command forms that course activities type: further spellings, show commands and 
 | `lease DAYS HOURS MINUTES` | DHCP pool | all devices | How long a client may keep its address |
 | `domain-name NAME` | DHCP pool | all devices | Domain name given to clients |
 | `no domain-name` | DHCP pool | all devices | Undo a setting. With `domain-name`: Domain name given to clients. |
-| `ntp master` | config | routers, switches | Network time. With `master`: Serve time to others. |
-| `ntp master STRATUM` | config | routers, switches | Network time. With `master`: Serve time to others |
-| `no ntp master` | config | routers, switches | Undo a setting. With `ntp`: Network time; `master`: Serve time to others. |
+| `ntp master` | config | routers, switches, servers, hosts | Network time. With `master`: Serve time to others. |
+| `ntp master STRATUM` | config | routers, switches, servers, hosts | Network time. With `master`: Serve time to others |
+| `no ntp master` | config | routers, switches, servers, hosts | Undo a setting. With `ntp`: Network time; `master`: Serve time to others. |
 | `ntp update-calendar` | config | routers, switches | Network time. With `update-calendar`: Keep the hardware calendar in step. |
 | `no ntp update-calendar` | config | routers, switches | Undo a setting. With `ntp`: Network time; `update-calendar`: Keep the hardware calendar in step. |
 | `area AREA range ADDRESS MASK` | OSPF routing | routers, switches | Settings for one OSPF area. With `range`: Summarize this area into one route. |
@@ -2253,7 +2263,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `no ipv6 dhcp server NAME` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface |
 | `show ipv6 dhcp interface IFNAME` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6 |
 | `no ip domain name NAME` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `name`: The domain name |
-| `no ntp master STRATUM` | config | routers, switches | Undo a setting. With `ntp`: Network time; `master`: Serve time to others |
+| `no ntp master STRATUM` | config | routers, switches, hosts, servers | Undo a setting. With `ntp`: Network time; `master`: Serve time to others |
 | `no area AREA range ADDRESS MASK` | OSPF routing | routers, switches | Remove this setting. With `area`: Settings for one OSPF area; `range`: Summarize this area into one route. |
 | `no snmp-server host ADDRESS COMMUNITY` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `host`: Stop sending traps to a station |
 | `no ip access-list standard NAME` | config | routers, switches | Remove a standard list |

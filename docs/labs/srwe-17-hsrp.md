@@ -58,7 +58,7 @@ node cli/bin/opr-cli.mjs examples/srwe-17-hsrp/spec.json DEVICE
 1. **Address the devices.** Use the addresses in the plan on both routers, the PC and the server. Bring the router interfaces up.
 2. **Create the groups.** On both routers, create HSRP group 1 on Gi0/0 with virtual address 10.40.1.1 and group 2 on Gi0/1 with 10.40.2.1.
    Hint: Use `standby 1 ip 10.40.1.1` on the interface.
-3. **Choose the active router.** Give R1 priority 110 in both groups and turn on preempt, so that R1 is active whenever it is up. Leave R2 at the default priority of 100.
+3. **Choose the active router.** Give R1 priority 110 in both groups and turn on preempt in both groups on both routers, so that R1 is active whenever it is up. Leave R2 at the default priority of 100.
    Hint: `standby 1 priority 110` and `standby 1 preempt`.
 4. **Read the state.** Wait about half a minute for the election. On R1, show the groups and confirm which router is active. Then ping the server from the PC.
 
@@ -115,5 +115,5 @@ You should see: The PC reaches the server through the virtual gateway.
 
 ## Go further
 
-- Shut down Gi0/0 on R1 and wait for the hold time. Find out which router is active and whether the ping still works.
-- Add `standby 1 track` on R1 for Gi0/1 with a decrement of 20, shut down R1 Gi0/1, and watch the priority drop.
+- Shut down Gi0/0 on R1 and wait for the hold time. Find out which router is active and whether the ping still works. Check whether the router handling replies still has a path back. Restore Gi0/0 before continuing.
+- Add `standby 1 track g0/1 20` on R1, shut down R1 Gi0/1, and watch the priority drop.

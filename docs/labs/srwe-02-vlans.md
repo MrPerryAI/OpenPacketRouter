@@ -85,7 +85,8 @@ You should see: Production has Fa0/1 and Fa0/8, and Office is present.
 
 ```text
 VLAN  Name                Status  Access ports
-1     default             active  Fa0/2, Fa0/3, Fa0/4, Fa0/5, Fa0/6, Fa0/7, Gi0/1
+1     default             active  Fa0/2, Fa0/3, Fa0/4, Fa0/5, Fa0/6, Fa0/7
+                                  Gi0/1
 20    Production          active  Fa0/1, Fa0/8
 30    Office              active  -
 1002  fddi-default        active  -

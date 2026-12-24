@@ -13,7 +13,7 @@ Task list:
 
 ## The network
 
-The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.
+The offices agreed on Diffie-Hellman group 14 and the shared key `Office-Link-16`. The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.
 
 | Device | Model | Role |
 |---|---|---|

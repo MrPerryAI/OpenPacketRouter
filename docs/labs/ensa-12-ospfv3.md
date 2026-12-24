@@ -53,7 +53,7 @@ node cli/bin/opr-cli.mjs examples/ensa-12-ospfv3/spec.json DEVICE
 
 ## Tasks
 
-1. **Address the devices.** Give each router interface its IPv6 address and bring it up. Give each host its address and an IPv6 default route to its router.
+1. **Address the devices.** Enable `ipv6 unicast-routing` on each router (already on in this simulator). Give each router interface its IPv6 address and bring it up. Give each host its address and an IPv6 default route to its router.
 2. **Start OSPFv3.** On each router create OSPFv3 process 1 with the router ID from the plan.
 3. **Enable it on the interfaces.** Put every router interface in area 0. Keep the host-facing interfaces passive.
    Hint: `ipv6 ospf 1 area 0` on the interface, `passive-interface` under the process.

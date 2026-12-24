@@ -130,7 +130,7 @@ SCAN> ping 10.28.20.12
 
 You should see: The receiving scanner PC reaches the packing scanner PC in VLAN 20.
 
-Unplug the cable from RECV FastEthernet0/7. In Studio, double-click RECV, select the port and choose **Unplug cable**.
+Unplug the cable from RECV FastEthernet0/7. In Studio, double-click RECV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
 RECV> show etherchannel summary

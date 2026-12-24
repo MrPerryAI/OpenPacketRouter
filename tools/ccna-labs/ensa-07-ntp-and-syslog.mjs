@@ -31,7 +31,7 @@ export default {
   },
   tasks: [
     {title: "Address the two networks", text: "Set the addresses and gateways in the plan. Bring both SITE interfaces up."},
-    {title: "Start the server services", text: "On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count."},
+    {title: "Start the server services", text: "On MON, enable NTP with `ntp master 3` and start the syslog receiver with `service syslog`. Use `show ntp` on MON to check the server's stratum and query count."},
     {title: "Set up timestamped logging", text: "On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps."},
     {title: "Generate link events", text: "Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages."},
     {title: "Query NTP from the technician PC", text: "On TECH, run `ntp query 10.17.1.10`. Use `show ntp` on MON to see the answered queries."},
@@ -43,7 +43,7 @@ export default {
        ip address 10.17.1.10 255.255.255.0
       ip default-gateway 10.17.1.1
       clock set 09:30:00 6 May 2026
-      service ntp 3
+      ntp master 3
       service syslog`,
     TECH: `
       interface fa0
@@ -72,7 +72,7 @@ export default {
   },
   practice: [
     {type: "ping", task: 1, text: "TECH can reach the management server", from: "TECH", to: "10.17.1.10", hint: "Check that both router ports are on."},
-    {type: "config", task: 2, text: "MON answers time requests", device: "MON", line: "service ntp 3", hint: "Turn the time service on."},
+    {type: "config", task: 2, text: "MON answers time requests", device: "MON", line: "ntp master 3", hint: "Turn the time service on."},
     {type: "config", task: 6, text: "SITE takes its time from MON", device: "SITE", line: "ntp server 10.17.1.10", hint: "Name the server on the router."},
     {type: "config", task: 3, text: "SITE sends its log messages to MON", device: "SITE", line: "logging host 10.17.1.10", hint: "Name the collector on the router."},
     {type: "config", task: 3, text: "SITE stamps log messages with the date and time", device: "SITE", line: "service timestamps log datetime", hint: "Look at the timestamp settings."},

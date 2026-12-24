@@ -22,6 +22,14 @@
  ],
  "checks": [
   {
+   "type": "config",
+   "task": 2,
+   "text": "BACKUP has TFTP turned on",
+   "device": "BACKUP",
+   "line": "service tftp",
+   "hint": "Open Services and check TFTP."
+  },
+  {
    "type": "ping",
    "task": 1,
    "text": "SITE can reach the TFTP server",
@@ -59,7 +67,7 @@
    "text": "SITE Gi0/0 kept the description you added",
    "device": "SITE",
    "under": "interface g0/0",
-   "line": "description lab change",
+   "line": "description",
    "hint": "Merging the saved file leaves settings it does not mention."
   },
   {

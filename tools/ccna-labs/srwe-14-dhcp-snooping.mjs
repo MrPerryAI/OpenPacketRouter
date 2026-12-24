@@ -73,6 +73,7 @@ export default {
        ip address 10.34.34.50 255.255.255.0`,
   },
   practice: [
+    {type: "config", task: 2, text: "Only the link to R1 accepts DHCP replies", device: "SW1", under: "interface fa0/1, fa0/2, fa0/3", line: "ip dhcp snooping trust", absent: true, hint: "Check trust on each access port."},
     {type: "address", task: 4, text: "CLIENT got an address from R1's pool", device: "CLIENT", port: "fa0", dhcp: true, hint: "Snooping has to trust the port that leads to the real server."},
     {type: "ping", task: 4, text: "CLIENT can reach R1", from: "CLIENT", to: "10.34.34.1", hint: "Check which DHCP server answered."},
     {type: "ping", task: 4, text: "The PC with a typed-in address cannot reach R1", from: "FIXED", to: "10.34.34.1", reach: false, hint: "ARP inspection checks senders against the DHCP bindings."},

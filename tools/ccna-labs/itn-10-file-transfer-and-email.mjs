@@ -28,7 +28,7 @@ export default {
     {title: "Address the LAN", text: "Set the three addresses and check that ALICE can reach SERVER."},
     {title: "Prepare the server", text: "Under Services, start FTP, add the account alice with password class-ftp, and save worksheet.txt with the text Read chapter one. Start Mail and add bob@lab.test with password class-mail."},
     {title: "Transfer files", text: "On ALICE open Desktop, then FTP. Use SERVER's address and the FTP account. List and get worksheet.txt in passive mode, then put reply.txt in active mode. In Simulation, follow the SYN packets on ports other than 21 to see which end opens the data connection."},
-    {title: "Send and receive a message", text: "On ALICE open Email. Use SERVER as the outgoing server and alice@lab.test as your address. Send Bob a message with subject Worksheet and body File received. On BOB use SERVER as the incoming server and sign in as bob@lab.test to receive it. Find the TCP connections to ports 25 and 110."},
+    {title: "Send and receive a message", text: "On ALICE open Email. Use 192.0.2.10 as the outgoing server and alice@lab.test as your address. Send Bob a message with subject Worksheet and body File received. On BOB use 192.0.2.10 as the incoming server and sign in as bob@lab.test to receive it. Find the TCP connections to ports 25 and 110."},
   ],
   answer: {
     SERVER: `
@@ -53,8 +53,8 @@ export default {
     {type: "connect", task: 4, text: "The server accepts mail for sending", from: "ALICE", to: "192.0.2.10", port: 25, hint: "Turn the mail service on."},
     {type: "connect", task: 4, text: "The server accepts connections for reading mail", from: "BOB", to: "192.0.2.10", port: 110, hint: "The same mail service handles both."},
     {type: "file", task: 2, text: "SERVER has worksheet.txt", device: "SERVER", name: "worksheet.txt", hint: "Save the file under FTP."},
-    {type: "config", task: 2, text: "SERVER has the FTP account alice", device: "SERVER", line: "ftp user alice", hint: "Add the account under FTP."},
-    {type: "config", task: 2, text: "SERVER has a mailbox for Bob", device: "SERVER", line: "mail user bob@lab.test", hint: "Add the mailbox under Mail."},
+    {type: "config", task: 2, text: "SERVER has the FTP account alice", device: "SERVER", line: "ftp user alice class-ftp", exact: true, hint: "Add the account under FTP."},
+    {type: "config", task: 2, text: "SERVER has a mailbox for Bob", device: "SERVER", line: "mail user bob@lab.test class-mail", exact: true, hint: "Add the mailbox under Mail."},
   ],
   checks: [
     ping("ALICE", "192.0.2.10", "The server answers."),

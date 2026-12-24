@@ -2,6 +2,7 @@
   "feature": "classic",
   "about": "Classic configuration syntax for routing, filtering, switching and interface settings.",
   "commands": [
+    {"modes": ["config-if"], "syntax": "no switchport trunk allowed vlan", "handler": "switchport.trunk-allowed:all", "help": {"vlan": "Allow all VLANs again"}, "kinds": ["switch"]},
     {"modes": ["config-ospf"], "syntax": "network ADDRESS WILDCARD area AREA", "handler": "classic.ospf-network:add", "help": {"WILDCARD": "Inverse of a contiguous IPv4 network mask"}, "kinds": ["router", "switch"], "layer3": true, "args": {"ADDRESS": "ipv4-address", "WILDCARD": "ipv4-address", "AREA": "ospf-area"}},
     {"modes": ["config-router"], "syntax": "network ADDRESS", "handler": "classic.rip-network:add", "help": {"ADDRESS": "IPv4 class A, B or C major network"}, "kinds": ["router", "switch"], "layer3": true, "args": {"ADDRESS": "ipv4-address"}},
     {"modes": ["config-ospf"], "syntax": "no network ADDRESS WILDCARD area AREA", "handler": "classic.ospf-network:remove", "help": {"WILDCARD": "Inverse of a contiguous IPv4 network mask"}, "kinds": ["router", "switch"], "layer3": true, "args": {"ADDRESS": "ipv4-address", "WILDCARD": "ipv4-address", "AREA": "ospf-area"}},

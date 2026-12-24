@@ -46,7 +46,7 @@
         "task": 2,
         "text": "MON answers time requests",
         "device": "MON",
-        "line": "service ntp 3",
+        "line": "ntp master 3",
         "hint": "Turn the time service on."
       },
       {

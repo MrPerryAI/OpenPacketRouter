@@ -376,6 +376,7 @@ class Client {
   }
   /** Carrier came back: ask to keep the lease we hold (rebinding), or start over. */
   linkUp() {
+    if (this.i.media === "wireless" && this.i.dhcp) this.tries = Infinity; // carrier restores automatic retries after a manual renew
     if (this.state === "released") return;
     const l = this.i.dhcpLease;
     if (l && (l.expires === null || l.expires > this.net.time) && ["bound", "renewing", "rebinding"].includes(this.state)) {
@@ -465,6 +466,13 @@ export function dhcp(net, src, {iface, tries = 3, interval = 1} = {}) {
   c.start();
   net.run(net.time + tries * interval + 0.5, () => c.res);
   if (!c.res && ["checking", "declined"].includes(c.state)) net.run(net.time + DECLINE_WAIT + tries * interval + 2, () => c.res || c.state === "failed");
+  // An explicit renew temporarily replaces the automatic client. Keep trying after
+  // the command returns if Wi-Fi or the AP's uplink was not ready in time.
+  if (!c.res && i.dhcp && i.media === "wireless" && net.autoDhcp && map.get(i.name) === c && c.state === "failed") {
+    c.tries = Infinity;
+    c.persistent = true;
+    c.start();
+  }
   return c.res || {ok: false, error: "no offer"};
 }
 

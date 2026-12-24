@@ -32,7 +32,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Build the network", text: "Address the devices from the plan and bring up the router ports. On SRV start DNS with the name `files.lab.test` for 10.93.2.10, and start the FTP service with the user `lab` and password `osi93`."},
+    {title: "Build the network", text: "Address the devices from the plan and bring up the router ports. On SRV start DNS with the name `files.lab.test` for 10.93.2.10, and start the FTP service with the user `lab` and password `osi93`. In Services, add a file named `readme.txt` under FTP."},
     {title: "Layer 1: the link", text: "On SW1 run `show interfaces status`. The ports that connect are up at a speed and duplex. A cable that is unplugged or shut down stops everything above it."},
     {title: "Layer 2: the MAC address", text: "Ping SRV from PC1, then run `show mac address-table` on SW1 and `show arp` on PC1. The switch forwards by MAC address, and the PC maps its gateway's IP address to a MAC address. The MAC address of SRV never reaches PC1: a router replaces the Ethernet header at each hop."},
     {title: "Layer 3: the IP address", text: "Run `show ip route` on R1 and `traceroute 10.93.2.10` on PC1. The router decides by IP address and TTL, and it appears as a hop; the switch does not."},
@@ -66,7 +66,7 @@ export default {
     {type: "lookup", task: 5, text: "PC1 can look up files.lab.test", from: "PC1", name: "files.lab.test", server: "10.93.2.10", hint: "The server needs the DNS service and a record."},
     {type: "connect", task: 5, text: "PC1 can connect to the file service", from: "PC1", to: "10.93.2.10", port: 21, hint: "Turn the file service on."},
     {type: "address", task: 1, text: "R1 g0/1 has its address", device: "R1", port: "g0/1", address: "10.93.2.1/24", hint: "Use the address in the plan."},
-    {type: "config", task: 1, text: "SRV has the FTP user lab", device: "SRV", line: "ftp user lab", hint: "Add the account."},
+    {type: "config", task: 1, text: "SRV has the FTP user lab", device: "SRV", line: "ftp user lab osi93", exact: true, hint: "Add the account."},
     {type: "file", task: 1, text: "SRV publishes readme.txt", device: "SRV", name: "readme.txt", hint: "Publish the file on SRV."},
   ],
   checks: [

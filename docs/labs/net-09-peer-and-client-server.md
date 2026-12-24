@@ -51,8 +51,8 @@ node cli/bin/opr-cli.mjs examples/net-09-peer-and-client-server/spec.json DEVICE
 ## Tasks
 
 1. **Address the devices.** Set the addresses from the plan. All four devices use one subnet and need no gateway. Ping each from CARA.
-2. **Make ANA a peer.** On ANA start the FTP service with the user `share` and publish the file `sketch.txt` with the text `Logo draft`. ANA is both a user's PC and a file source.
-3. **Make SRV the server.** On SRV start the FTP service with the user `staff` and publish `prices.txt` with the text `Rate card`.
+2. **Make ANA a peer.** On ANA open Services and start the FTP service with the user `share` and publish the file `sketch.txt` with the text `Logo draft`. ANA is both a user's PC and a file source.
+3. **Make SRV the server.** On SRV open Services and start the FTP service with the user `staff` and publish `prices.txt` with the text `Rate card`.
 4. **Fetch from both.** From CARA download `sketch.txt` from ANA, then `prices.txt` from SRV. Do the same from BEN.
 5. **Compare what each design depends on.** The peer file exists only while ANA is on and sharing. The server file is available whenever SRV is up, and one place holds the price list for everyone. Write one sentence on what each design costs: a peer needs nothing extra but each PC must be on, a server needs a machine that is always on and someone to look after it.
 

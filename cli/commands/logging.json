@@ -2,6 +2,9 @@
  "feature": "logging",
  "about": "Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (the same facts a real device reports, in OpenPacketRouter's own message text).",
  "commands": [
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no logging ADDRESS", "handler": "logging.host-off", "help": {"ADDRESS": "Stop sending messages to this server"}, "args": {"ADDRESS": "ipv4-address"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "logging on", "handler": "logging.on", "help": {"on": "Logging is enabled by default"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "logging ADDRESS", "handler": "logging.host", "help": {"ADDRESS": "Syslog server address"}, "args": {"ADDRESS": "ipv4-address"}},
   {
    "modes": [
     "config"

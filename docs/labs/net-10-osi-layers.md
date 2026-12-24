@@ -49,7 +49,7 @@ node cli/bin/opr-cli.mjs examples/net-10-osi-layers/spec.json DEVICE
 
 ## Tasks
 
-1. **Build the network.** Address the devices from the plan and bring up the router ports. On SRV start DNS with the name `files.lab.test` for 10.93.2.10, and start the FTP service with the user `lab` and password `osi93`.
+1. **Build the network.** Address the devices from the plan and bring up the router ports. On SRV start DNS with the name `files.lab.test` for 10.93.2.10, and start the FTP service with the user `lab` and password `osi93`. In Services, add a file named `readme.txt` under FTP.
 2. **Layer 1: the link.** On SW1 run `show interfaces status`. The ports that connect are up at a speed and duplex. A cable that is unplugged or shut down stops everything above it.
 3. **Layer 2: the MAC address.** Ping SRV from PC1, then run `show mac address-table` on SW1 and `show arp` on PC1. The switch forwards by MAC address, and the PC maps its gateway's IP address to a MAC address. The MAC address of SRV never reaches PC1: a router replaces the Ethernet header at each hop.
 4. **Layer 3: the IP address.** Run `show ip route` on R1 and `traceroute 10.93.2.10` on PC1. The router decides by IP address and TTL, and it appears as a hop; the switch does not.

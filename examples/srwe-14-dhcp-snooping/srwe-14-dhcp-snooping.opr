@@ -52,6 +52,16 @@
     ],
     "checks": [
       {
+        "type": "config",
+        "task": 2,
+        "text": "Only the link to R1 accepts DHCP replies",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3",
+        "line": "ip dhcp snooping trust",
+        "absent": true,
+        "hint": "Check trust on each access port."
+      },
+      {
         "type": "address",
         "task": 4,
         "text": "CLIENT got an address from R1's pool",

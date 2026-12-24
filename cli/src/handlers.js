@@ -11,7 +11,7 @@ import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6, acl as aclModule} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
-import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
+import {maskToPrefix, ospfNetworkKey, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardPrefix} from "./classic.js";
 import {joinBundle, notMember, canJoin} from "./switchport.js";
@@ -112,15 +112,15 @@ const stubOnly = ctx => {
   if (areas.length && areas.every(a => c.global.config.areas?.[a]?.type === "stub")) return {out: "Every area of this router is a stub area, so these routes are not sent into OSPF"};
 };
 const lldpPort = ctx => need(!M.isLagName(curIface(ctx).config.name), "LLDP is set on the member ports of a port-channel, not on the port-channel itself");
-const netName = x => typeof x === "object" ? x.network : x;
+const netName = x => ospfNetworkKey(typeof x === "object" ? x.network : x);
 function ospfNet(ctx, p, area) {
   const l = ospfG(ctx)["openpacketrouter:networks"], e = area && area !== "0.0.0.0" ? {network: p, area} : p;
-  const at = l.findIndex(x => netName(x) === p);
+  const at = l.findIndex(x => netName(x) === ospfNetworkKey(p));
   if (at < 0) l.push(e); else l[at] = e;       // naming it again moves it to the new area
 }
 function ospfNoNet(ctx, p) {
-  const g = ospfG(ctx), l = g["openpacketrouter:networks"]; need(l.some(x => netName(x) === p), `OSPF is not running on ${p}`);
-  g["openpacketrouter:networks"] = l.filter(x => netName(x) !== p);
+  const g = ospfG(ctx), l = g["openpacketrouter:networks"]; need(l.some(x => netName(x) === ospfNetworkKey(p)), `OSPF is not running on ${p}`);
+  g["openpacketrouter:networks"] = l.filter(x => netName(x) !== ospfNetworkKey(p));
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {MONITORING_HANDLERS} from "./monitoring.js";
@@ -222,7 +222,7 @@ export const HANDLERS = {
       const match = ospfG(ctx)["openpacketrouter:networks"].find(x => netName(x) === prefix);
       need(match && areaKey(match.area ?? 0) === area, "No matching OSPF network in that area");
       ospfNoNet(ctx, prefix);
-    } else ospfNet(ctx, prefix, area);
+    } else ospfNet(ctx, address + prefix.slice(prefix.indexOf("/")), area);
   },
   "classic.ospf-default": (ctx, args, mode) => {
     const config = ospfG(ctx).global.config;
@@ -446,6 +446,12 @@ export const HANDLERS = {
     const v6 = M.ipv6(curIface(ctx), false);
     need(v6?.config?.autoconfig, "This interface is not autoconfigured");
     delete v6.config.autoconfig;
+  },
+  "ipv6.nd.remove": (ctx, [prefix]) => {
+    const v6 = M.ipv6(curIface(ctx)), ra = v6["router-advertisement"]?.config;
+    need(ra?.prefix && (!prefix || parseCidr6(prefix).cidr === ra.prefix), "That prefix is not advertised here");
+    delete ra.prefix;
+    if (!Object.keys(ra).length) delete v6["router-advertisement"];
   },
   "ipv6.nd.prefix": (ctx, [prefix]) => {
     const c = parseCidr6(prefix);
@@ -757,7 +763,7 @@ export const HANDLERS = {
     need(!s.dns.records?.some(r => r.type === "CNAME" && r.name.toLowerCase() === name.toLowerCase()), `${name} has a CNAME record, so it can have no address`);
     s.dns.hosts[name] = ip;
   },
-  "dns.no-host": (ctx, [name]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); delete d.hosts[name]; },
+  "dns.no-host": (ctx, [name, address]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); need(!address || d.hosts[name] === address, "That address does not match the host entry"); delete d.hosts[name]; },
   // other record types: ip dns record NAME TYPE VALUE (an MX record has its preference first)
   "dns.record": (ctx, values, type) => {
     const [typed, a, b] = values, name = undotted(typed), value = type === "MX" ? b : a;
@@ -940,8 +946,8 @@ export const HANDLERS = {
   "bgp.no-local-preference": (ctx, [ip]) => { delete bgpPeer(ctx, ip).localPref; },
   "bgp.med": (ctx, [ip, n]) => { bgpPeer(ctx, ip).med = +n; },
   "bgp.no-med": (ctx, [ip]) => { delete bgpPeer(ctx, ip).med; },
-  "bgp.network": (ctx, [n]) => { const b = bgp(ctx); if (!b.networks.includes(n)) b.networks.push(n); },
-  "bgp.no-network": (ctx, [n]) => { const b = bgp(ctx); need(b.networks.includes(n), `BGP does not advertise ${n}`); b.networks = b.networks.filter(x => x !== n); },
+  "bgp.network": (ctx, [n, mask]) => { if (mask) n += "/" + maskToPrefix(mask); const b = bgp(ctx); if (!b.networks.includes(n)) b.networks.push(n); },
+  "bgp.no-network": (ctx, [n, mask]) => { if (mask) n += "/" + maskToPrefix(mask); const b = bgp(ctx); need(b.networks.includes(n), `BGP does not advertise ${n}`); b.networks = b.networks.filter(x => x !== n); },
   "bgp.timers": (ctx, [k, h]) => { need(+h >= 3, "The hold time is at least 3 seconds"); need(+k <= +h, "The keepalive time must not exceed the hold time"); const b = bgp(ctx); b.timers = {...(b.timers || {}), keepalive: +k, hold: +h}; },
   "bgp.no-timers": ctx => { const b = bgp(ctx); if (b.timers) { delete b.timers.keepalive; delete b.timers.hold; if (!Object.keys(b.timers).length) delete b.timers; } },
   "bgp.connect-timer": (ctx, [s]) => { const b = bgp(ctx); b.timers = {...(b.timers || {}), connect: +s}; },
@@ -1082,7 +1088,7 @@ export const HANDLERS = {
     const nat = M.services(ctx.model).nat ||= {};
     const overload = form === "overload", list = (nat.dynamic ||= []);
     if (list.some(d => d.acl === acl && d.pool === pool && !!d.overload === overload)) return;
-    need(!list.some(d => d.acl === acl), `Access list ${acl} already selects hosts for another pool rule`);
+    need(!list.some(d => d.acl === acl), `Access list ${acl} already selects hosts for another pool rule. Remove that rule first`);
     list.push({acl, pool, ...(overload ? {overload: true} : {})});
   },
   "nat.no-dynamic": (ctx, [acl, pool], form) => {

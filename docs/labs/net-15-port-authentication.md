@@ -104,7 +104,7 @@ VISITOR> ping 10.15.10.2
 
 You should see: The visitor's laptop gets no answer.
 
-Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, select the port and choose **Unplug cable**.
+Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
 SW1> clear authentication sessions interface FastEthernet0/1

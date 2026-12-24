@@ -43,6 +43,7 @@ export const MANAGEMENT_HANDLERS = {
     n.servers = n.servers.filter(h => h !== address);
     if (!n.servers.length) delete model["openpacketrouter:management"].ntp;
   },
+  "logging.on": () => {}, // Logging is always enabled.
   "logging.console": ({model}, [level]) => { loggingOf(model).console = level ?? LOGGING.console; tidyLogging(model); },
   "logging.console-off": ({model}) => { loggingOf(model).console = "off"; },
   "logging.buffered": ({model}, values, form = "default") => {
@@ -157,7 +158,7 @@ export function loggingLines(l) {
   for (const h of l.hosts || []) out.push(`logging host ${h}`);
   return out;
 }
-export function managementLines(model) {
+export function managementLines(model, includeClock = false) {
   const m = management(model), out = [];
   const password = value => m.passwordEncryption ? `7 ${obscurePassword(value)}` : value;
   for (const [key, name] of [["banner", "motd"], ["loginBanner", "login"]]) if (m[key] !== undefined) {
@@ -169,7 +170,7 @@ export function managementLines(model) {
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
   out.push(...aaaLines(m, password));
-  if (m.clock) out.push(clockCommand(m.clock));
+  if (includeClock && m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
   out.push(...monitoringLines(m));
   if (m.ntpSource) out.push(`ntp source ${m.ntpSource}`);

@@ -159,7 +159,7 @@ export default {
     {type: "config", task: 4, text: "Unused ports are shut down", device: "SW1", under: "interface fa0/2, fa0/3, fa0/4, fa0/6, fa0/7, fa0/8", line: "shutdown", hint: "Shut Fa0/2 through Fa0/8."},
     {type: "config", task: 4, text: "SW1 runs rapid PVST+", device: "SW1", line: "spanning-tree mode rapid-pvst", hint: "Change the spanning-tree mode."},
     {type: "config", task: 4, text: "The OFFICE port uses PortFast", device: "SW1", under: "interface fa0/1", line: "spanning-tree portfast", hint: "Enable it on Fa0/1."},
-    {type: "config", task: 4, text: "The OFFICE port has BPDU Guard", device: "SW1", under: "interface fa0/1", line: "spanning-tree bpdu-guard", hint: "Enable it on Fa0/1."},
+    {type: "config", task: 4, text: "The OFFICE port has BPDU Guard", device: "SW1", under: "interface fa0/1", line: "spanning-tree bpduguard enable", hint: "Enable it on Fa0/1."},
     {type: "config", task: 4, text: "Recovery waits 60 seconds", device: "SW1", line: "errdisable recovery interval 60", hint: "Set the recovery interval."},
     {type: "config", task: 3, text: "SW1 has an RSA key", device: "SW1", line: "crypto key generate rsa", hint: "Generate the key."},
     {type: "config", task: 3, text: "R1 has an RSA key", device: "R1", line: "crypto key generate rsa", hint: "Generate the key."},
@@ -172,7 +172,7 @@ export default {
     {device: "ADMIN", command: "telnet 10.18.1.1", expect: /TELNET connection failed: refused/, says: "R1 refuses Telnet even from ADMIN."},
     {device: "SW1", command: "show interfaces status", expect: Array.from({length: 7}, (_, i) => new RegExp(`Fa0/${i + 2}\\s+disabled\\b`)), says: "All seven unused FastEthernet ports are disabled."},
     {device: "SW1", command: "show errdisable recovery", expect: [/bpduguard.*enabled/i, /Recovery interval: 60 s/], says: "BPDU Guard recovery is enabled with a 60-second interval."},
-    {device: "SW1", command: "show startup-config", expect: [/banner motd/, /line console 0\n login local\n exec-timeout 5 0/, /transport input ssh/, /access-class 18 in/, /spanning-tree bpdu-guard/], reject: /net18lab|enable18lab/, says: "The saved switch configuration includes the banner, login rules and BPDU Guard, with the passwords hidden."},
+    {device: "SW1", command: "show startup-config", expect: [/banner motd/, /line console 0\n login local\n exec-timeout 5 0/, /transport input ssh/, /access-class 18 in/, /spanning-tree bpduguard enable/], reject: /net18lab|enable18lab/, says: "The saved switch configuration includes the banner, login rules and BPDU Guard, with the passwords hidden."},
   ],
   troubleshooting: [
     "If ADMIN cannot reach the switch, check VLAN 30 membership on both cabled switch ports and SW1's default gateway.",

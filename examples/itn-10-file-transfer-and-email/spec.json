@@ -94,7 +94,8 @@
    "task": 2,
    "text": "SERVER has the FTP account alice",
    "device": "SERVER",
-   "line": "ftp user alice",
+   "line": "ftp user alice class-ftp",
+   "exact": true,
    "hint": "Add the account under FTP."
   },
   {
@@ -102,7 +103,8 @@
    "task": 2,
    "text": "SERVER has a mailbox for Bob",
    "device": "SERVER",
-   "line": "mail user bob@lab.test",
+   "line": "mail user bob@lab.test class-mail",
+   "exact": true,
    "hint": "Add the mailbox under Mail."
   }
  ]

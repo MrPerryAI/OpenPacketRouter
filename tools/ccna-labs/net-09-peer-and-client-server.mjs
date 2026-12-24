@@ -37,8 +37,8 @@ export default {
   },
   tasks: [
     {title: "Address the devices", text: "Set the addresses from the plan. All four devices use one subnet and need no gateway. Ping each from CARA."},
-    {title: "Make ANA a peer", text: "On ANA start the FTP service with the user `share` and publish the file `sketch.txt` with the text `Logo draft`. ANA is both a user's PC and a file source."},
-    {title: "Make SRV the server", text: "On SRV start the FTP service with the user `staff` and publish `prices.txt` with the text `Rate card`."},
+    {title: "Make ANA a peer", text: "On ANA open Services and start the FTP service with the user `share` and publish the file `sketch.txt` with the text `Logo draft`. ANA is both a user's PC and a file source."},
+    {title: "Make SRV the server", text: "On SRV open Services and start the FTP service with the user `staff` and publish `prices.txt` with the text `Rate card`."},
     {title: "Fetch from both", text: "From CARA download `sketch.txt` from ANA, then `prices.txt` from SRV. Do the same from BEN."},
     {title: "Compare what each design depends on", text: "The peer file exists only while ANA is on and sharing. The server file is available whenever SRV is up, and one place holds the price list for everyone. Write one sentence on what each design costs: a peer needs nothing extra but each PC must be on, a server needs a machine that is always on and someone to look after it."},
   ],
@@ -69,9 +69,9 @@ export default {
     {type: "connect", task: 4, text: "ANA's PC serves files", from: "CARA", to: "10.92.0.11", port: 21, hint: "A PC can run a file service too."},
     {type: "connect", task: 4, text: "The server serves files", from: "BEN", to: "10.92.0.10", port: 21, hint: "Turn the file service on."},
     {type: "ping", task: 4, text: "BEN can reach ANA", from: "BEN", to: "10.92.0.11", hint: "Check BEN's address."},
-    {type: "config", task: 2, text: "ANA has the FTP user share", device: "ANA", line: "ftp user share", hint: "Add the account."},
+    {type: "config", task: 2, text: "ANA has the FTP user share", device: "ANA", line: "ftp user share peer92", exact: true, hint: "Add the account."},
     {type: "file", task: 2, text: "ANA publishes sketch.txt", device: "ANA", name: "sketch.txt", hint: "Publish the file on ANA."},
-    {type: "config", task: 3, text: "SRV has the FTP user staff", device: "SRV", line: "ftp user staff", hint: "Add the account."},
+    {type: "config", task: 3, text: "SRV has the FTP user staff", device: "SRV", line: "ftp user staff srv92", exact: true, hint: "Add the account."},
     {type: "file", task: 3, text: "SRV publishes prices.txt", device: "SRV", name: "prices.txt", hint: "Publish the file on SRV."},
   ],
   checks: [

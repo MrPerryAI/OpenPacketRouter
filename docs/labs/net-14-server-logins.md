@@ -50,7 +50,7 @@ node cli/bin/opr-cli.mjs examples/net-14-server-logins/spec.json DEVICE
 1. **Address the devices.** Set the addresses from the plan, name the router R1 and bring its port up. Ping the router from ADMIN.
 2. **Set up the server.** On SRV, open **Services**. Under **TACACS+**, turn the service on, add the client 10.90.1.1 with the key, and add the user `netadmin` with full access. Do the same under **RADIUS**. In a console, the same settings are `tacacs service`, `tacacs client`, `tacacs user` and `radius server`, `radius client`, `radius user`.
 3. **Prepare SSH and the local account.** On R1, set the domain `corp.example`, generate an RSA key, select SSH version 2, create `local90` with `username local90 privilege 15 secret Spare90Lab`, and allow only SSH on lines 0 to 4.
-4. **Turn on server checks.** On R1, run `aaa new-model`. Describe the server twice with `tacacs server` and `radius server`, each with `address ipv4` and `key`. Then set `aaa authentication login default group tacacs+ local`, `aaa authorization exec default group tacacs+ local` and `aaa accounting exec default start-stop group tacacs+`. Keep your console session open until a second login works, or you may lock yourself out.
+4. **Turn on server checks.** On R1, run `aaa new-model`. Use the names SRV-TACACS and SRV-RADIUS. Describe the server twice with `tacacs server` and `radius server`, each with `address ipv4` and `key`. Then set `aaa authentication login default group tacacs+ local`, `aaa authorization exec default group tacacs+ local` and `aaa accounting exec default start-stop group tacacs+`. Keep your console session open until a second login works, or you may lock yourself out.
 5. **Sign in with the server account.** From ADMIN run `ssh -l netadmin 10.90.1.1`. Look at the accounting log on SRV, then `exit`.
 6. **See that a refusal is final.** While the server is connected, try `ssh -l local90 10.90.1.1`. It fails, although the password is right on R1: the server answered and said no, so R1 does not go on to `local`.
 7. **Unplug the server.** Unplug the cable from SRV and try `local90` again. After a few seconds without an answer R1 uses its own list and lets you in.
@@ -130,7 +130,7 @@ Password: Spare90Lab
 
 You should see: After three tries the connection ends.
 
-Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, select the port and choose **Unplug cable**.
+Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
 ADMIN> ssh -l local90 10.90.1.1

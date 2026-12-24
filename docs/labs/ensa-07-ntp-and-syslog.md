@@ -45,7 +45,7 @@ node cli/bin/opr-cli.mjs examples/ensa-07-ntp-and-syslog/spec.json DEVICE
 ## Tasks
 
 1. **Address the two networks.** Set the addresses and gateways in the plan. Bring both SITE interfaces up.
-2. **Start the server services.** On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count.
+2. **Start the server services.** On MON, enable NTP with `ntp master 3` and start the syslog receiver with `service syslog`. Use `show ntp` on MON to check the server's stratum and query count.
 3. **Set up timestamped logging.** On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps.
 4. **Generate link events.** Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages.
 5. **Query NTP from the technician PC.** On TECH, run `ntp query 10.17.1.10`. Use `show ntp` on MON to see the answered queries.

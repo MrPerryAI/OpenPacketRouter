@@ -45,7 +45,7 @@ node cli/bin/opr-cli.mjs examples/ensa-10-tftp-backup/spec.json DEVICE
 2. **Start the TFTP service.** On BACKUP, run `service tftp`. Add a practice image of 2048 bytes called `c2900-update.bin` with `tftp file c2900-update.bin %7B%22size%22%3A2048%7D`. In Studio you can add the same file from the TFTP panel under Services.
 3. **Back up the configuration.** On SITE, copy the running configuration to the server as `site-confg`: `copy running-config tftp://10.18.1.10/site-confg`. The file now appears on BACKUP.
 4. **Copy the image to flash.** On SITE, run `copy tftp://10.18.1.10/c2900-update.bin flash:` and then `show flash:` to see the new file next to the one that was already there.
-5. **Restore the configuration.** Change something on SITE (for example, the description of Gi0/0), then run `copy tftp://10.18.1.10/site-confg running-config`. The commands from the file are merged into the running configuration: settings in the file come back, but settings the file does not mention stay as they are.
+5. **Restore the configuration.** Add a description of your choice to Gi0/0 on SITE, then run `copy tftp://10.18.1.10/site-confg running-config`. The commands from the file are merged into the running configuration: settings in the file come back, but settings the file does not mention stay as they are.
 
 ## Check your work
 
@@ -80,4 +80,4 @@ Files in flash:
 
 ## Go further
 
-- Copy the saved startup configuration instead (`copy startup-config tftp://10.18.1.10/startup-confg`) and compare the two files in the TFTP panel.
+- Save with `write memory`. Copy the saved startup configuration instead (`copy startup-config tftp://10.18.1.10/startup-confg`) and compare the two files in the TFTP panel.

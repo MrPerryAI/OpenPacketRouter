@@ -393,7 +393,7 @@
    "text": "The OFFICE port has BPDU Guard",
    "device": "SW1",
    "under": "interface fa0/1",
-   "line": "spanning-tree bpdu-guard",
+   "line": "spanning-tree bpduguard enable",
    "hint": "Enable it on Fa0/1."
   },
   {

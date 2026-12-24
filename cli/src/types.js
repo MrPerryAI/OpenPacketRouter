@@ -18,6 +18,12 @@ export function maskToPrefix(m) {
   return /^1*0*$/.test(bits) ? (bits.indexOf("0") === -1 ? 32 : bits.indexOf("0")) : null;
 }
 export const networkOf = (ip, p) => intToIp(p === 0 ? 0 : (ipToInt(ip) & ((0xffffffff << (32 - p)) >>> 0)) >>> 0);
+// Keep the written address in the configuration, but match an OSPF network by the bits its wildcard selects.
+export function ospfNetworkKey(value) {
+  if (!isPrefix(value)) return value;
+  const [address, length] = value.split("/");
+  return networkOf(address, +length) + "/" + length;
+}
 export const isPrefix = s => { const [ip, p, ...r] = String(s).split("/"); return !r.length && isIp(ip) && /^\d{1,2}$/.test(p ?? "") && +p <= 32; };
 
 /** "10,20,30-32" -> [10, 20, 30, 31, 32] (sorted, unique), or null. */

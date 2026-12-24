@@ -82,7 +82,8 @@
         "task": 1,
         "text": "SRV has the FTP user lab",
         "device": "SRV",
-        "line": "ftp user lab",
+        "line": "ftp user lab osi93",
+        "exact": true,
         "hint": "Add the account."
       },
       {

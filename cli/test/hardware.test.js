@@ -78,28 +78,28 @@ test("show interfaces status: connected, notconnect, disabled, with VLAN, speed 
   s.exec("interface fa0/2"); s.exec("switchport mode access"); s.exec("switchport access vlan 30"); s.exec("description printer"); s.exec("end");
   const out = s.exec("show interfaces status").output;
   const lines = out.split("\n");
-  assert.match(lines[0], /^Port\s+Name\s+Status\s+VLAN\s+Speed\s+Type$/);
+  assert.match(lines[0], /^Port\s+Name\s+Status\s+VLAN\s+Duplex\s+Speed\s+Type$/);
   assert.equal(lines.length, 27, "a header and 26 ports");
-  assert.match(lines[1], /^Fa0\/1\s+connected\s+1\s+100\s+copper$/);
-  assert.match(lines[2], /^Fa0\/2\s+printer\s+connected\s+30\s+100\s+copper$/);
-  assert.match(lines[3], /^Fa0\/3\s+disabled\s+1\s+auto\s+copper$/);
-  assert.match(lines[4], /^Fa0\/4\s+notconnect\s+1\s+auto\s+copper$/);
-  assert.match(lines[24], /^Fa0\/24\s+connected\s+1\s+100\s+copper$/, "Fa0/24 to a Gigabit router port runs at the slower speed");
-  assert.match(lines[25], /^Gi0\/1\s+notconnect\s+1\s+auto\s+fiber$/);
+  assert.match(lines[1], /^Fa0\/1\s+connected\s+1\s+a-full\s+a-100\s+copper$/);
+  assert.match(lines[2], /^Fa0\/2\s+printer\s+connected\s+30\s+a-full\s+a-100\s+copper$/);
+  assert.match(lines[3], /^Fa0\/3\s+disabled\s+1\s+auto\s+auto\s+copper$/);
+  assert.match(lines[4], /^Fa0\/4\s+notconnect\s+1\s+auto\s+auto\s+copper$/);
+  assert.match(lines[24], /^Fa0\/24\s+connected\s+1\s+a-full\s+a-100\s+copper$/, "Fa0/24 to a Gigabit router port runs at the slower speed");
+  assert.match(lines[25], /^Gi0\/1\s+notconnect\s+1\s+auto\s+auto\s+fiber$/);
   const rows = JSON.parse(s.exec("show interfaces status | json").output);
   assert.equal(rows.length, 26);
-  assert.deepEqual(rows[1], {port: "FastEthernet0/2", short: "Fa0/2", description: "printer", status: "connected", vlan: "30", speed: 100, type: "copper"});
+  assert.deepEqual(rows[1], {port: "FastEthernet0/2", short: "Fa0/2", description: "printer", status: "connected", vlan: "30", speed: 100, autoSpeed: true, duplex: "a-full", type: "copper"});
   assert.equal(rows[25].type, "fiber");
   assert.equal(s.exec("sh interfaces stat").output, out, "abbreviated");
 });
 
 test("show interfaces status on a router and a trunk", () => {
   const r = sess("R1", "priv").s.exec("show interfaces status").output.split("\n");
-  assert.match(r[1], /^Gi0\/0\s+notconnect\s+routed\s+auto\s+copper$/);
-  assert.match(r[2], /^Gi0\/1\s+connected\s+routed\s+100\s+copper$/);
-  assert.match(r[3], /^Se0\/1\/0\s+notconnect\s+routed\s+-\s+serial$/);
+  assert.match(r[1], /^Gi0\/0\s+notconnect\s+routed\s+auto\s+auto\s+copper$/);
+  assert.match(r[2], /^Gi0\/1\s+connected\s+routed\s+a-full\s+a-100\s+copper$/);
+  assert.match(r[3], /^Se0\/1\/0\s+notconnect\s+routed\s+-\s+-\s+serial$/);
   const {s} = sess("SW1", "config"); s.exec("interface g0/1"); s.exec("switchport mode trunk"); s.exec("switchport trunk allowed vlan 10,20"); s.exec("end");
-  assert.match(s.exec("show interfaces status").output, /^Gi0\/1\s+notconnect\s+trunk\s+auto\s+fiber$/m);
+  assert.match(s.exec("show interfaces status").output, /^Gi0\/1\s+notconnect\s+trunk\s+auto\s+auto\s+fiber$/m);
 });
 
 test("err-disabled: a port-security shutdown shows in the status", () => {

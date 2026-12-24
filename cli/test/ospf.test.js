@@ -20,7 +20,7 @@ test("router ospf + network + interface settings land in the spec", () => {
   assert.deepEqual(b.spec().nodes[0].ospf, {routerId: "1.1.1.1", networks: ["10.0.0.0/8"],
     interfaces: {eth0: {type: "point-to-point", priority: 0, cost: 5, hello: 1, dead: 4}}});
   const cfg = s.exec("show running-config").output;
-  assert.match(cfg, /router ospf\n router-id 1\.1\.1\.1\n network 10\.0\.0\.0\/8/);
+  assert.match(cfg, /router ospf\n router-id 1\.1\.1\.1\n network 10\.0\.0\.0 0\.255\.255\.255 area 0/);
   assert.match(cfg, / ip ospf network point-to-point\n ip ospf cost 5\n ip ospf priority 0\n ip ospf hello-interval 1\n ip ospf dead-interval 4/);
 });
 
@@ -94,7 +94,7 @@ test("passive-interface lands in the spec, running-config and FRR config", () =>
   const b = engineBackend(spec()), s = createSession(b, "R1"); s.exec("enable");
   ok(run(s, ["configure terminal", "router ospf", "network 10.0.0.0/8", "passive-interface eth0", "end"]));
   assert.deepEqual(b.spec().nodes[0].ospf.passive, ["eth0"]);
-  assert.match(s.exec("show running-config").output, /router ospf\n network 10\.0\.0\.0\/8\n!\n[\s\S]*interface eth0[\s\S]*router ospf\n passive-interface eth0\n/);
+  assert.match(s.exec("show running-config").output, /interface eth0[\s\S]*router ospf\n network 10\.0\.0\.0 0\.255\.255\.255 area 0\n passive-interface eth0\n/);
   assert.match(frrConfig(b.getConfig("R1")), /passive-interface eth0/);
   ok(run(s, ["configure terminal", "router ospf", "no passive-interface eth0", "end"]));
   assert.equal(b.spec().nodes[0].ospf.passive, undefined);
@@ -104,7 +104,7 @@ test("network ... area puts interfaces in another area; it renders and reaches t
   const b = engineBackend(spec()), s = createSession(b, "R1"); s.exec("enable");
   ok(run(s, ["configure terminal", "router ospf", "network 10.0.0.0/24 area 1", "network interface eth0 area 0.0.0.2", "network 10.9.0.0/24", "exit", "end"]));
   assert.deepEqual(b.spec().nodes[0].ospf.networks, [{network: "10.0.0.0/24", area: "0.0.0.1"}, {network: "eth0", area: "0.0.0.2"}, "10.9.0.0/24"]);
-  assert.match(s.exec("show running-config").output, / network 10\.0\.0\.0\/24 area 0\.0\.0\.1\n network interface eth0 area 0\.0\.0\.2\n network 10\.9\.0\.0\/24\n/);
+  assert.match(s.exec("show running-config").output, / network 10\.0\.0\.0 0\.0\.0\.255 area 0\.0\.0\.1\n network interface eth0 area 0\.0\.0\.2\n network 10\.9\.0\.0 0\.0\.0\.255 area 0\n/);
   assert.match(s.exec("show running-config").output, /area 0\.0\.0\.1/);
 });
 

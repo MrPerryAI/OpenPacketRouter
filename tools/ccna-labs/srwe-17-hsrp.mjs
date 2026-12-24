@@ -39,7 +39,7 @@ export default {
   tasks: [
     {title: "Address the devices", text: "Use the addresses in the plan on both routers, the PC and the server. Bring the router interfaces up."},
     {title: "Create the groups", text: "On both routers, create HSRP group 1 on Gi0/0 with virtual address 10.40.1.1 and group 2 on Gi0/1 with 10.40.2.1.", hint: "Use `standby 1 ip 10.40.1.1` on the interface."},
-    {title: "Choose the active router", text: "Give R1 priority 110 in both groups and turn on preempt, so that R1 is active whenever it is up. Leave R2 at the default priority of 100.", hint: "`standby 1 priority 110` and `standby 1 preempt`."},
+    {title: "Choose the active router", text: "Give R1 priority 110 in both groups and turn on preempt in both groups on both routers, so that R1 is active whenever it is up. Leave R2 at the default priority of 100.", hint: "`standby 1 priority 110` and `standby 1 preempt`."},
     {title: "Read the state", text: "Wait about half a minute for the election. On R1, show the groups and confirm which router is active. Then ping the server from the PC."},
   ],
   answer: {
@@ -102,5 +102,5 @@ export default {
     "If a router stays in Speak or Listen, wait longer: the election takes about half a minute.",
     "If the PC cannot reach the server, check the default gateway on both end devices.",
   ],
-  further: ["Shut down Gi0/0 on R1 and wait for the hold time. Find out which router is active and whether the ping still works.", "Add `standby 1 track` on R1 for Gi0/1 with a decrement of 20, shut down R1 Gi0/1, and watch the priority drop."],
+  further: ["Shut down Gi0/0 on R1 and wait for the hold time. Find out which router is active and whether the ping still works. Check whether the router handling replies still has a path back. Restore Gi0/0 before continuing.", "Add `standby 1 track g0/1 20` on R1, shut down R1 Gi0/1, and watch the priority drop."],
 };

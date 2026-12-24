@@ -52,8 +52,8 @@ test("TFTP writes are committed once and preserve the uploaded bytes", () => {
   assert.deepEqual(packets.map(p => [p.op, p.block]), [[2, undefined], [4, 0], [3, 1], [4, 1], [3, 2], [4, 2]]);
   assert.deepEqual(net.spec.nodes[1].services.tftp.files["new.bin"], file);
   assert.equal(Object.hasOwn(original.nodes[1].services.tftp.files, "new.bin"), false);
-  assert.equal(tftpCopy(net, "A", addr, "new.bin", {file: "other"}).code, 6);
-  assert.deepEqual(tftpCopy(net, "A", addr, "new.bin").file, file);
+  assert.equal(tftpCopy(net, "A", addr, "new.bin", {file: "other"}).ok, true);
+  assert.deepEqual(tftpCopy(net, "A", addr, "new.bin").file, "other");
   assert.equal(tftpCopy(net, "A", addr, "missing.txt").code, 1);
 });
 

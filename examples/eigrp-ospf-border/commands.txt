@@ -51,11 +51,6 @@ end
 ! ===== R3 (router) =====
 hostname R3
 !
-router ospf
- router-id 3.3.3.3
- network 172.16.34.3/24
- redistribute eigrp metric 30
-!
 interface eth0
  ip address 10.23.0.3 255.255.255.0
  speed 100
@@ -63,6 +58,11 @@ interface eth0
 interface eth1
  ip address 172.16.34.3 255.255.255.0
  speed 100
+!
+router ospf
+ router-id 3.3.3.3
+ network 172.16.34.3 0.0.0.255 area 0
+ redistribute eigrp metric 30
 !
 router eigrp 10
  eigrp router-id 3.3.3.3
@@ -74,10 +74,6 @@ end
 ! ===== R4 (router) =====
 hostname R4
 !
-router ospf
- router-id 4.4.4.4
- network 172.16.0.0/16
-!
 interface eth0
  ip address 172.16.34.4 255.255.255.0
  speed 100
@@ -87,6 +83,8 @@ interface eth1
  speed 100
 !
 router ospf
+ router-id 4.4.4.4
+ network 172.16.0.0 0.0.255.255 area 0
  passive-interface eth1
 !
 end

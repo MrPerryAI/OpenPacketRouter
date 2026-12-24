@@ -932,6 +932,7 @@ export function engineBackend(init, opts = {}) {
   let myCut = new Set();
   // The last model applied per device, with the spec it produced: settings the spec can't hold yet (a DHCP pool
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.
+  const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
   const cache = new Map(), initial = new Map(), clocks = new Map();
   const now = o.now || Date.now;
   const startedAt = now();
@@ -1252,7 +1253,10 @@ export function engineBackend(init, opts = {}) {
             file = runningConfig(this.getConfig(device), {kind: this.kind(device), ports: this.ports(device)}) + "\n";
           } else {
             const saved = this.showStartup(device);
-            if (saved.json === null) throw new Error("No startup configuration is saved");
+            const snapshot = startup(device);
+            const blank = !Object.hasOwn(node(device), "startupConfig") && snapshot &&
+              JSON.stringify(canon(snapshot.node)) === JSON.stringify(canon(factoryNode(snapshot.node, spec().links)));
+            if (saved.json === null || blank) throw new Error("No startup configuration is saved");
             file = saved.text + "\n";
           }
         }
@@ -1296,7 +1300,6 @@ export function engineBackend(init, opts = {}) {
       const base = saved ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
       const now = captureStartup(spec(), device), pending = pendingOf(device);
       if (Object.keys(pending).length) now.pending = pending;
-      const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
       // A switch keeps its VLANs in flash, so they are never something a restart would lose.
       if (node(device).kind === "switch") for (const snapshot of [now, base]) {
         for (const key of ["vlanDb", "vlanIds", "vlanNames"]) delete snapshot.node[key];

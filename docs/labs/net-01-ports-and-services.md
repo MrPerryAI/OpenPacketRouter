@@ -47,7 +47,7 @@ node cli/bin/opr-cli.mjs examples/net-01-ports-and-services/spec.json DEVICE
 ## Tasks
 
 1. **Address the network.** Set the addresses and gateways from the plan and bring up both router ports.
-2. **Start the services.** On SRV, answer DNS questions for `www.lab.test`, answer time queries at stratum 3, start the FTP service with user `staff` and password `lab50`, and start the mail service with the mailbox `bob@lab.test` and password `mail50`.
+2. **Start the services.** On SRV, answer DNS questions for `www.lab.test`, answer time queries with `ntp master 3`, start the FTP service with user `staff` and password `lab50`, and start the mail service with the mailbox `bob@lab.test` and password `mail50`.
 3. **Match services to ports.** DNS uses UDP 53, NTP uses UDP 123, SMTP (sending mail) uses TCP 25, POP3 (reading mail) uses TCP 110, and FTP commands use TCP 21. On R1, create the extended list OFFICE-IN with one rule for each of the four services the office needs, from the office subnet 10.50.1.0/24 to SRV. Leave FTP out. Apply the list inbound on Gi0/0.
    Hint: A rule looks like `permit udp 10.50.1.0/24 10.50.2.10:53`. A list drops anything its rules do not permit.
 4. **Test each port.** From OFFICE run `nslookup www.lab.test 10.50.2.10` and `ntp query 10.50.2.10`, then send a message to `bob@lab.test` and read it back. Try `ftp` and `ping` to SRV: both should fail. Run `show access-lists` on R1 and read which rules counted matches.

@@ -268,7 +268,7 @@
    "text": "HQ keeps the provider's network out of OSPF",
    "device": "HQ",
    "under": "router ospf",
-   "line": "network 203.0.113.0/30",
+   "line": "network 203.0.113.0 0.0.0.3",
    "absent": true,
    "hint": "Otherwise the router tries to reach the tunnel's destination through the tunnel."
   },
@@ -278,7 +278,7 @@
    "text": "BRANCH keeps the provider's network out of OSPF",
    "device": "BRANCH",
    "under": "router ospf",
-   "line": "network 198.51.100.0/30",
+   "line": "network 198.51.100.0 0.0.0.3",
    "absent": true,
    "hint": "Otherwise the router tries to reach the tunnel's destination through the tunnel."
   },

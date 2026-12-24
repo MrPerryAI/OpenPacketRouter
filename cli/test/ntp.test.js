@@ -13,7 +13,7 @@ test("service ntp STRATUM turns the server on and off; show ntp says what it has
   const b = engineBackend(lab()), s = createSession(b, "S", {mode: "config"});
   assert.match(createSession(b, "S", {mode: "priv"}).exec("show ntp").output, /not running/);
   s.exec("service ntp 3"); assert.equal(b.spec().nodes.find(n => n.name === "S").services.ntp, 3);
-  assert.match(createSession(b, "S", {mode: "priv"}).exec("show running-config").output, /\nservice ntp 3\n/);
+  assert.match(createSession(b, "S", {mode: "priv"}).exec("show running-config").output, /\nntp master 3\n/);
   assert.match(createSession(b, "S", {mode: "priv"}).exec("show ntp").output, /stratum 3; 0 client queries/);
   assert.notEqual(s.exec("service ntp 16").ok, true);
   s.exec("no service ntp"); assert.equal(b.spec().nodes.find(n => n.name === "S").services, undefined);

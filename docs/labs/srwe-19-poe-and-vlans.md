@@ -56,7 +56,7 @@ node cli/bin/opr-cli.mjs examples/srwe-19-poe-and-vlans/spec.json DEVICE
 
 1. **Read the power table.** Before changing anything, run `show power inline` on SW1. Note how many watts the switch has, how many are in use, what each phone and access point draws, and which port was refused. `show logging` records the refusal.
 2. **Make the VLANs.** On SW1 create VLAN 20 (VOICE) and VLAN 30 (WIRELESS). Make Fa0/1 and Fa0/6 access ports with voice VLAN 20, make Fa0/2 to Fa0/5 access ports in VLAN 30, and make Gi0/1 a trunk.
-3. **Route and hand out addresses.** On R1 bring up Gi0/0, create subinterfaces Gi0/0.20 and Gi0/0.30 with the gateway addresses in the plan, and create DHCP pools VOICE and WIRELESS for the two subnets.
+3. **Route and hand out addresses.** On R1 bring up Gi0/0, create subinterfaces Gi0/0.20 and Gi0/0.30 with the gateway addresses in the plan, exclude .1 through .9 from DHCP in both subnets, and create DHCP pools VOICE and WIRELESS for the two subnets.
 4. **Free power for the meeting room.** Stop SW1 supplying power on the storeroom port, Fa0/4. Run `show power inline` again. The refused access point should now be powered, and AP3 should be off.
    Hint: Type `power inline ?` in interface configuration mode.
 5. **Protect the front desk phone.** Set aside 7 W for Fa0/6 so that the front desk phone is powered ahead of ports left on automatic. Then check `show power inline` for that port alone.

@@ -65,7 +65,7 @@ for (const [device, commands] of [
 });
 
 for (const [setup, command, expected] of [
-  ["conf t;ntp master 3;ntp master", "do show run", /service ntp 8/],
+  ["conf t;ntp master 3;ntp master", "do show run", /ntp master 8/],
   ["conf t;ip access-list extended E", "permit ip 10.0.0.0 255.255.255.0", /wildcard/i],
   ["conf t;ip access-list extended E", "permit ip any 10.0.0.0 255.255.255.0", /wildcard/i],
   ["conf t;int g0/0;ipv6 address 2001:db8::1/64;no shut;end", "show ipv6 route 2001:db8::10", /2001:db8::\/64/],

@@ -241,7 +241,15 @@ export const VLAN_SHOWS = {
     const rows = [...ids].sort((a, b) => a - b).map(id => ({vlan: id, name: vlanName(m, id), status: vlanStatus(m, id) ?? "active", accessPorts: access.get(id) || [], ...(addr[id] !== undefined ? {svi: `vlan${id}`, address: addr[id]} : {})}));
     const trunks = bridged(ctx).map(p => portView(ctx, p)).filter(v => v.oper === "trunk").map(v => ({port: v.port, allowed: v.allowed, native: v.native}));
     const text = [table(svis.length ? ["VLAN", "Name", "Status", "Access ports", "SVI"] : ["VLAN", "Name", "Status", "Access ports"],
-      rows.map(r => [r.vlan, r.name, r.status, r.accessPorts.map(models.shortName).join(", ") || "-", ...(svis.length ? [r.svi ? `${r.svi} ${r.address || "(no address)"}` : "-"] : [])])),
+      rows.flatMap(r => {
+        const ports = r.accessPorts.map(models.shortName);
+        const lines = [];
+        for (let i = 0; i < ports.length || i === 0; i += 6) {
+          lines.push([...(i ? ["", "", ""] : [r.vlan, r.name, r.status]), ports.slice(i, i + 6).join(", ") || "-",
+            ...(svis.length ? [i ? "" : r.svi ? `${r.svi} ${r.address || "(no address)"}` : "-"] : [])]);
+        }
+        return lines;
+      })),
       ...(inactive.length ? ["", "Inactive access ports (their VLAN is not active here; they forward nothing until it is):", ...inactive.map(i => `  ${models.shortName(i.port)}: VLAN ${i.vlan} ${i.status ? `is ${i.status}` : "is not in the VLAN database"}`)] : []),
       ...(trunks.length ? ["", table(["Trunk", "Allowed VLANs", "Native"], trunks.map(t => [models.shortName(t.port), t.allowed.length === 4094 ? "1-4094" : formatVlanList(t.allowed) || "none", t.native ?? "none"]))] : [])].join("\n");
     return {json: {vlans: rows, inactivePorts: inactive, trunks}, text};

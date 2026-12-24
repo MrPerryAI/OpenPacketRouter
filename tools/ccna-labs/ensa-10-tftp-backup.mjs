@@ -28,7 +28,7 @@ export default {
     {title: "Start the TFTP service", text: "On BACKUP, run `service tftp`. Add a practice image of 2048 bytes called `c2900-update.bin` with `tftp file c2900-update.bin %7B%22size%22%3A2048%7D`. In Studio you can add the same file from the TFTP panel under Services."},
     {title: "Back up the configuration", text: "On SITE, copy the running configuration to the server as `site-confg`: `copy running-config tftp://10.18.1.10/site-confg`. The file now appears on BACKUP."},
     {title: "Copy the image to flash", text: "On SITE, run `copy tftp://10.18.1.10/c2900-update.bin flash:` and then `show flash:` to see the new file next to the one that was already there."},
-    {title: "Restore the configuration", text: "Change something on SITE (for example, the description of Gi0/0), then run `copy tftp://10.18.1.10/site-confg running-config`. The commands from the file are merged into the running configuration: settings in the file come back, but settings the file does not mention stay as they are."},
+    {title: "Restore the configuration", text: "Add a description of your choice to Gi0/0 on SITE, then run `copy tftp://10.18.1.10/site-confg running-config`. The commands from the file are merged into the running configuration: settings in the file come back, but settings the file does not mention stay as they are."},
   ],
   answer: {
     BACKUP: `
@@ -49,11 +49,12 @@ export default {
       do copy tftp://10.18.1.10/site-confg running-config`,
   },
   practice: [
+    {type: "config", task: 2, text: "BACKUP has TFTP turned on", device: "BACKUP", line: "service tftp", hint: "Open Services and check TFTP."},
     {type: "ping", task: 1, text: "SITE can reach the TFTP server", from: "SITE", to: "10.18.1.10", hint: "Check the addresses and that the router port is on."},
     {type: "file", task: 3, text: "The server holds a backup of SITE's configuration", device: "BACKUP", name: "site-confg", hint: "Copy the running configuration to the server."},
     {type: "file", task: 4, text: "The new image is in SITE's flash", device: "SITE", name: "c2900-update.bin", hint: "Copy it from the server."},
     {type: "file", task: 2, text: "BACKUP has the practice image", device: "BACKUP", name: "c2900-update.bin", hint: "Start TFTP and add the file."},
-    {type: "config", task: 5, text: "SITE Gi0/0 kept the description you added", device: "SITE", under: "interface g0/0", line: "description lab change", hint: "Merging the saved file leaves settings it does not mention."},
+    {type: "config", task: 5, text: "SITE Gi0/0 kept the description you added", device: "SITE", under: "interface g0/0", line: "description", hint: "Merging the saved file leaves settings it does not mention."},
     {type: "config", task: 1, text: "BACKUP has its default gateway", device: "BACKUP", line: "ip default-gateway 10.18.1.1", hint: "Use the router address."},
   ],
   checks: [
@@ -64,5 +65,5 @@ export default {
     "If a copy times out, check that BACKUP runs the TFTP service and that SITE can ping 10.18.1.10.",
     "If the server says the file was not found, check the file name: names are case-sensitive.",
   ],
-  further: ["Copy the saved startup configuration instead (`copy startup-config tftp://10.18.1.10/startup-confg`) and compare the two files in the TFTP panel."],
+  further: ["Save with `write memory`. Copy the saved startup configuration instead (`copy startup-config tftp://10.18.1.10/startup-confg`) and compare the two files in the TFTP panel."],
 };

@@ -13,10 +13,10 @@ spanning-tree forward-time 4
 spanning-tree bridge-address 02:aa:00:00:00:01
 !
 interface p1
- spanning-tree root-guard
+ spanning-tree guard root
 !
 interface p2
- spanning-tree bpdu-guard
+ spanning-tree bpduguard enable
 !
 interface p3
 !

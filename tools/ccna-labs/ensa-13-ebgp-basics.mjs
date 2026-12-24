@@ -36,7 +36,7 @@ export default {
   tasks: [
     {title: "Address the links", text: "Assign the addresses and gateways in the plan. Bring up the router interfaces."},
     {title: "Configure the BGP neighbors", text: "Start BGP in AS 64512 on CAMPUS and AS 64513 on ISP. On each router, configure the other router’s transit address and AS number. Wait for the session to reach Established.", hint: "On CAMPUS, use `neighbor 192.0.2.2 remote-as 64513` under `router bgp 64512`."},
-    {title: "Advertise the LANs", text: "On each router, add a BGP network statement for its local LAN. Use the exact prefix and length from the routing table."},
+    {title: "Advertise the LANs", text: "On each router, add a BGP network statement for its local LAN. Use `network ADDRESS mask MASK` with the exact prefix and length from the routing table."},
     {title: "Follow the learned routes", text: "On CAMPUS, identify the provider’s AS in the path to its LAN. Check the routing table on ISP for the return route, then ping between the PCs in both directions."},
   ],
   answer: {
@@ -49,7 +49,7 @@ export default {
        no shutdown
       router bgp 64512
        neighbor 192.0.2.2 remote-as 64513
-       network 10.12.0.0/24`,
+       network 10.12.0.0 mask 255.255.255.0`,
     ISP: `
       interface g0/0
        ip address 10.13.0.1 255.255.255.0
@@ -59,7 +59,7 @@ export default {
        no shutdown
       router bgp 64513
        neighbor 192.0.2.1 remote-as 64512
-       network 10.13.0.0/24`,
+       network 10.13.0.0 mask 255.255.255.0`,
     CPC: `
       interface fa0
        ip address 10.12.0.10 255.255.255.0

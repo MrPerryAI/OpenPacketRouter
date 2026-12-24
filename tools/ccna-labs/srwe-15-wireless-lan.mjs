@@ -75,5 +75,5 @@ export default {
     "If LT1 is associated but has no address, check the DHCP pool network and mask against R1 Gi0/0, and that the port to SW1 is up.",
     "If LT1 does not see the network, check that the SSID is spelled the same on both devices.",
   ],
-  further: ["Change the passphrase on AP1 and watch what LT1 reports. Then type the new passphrase on LT1.", "Move LT1 out of range on the Studio map and look at the dashed wireless link."],
+  further: ["Change the passphrase on AP1 and watch what LT1 reports. Then type the new passphrase on LT1.", "Move LT1 out of range on the Studio map and run `show wifi` on LT1 to check whether it can still reach AP1."],
 };

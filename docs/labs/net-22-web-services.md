@@ -91,7 +91,7 @@ HTTP 200
 Green
 ```
 
-Unplug the cable from BLUE GigabitEthernet0. In Studio, double-click BLUE, select the port and choose **Unplug cable**.
+Unplug the cable from BLUE GigabitEthernet0. In Studio, double-click BLUE, open **Physical**, select the port and choose **Unplug cable**.
 
 Wait 10 seconds (`wait 10` in a terminal).
 
@@ -131,7 +131,7 @@ HTTP 200
 Green
 ```
 
-Plug the cable back into BLUE GigabitEthernet0. In Studio, double-click BLUE, select the port and choose **Replug cable**.
+Plug the cable back into BLUE GigabitEthernet0. In Studio, double-click BLUE, open **Physical**, select the port and choose **Replug cable**.
 
 Wait 40 seconds (`wait 40` in a terminal).
 

@@ -79,7 +79,7 @@
    "text": "EAST's PC port shuts down if a switch is plugged in",
    "device": "EAST",
    "under": "interface fa0/1",
-   "line": "spanning-tree bpdu-guard",
+   "line": "spanning-tree bpduguard enable",
    "hint": "It guards against spanning tree messages on that port."
   },
   {
@@ -88,7 +88,7 @@
    "text": "The tenant switch cannot take over as root",
    "device": "EAST",
    "under": "interface fa0/8",
-   "line": "spanning-tree root-guard",
+   "line": "spanning-tree guard root",
    "hint": "Protect the port that faces the tenant."
   },
   {
@@ -234,7 +234,7 @@
    "text": "WEST Fa0/1 has BPDU guard",
    "device": "WEST",
    "under": "interface fa0/1",
-   "line": "spanning-tree bpdu-guard",
+   "line": "spanning-tree bpduguard enable",
    "hint": "Enable it on the PC port."
   },
   {

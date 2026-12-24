@@ -97,7 +97,10 @@ test("running config masks passwords in text and JSON and replays both VTY range
   const replay = engineBackend(blankDevice(lab, "SW1")), target = createSession(replay, "SW1", {mode: "config"});
   execute(target, ...running.output.split("\n").filter(l => l !== "end"));
   // the saved copy (startupConfig) is not part of the printed configuration, so a replay does not carry it
-  const noSaved = ({startupConfig, ...node}) => node;
+  assert.doesNotMatch(running.output, /clock set/);
+  assert.equal(b.spec().nodes.find(n => n.name === "SW1").management.clock, "2026-11-10T01:02:03Z");
+  assert.equal(b.spec().nodes.find(n => n.name === "SW1").startupConfig.node.management.clock, undefined);
+  const noSaved = ({startupConfig, management: {clock, ...management}, ...node}) => ({...node, management});
   assert.deepEqual(noSaved(replay.spec().nodes.find(n => n.name === "SW1")), noSaved(b.spec().nodes.find(n => n.name === "SW1")));
   assert.doesNotMatch(running.output, /startup-config snapshot/);
 });

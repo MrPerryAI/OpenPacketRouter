@@ -115,16 +115,16 @@ SW1> show interfaces status
 You should see: All seven unused FastEthernet ports are disabled.
 
 ```text
-Port   Name  Status     VLAN  Speed  Type
-Fa0/1        connected  30    100    copper
-Fa0/2        disabled   1     auto   copper
-Fa0/3        disabled   1     auto   copper
-Fa0/4        disabled   1     auto   copper
-Fa0/5        disabled   1     auto   copper
-Fa0/6        disabled   1     auto   copper
-Fa0/7        disabled   1     auto   copper
-Fa0/8        disabled   1     auto   copper
-Gi0/1        connected  30    1000   copper
+Port   Name  Status     VLAN  Duplex  Speed   Type
+Fa0/1        connected  30    a-full  a-100   copper
+Fa0/2        disabled   1     auto    auto    copper
+Fa0/3        disabled   1     auto    auto    copper
+Fa0/4        disabled   1     auto    auto    copper
+Fa0/5        disabled   1     auto    auto    copper
+Fa0/6        disabled   1     auto    auto    copper
+Fa0/7        disabled   1     auto    auto    copper
+Fa0/8        disabled   1     auto    auto    copper
+Gi0/1        connected  30    a-full  a-1000  copper
 ```
 
 ```console

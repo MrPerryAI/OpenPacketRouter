@@ -7,7 +7,7 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
-import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things, pdu as pduMod} from "./engine-modules.js";
+import {management as wire, spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things, pdu as pduMod} from "./engine-modules.js";
 const {DEVICES} = things;
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
@@ -231,7 +231,7 @@ const pings = (net, src, dst) => {
   }
   return r;
 };
-const because = r => r.ok || r.error === "timeout" ? "" : ` (${r.error}${r.from ? `, reported by ${r.from}` : ""})`;
+const because = r => r.ok || r.error === "timeout" ? "" : ` (${pduMod.errorWords(r.error)}${r.from ? `, reported by ${r.from}` : ""})`;
 
 /**
  * Something that must fail failed. It counts when the same test works on a copy with the rules taken away
@@ -290,7 +290,7 @@ const TESTS = {
     if (why) return why;
     pings(c.net, k.from, t.to);   // addresses are resolved before the clock starts
     const r = act(c.net, {do: "speedtest", src: k.from, dst: t.to});
-    if (!r.ok) return `The speed test from ${k.from} to ${t.shown} failed: ${r.error}.`;
+    if (!r.ok) return `The speed test from ${k.from} to ${t.shown} failed: ${pduMod.errorWords(r.error)}.`;
     return r.down.mbps >= +k.down ? "" : `${k.from} downloads from ${t.shown} at ${r.down.mbps} Mb/s; it needs at least ${+k.down} Mb/s.`;
   },
   wifi(c, k) {
@@ -363,7 +363,7 @@ const TESTS = {
     const scan = (net, dst) => act(net, {do: "scan", src: k.from, dst, ports: String(number)});
     const r = scan(c.net, t.to), found = r.ok ? r.results[0].state : "";
     if (positive) {
-      if (!r.ok) return `Could not reach ${t.to} (${r.error}).`;
+      if (!r.ok) return `Could not reach ${t.to} (${pduMod.errorWords(r.error)}).`;
       return found === "open" ? "" : found === "closed" ? `${t.to} refused the connection on port ${number}.` : `No answer from ${t.to} on port ${number}.`;
     }
     if (found === "open") return `${t.shown} accepted the connection on port ${number}.`;
@@ -487,14 +487,22 @@ const TESTS = {
     const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase().split(" ")
       .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ")
       .replace(/^interface (?:po|port-channel) ?(?=\d+$)/, "interface port-channel");
-    const lines = runningConfig(b.getConfig(k.device), {kind, ports}).split("\n").map(line => ({line, text: squash(line)}));
-    let want = squash(k.line);
+    const lines = runningConfig(b.getConfig(k.device), {kind, ports, forChecks: true}).split("\n").map(line => ({line, text: squash(line)}));
+    // Compare credentials in the selected block without folding the case of names or passwords.
+    const credential = k.exact && /^(ftp user |mail user |(?:radius|tacacs) (?:user|client) |key |username )/.test(k.line);
+    const expected = credential && k.line.replace(/^(username \S+ privilege \d+ secret )([^ ]+)$/, (_, head, value) => head + "digest " + wire.credentialDigest(value));
+    let want = squash(k.line)
+      .replace(/^spanning-tree bpdu-guard$/, "spanning-tree bpduguard enable")
+      .replace(/^spanning-tree root-guard$/, "spanning-tree guard root")
+      .replace(/^service ntp /, "ntp master ");
     // A layer 2 switch prints its gateway as `ip default-gateway`; every other device but a router prints it as a default route.
     if (models.isLayer2(nodeOf(c.spec, k.device))) want = want.replace(/^ip route 0\.0\.0\.0 0\.0\.0\.0(?= |$)/, "ip default-gateway");
     else if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
     // An access-list line may be written in any form the command line takes (port names, a prefix in place of a wildcard).
     const wants = [want, iosForm(want)];
-    const has = block => block.some(l => wants.some(w => l.text === w || !k.exact && l.text.startsWith(w + " ")));
+    const has = block => block.some(l => credential
+      ? l.line.trim() === expected || expected.startsWith("key ") && l.line.trim() === "key 7 " + wire.obscurePassword(expected.slice(4))
+      : wants.some(w => l.text === w || !k.exact && l.text.startsWith(w + " ")));
     const where = under => blank(under) ? "" : ` under ${under}`;
     const verdict = (block, under) => has(block) === !k.absent ? ""
       : k.absent ? `The setting is still in ${k.device}'s configuration${where(under)}.` : `The setting is not in ${k.device}'s configuration${where(under)}.`;
@@ -743,7 +751,7 @@ export function mergeRows(list, rows) {
 
 /** The run as a generator, so a page can stay responsive: it yields between pieces of work and returns the results. */
 export function* checkSteps(source, opts) {
-  return (yield* steps(source, opts)).map(r => ({...r, seen: printable(pduMod.errorWords(r.seen))}));
+  return (yield* steps(source, opts)).map(r => ({...r, seen: printable(r.seen)}));
 }
 
 export function runPracticeChecks(spec, opts) {

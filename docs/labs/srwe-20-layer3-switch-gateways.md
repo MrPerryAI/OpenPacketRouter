@@ -147,7 +147,7 @@ PUBLIC> ping 10.50.99.10
 
 You should see: The public PC reaches the catalog server.
 
-Unplug the cable from ACCESS FastEthernet0/23. In Studio, double-click ACCESS, select the port and choose **Unplug cable**.
+Unplug the cable from ACCESS FastEthernet0/23. In Studio, double-click ACCESS, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
 D2> show standby brief
@@ -161,7 +161,7 @@ vlan10     10   100  P  Active  local   unknown  10.50.10.1
 vlan20     20   110  P  Active  local   unknown  10.50.20.1
 ```
 
-Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, select the port and choose **Unplug cable**.
+Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
 D2> show standby brief

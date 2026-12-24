@@ -168,6 +168,12 @@ export function captureStartup(spec, name) {
       ...(link[3]?.[shape] ? {shape: link[3][shape]} : {}), ...(link[3]?.[loss] ? {loss: link[3][loss]} : {})};
     if (Object.keys(cfg).length) Object.defineProperty(ports, link[end].slice(name.length + 1), {value: cfg, enumerable: true});
   }
+  // A saved configuration must not set the clock back when it is restored.
+  if (node.management?.clock) {
+    const {clock, ...settings} = node.management;
+    if (Object.keys(settings).length) node.management = settings;
+    else delete node.management;
+  }
   return clone({node, ...(Object.keys(ports).length ? {ports} : {})});
 }
 

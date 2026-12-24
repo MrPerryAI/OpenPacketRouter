@@ -2,6 +2,7 @@
  "feature": "hsrp",
  "about": "First-hop redundancy on routers (Cisco's protocol, a teaching model without a Linux counterpart): routers on one LAN share a virtual gateway address; the active router owns it and the standby router takes over when it falls silent. Set up per interface with `standby GROUP ...`.",
  "commands": [
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "standby GROUP track IFNAME AMOUNT", "args": {"GROUP": "uint:0-4095", "IFNAME": "ifname", "AMOUNT": "uint:1-255"}, "handler": "hsrp.track", "help": {"standby": "Shared gateway address with other routers (HSRP)", "GROUP": "Group number", "track": "Lower this router's priority while an interface has no link", "IFNAME": "Interface to watch", "decrement": "How much the priority drops", "AMOUNT": "1 to 255"}},
   {
    "modes": [
     "config-if"

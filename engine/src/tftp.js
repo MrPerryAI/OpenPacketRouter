@@ -145,7 +145,7 @@ export function tftpServerRequest(node, ip) {
   const files = cfg.files || {};
   const exists = Object.hasOwn(files, name);
   if (op === RRQ && !exists) { deny(1); return; }
-  if (op === WRQ && (exists || node.tftpWrites.has(name))) { deny(6); return; }
+  if (op === WRQ && node.tftpWrites.has(name)) { deny(6); return; }
   if (op === WRQ) node.tftpWrites.add(name);
   const transfer = exchange(node, {
     src: ip.dst, dst: ip.src, tid, peer: ip.udp.sport, interval: 2,

@@ -15,10 +15,6 @@ end
 ! ===== R1 (router) =====
 hostname R1
 !
-router ospf
- router-id 1.1.1.1
- network 10.0.0.0/8
-!
 interface eth1
  ip address 10.1.0.1 255.255.255.0
  ip ospf hello-interval 1
@@ -32,16 +28,14 @@ interface eth0
  ip ospf dead-interval 4
 !
 router ospf
+ router-id 1.1.1.1
+ network 10.0.0.0 0.255.255.255 area 0
  passive-interface eth1
 !
 end
 
 ! ===== R2 (router) =====
 hostname R2
-!
-router ospf
- router-id 2.2.2.2
- network 10.0.0.0/8
 !
 interface eth0
  ip address 10.12.0.2 255.255.255.0
@@ -57,15 +51,14 @@ interface eth1
  ip ospf hello-interval 1
  ip ospf dead-interval 4
 !
+router ospf
+ router-id 2.2.2.2
+ network 10.0.0.0 0.255.255.255 area 0
+!
 end
 
 ! ===== R3 (router) =====
 hostname R3
-!
-router ospf
- router-id 3.3.3.3
- redistribute connected metric 5 metric-type 1
- redistribute static metric 20 metric-type 2
 !
 interface eth0
  ip address 10.23.0.3 255.255.255.0
@@ -78,7 +71,10 @@ interface eth1
  ip address 10.30.0.1 255.255.255.0
 !
 router ospf
+ router-id 3.3.3.3
  network interface eth0
+ redistribute connected metric 5 metric-type 1
+ redistribute static metric 20 metric-type 2
 !
 ip route 10.99.0.0 255.255.255.0 10.30.0.2
 !

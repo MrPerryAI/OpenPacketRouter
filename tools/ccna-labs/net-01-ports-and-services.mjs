@@ -33,7 +33,7 @@ export default {
   },
   tasks: [
     {title: "Address the network", text: "Set the addresses and gateways from the plan and bring up both router ports."},
-    {title: "Start the services", text: "On SRV, answer DNS questions for `www.lab.test`, answer time queries at stratum 3, start the FTP service with user `staff` and password `lab50`, and start the mail service with the mailbox `bob@lab.test` and password `mail50`."},
+    {title: "Start the services", text: "On SRV, answer DNS questions for `www.lab.test`, answer time queries with `ntp master 3`, start the FTP service with user `staff` and password `lab50`, and start the mail service with the mailbox `bob@lab.test` and password `mail50`."},
     {title: "Match services to ports", text: "DNS uses UDP 53, NTP uses UDP 123, SMTP (sending mail) uses TCP 25, POP3 (reading mail) uses TCP 110, and FTP commands use TCP 21. On R1, create the extended list OFFICE-IN with one rule for each of the four services the office needs, from the office subnet 10.50.1.0/24 to SRV. Leave FTP out. Apply the list inbound on Gi0/0.", hint: "A rule looks like `permit udp 10.50.1.0/24 10.50.2.10:53`. A list drops anything its rules do not permit."},
     {title: "Test each port", text: "From OFFICE run `nslookup www.lab.test 10.50.2.10` and `ntp query 10.50.2.10`, then send a message to `bob@lab.test` and read it back. Try `ftp` and `ping` to SRV: both should fail. Run `show access-lists` on R1 and read which rules counted matches."},
   ],
@@ -62,7 +62,7 @@ export default {
       ip default-gateway 10.50.2.1
       ip dns server
       ip host www.lab.test 10.50.2.10
-      service ntp 3
+      ntp master 3
       service ftp
       ftp user staff lab50
       service mail
@@ -75,7 +75,7 @@ export default {
     {type: "connect", task: 4, text: "File transfer is blocked", from: "OFFICE", to: "10.50.2.10", port: 21, reach: false, hint: "Leave this port out of the list."},
     {type: "ping", task: 4, text: "Ping is blocked", from: "OFFICE", to: "10.50.2.10", reach: false, hint: "Permit only the services in the task."},
     {type: "address", task: 1, text: "R1 g0/1 has its address", device: "R1", port: "g0/1", address: "10.50.2.1/24", hint: "Use the address in the plan."},
-    {type: "config", task: 2, text: "SRV answers time queries at stratum 3", device: "SRV", line: "service ntp 3", hint: "Start NTP on SRV."},
+    {type: "config", task: 2, text: "SRV answers time queries at stratum 3", device: "SRV", line: "ntp master 3", hint: "Start NTP on SRV."},
     {type: "config", task: 2, text: "SRV runs FTP", device: "SRV", line: "service ftp", hint: "Start FTP on SRV."},
     {type: "config", task: 2, text: "SRV has the FTP user staff", device: "SRV", line: "ftp user staff", hint: "Add the account."},
     {type: "config", task: 2, text: "SRV has a mailbox for Bob", device: "SRV", line: "mail user bob@lab.test", hint: "Add the mailbox."},

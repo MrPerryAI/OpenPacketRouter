@@ -13,7 +13,7 @@ export default {
   about: "Two offices should be joined by an encrypted link. Five faults stop it.",
   minutes: 50,
   goal: "Use the state of the negotiation, the packet counters and debug output to find each fault, and prove each fix.",
-  scenario: "The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.",
+  scenario: "The offices agreed on Diffie-Hellman group 14 and the shared key `Office-Link-16`. The IPsec VPN between the head office and a branch was set up in a hurry and has never carried a packet. Both offices use NAT to reach the internet, and that must keep working. All cables and addresses are correct. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.",
   roles: {HQ: "Head office router", ISP: "Provider router", BRANCH: "Branch router", HPC: "Head office PC", BPC: "Branch PC"},
   nodes: [
     {name: "HQ", kind: "router", model: "R2"},

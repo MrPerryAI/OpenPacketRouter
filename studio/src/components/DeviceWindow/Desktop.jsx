@@ -111,7 +111,7 @@ function DhcpStatus({n, S, iface}) {
   const canRelease = cliSupports(n.name, "ipconfig", {token: "/release"});
   const [detail, setDetail] = useState(""), [note, setNote] = useState("");
   const showAll = cliSupports(n.name, "ipconfig", {token: "/all"});
-  const reason = `No lease yet (the client is ${lease?.state ?? "idle"}). A dhcp action in the run gets one when you step to it; with none, the client asks by itself once there is a cable and a server. Press Renew to ask now.`;
+  const reason = "No address yet. Press Renew.";
   return <div className={`dw-status${addr ? "" : " bad"}`} role="status" aria-label="DHCP status" data-dhcp={addr ? "bound" : "none"}>
     <strong>DHCP: {addr ? "address acquired" : "no address"}</strong>
     {addr ? <dl><dt>Address</dt><dd>{addr}</dd><dt>Gateway</dt><dd>{gw ? gw.nextHop : "none given"}</dd><dt>DNS server</dt><dd>{dns.join(", ") || "none given"}</dd>

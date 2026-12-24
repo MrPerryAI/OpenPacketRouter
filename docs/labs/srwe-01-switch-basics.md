@@ -67,16 +67,16 @@ SW1> show interfaces status
 You should see: Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s.
 
 ```text
-Port   Name           Status      VLAN  Speed  Type
-Fa0/1  Closet PC      connected   1     100    copper
-Fa0/2                 notconnect  1     auto   copper
-Fa0/3                 notconnect  1     auto   copper
-Fa0/4                 notconnect  1     auto   copper
-Fa0/5                 notconnect  1     auto   copper
-Fa0/6                 notconnect  1     auto   copper
-Fa0/7                 notconnect  1     auto   copper
-Fa0/8                 notconnect  1     auto   copper
-Gi0/1  Router uplink  connected   1     1000   copper
+Port   Name           Status      VLAN  Duplex  Speed   Type
+Fa0/1  Closet PC      connected   1     full    100     copper
+Fa0/2                 notconnect  1     auto    auto    copper
+Fa0/3                 notconnect  1     auto    auto    copper
+Fa0/4                 notconnect  1     auto    auto    copper
+Fa0/5                 notconnect  1     auto    auto    copper
+Fa0/6                 notconnect  1     auto    auto    copper
+Fa0/7                 notconnect  1     auto    auto    copper
+Fa0/8                 notconnect  1     auto    auto    copper
+Gi0/1  Router uplink  connected   1     a-full  a-1000  copper
 ```
 
 ```console

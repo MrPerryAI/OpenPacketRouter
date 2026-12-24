@@ -7,6 +7,10 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- **Check my work** checks the passwords and shared keys in the file, mail and server login labs, the type of the help desk access list and which ports can accept DHCP replies. Guides now spell out the root election, gateway failover, address reservations and backup tasks.
+- A laptop keeps asking for an address after joining Wi-Fi. A new IPv6 prefix reaches computers already listening. Turning on port security clears old dynamic addresses on that port.
+- Running configurations show BGP masks, OSPF wildcards and areas, and the guard commands used in class. Interface status shows duplex and automatic negotiation. A new TFTP upload can replace a completed file.
+
 - Commands as courses type them. Access lists take IOS syntax (`host`, wildcard masks, port names, `log`, ICMP types, standard named lists) and `show access-lists` and the running configuration write it that way; the short `/24` form is still accepted. Settings may be typed before what they need exists (DHCP pools and snooping, OSPF on an interface, static routes, NAT rules, tunnel sources), and `show` says what is missing. DHCPv6 has named pools, `ipv6 dhcp server NAME` and `ipv6 dhcp relay destination` (the relay is a teaching model). A subinterface may carry a VLAN other than the number in its name. Also: more `show` and `clear` forms, copies to and from flash, `login block-for`, `security passwords min-length`, extended `ping`, and more PC command prompt forms. What is not simulated is refused with the reason. Lab: [Hand out IPv6 settings with DHCPv6](docs/labs/srwe-21-dhcpv6.md).
 - The **Network and actions files** menu is now called **Files**, so that the top bar fits one row on a 1366-pixel screen.
 - **Check my work** in the fault-finding labs says only whether each thing works, without what it saw, so it does not give the faults away; it also fails when something that worked has been broken. Their guides no longer print the finished output. A teacher can set the same on a check, and a phone call check can require a line number.

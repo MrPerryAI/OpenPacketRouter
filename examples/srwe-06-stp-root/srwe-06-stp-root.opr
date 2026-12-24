@@ -60,7 +60,7 @@
         "task": 2,
         "text": "ROOM is first choice for root",
         "device": "ROOM",
-        "line": "spanning-tree priority 4096",
+        "line": "spanning-tree vlan 1 priority 4096",
         "hint": "The lowest priority wins, so do not leave it to chance."
       },
       {
@@ -68,7 +68,7 @@
         "task": 2,
         "text": "BAY is second choice for root",
         "device": "BAY",
-        "line": "spanning-tree priority 8192",
+        "line": "spanning-tree vlan 1 priority 8192",
         "hint": "Give it a priority between ROOM and the default."
       },
       {
@@ -84,7 +84,7 @@
         "task": 1,
         "text": "ROOM runs classic spanning tree",
         "device": "ROOM",
-        "line": "spanning-tree mode stp",
+        "line": "spanning-tree mode pvst",
         "hint": "Set the mode."
       },
       {
@@ -92,7 +92,7 @@
         "task": 1,
         "text": "BAY runs classic spanning tree",
         "device": "BAY",
-        "line": "spanning-tree mode stp",
+        "line": "spanning-tree mode pvst",
         "hint": "Set the mode."
       },
       {
@@ -100,7 +100,7 @@
         "task": 1,
         "text": "YARD runs classic spanning tree",
         "device": "YARD",
-        "line": "spanning-tree mode stp",
+        "line": "spanning-tree mode pvst",
         "hint": "Set the mode."
       },
       {

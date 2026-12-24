@@ -24,6 +24,12 @@ for (const node of spec.nodes) test(`all keys round trip: ${node.name}`, () => {
   // startupConfig is the saved copy (write memory), kept in the project beside the running settings; it is not part of the printed configuration
   const {startupConfig, flash, ...expected} = node;
   assert.ok(!/startup-config snapshot/.test(text), "the printed configuration does not carry the saved copy");
+  if (node.management?.clock) {
+    // The clock is operational state. Set it at the privileged prompt after replay.
+    assert.doesNotMatch(text, /clock set/);
+    const pc = createSession(b, node.name, {mode: "priv"});
+    assert.equal(pc.exec("clock set 12:00:00 1 Dec 2026").output, "");
+  }
   if (node.pcFiles) {
     const pc = createSession(b, node.name, {mode: "priv"});
     assert.equal(pc.exec("dir > listing.txt").output, "");

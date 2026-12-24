@@ -535,7 +535,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.remote": (values, protocol) => {
       const [username, dst] = protocol === "ssh" ? values : [undefined, values[0]];
       const result = backend.run(s.device, {do: "management", stage: "probe", protocol, dst});
-      if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${result.error}.`, changed: "actions"};
+      if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${pduMod.errorWords(result.error)}.`, changed: "actions"};
       const step = protocol === "telnet" && result.login === "local" ? "username" : "password";
       s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa};
       if (result.login !== "none") return {changed: "actions"};
@@ -716,19 +716,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "tools.ftp": ([dst, mode, user, password, name, data], operation) => {
       const file = data === undefined ? undefined : JSON.parse(decodeURIComponent(data));
       const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file});
-      if (!r?.ok) return {out: `% ${r?.error ?? "FTP is unavailable in this session"}`};
+      if (!r?.ok) return {out: `% ${r?.error ? pduMod.errorWords(r.error) : "FTP is unavailable in this session"}`};
       const out = operation === "ls" ? r.names.join("\n") || "No files" :
         operation === "get" ? (typeof r.file === "string" && r.file ? r.file : `Downloaded ${r.bytes} bytes`) : `Uploaded ${r.bytes} bytes`;
       return {out, changed: "actions", json: r};
     },
     "tools.mail-send": ([dst, from, to, subject, body]) => {
       const r = backend.application?.(s.device, {do: "mailSend", dst, from, to, subject: JSON.parse(decodeURIComponent(subject)), body: JSON.parse(decodeURIComponent(body))});
-      return r?.ok ? {out: "Message sent", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+      return r?.ok ? {out: "Message sent", changed: "actions", json: r} : {out: `% ${r?.error ? pduMod.errorWords(r.error) : "Email is unavailable in this session"}`};
     },
     "tools.mail-receive": ([dst, user, password]) => {
       const r = backend.application?.(s.device, {do: "mailReceive", dst, user, password});
       const out = r?.messages?.map(message => `From: ${message.from}\nSubject: ${message.subject}\n\n${message.body}`).join("\n\n");
-      return r?.ok ? {out: out || "No messages", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+      return r?.ok ? {out: out || "No messages", changed: "actions", json: r} : {out: `% ${r?.error ? pduMod.errorWords(r.error) : "Email is unavailable in this session"}`};
     },
     "tools.ntp": ([address]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "ntp", dst: address}) : null; } catch (e) { return {out: `% ${e.message}`}; }
@@ -745,7 +745,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       let r; try { r = backend.run ? backend.run(s.device, {do: "tcp", dst: m[2], port, http: m[4] || "/", body: true}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% browse is not available in this session."};
       const why = {refused: "the connection was refused", timeout: "no answer", reset: "the connection was reset", "no route": "no route to that address"};
-      return {out: r.status ? `HTTP ${r.status}\n${r.body}` : `Could not open the page: ${why[r.error] ?? r.error ?? "no web page came back"}`, changed: "actions", json: r};
+      return {out: r.status ? `HTTP ${r.status}\n${r.body}` : `Could not open the page: ${why[r.error] ?? (r.error ? pduMod.errorWords(r.error) : "no web page came back")}`, changed: "actions", json: r};
     },
     ...monitoringTools(backend, () => s.device),
     "tools.ipconfig": (values, what) => {
@@ -909,7 +909,6 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function exec(input) {
     const result = execHeader(input), notes = backend.notes?.() || [];
-    if (result.output) result.output = pduMod.errorWords(result.output);
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }

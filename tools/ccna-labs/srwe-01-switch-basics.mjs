@@ -84,7 +84,7 @@ export default {
     {type: "config", task: 3, text: "SW1 has its default gateway", device: "SW1", line: "ip default-gateway 10.21.1.1", hint: "Set it on the switch."},
   ],
   checks: [
-    {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+Closet PC.*connected\s+1\s+100/, /Gi0\/1\s+Router uplink.*connected/], says: "Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s."},
+    {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+Closet PC.*connected\s+1\s+full\s+100/, /Gi0\/1\s+Router uplink.*connected/], says: "Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s."},
     {device: "SW1", command: "show running-config", expect: [/speed 100/, /duplex full/, /ip default-gateway 10\.21\.1\.1/], says: "The configuration has fixed speed and duplex settings and the management default gateway."},
     ping("CLOSET", "10.21.1.2", "The closet PC reaches the switch on its local subnet."),
     ping("DESK", "10.21.1.2", "The desk PC reaches the switch through the router."),

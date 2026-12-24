@@ -48,8 +48,8 @@ node cli/bin/opr-cli.mjs examples/srwe-06-stp-root/spec.json DEVICE
 
 ## Tasks
 
-1. **Enable classic spanning tree.** Set spanning-tree mode to stp on all three switches before sending any test traffic.
-2. **Choose the root and break the tie.** Set bridge priorities to 4096 on ROOM and 8192 on BAY. Leave YARD at its default priority. All three inter-switch links have the same speed, so BAY's lower bridge priority breaks the tie on the BAY–YARD link.
+1. **Enable classic spanning tree.** Use `spanning-tree mode pvst` on all three switches before sending any test traffic.
+2. **Choose the root and break the tie.** Use `spanning-tree vlan 1 priority N`. Set bridge priorities to 4096 on ROOM and 8192 on BAY. Leave YARD at its default priority. All three inter-switch links have the same speed, so BAY's lower bridge priority breaks the tie on the BAY–YARD link.
 3. **Find the blocked port.** Address the PCs with no default gateway. Use `wait 35` on a console before checking spanning tree. Identify the root ports and the port that blocks, then ping from TECH to DISPATCH.
 
 ## Check your work
@@ -60,76 +60,76 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ROOM> enable
-ROOM> show spanning-tree
+ROOM> show spanning-tree vlan 1 detail
 ```
 
 You should see: ROOM is the root bridge.
 
 ```text
-Protocol spanning tree (STP)
-Bridge 1000.020000000001  (this switch is the root)
-Root   1000.020000000001
-Topology change: none
-Priority 4096, hello 2 s, max age 20 s, forward delay 15 s
+VLAN0001
+  Protocol: PVST+ (802.1D state machines, one tree per VLAN)
+  Root ID    priority 4097, address 0200.0000.0001  (this switch is the root)
+             hello 2 s, max age 20 s, forward delay 15 s
+  Bridge ID  priority 4097 (priority 4096 + VLAN 1), address 0200.0000.0001
 
-Port                Role        State       Cost  Port ID
-FastEthernet0/1     disabled    disabled    19    128.1
-FastEthernet0/2     disabled    disabled    19    128.2
-FastEthernet0/3     disabled    disabled    19    128.3
-FastEthernet0/4     disabled    disabled    19    128.4
-FastEthernet0/5     disabled    disabled    19    128.5
-FastEthernet0/6     disabled    disabled    19    128.6
-FastEthernet0/7     designated  forwarding  19    128.7
+Interface  Role  Sts  Cost  Prio.Nbr  Type
+Fa0/1      Dis   DIS  19    128.1     P2p
+Fa0/2      Dis   DIS  19    128.2     P2p
+Fa0/3      Dis   DIS  19    128.3     P2p
+Fa0/4      Dis   DIS  19    128.4     P2p
+Fa0/5      Dis   DIS  19    128.5     P2p
+Fa0/6      Dis   DIS  19    128.6     P2p
+Fa0/7      Desg  FWD  19    128.7     P2p
 ...
 ```
 
 ```console
 BAY> enable
-BAY> show spanning-tree
+BAY> show spanning-tree vlan 1 detail
 ```
 
 You should see: BAY forwards on its root port Fa0/7 and its designated port Fa0/8.
 
 ```text
-Protocol spanning tree (STP)
-Bridge 2000.02000000000b
-Root   1000.020000000001
-Path cost to root 19, through port FastEthernet0/7
-Topology change: none
-Priority 8192, hello 2 s, max age 20 s, forward delay 15 s
+VLAN0001
+  Protocol: PVST+ (802.1D state machines, one tree per VLAN)
+  Root ID    priority 4097, address 0200.0000.0001, cost 19, root port Fa0/7
+             hello 2 s, max age 20 s, forward delay 15 s
+  Bridge ID  priority 8193 (priority 8192 + VLAN 1), address 0200.0000.000b
 
-Port                Role        State       Cost  Port ID
-FastEthernet0/1     designated  forwarding  19    128.1
-FastEthernet0/2     disabled    disabled    19    128.2
-FastEthernet0/3     disabled    disabled    19    128.3
-FastEthernet0/4     disabled    disabled    19    128.4
-FastEthernet0/5     disabled    disabled    19    128.5
-FastEthernet0/6     disabled    disabled    19    128.6
+Interface  Role  Sts  Cost  Prio.Nbr  Type
+Fa0/1      Desg  FWD  19    128.1     P2p
+Fa0/2      Dis   DIS  19    128.2     P2p
+Fa0/3      Dis   DIS  19    128.3     P2p
+Fa0/4      Dis   DIS  19    128.4     P2p
+Fa0/5      Dis   DIS  19    128.5     P2p
+Fa0/6      Dis   DIS  19    128.6     P2p
+Fa0/7      Root  FWD  19    128.7     P2p
 ...
 ```
 
 ```console
 YARD> enable
-YARD> show spanning-tree
+YARD> show spanning-tree vlan 1 detail
 ```
 
 You should see: YARD uses Fa0/7 to reach ROOM and blocks Fa0/8 toward BAY.
 
 ```text
-Protocol spanning tree (STP)
-Bridge 8000.020000000015
-Root   1000.020000000001
-Path cost to root 19, through port FastEthernet0/7
-Topology change: none
-Priority 32768, hello 2 s, max age 20 s, forward delay 15 s
+VLAN0001
+  Protocol: PVST+ (802.1D state machines, one tree per VLAN)
+  Root ID    priority 4097, address 0200.0000.0001, cost 19, root port Fa0/7
+             hello 2 s, max age 20 s, forward delay 15 s
+  Bridge ID  priority 32769 (priority 32768 + VLAN 1), address 0200.0000.0015
 
-Port                Role        State       Cost  Port ID
-FastEthernet0/1     designated  forwarding  19    128.1
-FastEthernet0/2     disabled    disabled    19    128.2
-FastEthernet0/3     disabled    disabled    19    128.3
-FastEthernet0/4     disabled    disabled    19    128.4
-FastEthernet0/5     disabled    disabled    19    128.5
-FastEthernet0/6     disabled    disabled    19    128.6
+Interface  Role  Sts  Cost  Prio.Nbr  Type
+Fa0/1      Desg  FWD  19    128.1     P2p
+Fa0/2      Dis   DIS  19    128.2     P2p
+Fa0/3      Dis   DIS  19    128.3     P2p
+Fa0/4      Dis   DIS  19    128.4     P2p
+Fa0/5      Dis   DIS  19    128.5     P2p
+Fa0/6      Dis   DIS  19    128.6     P2p
+Fa0/7      Root  FWD  19    128.7     P2p
 ...
 ```
 

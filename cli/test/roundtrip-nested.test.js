@@ -22,7 +22,7 @@ const two = (extra, r2 = {}) => ({version: 1, name: "nested", nodes: [{name: "R"
 test("OSPF areas: 256 prints as 0.0.1.0, replays to the same area, and the area stays what the engine sees", () => {
   const spec = two({ospf: {networks: ["10.0.0.0/24", {network: "10.0.1.0/24", area: 256}], ranges: [{area: 256, network: "10.0.1.0/24"}]}});
   const {text, node} = replay(spec, "R");
-  assert.match(text, /network 10\.0\.1\.0\/24 area 0\.0\.1\.0/);
+  assert.match(text, /network 10\.0\.1\.0 0\.0\.0\.255 area 0\.0\.1\.0/);
   assert.doesNotMatch(text, /0\.0\.0\.256/);
   assert.equal(dotted(node.ospf.networks[1].area), "0.0.1.0");
   assert.equal(dotted(node.ospf.ranges[0].area), "0.0.1.0");
