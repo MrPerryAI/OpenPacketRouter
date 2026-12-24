@@ -379,6 +379,9 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no mail user USER` | config | hosts, servers | Remove an account |
 | `ftp file NAME DATA` | config | hosts, servers | Store a file on the FTP server |
 | `no ftp file NAME` | config | hosts, servers | Remove a configured FTP file |
+| `echo TEXT` | user, privileged | hosts, servers | Print the text; end with > NAME to save it in a file |
+| `del NAME` | user, privileged | hosts, servers | Delete a file on this computer |
+| `ren NAME NEWNAME` | user, privileged | hosts, servers | Rename a file on this computer |
 | `ftp HOST MODE USER PASSWORD ls` | user, privileged | hosts, servers | Connect to an FTP server. With `ls`: List files. |
 | `ftp HOST MODE USER PASSWORD get NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `get`: Read a file. |
 | `ftp HOST MODE USER PASSWORD put NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device. |

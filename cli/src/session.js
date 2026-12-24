@@ -714,6 +714,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       else if (r.filtered.length) lines.push("Filtered ports gave no answer: something between here and the host drops those connections.");
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
+    "session.echo": ([text]) => ({out: text}),
+    "session.move-file": ([name, to], how) => {
+      const gone = how === "del" ? undefined : to;
+      let found;
+      if (backend.movePcFile) found = backend.movePcFile(s.device, name, gone);
+      else {
+        const held = pcFiles(backend, s.device);
+        found = held.has(name);
+        if (found && gone !== undefined) held.set(gone, held.get(name));
+        if (found && gone !== name) held.delete(name);
+      }
+      return found ? {out: "", changed: "spec"} : {out: `% There is no file called ${name}`};
+    },
     "tools.ftp": ([dst, mode, user, password, name, more], operation) => {
       const to = operation === "rename" ? more : undefined, file = operation === "rename" || more === undefined ? undefined : JSON.parse(decodeURIComponent(more));
       const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});

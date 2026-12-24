@@ -1128,6 +1128,15 @@ export function engineBackend(init, opts = {}) {
     installFiles(next);
   }
 
+  const downloads = device => network()?.nodes.get(device)?.ftpDownloads;
+  function keepPcFiles(device, pcFiles) {
+    installFiles({...spec(), nodes: spec().nodes.map(n => {
+      if (n.name !== device) return n;
+      const {pcFiles: old, ...rest} = n;
+      return Object.keys(pcFiles).length ? {...rest, pcFiles} : rest;
+    })});
+  }
+
   function installFiles(next, stores = new Map()) {
     const oldKey = keyOf();
     const errors = install(next);
@@ -1199,11 +1208,30 @@ export function engineBackend(init, opts = {}) {
       }
     },
     eraseStartup(device) { storeStartup(device, null); },
-    readPcFiles(device) { return node(device).pcFiles ?? {}; },
+    // A PC's files: the text files saved with the project, and what it has fetched since (which wins: it is newer).
+    readPcFiles(device) { return {...node(device).pcFiles, ...Object.fromEntries(downloads(device) ?? [])}; },
     writePcFile(device, name, text) {
       if (!files.validFileName(name)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
-      const pcFiles = {...node(device).pcFiles, [name]: text};
-      installFiles({...spec(), nodes: spec().nodes.map(n => n.name === device ? {...n, pcFiles} : n)});
+      downloads(device)?.delete(name);
+      keepPcFiles(device, {...node(device).pcFiles, [name]: text});
+    },
+    /** Delete, or with `to` rename, one of a PC's files. False when it has no file of that name. */
+    movePcFile(device, name, to) {
+      const file = this.readPcFiles(device)[name];
+      if (file === undefined) return false;
+      if (to !== undefined && !files.validFileName(to)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
+      if (to === name) return true;
+      const fetched = downloads(device), saved = {...node(device).pcFiles};
+      const wasFetched = fetched?.has(name), wasSaved = Object.hasOwn(saved, name);
+      fetched?.delete(name);
+      delete saved[name];
+      if (to !== undefined) {
+        fetched?.delete(to);
+        delete saved[to];
+        if (wasFetched) fetched.set(to, file); else saved[to] = file;
+      }
+      if (wasSaved || to !== undefined && Object.hasOwn(node(device).pcFiles ?? {}, to)) keepPcFiles(device, saved);
+      return true;
     },
     flashFiles(device) { return files.flashFiles(node(device)); },
     deleteFlash(device, name) { putFlash(device, name); },

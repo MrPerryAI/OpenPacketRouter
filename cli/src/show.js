@@ -633,12 +633,13 @@ export const SHOWS = {
   // files a PC made with `> NAME`
   "show.pc-files": (ctx, [pattern]) => {
     const wild = new RegExp(`^${(pattern || "*").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i");
-    const names = [...pcFiles(ctx.backend, ctx.device).keys()].filter(n => wild.test(n));
+    const names = [...pcFiles(ctx.backend, ctx.device).keys()].filter(n => wild.test(n)).sort();
     return {json: names, text: names.length ? names.join("\n") : "No files (end a command with > NAME to keep its output in one)"};
   },
   "show.pc-file": (ctx, [name]) => {
     const file = pcFiles(ctx.backend, ctx.device).get(name.trim());
-    return file === undefined ? {json: null, text: `% There is no file called ${name.trim()}`} : {json: {name: name.trim(), text: file}, text: file};
+    return file === undefined ? {json: null, text: `% There is no file called ${name.trim()}`}
+      : typeof file !== "string" ? {json: null, text: `% ${name.trim()} is not a text file`} : {json: {name: name.trim(), text: file}, text: file};
   },
   "show.more": (ctx, [path]) => {
     const name = path.replace(/^flash:\/?/i, ""), file = (ctx.backend.flashFiles?.(ctx.device) || {})[name];
