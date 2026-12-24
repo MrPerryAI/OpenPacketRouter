@@ -181,12 +181,10 @@ function portLabels(spec, pos, geometry, scale) {
     const width = text.length * 7.6 + 9, hw = width * scale / 2, hh = 8 * scale;
     const x0 = P.x + u.x * (ex + 5), y0 = P.y + u.y * (ex + 5);
     const angle = Math.atan2(u.y,u.x);
-    const free = (x, y) => !occupied.some(b => Math.abs(b.x-x) < hw+b.hw+2*scale && Math.abs(b.y-y) < hh+b.hh+scale);
-    for (const [clear, radii] of [[true, [1, 1.3, 1.6, 2.2, 3]], ["along", [0]], [false, [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]]]) for (const radius of radii) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
+    for (const [clear, radii] of [[true, [1, 1.3, 1.6, 2.2, 3]], [false, [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]]]) for (const radius of radii) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
       const a = angle + turn * Math.PI / 4;
-      const t = .15 + (turn + 4) * .04, on = clear === "along" && g.at(side === "a" ? t : 1 - t);   // no clear spot at the port: further along its own cable
-      const x = on ? on.x : x0 + Math.cos(a)*(hw+8*scale)*radius, y = on ? on.y : y0 + Math.sin(a)*(hh+8*scale)*radius;
-      if (!free(x, y)) continue;
+      const x = x0 + Math.cos(a)*(hw+8*scale)*radius, y = y0 + Math.sin(a)*(hh+8*scale)*radius;
+      if (occupied.some(b => Math.abs(b.x-x) < hw+b.hw+2*scale && Math.abs(b.y-y) < hh+b.hh+scale)) continue;
       if (clear && onCable(own, x, y, hw, hh)) continue;
       occupied.push({x,y,hw,hh});
       return {x,y,x0,y0,width,text};
