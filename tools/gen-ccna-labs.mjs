@@ -45,10 +45,10 @@ function guide(def, results) {
     for (const r of def.plan.rows) L.push(`| ${r.join(" | ")} |`);
   }
   L.push("", "## Start", "",
-    `In Studio, choose **${def.title}** in the Lab list, or open \`examples/${def.id}/${def.id}.opr\` with Open project. ${def.start ? "Every device is cabled and configured, but the network has faults you must find." : "Every device is cabled and has no configuration."}`, "",
+    `In Studio, choose **${def.title}** in the Lab list, or open \`examples/${def.id}/${def.id}.opr\` with Open project. ${def.startNote ?? (def.start ? "Every device is cabled and configured, but the network has faults you must find." : "Every device is cabled and has no configuration.")}`, "",
     "## Run it from a terminal", "", "```bash", `node cli/bin/opr-cli.mjs examples/${def.id}/spec.json DEVICE`, "```", "", "## Tasks", "");
   def.tasks.forEach((t, i) => { L.push(`${i + 1}. **${t.title}.** ${t.text}`); if (t.hint) L.push(`   Hint: ${t.hint}`); });
-  L.push("", "## Check your work", "", ...(def.practice ? ["In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.", ""] : []), "On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.", "");
+  L.push("", "## Check your work", "", ...(def.practice ? ["In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.", ""] : []), `On a device console (double-click the device, then CLI), run these commands on the devices named. ${def.faultFinding ? "The line under each command says what to look for when the work is finished." : "Each result below is what the device prints with the finished configuration."}`, "");
   const seen = new Set();
   for (const r of results) {
     const c = r.check;
@@ -60,7 +60,7 @@ function guide(def, results) {
     if (c.reply) L.push("```console", `Password: ${c.command}`, "```", "");   // the answer to a password prompt, not a command
     else L.push("```console", ...(first ? [`${c.device}> enable`] : []), `${c.device}> ${c.command}`, "```", "");
     L.push(`You should see: ${c.says}`, "");
-    if (c.sample !== false && !/^ping /.test(c.command) && !/running-config/.test(c.command)) {
+    if (!def.faultFinding && c.sample !== false && !/^ping /.test(c.command) && !/running-config/.test(c.command)) {
       const lines = r.output.split("\n");
       L.push("```text", ...lines.slice(0, MAX_SAMPLE), ...(lines.length > MAX_SAMPLE ? ["..."] : []), "```", "");
     }

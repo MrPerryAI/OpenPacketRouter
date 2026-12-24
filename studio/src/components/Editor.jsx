@@ -18,6 +18,7 @@ export function HistoryButtons() {
     <button type="button" data-history="redo" disabled={!S.noteRedo.length && !S.future.length} title="Redo (Ctrl+Y)" onClick={redoLast}>Redo</button>
   </>;
 }
+
 const COURSE_ROUTERS = ["R4321", "R4331"];
 
 export function Toolbar() {

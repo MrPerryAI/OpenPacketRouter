@@ -1,10 +1,13 @@
 import {ping} from "./lib.mjs";
 
+const USER_HINT = "Work outward from USER one hop at a time, and compare what each device says with the plan.";
+
 export default {
   id: "net-02-fix-address-faults",
   course: "NET",
   topic: "Troubleshooting",
   covers: ["troubleshooting-methodology", "connectivity-faults", "addressing-schemes", "cli-tools"],
+  faultFinding: true,
   title: "Find three addressing faults",
   about: "A user cannot reach a file server. Work from the PC to the server and fix each fault you find.",
   minutes: 40,
@@ -68,20 +71,20 @@ export default {
       ip default-gateway 10.60.1.1`,
   },
   practice: [
-    {type: "port", task: 3, text: "R1's port to the server is up", device: "R1", port: "g0/1", state: "up", hint: "Look for a port that is turned off."},
-    {type: "ping", task: 5, text: "USER can reach the file server", from: "USER", to: "10.60.2.200", hint: "Compare the mask on the router with the server's address, and USER's gateway with the router's address."},
+    {type: "port", task: 3, text: "USER can reach the file server", device: "R1", port: "g0/1", state: "up", hint: USER_HINT},
+    {type: "ping", task: 5, text: "USER can reach the file server", from: "USER", to: "10.60.2.200", hint: USER_HINT},
     {type: "ping", task: 5, text: "The file server can reach USER", from: "FILES", to: "10.60.1.10", hint: "Replies need a working path too."},
   ],
   checks: [
-    {device: "USER", command: "ipconfig", expect: /10\.60\.1\.1\b/, reject: /10\.60\.1\.254/, says: "USER's default gateway is the router's LAN address."},
-    {device: "R1", command: "show ip interface brief", expect: /Gi0\/1\s+10\.60\.2\.1\/24\s+manual\s+up\s+up\s+up/, says: "Gi0/1 is up with its address."},
-    {device: "R1", command: "show ip route", expect: /C\s+10\.60\.2\.0\/24/, reject: /10\.60\.2\.0\/25/, says: "The connected route for the server subnet is a /24."},
+    {device: "USER", command: "ipconfig", expect: /10\.60\.1\.1\b/, reject: /10\.60\.1\.254/, says: "USER's settings match the plan."},
+    {device: "R1", command: "show ip interface brief", expect: /Gi0\/1\s+10\.60\.2\.1\/24\s+manual\s+up\s+up\s+up/, says: "R1's interfaces match the plan."},
+    {device: "R1", command: "show ip route", expect: /C\s+10\.60\.2\.0\/24/, reject: /10\.60\.2\.0\/25/, says: "R1 has the connected routes the plan calls for."},
     ping("USER", "10.60.2.200", "FILES answers USER."),
     ping("FILES", "10.60.1.10", "USER answers FILES."),
   ],
   troubleshooting: [
     "If ping to 10.60.1.1 fails, check USER's address and mask before anything on the router.",
-    "If the router shows Gi0/1 up but the ping to FILES still fails, compare the mask on Gi0/1 with the mask in the plan.",
+    "If both router ports are up but the ping to FILES still fails, compare each address and mask on the way with the plan.",
   ],
   further: ["Break one fault again on purpose, then predict which of USER's pings will fail before you run them."],
 };

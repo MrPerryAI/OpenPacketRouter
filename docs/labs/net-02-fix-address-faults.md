@@ -57,51 +57,27 @@ node cli/bin/opr-cli.mjs examples/net-02-fix-address-faults/spec.json DEVICE
 
 In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
 
-On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
+On a device console (double-click the device, then CLI), run these commands on the devices named. The line under each command says what to look for when the work is finished.
 
 ```console
 USER> enable
 USER> ipconfig
 ```
 
-You should see: USER's default gateway is the router's LAN address.
-
-```text
-IP configuration for USER
-
-Adapter FastEthernet0
-  IPv4 address ..... 10.60.1.10
-  Subnet mask ...... 255.255.255.0
-  Default gateway .. 10.60.1.1
-```
+You should see: USER's settings match the plan.
 
 ```console
 R1> enable
 R1> show ip interface brief
 ```
 
-You should see: Gi0/1 is up with its address.
-
-```text
-Interface  Address       Method  Admin  Link  Protocol
-Gi0/0      10.60.1.1/24  manual  up     up    up
-Gi0/1      10.60.2.1/24  manual  up     up    up
-Se0/1/0    -             none    down   down  down
-Se0/1/1    -             none    down   down  down
-```
+You should see: R1's interfaces match the plan.
 
 ```console
 R1> show ip route
 ```
 
-You should see: The connected route for the server subnet is a /24.
-
-```text
-Legend: C = connected network, S = static route
-
-C  10.60.1.0/24 on GigabitEthernet0/0 (directly connected)
-C  10.60.2.0/24 on GigabitEthernet0/1 (directly connected)
-```
+You should see: R1 has the connected routes the plan calls for.
 
 ```console
 USER> ping 10.60.2.200
@@ -119,7 +95,7 @@ You should see: USER answers FILES.
 ## If a check fails
 
 - If ping to 10.60.1.1 fails, check USER's address and mask before anything on the router.
-- If the router shows Gi0/1 up but the ping to FILES still fails, compare the mask on Gi0/1 with the mask in the plan.
+- If both router ports are up but the ping to FILES still fails, compare each address and mask on the way with the plan.
 
 ## Go further
 

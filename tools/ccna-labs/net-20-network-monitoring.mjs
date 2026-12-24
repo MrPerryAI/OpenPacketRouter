@@ -116,14 +116,14 @@ export default {
     {type: "config", task: 2, text: "R1 counts what arrives from the office", device: "R1", under: "interface GigabitEthernet0/0", line: "ip flow ingress", hint: "The command goes under the port that faces the switch."},
     {type: "ping", task: 4, text: "PC1 reaches the file server", from: "PC1", to: "10.90.1.10", hint: "Both PC ports on SW1 have to be turned on."},
     {type: "ping", task: 4, text: "PC2 reaches the file server", from: "PC2", to: "10.90.1.10", hint: "Both PC ports on SW1 have to be turned on."},
-    {type: "config", task: 5, text: "PC2 no longer sends the copy", device: "PC2", line: "traffic", absent: true, hint: "Run show traffic on the PC behind the busy port."},
-    {type: "config", task: 6, text: "The file server's card matches R1's port", device: "FILES", under: "interface eth0", line: "duplex full", exact: true, hint: "R1's port is forced to full duplex. The other end has to say the same."},
+    {type: "config", task: 5, text: "No computer is sending traffic it should not", device: "PC2", line: "traffic", absent: true, hint: "Compare what each port carries with your baseline.", quiet: true},
+    {type: "config", task: 6, text: "No link is collecting errors", device: "FILES", under: "interface eth0", line: "duplex full", exact: true, hint: "Compare the error counters, then both ends of the link that has them.", quiet: true},
   ],
   checks: [
     ping("PC1", "10.90.1.10", "PC1 reaches the file server."),
     {device: "NMS", command: "show monitoring", expect: /R1 \(10\.90\.0\.1\): answering[\s\S]*SW1 \(10\.90\.0\.2\): answering/, says: "Both devices answer the monitor."},
-    {device: "NMS", command: "show netflow", expect: /Top talkers/, says: "The server has flow records from R1."},
-    {device: "PC2", command: "show traffic", expect: /No traffic/, says: "The copy on PC2 is stopped."},
+    {device: "NMS", command: "show netflow", expect: /Top talkers/, says: "The server has flow records from R1.", sample: false},
+    ...["PC1", "PC2"].map(device => ({device, command: "show traffic", expect: /No traffic/, says: `${device} is sending nothing it should not.`})),
   ],
   troubleshooting: [
     "A device shows no answer: check the community name is the same on both sides, and that access list 10 permits NMS.",

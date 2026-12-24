@@ -1,7 +1,7 @@
 // The check editor's pure parts: what a draft becomes when it is saved, and moving a check in the list.
 import {CHECK_KINDS, validNumberText} from "../../cli/src/checks.js";
 
-/** A draft as it is stored: the sentence, the fields its kind uses and the hint; nothing empty, numbers as numbers. */
+/** A draft as it is stored: the sentence, the fields its kind uses, the hint and whether it is quiet; nothing empty, numbers as numbers. */
 export function cleanCheck(draft) {
   const out = {type: draft.type, text: String(draft.text ?? "").trim()};
   for (const f of CHECK_KINDS[draft.type]?.fields ?? []) {
@@ -14,6 +14,7 @@ export function cleanCheck(draft) {
   }
   const hint = String(draft.hint ?? "").trim();
   if (hint) out.hint = hint;
+  if (draft.quiet === true) out.quiet = true;
   return out;
 }
 

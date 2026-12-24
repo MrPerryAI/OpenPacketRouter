@@ -53,7 +53,7 @@ YAML too.
 | Key | Meaning |
 |---|---|
 | `version` | Format version. Optional; missing means `1`. Any other number is rejected. |
-| `checks` | Practice checks: a list of `{"type": "ping", "text": "PC1 can reach PC2", "from": "PC1", "to": "10.0.0.2", "hint": "..."}`. The engine ignores them; Studio and `opr-cli FILE --check` run them (kinds and fields: `CHECK_KINDS` in `cli/src/checks.js`). |
+| `checks` | Practice checks: a list of `{"type": "ping", "text": "PC1 can reach PC2", "from": "PC1", "to": "10.0.0.2", "hint": "..."}`. The engine ignores them; Studio and `opr-cli FILE --check` run them (kinds and fields: `CHECK_KINDS` in `cli/src/checks.js`). `"quiet": true` shows only whether a check is done, not what was seen, and quiet checks with the same `text` are shown as one line. |
 | `name`, `about` | Free text. `name` is echoed in CLI results. |
 | `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host`, `server`, `hub` (see [Hubs and half duplex](#hubs-and-half-duplex)), `modem` or `cloud` (see [Internet connections](#internet-connections)). A hub, modem or cloud needs a `model` and has no console. |
 | `nativeSubinterfaces` | On a router, list subinterfaces that send and receive untagged traffic, such as `["eth0.10"]`. Choose at most one per parent. |

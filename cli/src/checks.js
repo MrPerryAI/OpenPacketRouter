@@ -35,7 +35,7 @@ const toField = {...text("to", "To (address or name)"), names: "device"};
 
 export const CHECK_KINDS = {
   ping: {label: "Ping", fields: [device("from", "From"), toField, reach]},
-  call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone")]},
+  call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone"), text("number", "Line number the second phone must have", {optional: true})]},
   connect: {label: "Connection to a port", fields: [device("from", "From"), toField, number("port", "TCP port", 1, 65535), reach, {key: "refusal", label: "A refusal also counts as reached", type: "flag"}]},
   web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com", {names: "url"}), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
   device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
@@ -307,6 +307,7 @@ const TESTS = {
     for (const n of names) if (!status(n).registered) return `${n} is not registered with a call manager. ${status(n).registration}`;
     const number = status(k.to).number;
     if (!number) return `${k.to} has no line number.`;
+    if (!blank(k.number) && number !== String(k.number)) return `${k.to} is line ${number}, not ${k.number}.`;
     const press = (src, op) => act(c.net, {do: "phone", src, op, ...(op === "call" ? {number} : {})});
     const dialled = press(k.from, "call");
     if (!dialled.ok) return `${k.from} could not call ${number}: ${dialled.error}.`;
@@ -705,7 +706,25 @@ function* steps(source, {cut = new Set(), layout = null, settleSeconds = null, e
     try { busy = settling(c); } catch { /* keep the failures as they are */ }
     if (busy) for (const i of pending) if (results[i].status === "no") { results[i].status = "wait"; results[i].seen = SETTLING; }
   }
+  // A quiet check says only that it is not done: what was seen would name what the student is there to find.
+  for (const i of pending) if (list[i].quiet === true && results[i].status === "no" && results[i].seen !== FLOODED) results[i].seen = "";
   return results;
+}
+
+const WORST = ["done", "wait", "no", "broken"];
+
+/**
+ * The rows to show for `list`: quiet checks with the same sentence are one line, done when all of them are. `rows` has one
+ * entry for each check, in the same order (results, or the sentences before a run).
+ */
+export function mergeRows(list, rows) {
+  const out = [], bySentence = new Map();
+  rows.forEach((row, i) => {
+    const at = list[i]?.quiet === true ? bySentence.get(row.text) : undefined;
+    if (at === undefined) { if (list[i]?.quiet === true) bySentence.set(row.text, out.length); out.push(row); }
+    else if (WORST.indexOf(row.status) > WORST.indexOf(out[at].status)) out[at] = {...out[at], status: row.status, seen: row.seen};
+  });
+  return out;
 }
 
 /** The run as a generator, so a page can stay responsive: it yields between pieces of work and returns the results. */

@@ -209,8 +209,9 @@ export class Wireless {
       const info = ap && this.describeAp(ap);
       const link = ap && (this.named(sta, ap) || this.walls.length) ? this.radioLink(sta, ap) : null;
       const named = ap && this.named(sta, ap);
+      const heard = sta.state === "not in range" ? null : info;   // the map still shows which access point is meant
       return {...(link ? {signal: link.signal} : {}), ...(named ? {standard: link.standard, band: `${bandOf(ap.wlan.channel)} GHz`, width: link.width, rate: link.rate} : {}), node: sta.node.name, iface: RADIO, mac: sta.iface.mac, state: sta.state, ssid: sta.wifi?.ssid || null,
-        ap: info?.node ?? null, channel: info?.channel ?? null, bssid: info?.bssid ?? null, security: info?.security ?? null, range: sta.range ?? null};
+        ap: info?.node ?? null, channel: heard?.channel ?? null, bssid: heard?.bssid ?? null, security: heard?.security ?? null, range: sta.range ?? null};
     });
   }
 
