@@ -1219,11 +1219,11 @@ export function engineBackend(init, opts = {}) {
     },
     /** Delete, or with `to` rename, one of a PC's files. False when it has no file of that name. */
     movePcFile(device, name, to) {
-      const file = this.readPcFiles(device)[name];
-      if (file === undefined) return false;
+      const present = this.readPcFiles(device), file = present[name];
+      if (!Object.hasOwn(present, name)) return false;
       if (to !== undefined && !files.validFileName(to)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
       if (to === name) return true;
-      if (to !== undefined && this.readPcFiles(device)[to] !== undefined) throw new Error(`There is already a file called ${to}. Delete it or choose another name.`);
+      if (to !== undefined && Object.hasOwn(present, to)) throw new Error(`There is already a file called ${to}. Delete it or choose another name.`);
       const fetched = downloads(device), saved = {...node(device).pcFiles};
       const wasFetched = fetched?.has(name), wasSaved = Object.hasOwn(saved, name);
       fetched?.delete(name);

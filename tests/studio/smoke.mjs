@@ -2028,6 +2028,18 @@ try {
     await page.getByText("All checks pass.", {exact: false}).waitFor({timeout: 30000}).catch(() => {});
     check(onCheck && await page.getByText("All checks pass.", {exact: false}).count() === 1, "net-32: Check my work runs from the keyboard");
 
+    // Unsaved text in the editor is lost with the project, so replacing the project asks, also when nothing else has changed.
+    await fxLab("net-32-http-and-https");
+    w = await fxWin("PC1");
+    await w.getByRole("tab", {name: "Desktop"}).click(); await w.locator('[data-tool="Text Editor"]').click();
+    await w.locator("textarea").fill("only here");
+    await page.evaluate(() => window.studio.newBlankProject());
+    check(await page.getByRole("alertdialog", {name: "Replace unsaved project?"}).count() === 1, "text editor: New asks before it drops unsaved text");
+    await page.keyboard.press("Escape");
+    check(await w.count() === 1 && await w.locator("textarea").inputValue() === "only here", "text editor: cancelling New keeps the text");
+    await w.locator("textarea").fill("");
+    await closeWin("PC1");
+
     // The text editor never writes an old copy over a newer file without asking.
     const asked = []; let answerWith = false;
     const onDialog = d => { asked.push(d.message()); return answerWith ? d.accept() : d.dismiss(); };
@@ -2050,6 +2062,7 @@ try {
     await prompt("echo newer still > n.txt");
     await notice.getByRole("button", {name: "Keep my text"}).click();
     check(await box.inputValue() === "my version" && await notice.count() === 0, "text editor: Keep my text keeps the student's text");
+    check(await box.evaluate(e => e === document.activeElement), "text editor: after the choice the keyboard is in the text");
     await save();
     check(await prompt("type n.txt") === "my version", "text editor: after choosing, Save writes the student's text");
     await prompt("ren n.txt moved.txt");

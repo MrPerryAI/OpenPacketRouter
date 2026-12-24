@@ -44,10 +44,12 @@ let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: ne
 let panelState = state;
 const listeners = new Set();
 export const getState = () => state;
+/** Text typed in a computer's text editor that is not in a file yet, so not in the project either. */
+const unsavedText = () => Boolean(globalThis.document?.querySelector("[data-unsaved]"));
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
 if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
   keepTyping();
-  if (!state.dirty && !document.querySelector("[data-unsaved]")) return;
+  if (!state.dirty && !unsavedText()) return;
   event.preventDefault();
   event.returnValue = true;
 });
@@ -162,7 +164,7 @@ const fileTypeHelp = "That file is not a project, network file or actions file. 
 let loading = false;
 let loadRevision = 0, replacementRequest = 0, projectId, savedProject;
 function replaceProject(label, apply) {
-  if (!state.dirty) return apply();
+  if (!state.dirty && !unsavedText()) return apply();
   set({replacement: {label, apply}});
 }
 export function answerReplacement(proceed) {

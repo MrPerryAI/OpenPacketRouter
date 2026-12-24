@@ -63,6 +63,15 @@ test("ren will not take the name of another file, as on Windows", () => {
   assert.equal(run("dir"), "a.txt\nb.txt\nmenu.txt");
 });
 
+test("a file may have a name that JavaScript objects also use", () => {
+  const {run} = lab({"a.txt": "first"});
+  assert.equal(run("ren a.txt constructor"), "");
+  assert.equal(run("type constructor"), "first");
+  assert.match(run("ren toString b.txt"), /There is no file/);
+  assert.match(run("del valueOf"), /There is no file/);
+  assert.equal(run("dir"), "constructor");
+});
+
 test("a file name with a space is refused when saving, and so is a file that is too long", () => {
   const {run, backend, files} = lab();
   assert.match(run("echo hi > my file.txt"), /^% A file name .*no spaces/);

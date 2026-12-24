@@ -1,5 +1,5 @@
 // A computer's text editor and MIB browser. The files are the ones `dir` lists; the MIB browser asks the same SNMP agent `snmpget` does.
-import {useId, useState} from "react";
+import {useId, useRef, useState} from "react";
 import {GROUPS, OID, oidName, toOid} from "../../../../engine/src/snmp.js";
 import {validFileName} from "../../../../engine/src/files.js";
 import {pcFilesOf, savePcFile, deletePcFile, runDeviceAction} from "../../store.js";
@@ -7,7 +7,7 @@ import {pcFilesOf, savePcFile, deletePcFile, runDeviceAction} from "../../store.
 export function TextEditor({n}) {
   const files = pcFilesOf(n.name), names = Object.keys(files).sort();
   const [open, setOpen] = useState(""), [name, setName] = useState(""), [text, setText] = useState(""), [saved, setSaved] = useState({name: "", text: ""});
-  const [message, setMessage] = useState({text: "", bad: false});
+  const [message, setMessage] = useState({text: "", bad: false}), box = useRef(null);
   const changed = text !== saved.text || name !== saved.name;
   // The open file is no longer what was read: the prompt, FTP or Undo wrote, renamed or deleted it. The student chooses; nothing is overwritten first.
   const stale = !open || files[open] === saved.text ? "" : Object.hasOwn(files, open) ? "changed" : "gone";
@@ -17,6 +17,7 @@ export function TextEditor({n}) {
     else setSaved({name: open, text: files[open]});
     setMessage({text: "", bad: false});
   };
+  const choose = answer => { answer(); box.current.focus(); };   // the buttons go away with the notice, so the keyboard moves on to the text
   const show = (next, file) => { setOpen(next); setName(next); setText(file); setSaved({name: next, text: file}); setMessage({text: "", bad: false}); };
   const pick = next => {
     if (changed && !window.confirm("Discard the changes that are not saved?")) return;
@@ -47,16 +48,16 @@ export function TextEditor({n}) {
     {stale && <div role="alert" className="dw-note">
       <p>{stale === "changed" ? `${open} changed after you opened it.` : `${open} was deleted or renamed after you opened it.`}</p>
       <div className="dw-actions">
-        {stale === "changed" && typeof files[open] === "string" && <button type="button" onClick={() => show(open, files[open])}>Load the new text</button>}
-        <button type="button" onClick={keep}>Keep my text</button>
-        {stale === "gone" && <button type="button" onClick={() => show("", "")}>Discard my text</button>}
+        {stale === "changed" && typeof files[open] === "string" && <button type="button" onClick={() => choose(() => show(open, files[open]))}>Load the new text</button>}
+        <button type="button" onClick={() => choose(keep)}>Keep my text</button>
+        {stale === "gone" && <button type="button" onClick={() => choose(() => show("", ""))}>Discard my text</button>}
       </div>
     </div>}
     <form className="dw-form dw-stack" aria-label="Text file" data-unsaved={unsaved || undefined} onSubmit={save}>
       <label>Open<select value={Object.hasOwn(files, open) ? open : ""} onChange={e => pick(e.target.value)}>
         <option value="">New file</option>{names.map(f => <option key={f}>{f}</option>)}</select></label>
       <label>Save as<input value={name} onChange={e => setName(e.target.value)} placeholder="notes.txt" spellCheck={false} autoComplete="off"/></label>
-      <label>Text<textarea rows="8" value={text} onChange={e => setText(e.target.value)}/></label>
+      <label>Text<textarea ref={box} rows="8" value={text} onChange={e => setText(e.target.value)}/></label>
       <div className="dw-actions"><button>Save</button>{Object.hasOwn(files, open) && <button type="button" onClick={remove}>Delete</button>}</div>
     </form>
     <p role="status" className={message.bad ? "bad" : ""}>{message.text}</p>

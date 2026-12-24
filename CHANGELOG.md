@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fixed: **New** and opening another lab ask first when a computer's text editor holds text that is not saved.
 - `ipconfig /renew` finds a new DHCP server when the old one no longer answers. A saved 802.1X switch no longer lets a wrong password in through critical access while its own ports are starting. `show monitor session N` works, and a Wi-Fi client that is not connected is drawn as a faint dotted line.
 - Lab checks recognize older network and DHCP commands, verify remote login settings and phone numbers, and check the switch and duplex after repairs. Saved routers keep their clocks through a restart. A wrong 802.1X password no longer passes because a port opened before the server answered.
 - Whole DHCP pools show their network and mask. Monitoring lists recent traps so a configuration change no longer hides a link failure.
