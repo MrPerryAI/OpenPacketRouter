@@ -33,7 +33,7 @@
 // 30 minute refresh of our own LSAs), checksums (LSAs carry none), fragments of a single LSA larger than the MTU.
 
 import {lsaLength, signOspf, verifyOspf} from "./ospf-auth.js";
-import {lsaHeader, copyHeader} from "./wire-routing.js";
+import {lsaHeader, copyHeader, newerChecksum} from "./wire-routing.js";
 import {intToIp, ipToInt, parseCidr, inSubnet} from "./addr.js";
 import {ifaceMtu} from "./gre.js";
 
@@ -639,6 +639,7 @@ export class Ospf {
   /** >0 if a is the more recent instance (13.1). Both need seq and age. */
   _cmp(a, b) {
     if (a.seq !== b.seq) return a.seq > b.seq ? 1 : -1;
+    const sum = newerChecksum(2, a, b); if (sum) return sum;
     const aa = a.age ?? this._age(a), ba = b.age ?? this._age(b);      // headers and LSUs carry an age; database entries compute it
     const am = aa >= MAX_AGE, bm = ba >= MAX_AGE;
     if (am !== bm) return am ? 1 : -1;

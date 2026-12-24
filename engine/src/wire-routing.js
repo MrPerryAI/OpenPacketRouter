@@ -55,12 +55,23 @@ export function lsaChecksum(version, l) {
   return checksum;
 }
 /** The header the protocol process sends alone (database descriptions, acknowledgements). It says the LSA's length and checksum, which
- *  nothing in the protocol reads: they are worked out only when the header is copied or written into a capture. */
+ *  the protocol rarely needs (newerChecksum): they are worked out only then, or when the header is written into a capture. */
+const BODY = Symbol("body");   // the LSA body a header stands for, so that copies of the same one need no checksum
 export const copyHeader = h => Object.defineProperties({}, Object.getOwnPropertyDescriptors(h));   // a copy that still has not worked anything out
 export function lsaHeader(version, l, age) {
   const {type, id, adv, seq, body} = l;
   if (!body) return {type, id, adv, seq, age, length: l.length, checksum: l.checksum};
-  return {type, id, adv, seq, age, get length() { return lsaLength(version, {type, body}); }, get checksum() { return lsaChecksum(version, {type, id, adv, seq, age, body, options: this.options}); }};
+  return Object.defineProperty({type, id, adv, seq, age, get length() { return lsaLength(version, {type, body}); }, get checksum() { return lsaChecksum(version, {type, id, adv, seq, age, body, options: this.options}); }}, BODY, {value: body});
+}
+/** Of two instances of an LSA with the same sequence number the one with the larger checksum is newer (RFC 2328 13.1): >0 if that is
+ *  `a`, 0 if they say the same. A router that restarted can reach a sequence number it used before, with other contents. The options are
+ *  left out: only a signed packet carries them here, and they say nothing the body does not. */
+export function newerChecksum(version, a, b) {
+  const x = a.body ?? a[BODY], y = b.body ?? b[BODY];
+  if (x && x === y) return 0;
+  const of = (l, body) => body ? lsaChecksum(version, {type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: 0, body}) : l.checksum;
+  const cx = of(a, x), cy = of(b, y);
+  return cx === undefined || cy === undefined ? 0 : cx - cy;
 }
 const header = (version, h) => [...be(h.age, 2), ...(version === 2 ? [h.options ?? 2, h.type] : be(h.type, 2)), ...v4(h.id), ...v4(h.adv), ...be(h.seq, 4), ...be(h.checksum, 2), ...be(h.length, 2)];
 const OSPF = {hello: 1, dd: 2, lsr: 3, lsu: 4, ack: 5};

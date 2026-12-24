@@ -23,7 +23,7 @@ import {ipToInt} from "./addr.js";
 // IDs, authentication trailers, LSA aging out of the database (only the 30 minute refresh of our own LSAs), checksums, multi-packet
 // LSUs, virtual links, ECMP forwarding.
 
-import {lsaHeader, copyHeader} from "./wire-routing.js";
+import {lsaHeader, copyHeader, newerChecksum} from "./wire-routing.js";
 import {intToIp6, ip6ToInt, parseCidr6, maskOf6} from "./addr6.js";
 
 export const OSPF6_ALL_SPF = "ff02::5", OSPF6_ALL_SPF_MAC = "33:33:00:00:00:05";
@@ -452,6 +452,7 @@ export class Ospf6 {
   }
   _cmp(a, b) {
     if (a.seq !== b.seq) return a.seq > b.seq ? 1 : -1;
+    const sum = newerChecksum(3, a, b); if (sum) return sum;
     const aa = a.age ?? this._age(a), ba = b.age ?? this._age(b);
     const am = aa >= MAX_AGE, bm = ba >= MAX_AGE;
     if (am !== bm) return am ? 1 : -1;
