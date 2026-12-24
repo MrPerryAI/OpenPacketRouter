@@ -24,7 +24,7 @@
 import {loadSpec, validateActions, ACTIONS, applySpec} from "../../../engine/src/spec.js";
 import {Clock} from "../../../engine/src/clock.js";
 import {LogBus} from "../../../engine/src/logbus.js";
-import {stormAnalysis} from "../../../engine/src/storm.js";
+import {liveStormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {isHalf} from "../../../engine/src/duplex.js";
@@ -95,7 +95,7 @@ export class Live {
       origLog(node, event, detail);
       cause.noted(node, event, detail);
     };
-    this.clock = new Clock(net, {scale: this.scale, now: this.now, ...this.timerFns, onTick: () => this._ticked(), onError: e => this.fail(e)});
+    this.clock = new Clock(net, {scale: this.scale, budgetMs: 12, resumeLag: true, now: this.now, ...this.timerFns, onTick: () => this._ticked(), onError: e => this.fail(e)});
     net.touched = new Set(); this.tablesTime = null;
     net._start();   // powered on: the devices' first frames (DHCP discovers, spanning-tree BPDUs, ARP) are on the timeline from t = 0
     this.settleSeconds = convergeTime(spec);   // how long this network needs to be at rest (spanning tree timers, adjacencies, first updates)
@@ -374,13 +374,16 @@ export class Live {
     this.tablesTime = null;
     if (this.net.trace.length > 600) this.net.trace.splice(0, this.net.trace.length - 300);   // notes nobody attached to a frame
     const t = this.now();
-    if (this.dirty || t - this.lastPublish > 400) this.publish();
+    // Finishing a small batch is not a reason to redraw the entire timeline.
+    // While catching up, publish on the normal idle refresh or when caught up.
+    if ((this.dirty && !this.clock.lagging) || t - this.lastPublish > 400) this.publish();
   }
 
   // ---------------------------------------------------------------- what the page reads
+  storm = liveStormAnalysis();
   analysis() {
     const net = this.net;
-    return {ports: portStates(net), links: net.linkStatus(), storm: stormAnalysis(net), converged: this.startupSeconds || 0, devices: snapshotDevices(net), t: net.time};
+    return {ports: portStates(net), links: net.linkStatus(), storm: this.storm(net), converged: this.startupSeconds || 0, devices: snapshotDevices(net), t: net.time};
   }
   /** A new `sim` object every publish (components memoise on it); the arrays inside are the live ones. */
   publish() {

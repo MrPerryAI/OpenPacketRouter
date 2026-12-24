@@ -10,11 +10,11 @@
 // enters, and it is optional, so every validated `run` path stays byte-identical. Tests pass their own `now` / `setTimer`.
 
 export class Clock {
-  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null, budgetMs = 60, maxEvents = 200000, onError = null} = {}) {
+  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null, budgetMs = 60, resumeLag = false, maxEvents = 200000, onError = null} = {}) {
     this.onError = onError;   // an exception from the network stops the clock and comes here (without it, it is thrown)
     this.net = net; this.scale = scale; this.tickMs = tickMs; this.now = now; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.maxWallStep = maxWallStep;   // seconds of wall time one tick may account for (a throttled background tab must not leap far ahead)
-    this.onTick = onTick; this.budgetMs = budgetMs; this.maxEvents = maxEvents; this.lagging = false; this.running = false; this._timer = null; this._last = 0;
+    this.onTick = onTick; this.budgetMs = budgetMs; this.resumeLag = resumeLag; this.maxEvents = maxEvents; this.lagging = false; this.running = false; this._timer = null; this._last = 0;
   }
   /** Point the clock at another network (the project was rebuilt). */
   setNet(net) { this.net = net; this._last = this.now(); }
@@ -30,7 +30,7 @@ export class Clock {
     this.running = false;
     if (this._timer !== null) { this.clearTimer(this._timer); this._timer = null; }
   }
-  _arm() { this._timer = this.setTimer(() => { this._timer = null; if (!this.running) return; this.tick(); if (this.running) this._arm(); }, this.tickMs); }
+  _arm() { this._timer = this.setTimer(() => { this._timer = null; if (!this.running) return; this.tick(); if (this.running) this._arm(); }, this.resumeLag && this.lagging && this.scale > 0 ? 0 : this.tickMs); }
   /** Account for the wall time since the last tick: run the network that many (scaled) simulated seconds. Heavy traffic (a storm) is cut
    *  off after `budgetMs` of real time: the simulation then runs slower than real time (`lagging`) instead of freezing the page. Returns the seconds advanced. */
   tick() {
@@ -56,6 +56,9 @@ export class Clock {
         if (n >= this.maxEvents || this.now() - t > this.budgetMs) { this.lagging = true; break; }
       }
       if (!this.lagging && net.time < target) net.time = target;
+      // A sliced clock yields to input between batches. Keep only the unspent part
+      // of this tick, still bounded by maxWallStep on the next turn.
+      if (this.resumeLag && this.lagging) this._last -= (target - net.time) * 1000 / this.scale;
     }
     const dt = net.time - from;
     if (this.onTick) this.onTick(dt);

@@ -56,6 +56,7 @@ function cliEngineModules() {
 export default defineConfig({
   base: "./",
   resolve: {alias: [{find: "./wireless-crypto.js", replacement: path.join(here, "src/wireless-crypto.js")}]},
+  worker: {plugins: () => [cliEngineModules()]},
   plugins: [cliEngineModules(), react(), labData()],
   server: {fs: {allow: [repo]}},
   build: {outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800},

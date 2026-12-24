@@ -357,3 +357,17 @@ test("Clock: an exception in the simulation stops the run and is reported, never
   assert.equal(clock.running, false);
   clock.pause(); clock.setScale(4);
 });
+
+test("a sliced clock yields between batches and spends the rest of its tick in event order", () => {
+  const w = fake(), events = [0.02, 0.04, 0.06], fired = [];
+  const net = {time: 0, _start() {}, nextEventTime: () => events[0] ?? null,
+    stepEvent() { this.time = events.shift(); fired.push(this.time); }};
+  const batches = [];
+  const clock = new Clock(net, {now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer,
+    resumeLag: true, maxEvents: 0, onTick: () => batches.push(fired.length)});
+  clock.start();
+  w.wall(100);
+  assert.deepEqual(fired, [0.02, 0.04, 0.06]);
+  assert.deepEqual(batches, [1, 2, 3, 3]);
+  assert.equal(net.time, 0.1);
+});

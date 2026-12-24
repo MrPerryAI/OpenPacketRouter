@@ -291,3 +291,19 @@ test("a port state that spanning tree changes on a timer is told with the switch
     assert.ok(found.every(n => n.node === n.from || n.node === n.to));
   }
 });
+
+test("live analysis reuses the storm calculation only while forwarding paths and delays match", () => {
+  const live = new Live({manual: true});
+  live.build(lab("dhcp-router").spec, [], new Set());
+  live.advance(60);
+  const first = live.analysis().storm;
+  assert.ok(first.edges.length);
+  assert.equal(live.analysis().storm, first);
+  const link = live.net.links.find(l => l.up);
+  link.delay += 1;
+  const slower = live.analysis().storm;
+  assert.notDeepEqual(slower.edges, first.edges);
+  assert.equal(live.analysis().storm, slower);
+  live.net.syncAdmin(new Set([live.net.links.indexOf(link)]));
+  assert.ok(live.analysis().storm.edges.length < slower.edges.length);
+});
