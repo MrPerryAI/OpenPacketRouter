@@ -831,9 +831,9 @@ Commands that run something on the device now instead of reading or changing con
 | `terminal width COLUMNS` | user, privileged | all devices | Columns per output line |
 | `terminal history size COUNT` | user, privileged | all devices | Set command recall options. With `size`: Set the number of saved commands. |
 | `ping HOST` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
-| `ping ADDRESS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
+| `ping ADDRESS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
-| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
+| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
 | `clear ip bgp ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End every BGP session and start it again. |
 | `clear ip bgp ADDRESS` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End a BGP session and start it again. |
@@ -1366,6 +1366,11 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network. |
+| `neighbor ADDRESS ebgp-multihop HOPS` | BGP routing | routers | Configure a peer. With `ebgp-multihop`: Allow an external peer that is not on a connected network |
+| `no neighbor ADDRESS ebgp-multihop` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `ebgp-multihop`: Require a directly connected peer again. |
+| `neighbor ADDRESS update-source IFNAME` | BGP routing | routers | Configure a peer. With `update-source`: Send from this interface. |
+| `no neighbor ADDRESS update-source` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `update-source`: Use the outgoing interface. |
 | `router bgp ASN` | config | routers | Routing protocols. With `bgp`: Border Gateway Protocol (BGP-4). |
 | `no router bgp` | config | routers | Undo a setting. With `router`: Routing protocols; `bgp`: Turn BGP off. |
 | `bgp router-id ADDRESS` | BGP routing | routers | BGP settings. With `router-id`: Router ID. |
