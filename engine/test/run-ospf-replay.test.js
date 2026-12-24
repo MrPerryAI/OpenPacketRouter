@@ -45,3 +45,15 @@ test("replay: each router is read at the second ospfd was asked, and the snapsho
   assert.deepEqual(states(late), [states(early)[0], "Full"]);
   assert.deepEqual([late.t, late.packets], [early.t, early.packets]);
 });
+
+// ospfd's routers are configured one after another, all shortly before the run's clock starts. Their timers (Hello, retransmission)
+// count from then, so the engine starts each router's OSPF at that second and still reports times on the run's own clock.
+test("replay: each router's OSPF starts when ospfd's did, and every time is still given on the run's clock", () => {
+  const out = run(steps, {starts: {"1.1.1.1": -0.8, "2.2.2.2": -0.3}, links: [14, 27], snapshots: [10, 21, 33], reads: [{R1: 10.5, R2: 11}, {}, {}]});
+  const near = (got, want) => assert.ok(Math.abs(got - want) < 0.01, `${got} is not ${want}`);
+  const firstHello = r => out.packets.find(p => p.type === "hello" && p.cable.startsWith(`${r}:`)).t;
+  near(firstHello("R1"), -0.8);
+  near(firstHello("R2"), -0.3);
+  out.steps.filter(s => s.snapshot).forEach((s, i) => near(s.t, [10, 21, 33][i]));
+  [14, 27].forEach((t, i) => near(out.linkTimes[i], t));
+});

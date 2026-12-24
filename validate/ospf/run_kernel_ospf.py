@@ -403,7 +403,10 @@ def replay_times(kr):
     loaded machine), so these come later than the steps' own times; the engine does the same events at the same seconds, so a timer ospfd armed at
     start-up (the MaxAge remover) is as far from each cable event in the engine as in ospfd."""
     snaps = [x for x in kr["steps"] if "snapshot" in x]
-    return {"links": kr.get("links") or [], "snapshots": [x["t"] for x in snaps], "reads": [x.get("read") or {} for x in snaps]}
+    starts = {}   # when each router's ospfd was configured (before the clock starts, so below 0), by router ID: its first Hello, sent at once
+    for p in kr.get("packets") or []:
+        if p["type"] == "hello" and p["t"] < 0: starts.setdefault(p["routerId"], p["t"])
+    return {"starts": starts, "links": kr.get("links") or [], "snapshots": [x["t"] for x in snaps], "reads": [x.get("read") or {} for x in snaps]}
 
 
 def remover_check(eng, kr):

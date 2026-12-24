@@ -48,8 +48,19 @@ const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null,
 // start-up (the MaxAge remover above) sit at the same distance from each cable event in both runs. Without it the steps' own times are used.
 // A wait that ends in a snapshot ends at that snapshot's second: ospfd's waits run on their own schedule, so reading one snapshot slowly leaves less than
 // the step's wait between the cable change after it and the next snapshot.
-const replay = phase?._replay || null; let snapN = -1;
-if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerStartup(t);
+// _replay.starts {router ID: s}: when ospfd was given each router's configuration (its first Hello), a little before the run's clock starts. The engine starts each
+// router's OSPF then: retransmissions tick from the adjacency's start, so a router started late by this much resends late by it too. The engine's clock starts
+// at the earliest of them (`lead` seconds before the run's), and every time read from or written to the run is moved by `lead`.
+const given = phase?._replay || null, starts = given?.starts || {}, lead = -Math.min(0, ...Object.values(starts));
+const later = t => t + lead, replay = given && {links: given.links.map(later), snapshots: given.snapshots.map(later),
+  reads: given.reads?.map(r => Object.fromEntries(Object.entries(r).map(([n, t]) => [n, later(t)])))};
+for (const o of [...net.nodes.values()].map(ospfOf).filter(Boolean)) {
+  const t = starts[o.routerId()]; if (t === undefined) continue;
+  const start = o.start.bind(o); let waiting = false;
+  o.start = () => { if (waiting) return start(); waiting = true; net._after(later(t), start, true); };
+}
+let snapN = -1; clock = lead;
+if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerStartup(t === null ? null : later(t));
 const at = t => { if (t !== undefined && t > net.time) net.run(t); if (net.time < t) net.time = t; clock = Math.max(clock, net.time); };
 const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerRelease(); };
 for (const [n, s] of steps.entries()) {
@@ -76,4 +87,6 @@ for (const [n, s] of steps.entries()) {
   }
 }
 const removerPasses = {}; for (const n of net.nodes.values()) if (ospfOf(n)) removerPasses[n.name] = ospfOf(n).removerPasses;
-process.stdout.write(JSON.stringify({steps: out, packets, removerPasses, linkTimes}, null, 1));
+for (const x of [...out, ...packets]) x.t -= lead;   // back to the run's clock
+for (const [r, ts] of Object.entries(removerPasses)) removerPasses[r] = ts.map(t => t - lead);
+process.stdout.write(JSON.stringify({steps: out, packets, removerPasses, linkTimes: linkTimes.map(t => t - lead)}, null, 1));
