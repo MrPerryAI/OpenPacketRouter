@@ -18,6 +18,18 @@
     "walls": {"type": "array", "maxItems": 100, "description": "Boxes of wall on the floor, in metres. Each side a Wi-Fi signal passes through takes `loss` dB off it (default 10, a teaching figure).", "items": {"type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": false, "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number", "exclusiveMinimum": 0}, "h": {"type": "number", "exclusiveMinimum": 0}, "loss": {"type": "number", "minimum": 0, "maximum": 60}}}}
   },
   "$defs": {
+    "ospfProcess": {"type": "object", "description": "OSPFv2 (engine/src/ospf.js)", "required": ["networks"], "properties": {
+      "routerId": {"$ref": "#/$defs/ipv4"},
+      "processId": {"type": "integer", "minimum": 1, "maximum": 65535},
+      "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 32},
+      "areas": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"type": {"const": "stub"}, "noSummary": {"type": "boolean"}, "authentication": {"enum": ["simple", "md5"]}}}},
+      "ranges": {"type": "array", "items": {"type": "object", "required": ["area", "network"], "additionalProperties": false, "properties": {"area": {"type": ["integer", "string"]}, "network": {"$ref": "#/$defs/cidr"}, "notAdvertise": {"type": "boolean"}}}},
+      "redistribute": {"type": "array", "items": {"type": "object", "required": ["source"], "additionalProperties": false, "properties": {"source": {"enum": ["connected", "static", "eigrp", "rip", "bgp"]}, "metric": {"type": "integer", "minimum": 0, "maximum": 16777214}, "metricType": {"enum": [1, 2]}}}},
+      "defaultOriginate": {"enum": ["conditional", "always"]},
+      "referenceBandwidth": {"type": "integer", "minimum": 0, "maximum": 4294967},
+      "networks": {"type": "array", "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "properties": {"network": {"type": "string"}, "area": {"type": ["integer", "string"]}}}]}, "description": "interface names or prefixes with an optional area"},
+      "passive": {"type": "array", "items": {"type": "string"}, "description": "interfaces whose subnet is advertised but that send and accept no OSPF packets"},
+      "interfaces": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ospfInterface"}}}},
     "servicePassword": {"type": "string", "pattern": "^[!-~]{1,128}$"},
     "ipv4": {"type": "string", "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"},
     "ipv6": {"type": "string", "pattern": "^[0-9a-fA-F:]*:[0-9a-fA-F:]*$"},
@@ -84,18 +96,7 @@
         "gw": {"$ref": "#/$defs/ipv4"},
         "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"anyOf": [{"$ref": "#/$defs/ipv4"}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}]}, {"type": ["integer", "null"], "minimum": 1, "maximum": 254}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}], "minItems": 2, "maxItems": 4}},
         "ospfInterfaces": {"type": "object", "description": "ip ospf settings on a router that runs no OSPF yet: kept, unused", "additionalProperties": {"$ref": "#/$defs/ospfInterface"}},
-        "ospf": {"type": "object", "description": "OSPFv2 (engine/src/ospf.js)", "required": ["networks"], "properties": {
-          "routerId": {"$ref": "#/$defs/ipv4"},
-          "processId": {"type": "integer", "minimum": 1, "maximum": 65535},
-          "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 32},
-          "areas": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"type": {"const": "stub"}, "noSummary": {"type": "boolean"}, "authentication": {"enum": ["simple", "md5"]}}}},
-          "ranges": {"type": "array", "items": {"type": "object", "required": ["area", "network"], "additionalProperties": false, "properties": {"area": {"type": ["integer", "string"]}, "network": {"$ref": "#/$defs/cidr"}, "notAdvertise": {"type": "boolean"}}}},
-          "redistribute": {"type": "array", "items": {"type": "object", "required": ["source"], "additionalProperties": false, "properties": {"source": {"enum": ["connected", "static", "eigrp", "rip", "bgp"]}, "metric": {"type": "integer", "minimum": 0, "maximum": 16777214}, "metricType": {"enum": [1, 2]}}}},
-          "defaultOriginate": {"enum": ["conditional", "always"]},
-          "referenceBandwidth": {"type": "integer", "minimum": 0, "maximum": 4294967},
-          "networks": {"type": "array", "minItems": 1, "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "properties": {"network": {"type": "string"}, "area": {"type": ["integer", "string"]}}}]}, "description": "interface names or prefixes with an optional area"},
-          "passive": {"type": "array", "items": {"type": "string"}, "description": "interfaces whose subnet is advertised but that send and accept no OSPF packets"},
-          "interfaces": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ospfInterface"}}}},
+        "ospf": {"allOf": [{"$ref": "#/$defs/ospfProcess"}, {"properties": {"networks": {"minItems": 1}}}]},
         "cdp": {"description": "CDP (engine/src/cdp.js, teaching model) on a router or switch: false stops it, true or an object runs it. A device with a hardware model runs it when the key is absent; one without a model does not.", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"timer": {"type": "integer", "minimum": 5, "maximum": 254}, "holdtime": {"type": "integer", "minimum": 10, "maximum": 255}, "disabled": {"type": "array", "items": {"type": "string"}, "description": "interfaces with `no cdp enable`"}}}]},
         "lldp": {"type": "object", "description": "LLDP (engine/src/lldp.js)", "additionalProperties": false, "properties": {"txInterval": {"type": "integer", "minimum": 1, "maximum": 3600}, "holdMultiplier": {"type": "integer", "minimum": 1, "maximum": 100}, "description": {"type": "string"}}},
         "services": {
@@ -367,6 +368,21 @@
         "media": {"type": "object", "description": "port -> copper (default), fiber, coax or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial", "coax"]}}
       },
       "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["router", "switch"]}}}, "then": {"properties": {
+          "pendingOspf": {"allOf": [{"$ref": "#/$defs/ospfProcess"}, {"properties": {"networks": {"maxItems": 0}}}]}
+        }}},
+        {"if": {"properties": {"kind": {"enum": ["host", "server"]}}}, "then": {"properties": {
+          "pcFiles": {"type": "object", "additionalProperties": {"type": "string"}}
+        }}},
+        {"if": {"properties": {"kind": {"enum": ["router", "switch", "host", "server"]}}}, "then": {"properties": {
+          "pendingPools": {"type": "array", "items": {"type": "object", "required": ["index", "name", "settings"], "additionalProperties": false, "properties": {
+            "index": {"type": "integer", "minimum": 0}, "name": {"type": "string", "minLength": 1},
+            "settings": {"type": "object", "additionalProperties": false, "properties": {
+              "default-router": {"$ref": "#/$defs/ipv4"}, "dns-server": {"$ref": "#/$defs/ipv4"}, "option150": {"$ref": "#/$defs/ipv4"},
+              "netmask": {"$ref": "#/$defs/ipv4"}, "lease": {"type": "integer", "minimum": 1}, "domain": {"type": "string", "minLength": 1}
+            }}
+          }}}
+        }}},
         {"if": {"properties": {"kind": {"const": "modem"}}}, "then": {"properties": {"modem": {"type": "object", "additionalProperties": false, "description": "Modems: line settings. engine/src/wan-line.js", "properties": {"down": {"type": "string"}, "up": {"type": "string"}, "delay": {"type": "number", "minimum": 0, "maximum": 2000}, "telephone": {"type": "boolean"}, "filter": {"type": "boolean"}}}}}},
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ipRouting": {"const": false},

@@ -91,8 +91,9 @@ export function remoteLine(node, protocol, packet) {
   if (!line) return null;
   if (node.management?.loginBlock && node.loginBlockedUntil > node.net.time) return null;
   if (line.accessClass) {
-    const rules = node.managementAcl?.lists[line.accessClass];
-    if (!rules?.find(rule => node.managementAcl.matches(rule, packet))?.permit) return null;
+    const match = node.managementAcl?.checkList(line.accessClass, packet);
+    if (match?.log) node.logAclMatch(match, packet);
+    if (!match?.permit) return null;
   }
   return line;
 }

@@ -17,6 +17,7 @@ import {extendedRule, standardRule, isStandardList, wildcardPrefix} from "./clas
 import {joinBundle, notMember, canJoin} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+const checkServerRole = iface => need(iface["openpacketrouter:dhcp6"]?.mode !== "relay", "Remove the DHCPv6 relay before serving a pool on this interface.");
 const pool6 = ctx => M.services(ctx.model).dhcp6Pools?.[ctx.s.pool6] ?? need(false, "Choose a pool first: ipv6 dhcp pool NAME");
 const cidrOf = (args) => {   // [prefix] or [ip, mask]
   if (args.length === 1 || isPrefix(args[0])) { const [ip, p] = args[0].split("/"); return {ip, p: +p, rest: args.slice(1)}; }
@@ -30,7 +31,9 @@ const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
 const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
 const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
 const ospfUnset = entry => (ctx, args, leaf) => {
-  const e = entry(ctx); delete (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf];
+  const e = entry(ctx), config = TIMERS.has(leaf) ? e.timers.config : e.config;
+  if (leaf === "metric" && args.length) need(config.metric === +args[0], config.metric === undefined ? "No cost is set" : `The configured cost is ${config.metric}`);
+  delete config[leaf];
   if (!M.ospf(ctx.model) && Object.keys(e.config).length === 1 && !Object.keys(e.timers.config).length) M.forgetOspfInterface(ctx.model, curIface(ctx).config.name);
 };
 /** Is the selected port serial: by its own `media serial`, or because the hardware model made it a serial port (services.hardware.media). */
@@ -366,9 +369,9 @@ export const HANDLERS = {
   },
   "course.update-calendar": ({model}) => { (model["openpacketrouter:management"] ||= {}).ntpUpdateCalendar = true; },
   "course.no-update-calendar": ({model}) => { delete model["openpacketrouter:management"]?.ntpUpdateCalendar; },
-  "course.range": (ctx, [area, address, mask]) => {
+  "course.range": (ctx, [area, address, mask], action) => {
     const prefix = mask.split(".").reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
-    return HANDLERS["ospf.range"](ctx, [area, `${address}/${prefix}`]);
+    return HANDLERS[action === "remove" ? "ospf.no-range" : "ospf.range"](ctx, [area, `${address}/${prefix}`]);
   },
   "course.sdm": () => {},   // the switch already routes and switches both IPv4 and IPv6
   // `no` with the value typed: it has to be the value that is configured
@@ -447,9 +450,11 @@ export const HANDLERS = {
     const v6 = M.ipv6(curIface(ctx));
     if (Object.entries(v6["router-advertisement"].config).every(([k, x]) => (k === "managed" || k === "other") && !x)) delete v6["router-advertisement"];
   },
+  "dhcp6.router-client": () => { throw new Error("Only PCs and servers can request DHCPv6 settings here. Give the router a fixed IPv6 address."); },
   "dhcp6.client": ctx => { curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "client"}; },
   "dhcp6.server": (ctx, args, mode) => {
     const iface = curIface(ctx);
+    checkServerRole(iface);
     need(M.addressesOf6(iface).length, "Assign an IPv6 address to this interface first");
     const [start, end, dns] = mode === "address" ? args : [undefined, undefined, args[0]];
     iface["openpacketrouter:dhcp6"] = {mode, ...(start ? {start, end} : {}), dns};
@@ -459,7 +464,7 @@ export const HANDLERS = {
   "dhcp6.set": (ctx, [value], key) => { pool6(ctx)[key] = key === "prefix" ? `${intToIp6(parseCidr6(value).net)}/${parseCidr6(value).prefix}` : value; },
   "dhcp6.unset": (ctx, args, key) => { delete pool6(ctx)[key]; },
   // the pool an interface serves, and the server it relays to: either may be typed before the pool or the address exists
-  "dhcp6.use": (ctx, [name]) => { curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "pool", pool: name}; },
+  "dhcp6.use": (ctx, [name]) => { checkServerRole(curIface(ctx)); curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "pool", pool: name}; },
   "dhcp6.no-use": (ctx, [name]) => {
     const now = curIface(ctx)["openpacketrouter:dhcp6"];
     need(now?.mode === "pool" && now.pool === name, `This interface does not serve pool ${name}`);
@@ -467,6 +472,9 @@ export const HANDLERS = {
   },
   "dhcp6.relay": (ctx, [destination, out]) => {
     need(out || !addr6.isLinkLocal6(destination), "A link-local destination needs the port it is reached through: add the interface after the address");
+    const current = curIface(ctx)["openpacketrouter:dhcp6"];
+    need(!current || current.mode === "relay", "Remove the DHCPv6 server before setting up a relay.");
+    need(!current || (ip6ToInt(current.destination) === ip6ToInt(destination) && current.out === out), "This interface supports one DHCPv6 relay destination. Remove the current one first.");
     curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "relay", destination, ...(out ? {out} : {})};
   },
   "dhcp6.no-relay": (ctx, [destination]) => {
@@ -999,8 +1007,9 @@ export const HANDLERS = {
     if (type === "standard" && !/^\d+$/.test(name) && !s.acl.standard?.includes(name)) (s.acl.standard ||= []).push(name);
     ctx.s.acl = name;
   },
-  "acl.remove": (ctx, [name]) => {
+  "acl.remove": (ctx, [name], type) => {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
+    if (type) need(isStandardList(a, name) === (type === "standard"), `${name} is not a ${type} list`);
     // An interface that still names the list keeps the name and permits everything until a list of that name exists again.
     delete a.lists[name];
     if (a.standard?.includes(name)) a.standard = a.standard.filter(x => x !== name);
@@ -1078,8 +1087,8 @@ export const HANDLERS = {
   "tcp.http": (ctx, [port]) => { addTcp(ctx, port, "http"); },
   "http.page": (ctx, [path, text]) => { const s = M.services(ctx.model); s.http ||= {}; s.http[path] = decodeURIComponent(text); },
   "http.no-page": (ctx, [path]) => { const s = M.services(ctx.model); need(s.http && path in s.http, `There is no page ${path}`); delete s.http[path]; if (!Object.keys(s.http).length) delete s.http; },
-  "ntp.on": (ctx, [stratum]) => { M.services(ctx.model).ntp = Number(stratum); },
-  "ntp.off": ctx => { const s = M.services(ctx.model); need(s.ntp, "The NTP service is not running"); delete s.ntp; },
+  "ntp.on": (ctx, [stratum]) => { M.services(ctx.model).ntp = Number(stratum ?? 8); },
+  "ntp.off": (ctx, [value]) => { const s = M.services(ctx.model); need(value === undefined || +value === s.ntp, "That stratum is not configured"); need(s.ntp, "The NTP service is not running"); delete s.ntp; },
   "syslog.on": ctx => { M.services(ctx.model).syslog = true; },
   "syslog.off": ctx => { const s = M.services(ctx.model); need(s.syslog, "The syslog service is not running"); delete s.syslog; },
   "tcp.dialog": (ctx, [port]) => { addTcp(ctx, port, "dialog"); },

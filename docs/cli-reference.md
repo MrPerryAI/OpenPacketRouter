@@ -2238,6 +2238,14 @@ Command forms that course activities type: further spellings, show commands and 
 | `ip http authentication NAME` | config | routers, switches | Web sign-in (none here) |
 | `no ipv6 dhcp server NAME` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface |
 | `show ipv6 dhcp interface IFNAME` | user, privileged | routers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. With `interface`: What each port does with DHCPv6 |
+| `no ip domain name NAME` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain`: Domain name settings; `name`: The domain name |
+| `no ntp master STRATUM` | config | routers, switches | Undo a setting. With `ntp`: Network time; `master`: Serve time to others |
+| `no area AREA range ADDRESS MASK` | OSPF routing | routers, switches | Remove this setting. With `area`: Settings for one OSPF area; `range`: Summarize this area into one route. |
+| `no snmp-server host ADDRESS COMMUNITY` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `host`: Stop sending traps to a station |
+| `no ip access-list standard NAME` | config | routers, switches | Remove a standard list |
+| `no ip access-list extended NAME` | config | routers, switches | Remove an extended list |
+| `ipv6 address dhcp` | interface | routers | Only PCs and servers can request IPv6 settings here |
+| `ipv6 dhcp client` | interface | routers | Only PCs and servers can request IPv6 settings here. With `client`: Use a fixed IPv6 address on this router. |
 
 ## Examples
 

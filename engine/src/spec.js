@@ -71,12 +71,15 @@ const NODE_KEYS = {
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
+for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf"]);
+for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
 registerNodeKeys("host", ["supplicant"]);
+for (const kind of ["host", "server"]) registerNodeKeys(kind, ["pcFiles"]);
 for (const kind of ["switch", "router", "host", "server", "cloud", "modem"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
@@ -206,7 +209,7 @@ function checkDhcp6Pools(n, p, err) {
   for (const [name, pool] of Object.entries(n.dhcp6Pools)) {
     const path = `${p}.dhcp6Pools.${name}`;
     if (!isObj(pool) || Object.keys(pool).some(k => !["prefix", "dns", "domain"].includes(k))) { err(path, "A pool has a prefix, a DNS server and a domain name"); continue; }
-    if (pool.prefix !== undefined && !(isCidr6(pool.prefix) && parseCidr6(pool.prefix).prefix <= 112)) err(path, "The address prefix is like 2001:db8:1::/64");
+    if (pool.prefix !== undefined && !(isCidr6(pool.prefix) && parseCidr6(pool.prefix).prefix <= 112)) err(path, "Use an IPv6 network such as 2001:db8:1::/64 with a prefix length of /112 or less.");
     if (pool.dns !== undefined && !isIp6(pool.dns)) err(path, "The DNS server is an IPv6 address");
     if (pool.domain !== undefined && !(typeof pool.domain === "string" && /^[A-Za-z0-9][\w.-]*$/.test(pool.domain))) err(path, "The domain is a name like example.com");
   }
@@ -298,8 +301,20 @@ function checkOspfWaiting(n, p, err) {
   if (!isObj(n.ospfInterfaces) || !Object.values(n.ospfInterfaces).every(c => isObj(c) && Object.entries(c).every(([k, v]) => OSPF_IF_KEYS[k]?.(v))))
     err(`${p}.ospfInterfaces`, `node "${n.name}": ospfInterfaces maps interface names to {type, priority, cost, hello, dead, retransmit}`);
 }
-function checkOspf(n, p, err) {
+function checkPendingPools(pools, path, err) {
+  const valid = {"default-router": isIp, "dns-server": isIp, option150: isIp, netmask: isIp,
+    domain: v => typeof v === "string" && /^\S+$/.test(v), lease: v => Number.isInteger(v) && v > 0};
+  if (!Array.isArray(pools)) return err(path, "List the unfinished DHCP pools in order.");
+  for (const pool of pools) {
+    if (!isObj(pool) || !Number.isInteger(pool.index) || pool.index < 0 || typeof pool.name !== "string" || !/^\S+$/.test(pool.name)
+        || !isObj(pool.settings) || !Object.entries(pool.settings).every(([k,v]) => Object.hasOwn(valid,k) && valid[k](v)))
+      err(path, "Check the name and settings of each unfinished DHCP pool.");
+  }
+}
+
+function checkOspf(n, p, err, pending = false) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
+  if (pending) names.push(...nodeModelPorts(n).map(port => port.name));
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
   for (const k of Object.keys(o)) if (!["routerId", "processId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth","maximumPaths","areas"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, processId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf.processId`, `node "${n.name}": processId is a whole number from 1 to 65535 (a label: a router runs one OSPF process)`);
@@ -338,7 +353,7 @@ function checkOspf(n, p, err) {
   if (o.referenceBandwidth !== undefined && !(Number.isInteger(o.referenceBandwidth) && o.referenceBandwidth >= 0 && o.referenceBandwidth <= 4294967))
     err(p + ".ospf.referenceBandwidth", "OSPF reference bandwidth must be 1 to 4294967 Mb/s (0 keeps a fixed cost of 10)");
   if (o.routerId !== undefined && !isIp(o.routerId)) err(`${p}.ospf.routerId`, `node "${n.name}": routerId "${o.routerId}" is not like 1.1.1.1`);
-  if (!Array.isArray(o.networks) || !o.networks.length) err(`${p}.ospf.networks`, `node "${n.name}": ospf needs networks: interface names or prefixes like 10.0.0.0/8`);
+  if (!Array.isArray(o.networks) || (pending ? o.networks.length !== 0 : !o.networks.length)) err(`${p}.ospf.networks`, `node "${n.name}": ospf needs networks: interface names or prefixes like 10.0.0.0/8`);
   else o.networks.forEach((x, j) => {
     // an interface name or prefix (area 0), or {"network": ..., "area": "0.0.0.1" | 1}
     const nw = isObj(x) ? x.network : x, q = `${p}.ospf.networks[${j}]`;
@@ -991,6 +1006,8 @@ export function validateSpec(spec) {
     if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, hostnameOf(n)))
       err(`${p}.management${key ? "." + key : ""}`, msg);
     if (n.management?.logging !== undefined && n.kind !== "router" && n.kind !== "switch") err(`${p}.management.logging`, `node "${n.name}": event logging (console, buffer, syslog hosts) is for routers and switches`);
+    if (n.pcFiles !== undefined && (!validFiles(n.pcFiles) || Object.values(n.pcFiles).some(file => typeof file !== "string")))
+      err(p + ".pcFiles", "Use a valid file name and text for each saved command result.");
     if (n.flash !== undefined && (!["router", "switch"].includes(n.kind) || !validFiles(n.flash) ||
       Object.values(n.flash).reduce((total, file) => total + fileSize(file), 0) > FLASH_CAPACITY))
       err(`${p}.flash`, "Flash must map file names to files totaling at most 64 MiB on a router or switch");
@@ -1331,6 +1348,11 @@ export function validateSpec(spec) {
     checkRa(n, p, err);
     if (n.dhcp6 !== undefined) checkDhcp6(n, p, err);
     if (n.dhcp6Pools !== undefined) checkDhcp6Pools(n, p, err);
+    if (n.pendingPools !== undefined) checkPendingPools(n.pendingPools, p + ".pendingPools", err);
+    if (n.pendingOspf !== undefined) {
+      if (n.ospf !== undefined) err(p, "Only one OSPF process can be configured.");
+      checkOspf({...n, ospf: n.pendingOspf}, p, err, true);
+    }
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.ospfInterfaces !== undefined) checkOspfWaiting(n, p, err);
     if (n.bgp !== undefined) checkBgp(n, p, err);

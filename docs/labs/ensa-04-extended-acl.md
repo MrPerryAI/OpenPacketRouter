@@ -87,7 +87,7 @@ R1> show access-lists
 You should see: The client port has both directional filters, including the web and echo port rules and the TCP return rule.
 
 ```text
-Standard access list 14 (not applied)
+Standard access list 14 (used by VTY sign-in)
   10  permit host 10.14.1.10
   (implicit deny: anything else is dropped)
 

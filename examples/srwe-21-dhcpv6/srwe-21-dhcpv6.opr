@@ -138,6 +138,26 @@
       {
         "type": "config",
         "task": 2,
+        "text": "OFFICE provides settings only",
+        "device": "R1",
+        "under": "ipv6 dhcp pool OFFICE",
+        "line": "address prefix",
+        "absent": true,
+        "hint": "Office PCs form their own addresses."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Office PCs choose their own addresses",
+        "device": "R1",
+        "under": "interface g0/0",
+        "line": "ipv6 nd managed-config-flag",
+        "absent": true,
+        "hint": "Review which information the router asks office PCs to request."
+      },
+      {
+        "type": "config",
+        "task": 2,
         "text": "The OFFICE pool names the DNS server",
         "device": "R1",
         "under": "ipv6 dhcp pool OFFICE",

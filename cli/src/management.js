@@ -87,7 +87,9 @@ export const MANAGEMENT_HANDLERS = {
     const [where, kind, encoded] = param.split(":");
     const raw = values.at(-1);
     const shortest = ctx.model["openpacketrouter:management"]?.passwordMinLength;
-    need(encoded || !shortest || raw.length >= shortest, `That password is too short: this device needs at least ${shortest} characters`);
+    const current = management(ctx.model);
+    const existing = where === "line" ? current[ctx.s.line] : where === "enable" ? current.enable : current.users?.[values[0]];
+    need(encoded || !shortest || raw.length >= shortest || (kind === "password" && existing?.password === raw), `That password is too short: this device needs at least ${shortest} characters`);
     const value = kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
     if (where === "line") { lineSettings(ctx).password = value; return; }
     const m = ensure(ctx.model);
@@ -170,7 +172,6 @@ export function managementLines(model) {
   out.push(...monitoringLines(m));
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.ntpUpdateCalendar) out.push("ntp update-calendar");
-  if (m.passwordMinLength !== undefined) out.push(`security passwords min-length ${m.passwordMinLength}`);
   if (m.loginBlock) out.push(`login block-for ${m.loginBlock.seconds} attempts ${m.loginBlock.attempts} within ${m.loginBlock.within}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
@@ -198,6 +199,7 @@ export function managementLineSections(model) {
     if (line.accessClass) out.push(` access-class ${line.accessClass} in`);
     out.push(" exit", "!");
   }
+  if (m.passwordMinLength !== undefined) out.push(`security passwords min-length ${m.passwordMinLength}`);
   return out;
 }
 export function publicConfig(model) {

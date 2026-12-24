@@ -793,7 +793,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (auth.type === "banner") return respondBanner(raw);
     if (auth.type === "ping") return respondPing(raw);
     if (auth.type === "flash-name") {
-      const name = raw.trim().replace(/^flash:\/?/i, "");
+      const name = raw.trim().replace(/^flash:\/?/i, "") || (auth.load ? "" : auth.config);
       s.auth = null;
       if (!name) return {output: "Nothing was copied.", changed: null};
       const r = SESSION[auth.load ? "session.flash-load" : "session.flash-save"]([name], auth.config);
@@ -948,6 +948,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (redirect) {
       const r = execLine(redirect[1]);
       if (!r.output || /(^|\n)\s*(\^\n)?% /.test(r.output)) return r;
+      if (backend.writePcFile) {
+        try { backend.writePcFile(s.device, redirect[2], r.output); }
+        catch (e) { return {output: `% ${e.message}`, changed: r.changed}; }
+        return {output: "", changed: "spec"};
+      }
       pcFiles(backend, s.device).set(redirect[2], r.output);
       return {output: "", changed: r.changed};
     }
@@ -1053,7 +1058,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : "Destination file name: ") : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : `Destination file name [${s.auth.config}]: `) : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

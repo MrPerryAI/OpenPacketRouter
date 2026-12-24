@@ -64,6 +64,7 @@ export const L2SEC_SHOWS = {
 // ---------------------------------------------------------------- DHCP snooping extras, ARP inspection, IP source guard
 
 const SNOOP_KEYS = ["openpacketrouter:dhcp-snooping-limit", "openpacketrouter:arp-inspection-trust", "openpacketrouter:arp-inspection-limit", "openpacketrouter:ip-verify-source"];
+const pendingGuard = ctx => M.services(ctx.model).dhcpSnooping ? undefined : {out: "Setting saved. Turn DHCP snooping on first to put it into effect."};
 const snoopOn = ctx => need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)");
 const physical = ctx => { need(ctx.kind === "switch" && !/^(vlan\d+)$/.test(ctx.s.iface), "This is set on a switch port"); return curIface(ctx); };
 const unbundled = ctx => { const i = physical(ctx); notMember(i); return i; };
@@ -85,20 +86,20 @@ export const L2SEC_HANDLERS = {
   },
   "snoop.limit": (ctx, [n]) => { unbundled(ctx)["openpacketrouter:dhcp-snooping-limit"] = n; },
   "snoop.no-limit": ctx => { delete curIface(ctx)["openpacketrouter:dhcp-snooping-limit"]; },
-  "dai.vlan": (ctx, [vlans]) => { snoopOn(ctx); const sv = M.services(ctx.model); sv.arpInspectionVlans = setList(sv.arpInspectionVlans, vlans, []); },
+  "dai.vlan": (ctx, [vlans]) => { const sv = M.services(ctx.model); sv.arpInspectionVlans = setList(sv.arpInspectionVlans, vlans, []); return pendingGuard(ctx); },
   "dai.no-vlan": (ctx, [vlans]) => {
     const sv = M.services(ctx.model); need(sv.arpInspectionVlans?.length, "ARP inspection is not on for any VLAN");
     const left = setList(sv.arpInspectionVlans, [], vlans); if (left.length) sv.arpInspectionVlans = left; else delete sv.arpInspectionVlans;
   },
-  "dai.trust": ctx => { snoopOn(ctx); unbundled(ctx)["openpacketrouter:arp-inspection-trust"] = true; },
+  "dai.trust": ctx => { unbundled(ctx)["openpacketrouter:arp-inspection-trust"] = true; return pendingGuard(ctx); },
   "dai.no-trust": ctx => { delete curIface(ctx)["openpacketrouter:arp-inspection-trust"]; },
-  "dai.limit": (ctx, [n]) => { snoopOn(ctx); unbundled(ctx)["openpacketrouter:arp-inspection-limit"] = n; },
+  "dai.limit": (ctx, [n]) => { unbundled(ctx)["openpacketrouter:arp-inspection-limit"] = n; return pendingGuard(ctx); },
   "dai.no-limit": ctx => { delete curIface(ctx)["openpacketrouter:arp-inspection-limit"]; },
   "ipsg.on": ctx => {
-    snoopOn(ctx); const i = physical(ctx);
+    const i = physical(ctx);
     notMember(i, NO_GUARD); need(!M.isLagName(ctx.s.iface), NO_GUARD);
     need(!i["openpacketrouter:dhcp-snooping-trust"], "IP source guard is for untrusted ports: this port is trusted for DHCP snooping");
-    i["openpacketrouter:ip-verify-source"] = true;
+    i["openpacketrouter:ip-verify-source"] = true; return pendingGuard(ctx);
   },
   "ipsg.off": ctx => { delete curIface(ctx)["openpacketrouter:ip-verify-source"]; },
     // ---- static ARP access lists (services.arpAccessLists {NAME: [{action, ip, mac}]}, services.arpFilters {vlan: {acl, static}}; the spec nests them in dhcpSnooping.arpInspection)
@@ -146,7 +147,7 @@ export const L2SEC_HANDLERS = {
     const sv = M.services(ctx.model), left = [];
     if (sv.arpInspectionVlans?.length) left.push("ip arp inspection vlan");
     if (sv.arpAccessLists) left.push("arp access-list");
-    for (const [p, i] of Object.entries(M.interfaces(ctx.model))) for (const k of SNOOP_KEYS) if (i[k] !== undefined) left.push(`${k.replace("openpacketrouter:", "")} on ${p}`);
+    for (const [p, i] of Object.entries(M.interfaces(ctx.model))) for (const k of SNOOP_KEYS) if (i[k] !== undefined && k !== "openpacketrouter:arp-inspection-trust") left.push(`${k.replace("openpacketrouter:", "")} on ${p}`);
     need(!left.length, `Remove these first, they need the snooping bindings: ${[...new Set(left)].join(", ")}`);
     delete sv.dhcpSnooping; delete sv.dhcpSnoopingVlans; delete sv.dhcpSnoopingNoOption82; delete sv.dhcpSnoopingAllowUntrusted;
   },
@@ -179,7 +180,7 @@ export function snoopingSpec(model, ports, ifs) {
   const sv = M.services(model), trusted = ports.filter(p => ifs[p]?.["openpacketrouter:dhcp-snooping-trust"]);
   // settings typed before `ip dhcp snooping` are kept, marked as not in force
   if (!sv.dhcpSnooping && !(trusted.length || sv.dhcpSnoopingVlans?.length || sv.dhcpSnoopingNoOption82 || sv.dhcpSnoopingAllowUntrusted
-    || ports.some(p => ifs[p]?.["openpacketrouter:dhcp-snooping-limit"] !== undefined))) return null;
+    || sv.arpInspectionVlans?.length || ports.some(p => SNOOP_KEYS.some(k => ifs[p]?.[k] !== undefined)))) return null;
   const out = {...(sv.dhcpSnooping ? {} : {off: true}), trusted};
   if (sv.dhcpSnoopingVlans?.length) out.vlans = [...sv.dhcpSnoopingVlans];
   const rate = k => Object.fromEntries(ports.filter(p => ifs[p]?.[k] !== undefined).map(p => [p, ifs[p][k]]));

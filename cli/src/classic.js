@@ -50,6 +50,7 @@ function endpoint(words, role) {
   if (length !== undefined) return {address: +length === 0 ? undefined : +length === 32 ? ip : `${ip}/${+length}`, port};
   const next = words[0];
   if (suffix === undefined && next !== undefined && isIp(next)) {
+    if (next.startsWith("255.") && !isWildcard(next)) throw new Error("Use a wildcard after the address, such as 0.0.0.255 for a /24 network.");
     if (isWildcard(next)) {
       words.shift();
       const prefix = wildcardPrefix(ip, next);
@@ -144,7 +145,14 @@ export function iosRuleText(r, standard = false) {
     const [ip, length] = value.split("/");
     return length === undefined || +length === 32 ? `host ${ip}` : `${ip} ${intToIp(~ipToInt(prefixToMask(+length)))}`;
   };
-  const port = value => value === undefined ? "" : typeof value === "number" ? ` eq ${value}` : ` range ${value.replace("-", " ")}`;
+  const port = value => {
+    if (value === undefined) return "";
+    if (typeof value === "number") return ` eq ${value}`;
+    const [low, high] = value.split("-").map(Number);
+    if (!low && high < 65535) return ` lt ${high + 1}`;
+    if (low && high === 65535) return ` gt ${low - 1}`;
+    return ` range ${low} ${high}`;
+  };
   const message = () => {
     if (r.icmpType === undefined) return "";
     const name = Object.entries(ICMP_NAMES).find(([, [type, code]]) => type === r.icmpType && code === r.icmpCode)?.[0];

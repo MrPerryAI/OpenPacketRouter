@@ -24,6 +24,10 @@ for (const node of spec.nodes) test(`all keys round trip: ${node.name}`, () => {
   // startupConfig is the saved copy (write memory), kept in the project beside the running settings; it is not part of the printed configuration
   const {startupConfig, flash, ...expected} = node;
   assert.ok(!/startup-config snapshot/.test(text), "the printed configuration does not carry the saved copy");
+  if (node.pcFiles) {
+    const pc = createSession(b, node.name, {mode: "priv"});
+    assert.equal(pc.exec("dir > listing.txt").output, "");
+  }
   assert.deepEqual(b.spec().nodes.find(n => n.name === node.name), expected, `${node.name}: node differs\n${text}`);
 });
 

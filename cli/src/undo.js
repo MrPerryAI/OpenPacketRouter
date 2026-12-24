@@ -54,7 +54,7 @@ export const UNDO_HANDLERS = {
     if (levels) { delete levels[name]; if (!Object.keys(levels).length) delete mgmt(model).privileges; }
   },
   // Removing the domain name also drops the SSH key that was bound to it: a key made for host.domain is no longer valid without it.
-  "undo.domain": ({model}) => { const m = management(model); need(m.domainName, "No domain name is set"); delete m.domainName; delete m.rsa; },
+  "undo.domain": ({model}, [name]) => { const m = management(model); need(!name || name.toLowerCase() === m.domainName, "That domain name is not set"); need(m.domainName, "No domain name is set"); delete m.domainName; delete m.rsa; },
   "undo.zeroize": ({model}) => { const m = management(model); need(m.rsa, "There is no RSA key to remove"); delete mgmt(model).rsa; },
   "undo.ssh-version": ({model}) => { need(management(model).sshVersion, "No SSH version is set"); delete mgmt(model).sshVersion; },
   "undo.dhcp-network": (ctx) => {

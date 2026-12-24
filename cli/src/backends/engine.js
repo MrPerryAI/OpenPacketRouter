@@ -102,6 +102,11 @@ function loadServices(m, n) {
       });
       out["dhcp-server"] = {pools};
     }
+    if (n.pendingPools) {
+      const pools = Object.entries(out["dhcp-server"]?.pools || {});
+      for (const {index, name, settings} of n.pendingPools) pools.splice(index, 0, [name, clone(settings)]);
+      out["dhcp-server"] = {pools: Object.fromEntries(pools)};
+    }
     if (sv.dhcpRelay && n.kind !== "switch") relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
     if (sv.hostFirewall) out.hostFirewall = clone(sv.hostFirewall);
@@ -142,24 +147,25 @@ function loadServices(m, n) {
     if (n.bgp) out.bgp = JSON.parse(JSON.stringify({networks: [], ...n.bgp, neighbors: n.bgp.neighbors.map(x => ({...x}))}));
     if (n.ospf6) { out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
       const pas = Object.entries(out.ospf6.interfaces).filter(([, c]) => c.passive).map(([ifn]) => ifn); for (const ifn of pas) delete out.ospf6.interfaces[ifn].passive; if (pas.length) out.ospf6.passive = pas; }
-    if (n.ospf) {
+    const ospf = n.ospf ?? n.pendingOspf;
+    if (ospf) {
       const o = M.ospf(m, true);
-      if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
-      if (n.ospf.processId !== undefined) o.global.config["openpacketrouter:process-id"] = n.ospf.processId;
-      if (n.ospf.defaultOriginate) o.global.config["openpacketrouter:default-originate"] = n.ospf.defaultOriginate;
-      if (n.ospf.maximumPaths !== undefined) o.global.config.maximumPaths = n.ospf.maximumPaths;
+      if (ospf.routerId) o.global.config["router-id"] = ospf.routerId;
+      if (ospf.processId !== undefined) o.global.config["openpacketrouter:process-id"] = ospf.processId;
+      if (ospf.defaultOriginate) o.global.config["openpacketrouter:default-originate"] = ospf.defaultOriginate;
+      if (ospf.maximumPaths !== undefined) o.global.config.maximumPaths = ospf.maximumPaths;
       // an area may be written as 1 or 0.0.0.1 in a project: the commands work with the dotted form
-      if (n.ospf.areas !== undefined) for (const [area, c] of Object.entries(n.ospf.areas)) {
+      if (ospf.areas !== undefined) for (const [area, c] of Object.entries(ospf.areas)) {
         const id = /^\d+$/.test(area) ? [24, 16, 8, 0].map(b => (+area >>> b) & 255).join(".") : area;
         o.global.config.areas ||= {}; o.global.config.areas[id] = {...o.global.config.areas[id], ...clone(c)};
       }
-      if (n.ospf.referenceBandwidth !== undefined) o.global.config["openpacketrouter:reference-bandwidth"] = n.ospf.referenceBandwidth;
-      o["openpacketrouter:networks"].push(...n.ospf.networks);
-      for (const r of n.ospf.redistribute || []) o["openpacketrouter:redistribute"].push({...r});
-      for (const r of n.ospf.ranges || []) o["openpacketrouter:ranges"].push({...r});
-      for (const p of n.ospf.passive || []) M.ospfIf(m, p).config.passive = true;
+      if (ospf.referenceBandwidth !== undefined) o.global.config["openpacketrouter:reference-bandwidth"] = ospf.referenceBandwidth;
+      o["openpacketrouter:networks"].push(...ospf.networks);
+      for (const r of ospf.redistribute || []) o["openpacketrouter:redistribute"].push({...r});
+      for (const r of ospf.ranges || []) o["openpacketrouter:ranges"].push({...r});
+      for (const p of ospf.passive || []) M.ospfIf(m, p).config.passive = true;
     }
-    for (const [p, c] of Object.entries({...n.ospfInterfaces, ...n.ospf?.interfaces})) {
+    for (const [p, c] of Object.entries({...n.ospfInterfaces, ...ospf?.interfaces})) {
       const e = M.ospfSettings(m, p), t = e.timers.config;
       for (const k of ["authentication", "authenticationKey", "messageDigestKeys", "messageDigestYoungest"]) if (c[k] !== undefined) e.config[k] = clone(c[k]);
       if (c.type) e.config["network-type"] = c.type === "point-to-point" ? "POINT_TO_POINT_NETWORK" : "BROADCAST_NETWORK";
@@ -353,7 +359,10 @@ function saveServices(m, n, ifs) {
       if (trusted.length) svc.dhcpRelayTrusted = trusted; }
     if (s["dhcp-server"]) {
       const pools = Object.entries(s["dhcp-server"].pools);
-      // A pool reaches the spec once it is complete (a range; a netmask for the extra pools); until then it is pending.
+      // Keep unfinished pools in their original positions without starting a DHCP server.
+      pools.forEach(([name, settings], index) => {
+        if (!settings.range) (n.pendingPools ||= []).push({index, name, settings: clone(settings)});
+      });
       // The spec keeps a pool's name only when it is not the default for its position (POOL1, POOL2 ...): `ip dhcp pool LAN-A` survives a rebuild.
       const complete = pools.filter(([, p]) => p.range);
       const conv = ([name, p], at) => ({...(name !== `POOL${at + 1}` ? {name} : {}), range: [...p.range], ...(p.netmask ? {mask: p.netmask} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {}),
@@ -400,8 +409,7 @@ function saveServices(m, n, ifs) {
     if (s.nat || sides.inside.length || sides.outside.length) n.nat = {inside: sides.inside, outside: sides.outside, ...(s.nat ? JSON.parse(JSON.stringify(s.nat)) : {})};
     if (Object.keys(svc).length) n.services = svc;
     const o = M.ospf(m);
-    // OSPF reaches the spec once it has a network (until then `router ospf` is pending in the model)
-    if (o && o["openpacketrouter:networks"].length) {
+    if (o) {
       const sp = {networks: [...o["openpacketrouter:networks"]]};
       if (o.global.config["router-id"]) sp.routerId = o.global.config["router-id"];
       if (o.global.config["openpacketrouter:process-id"] !== undefined) sp.processId = o.global.config["openpacketrouter:process-id"];
@@ -416,7 +424,8 @@ function saveServices(m, n, ifs) {
       const [ready, waiting] = [true, false].map(on => Object.fromEntries(Object.entries(ifc).filter(([p]) => p in (n.ifaces || {}) === on)));
       if (Object.keys(ready).length) sp.interfaces = ready;
       if (Object.keys(waiting).length) n.ospfInterfaces = waiting;
-      n.ospf = sp;
+      if (sp.networks.length) n.ospf = sp;
+      else n.pendingOspf = sp;
     } else {   // `ip ospf ...` with no process to use it yet
       const waiting = ospfIfSpec(M.ospfInterfaces(m));
       if (Object.keys(waiting).length) n.ospfInterfaces = waiting;
@@ -453,7 +462,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -650,7 +659,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   // A port of a hardware router may be named by a setting before it has an address: it is then listed with none.
   if (old.kind === "router" && models.modelOf(old)) {
     const relay = n.services?.dhcpRelay, named = [...Object.keys(n.acl?.bind || {}), ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []),
-      ...[...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface), ...(n.rip?.passive || []), ...(n.eigrp?.passive || [])];
+      ...[...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface), ...(n.ospf?.passive || []), ...(n.rip?.passive || []), ...(n.eigrp?.passive || [])];
     const ports = new Set(models.nodeModelPorts(old).map(x => x.name));
     for (const p of named) if (ports.has(p)) (n.ifaces ||= {})[p] ??= null;
   }
@@ -1187,6 +1196,12 @@ export function engineBackend(init, opts = {}) {
       }
     },
     eraseStartup(device) { storeStartup(device, null); },
+    readPcFiles(device) { return node(device).pcFiles ?? {}; },
+    writePcFile(device, name, text) {
+      if (!files.validFileName(name)) throw new Error("Choose a file name of up to 255 letters, numbers, dots, dashes or underscores.");
+      const pcFiles = {...node(device).pcFiles, [name]: text};
+      installFiles({...spec(), nodes: spec().nodes.map(n => n.name === device ? {...n, pcFiles} : n)});
+    },
     flashFiles(device) { return files.flashFiles(node(device)); },
     deleteFlash(device, name) { putFlash(device, name); },
     loginState(device) {
@@ -1198,6 +1213,8 @@ export function engineBackend(init, opts = {}) {
     flashCopy(device, from, to) {
       try {
         const name = (to.flash ?? from.flash);
+        if (to.flash && /^(vlan\.dat|config\.(text|old)|.*\.bin)$/i.test(name))
+          throw new Error("That file name is reserved for the device. Choose another name.");
         if (from.flash !== undefined) {
           const stored = files.flashFiles(node(device));
           if (!Object.hasOwn(stored, name)) throw new Error("File not found in flash");

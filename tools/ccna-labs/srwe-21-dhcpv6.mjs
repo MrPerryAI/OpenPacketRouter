@@ -32,7 +32,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Address and route", text: "Give both routers the addresses in the plan, verify that `ipv6 unicast-routing` is on by default, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
+    {title: "Address and route", text: "Set the router names with `hostname R1` and `hostname R2`. Enable all four links with `no shutdown`. Give both routers the addresses in the plan, verify that `ipv6 unicast-routing` is on by default, and add the two static routes: R1 needs the press-room prefix, R2 needs the office prefix."},
     {title: "Stateless pool for the office", text: "On R1, create the pool OFFICE with a DNS server of 2001:db8:21::53 and the domain name shop.example. Serve it on GigabitEthernet0/0 and set the flag that tells hosts to ask for other settings.", hint: "`ipv6 dhcp pool OFFICE`, then `ipv6 dhcp server OFFICE` and `ipv6 nd other-config-flag` on the interface."},
     {title: "Stateful pool for the press room", text: "On R1, create the pool PRESS with the prefix 2001:db8:21:2::/64 and the same DNS server. Serve it on the link to R2."},
     {title: "Relay", text: "On R2's press-room interface, set the managed address flag and send DHCPv6 requests to R1's address on the link between the routers.", hint: "`ipv6 dhcp relay destination 2001:db8:21:12::1`"},
@@ -93,6 +93,8 @@ export default {
     {type: "config", task: 1, text: "R2 routes IPv6", device: "R2", line: "ipv6 unicast-routing", hint: "See the addressing plan and the task."},
     {type: "config", task: 1, text: "R1 has a route to the press room", device: "R1", line: "ipv6 route 2001:db8:21:2::/64 2001:db8:21:12::2", hint: "See the addressing plan and the task."},
     {type: "config", task: 1, text: "R2 has a route to the office", device: "R2", line: "ipv6 route 2001:db8:21:1::/64 2001:db8:21:12::1", hint: "See the addressing plan and the task."},
+    {type: "config", task: 2, text: "OFFICE provides settings only", device: "R1", under: "ipv6 dhcp pool OFFICE", line: "address prefix", absent: true, hint: "Office PCs form their own addresses."},
+    {type: "config", task: 2, text: "Office PCs choose their own addresses", device: "R1", under: "interface g0/0", line: "ipv6 nd managed-config-flag", absent: true, hint: "Review which information the router asks office PCs to request."},
     {type: "config", task: 2, text: "The OFFICE pool names the DNS server", device: "R1", under: "ipv6 dhcp pool OFFICE", line: "dns-server 2001:db8:21::53", hint: "See the addressing plan and the task."},
     {type: "config", task: 2, text: "The OFFICE pool names the domain", device: "R1", under: "ipv6 dhcp pool OFFICE", line: "domain-name shop.example", hint: "See the addressing plan and the task."},
     {type: "config", task: 2, text: "Office hosts are told to ask for settings", device: "R1", under: "interface g0/0", line: "ipv6 nd other-config-flag", hint: "See the addressing plan and the task."},

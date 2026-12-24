@@ -84,3 +84,18 @@ test("log writes a message when a packet matches", () => {
   assert.match(out("show logging"), /ACL.*list B denied icmp 10\.0\.0\.10 -> 10\.0\.1\.10/);
   assert.match(out("show ip access-lists"), /deny icmp any host 10\.0\.1\.10 echo log/);
 });
+
+test("remote line access lists count and log denied connections", () => {
+  const {backend, ok, out} = open();
+  ok("conf t", "access-list 2 deny 10.0.0.10 log", "line vty 0 4", "password sample", "login", "transport input telnet", "access-class 2 in", "end");
+  createSession(backend, "A", {mode:"priv"}).exec("telnet 10.0.0.1");
+  assert.match(out("show ip access-lists 2"), /VTY/);
+  assert.ok(backend.state("R").aclCounters["2"][0].matches > 0);
+  assert.match(out("show logging"), /list 2 denied tcp/);
+});
+
+test("single port boundaries display as lt and gt", () => {
+  const {ok, out} = open();
+  ok("conf t", "ip access-list extended PORTS", "permit tcp any lt 23 any gt 22", "end");
+  assert.match(out("show run"), /permit tcp any lt 23 any gt 22/);
+});

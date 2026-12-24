@@ -53,6 +53,7 @@ const table = (head, rows) => {
 const files = new WeakMap();
 /** The files a PC or server wrote with `> NAME`, per network. */
 export function pcFiles(backend, device) {
+  if (backend.readPcFiles) return new Map(Object.entries(backend.readPcFiles(device)));
   const byDevice = files.get(backend) || files.set(backend, new Map()).get(backend);
   return byDevice.get(device) || byDevice.set(device, new Map()).get(device);
 }
@@ -528,6 +529,8 @@ export const SHOWS = {
     }
     // lists that choose traffic for something else than a filter
     const node = ctx.backend.spec().nodes.find(n => n.name === ctx.device) || {}, usedBy = {};
+    const accessClass = node.management?.vty?.accessClass;
+    if (accessClass) usedBy[accessClass] = ["VTY sign-in"];
     for (const [name, map] of Object.entries(node.crypto?.maps || {})) for (const [seq, e] of Object.entries(map)) if (e.acl) (usedBy[e.acl] ||= []).push(`crypto map ${name} ${seq}`);
     for (const x of new Set([node.nat?.overload?.acl, ...(node.nat?.dynamic || []).map(d => d.acl)])) if (x) (usedBy[x] ||= []).push("NAT");
     const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
@@ -585,7 +588,18 @@ export const SHOWS = {
   },
   "show.ipv6-route-to": (ctx, [prefix]) => {
     const s = ctx.state(), same = r => { try { const a = addr6.parseCidr6(r.prefix), b = addr6.parseCidr6(prefix); return a.net === b.net && a.prefix === b.prefix; } catch { return r.prefix === prefix; } };
-    const rows = (s.routes6 || []).filter(same);
+    let rows = (s.routes6 || []).filter(same);
+    if (addr6.isIp6(prefix)) {
+      let longest = -1;
+      rows = [];
+      for (const route of s.routes6 || []) {
+        const subnet = addr6.parseCidr6(route.prefix);
+        if (subnet.prefix < longest || !addr6.inSubnet6(prefix, subnet.net, subnet.mask)) continue;
+        if (subnet.prefix > longest) rows = [];
+        longest = subnet.prefix;
+        rows.push(route);
+      }
+    }
     return rows.length ? SHOWS["show.ipv6-route"]({...ctx, state: () => ({...s, routes6: rows})}, []) : {json: [], text: `% No route for ${prefix}`};
   },
   "show.mac-table-address": (ctx, [mac]) => {
@@ -604,7 +618,7 @@ export const SHOWS = {
     const x = live.serial, rate = M.iface(ctx.model, name, false)?.["openpacketrouter:clock-rate"] ?? x.clockRate;
     return {json: x, text: x.dce ? `Interface ${name}\n  DCE end of the cable, clock rate ${rate ?? "not set"}` : `Interface ${name}\n  DTE end of the cable (the other end sets the clock)`};
   },
-  // files a PC made with `> NAME` (kept while the network is open)
+  // files a PC made with `> NAME`
   "show.pc-files": (ctx, [pattern]) => {
     const wild = new RegExp(`^${(pattern || "*").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i");
     const names = [...pcFiles(ctx.backend, ctx.device).keys()].filter(n => wild.test(n));
