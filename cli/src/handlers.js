@@ -349,6 +349,7 @@ export const HANDLERS = {
   "subif.native": (ctx,args) => HANDLERS["subif.dot1q"](ctx,args,true),
   "subif.dot1q": (ctx, [vid], native = false) => {
     const name = curIface(ctx).config.name, m = /^(.+)\.(\d+)$/.exec(name);
+    need(!/^Loopback/.test(name), "A loopback carries no VLAN: encapsulation dot1q belongs on a subinterface of a physical port");
     need(m, `encapsulation dot1q belongs on a subinterface: select one first (interface ${name}.10 makes VLAN 10's subinterface of ${name})`);
     const vlanOf = (p, i) => i["openpacketrouter:vlan"] ?? +p.slice(m[1].length + 1);
     const other = Object.entries(M.interfaces(ctx.model)).find(([p, i]) => p !== name && p.startsWith(m[1] + ".") && /^\d+$/.test(p.slice(m[1].length + 1)) && vlanOf(p, i) === +vid);

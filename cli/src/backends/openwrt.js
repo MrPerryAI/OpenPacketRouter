@@ -52,7 +52,11 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     const byVlan = {};
     for (const p of sw) {
       const c = M.switchedVlan(M.iface(model, p, false), false) ?? {};
-      if (!c["interface-mode"] || c["interface-mode"] === "ACCESS" || c["interface-mode"].startsWith("DYNAMIC")) (byVlan[c["access-vlan"] ?? 1] ||= []).push(`${p}:u*`);   // (no DTP in OpenWrt: a dynamic port is the access port it is when nothing negotiates)
+      if (!c["interface-mode"] || c["interface-mode"] === "ACCESS" || c["interface-mode"].startsWith("DYNAMIC")) {   // (no DTP in OpenWrt: a dynamic port is the access port it is when nothing negotiates)
+        const access = c["access-vlan"] ?? 1, voice = c["openpacketrouter:voice-vlan"];
+        (byVlan[access] ||= []).push(`${p}:u*`);
+        if (voice !== undefined && voice !== access) (byVlan[voice] ||= []).push(`${p}:t`);   // a voice VLAN rides the access port tagged
+      }
       else {
         const allowed = c["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1);   // OpenWrt has no VLAN ranges: one section each
         const native = c["native-vlan"] ?? 1;

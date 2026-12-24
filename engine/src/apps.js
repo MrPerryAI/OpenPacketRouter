@@ -1,6 +1,7 @@
 // Things clients do: ping, traceroute, DNS lookups, a UDP request.
 // Each runs the simulation until an answer arrives or the timeout passes.
 
+import {sourceAddress} from "./management.js";
 import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
 import {intToIp6, ip6ToInt, isIp6} from "./addr6.js";
@@ -245,8 +246,8 @@ export function startNtpClient(node, cfg) {
         finish(true);
       });
       s.polls++; s.lastPoll = net.time;
-      const port = node.management?.ntpSource, src = node.ifaces[port]?.ip;
-      const sent = (!port || src) && node.sendIp({...(port ? {src} : {}), dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: sentAt}}, size: NTP_SIZE}});
+      const src = sourceAddress(node, node.management?.ntpSource);
+      const sent = node.sendIp({...(src ? {src} : {}), dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: sentAt}}, size: NTP_SIZE}});
       if (!sent) { finish(false); continue; }
       net._after(NTP_TIMEOUT, () => finish(false), true);
     }

@@ -245,8 +245,13 @@ export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
   return next;
 }
 
+/** The address of a chosen source interface, or undefined when packets must leave with the outgoing interface's own: no such
+ *  interface, no address on it, or it is down. */
+export const sourceAddress = (stack, port) => { const i = stack.ifaces?.[port]; return i?.ip && stack.linkUp(i) ? i.ip : undefined; };
+
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const word = value => typeof value === "string" && /^[A-Za-z][\w.-]*$/.test(value);
+const portName = value => typeof value === "string" && /^[A-Za-z][\w./ -]*$/.test(value);   // GigabitEthernet0/0.10, lo0, vlan1
 const password = value => typeof value === "string" && /^[!-~]{1,128}$/.test(value);
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const integer = (value, lo, hi) => Number.isInteger(value) && value >= lo && value <= hi;
@@ -263,7 +268,7 @@ export function managementProblems(value, name) {
   const line = {password, login: v => ["local", "password"].includes(v), authList: word, execList: word,
     execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
   const out = objectProblems(value, {
-    ntpSource: word, loggingSource: word, trapSource: word,
+    ntpSource: portName, loggingSource: portName, trapSource: portName,
     domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
     banner: message, loginBanner: message, clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),

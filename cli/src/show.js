@@ -99,8 +99,9 @@ function listUse(l) {
 }
 
 /** A loopback elects nobody: unless it was set to point-to-point, its state and type say what it is. */
-const ospf6Help = ctx => M.services(ctx.model).ospf6?.routerId || ctx.state().interfaces.some(i => i.address && !i.address.includes(":"))
-  ? "Enable OSPFv3 on an interface." : "OSPFv3 needs a router ID. Set router-id under ipv6 router ospf or give an interface an IPv4 address.";
+// A running process without a router ID is waiting for one, whatever addresses shut interfaces hold.
+const ospf6Help = ctx => !ctx.state().ospf6 && (M.services(ctx.model).ospf6?.routerId || (ctx.state().interfaces || []).some(i => i.address && !i.address.includes(":")))
+  ? "Enable OSPFv3 on an interface." : "OSPFv3 needs a router ID. Set router-id under ipv6 router ospf or give an interface that is up an IPv4 address.";
 const asLoopback = i => /^Loopback/.test(i.iface) && i.type !== "point-to-point" ? {...i, state: "Loopback", ...(i.type ? {type: "loopback"} : {}), dr: "-", bdr: "-"} : i;
 
 export const SHOWS = {

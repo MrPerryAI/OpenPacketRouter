@@ -338,10 +338,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (name.startsWith("session.") || name.startsWith("tools.")) return SESSION[name](values, param, m);
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
-    if (m === "config-if" && c.tokens[0]?.word !== "no" && /^(relay\.add|dhcp6\.(server|use|relay|client|router-client)|ipv6\.nd\.(?!remove)[\w.-]+|hsrp\.version|linkdelay\.set|eigrp\.(hello|hold))$/.test(name)
+    if (m === "config-if" && c.tokens[0]?.lit !== "no" && param !== "autonomous/true" && /^(relay\.add|dhcp6\.(server|use|relay|client|router-client)|ipv6\.nd\.(?!remove)[\w.-]+|hsrp\.version|linkdelay\.set|eigrp\.(hello|hold))$/.test(name)
         && [s.iface, ...(s.range || [])].some(x => /^Loopback/.test(x)))
       return {out: "% This setting does not apply to a loopback."};
-    if (m === "config-if" && /^(ipv6|ospf6|acl6|dhcp6)\./.test(name) && c.tokens[0]?.word !== "no" && [s.iface, ...(s.range || [])].some(x => /^Tunnel\d+$/.test(x || "")))
+    if (m === "config-if" && /^(ipv6|ospf6|acl6|dhcp6)\./.test(name) && c.tokens[0]?.lit !== "no" && [s.iface, ...(s.range || [])].some(x => /^Tunnel\d+$/.test(x || "")))
       return {out: "% IPv6 over a tunnel is not modeled yet"};
     const before = backend.getConfig(s.device), model = clone(before);
     const sel = Object.fromEntries(SELECTION.map(key => [key, m === "config" && s.mode !== m ? null : s[key]]));
@@ -657,7 +657,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out: speed.speedText(r, address), changed: "actions", json: r};
     },
     "tools.traceroute": ([ip, iface]) => {
-      const source = iface && backend.state(s.device).interfaces.find(i => i.name === iface)?.address?.split("/")[0];
+      const source = iface && (backend.state(s.device).interfaces || []).find(i => i.name === iface)?.address?.split("/")[0];
       if (iface && !source) return {out: `% ${iface} needs an IPv4 address.`};
       // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
       const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
@@ -897,8 +897,18 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   /** Run one line. After it, anything the backend did on its own (rebuilt the simulated network) is added to the output as a note. */
+  /** After an `interface` line the device refuses, the lines written under it must not reach the interface chosen before (a pasted
+   *  older configuration), so that leaves for global configuration. A mistyped or incomplete line keeps the mode, as usual. */
+  function execHeader(input) {
+    const [word = "", name] = String(input ?? "").trim().toLowerCase().split(/\s+/);
+    const header = CONFIG_MODES.has(s.mode) && !s.auth && !running && name !== undefined && word.length > 1 && "interface".startsWith(word);
+    const result = execLine(input);
+    if (header && /^% (?!Incomplete|Ambiguous)/.test(result.output || "") && CONFIG_MODES.has(s.mode)) { s.mode = "config"; clearSelection(); }
+    return result;
+  }
+
   function exec(input) {
-    const result = execLine(input), notes = backend.notes?.() || [];
+    const result = execHeader(input), notes = backend.notes?.() || [];
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }

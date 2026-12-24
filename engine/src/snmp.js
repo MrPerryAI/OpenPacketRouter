@@ -1,6 +1,7 @@
 // SNMP version 2c (RFC 3416, BER encoding per RFC 1157 / X.690): the agent on a router or switch, the manager behind snmpget and snmpwalk,
 // and the traps. Real datagrams: UDP 161 for requests, UDP 162 for traps. The community name travels as plain text, as it does in version 2c.
 // Object identifiers are the standard ones: SNMPv2-MIB (RFC 3418) and IF-MIB (RFC 2863). Only reading is simulated: there is no set request.
+import {sourceAddress} from "./management.js";
 import {portStats} from "./counters.js";
 import {Acl} from "./acl.js";
 
@@ -223,8 +224,7 @@ export function snmpAction(net, a) {
 /** Send one notification to every trap receiver of `node`. */
 export function sendTrap(node, trap, extra = []) {
   const cfg = node.management?.snmp;
-  const port = node.management?.trapSource, src = node.ifaces[port]?.ip;
-  if (port && !src) return;
+  const src = sourceAddress(node, node.management?.trapSource);
   for (const h of cfg?.hosts || []) {
     const message = {community: h.community, pdu: "trap", requestId: node.snmpRequestId = (node.snmpRequestId ?? 0) + 1, bindings: [
       {oid: `${OID.sysUpTime}.0`, type: "timeticks", value: Math.round((node.net.time - node.bootTime) * 100)},
@@ -232,7 +232,7 @@ export function sendTrap(node, trap, extra = []) {
       {oid: `${OID.sysName}.0`, type: "string", value: node.hostname ?? node.name},
       ...extra]};
     node.log("snmp", `trap ${trap} to ${h.address}`);
-    node.sendIp({...(port ? {src} : {}), dst: h.address, ttl: 64, proto: "udp", udp: datagram(sourcePort(node), TRAP_PORT, message)});
+    node.sendIp({...(src ? {src} : {}), dst: h.address, ttl: 64, proto: "udp", udp: datagram(sourcePort(node), TRAP_PORT, message)});
   }
 }
 export function decodeTrap(message) {

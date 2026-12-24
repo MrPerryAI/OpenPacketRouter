@@ -104,7 +104,8 @@ def check(spec, node, secs):
             trunk, native = c.get("trunk"), c.get("native", 1)
             # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN
             if trunk == "all" or (c.get("mode") == "trunk" and trunk is None): trunk = every
-            elif c.get("access") is not None: want.add((c["access"], p, "u*"))
+            elif c.get("access") is not None or "voice" in c: want.add((c.get("access", 1), p, "u*"))
+            if "voice" in c: want.add((c["voice"], p, "t"))   # a voice VLAN rides the access port tagged
             # the native VLAN (1 unless set) is untagged, and only if it is allowed
             for v in (trunk if isinstance(trunk, list) else []): want.add((v, p, "u*" if v == native else "t"))
         if "vlanDb" in node:
@@ -120,7 +121,10 @@ def check(spec, node, secs):
         if want != have: errs.append(f"bridge-vlan: want {sorted(want)}, have {sorted(have)}")
     pools = [v for v in secs.values() if v.get("_type") == "dhcp"]
     d = (node.get("services") or {}).get("dhcp")
-    if d:
+    if d and (node.get("services") or {}).get("dhcpExcluded"):   # the export leaves every pool out and says so: none may appear
+        served = [v for v in pools if "start" in v or "limit" in v]
+        if served: errs.append(f"dhcp pools with address exclusions are not exported, have {served}")
+    elif d:
         want = [(d["range"][0], d["range"][1], d.get("lease", 3600))] if d.get("range") else []
         want += [(q["range"][0], q["range"][1], d.get("lease", 3600)) for q in d.get("pools", []) if q.get("range")]
         ifaces = [ipaddress.ip_interface(c) for c in (node.get("ifaces") or {}).values() if isinstance(c, str) and c.lower() != "dhcp"]

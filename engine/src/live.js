@@ -588,6 +588,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
+  // OSPFv3 that waits for a router ID takes it as soon as an interface that is up has an IPv4 address, cable or not
+  if (net.started) for (const device of net.nodes.values()) { const ip = device.l3 || device; if (ip.ospf6?.waiting) net._forDevice(device, () => ip.ospf6.start()); }
   // a dialer has no cable: PPPoE hears of its shutdown here
   if (net.started) for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.pppoe) net._forDevice(device, () => device.pppoe.adminSync()); }
   // a subinterface or a loopback has no cable to tell its protocols that it went down or came back
