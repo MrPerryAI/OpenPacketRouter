@@ -21,6 +21,11 @@ for (const [id, kind] of Object.entries({
   }
   const answer = backend.exportSpec(), before = structuredClone(answer);
   const checks = suggestChecks(answer);
+  const peers = checks.filter(c => c.type === "neighbor").map(c => [c.protocol, ...[c.device, c.neighbor].sort()].join(" "));
+  assert.equal(new Set(peers).size, peers.length);
+  assert.equal(new Set(checks.map(c => c.text)).size, checks.length);
+  for (const c of checks) if (c.type === "ping")
+    assert.equal(c.text, c.from + (c.reach === false ? " cannot ping " : " can ping ") + c.to);
   assert.deepEqual(answer, before);
   assert.deepEqual(checks, suggestChecks(answer));
   assert.ok(checks.length <= 50 && checks.some(c => kind === "blocked" ? c.reach === false : c.type === kind), JSON.stringify(checks));
@@ -49,7 +54,17 @@ test("a large network offers at most fifty verified checks", () => {
   const hosts = Array.from({length: 51}, (_, i) => ({kind: "host", name: "PC" + i, ifaces: {eth0: `10.0.0.${i + 1}/24`}}));
   const spec = {nodes: [{kind: "switch", name: "SW"}, ...hosts],
     links: hosts.map((h, i) => [h.name + ":eth0", "SW:p" + (i + 1)])};
+  assert.deepEqual(suggestChecks(spec), []);
+  spec.nodes[0].vlans = Object.fromEntries(hosts.map((_, i) => ["p" + (i + 1), {access:10}]));
   const checks = suggestChecks(spec);
   assert.equal(checks.length, 50);
   assert.ok(runPracticeChecks({...spec, checks}).every(r => r.status === "done"));
+});
+
+test("home router parts stay hidden even on configured VLANs", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../examples/home-wireless-router/spec.json", import.meta.url)));
+  spec.nodes.find(n => n.name === "WRT1-LAN").vlans = {"FastEthernet0/1":{access:10}};
+  const checks = suggestChecks(spec);
+  assert.ok(checks.length);
+  assert.doesNotMatch(JSON.stringify(checks), /WRT1-(LAN|AP)/);
 });

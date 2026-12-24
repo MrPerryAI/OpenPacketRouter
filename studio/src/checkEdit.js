@@ -36,3 +36,11 @@ export function moveCheck(list, i, by) {
 export function errDisabledNow(nodes, stateOf) {
   return nodes.filter(n => n.kind === "switch").flatMap(n => (stateOf(n.name).errdisabled ?? []).map(e => `${n.name} ${e.port}`));
 }
+
+/** cleanCheck writes fields in definition order. Display choices do not change the test. */
+export function checkKey(draft) {
+  const {text, hint, quiet, ...fields} = cleanCheck(draft);
+  if (fields.type === "neighbor" && fields.device > fields.neighbor)
+    [fields.device, fields.neighbor] = [fields.neighbor, fields.device];
+  return JSON.stringify(fields);
+}

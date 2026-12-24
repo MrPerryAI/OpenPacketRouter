@@ -60,3 +60,21 @@ test("the print shop goal leaves the fault locations open", async () => {
   assert.ok(goal?.trim());
   assert.doesNotMatch(goal, /access ports|trunk|name server/i);
 });
+
+test("desktop shows every bundled Studio picture with links disabled", async () => {
+  const {readFileSync} = await import("node:fs");
+  const read = path => readFileSync(new URL("../../" + path, import.meta.url), "utf8");
+  const md = read("docs/studio-guide.md");
+  const main = {};
+  const script = read("desktop/src/ui/guide.js").replace('import {renderGuide} from "/guide-renderer.js";', "");
+  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
+  await new AsyncFunction("renderGuide", "location", "document", "fetch", script)(
+    renderGuide, {search:"?guide=studio-guide"}, {querySelector: () => main}, url => {
+      assert.equal(url, "/markdown/studio-guide.md");
+      return {ok:true, text: () => md};
+    });
+  const pictures = [...md.matchAll(/!\[.*?\]\((.*?)\)/g)].map(m => m[1]);
+  assert.ok(pictures.length >= 8);
+  assert.deepEqual([...main.innerHTML.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), pictures);
+  assert.doesNotMatch(main.innerHTML, /<a /);
+});

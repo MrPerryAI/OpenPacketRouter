@@ -5,14 +5,8 @@ const WAN = "GigabitEthernet0/0", LAN = "GigabitEthernet0/1", SWITCH_UPLINK = "G
 export const LAN_SOCKETS = ["FastEthernet0/1", "FastEthernet0/2", "FastEthernet0/3", "FastEthernet0/4"];
 const clone = x => JSON.parse(JSON.stringify(x));
 
-export const homeRouterParts = name => ({router: name, lan: `${name}-LAN`, ap: `${name}-AP`});
-
-/** True when `name` is the router of a home router: its switch and access point exist beside it. */
-export function isHomeRouter(spec, name) {
-  const p = homeRouterParts(name), find = n => spec.nodes.find(x => x.name === n);
-  const inside = n => String(find(n)?.about ?? "").startsWith("Home router:");   // names alone could be a student's own devices
-  return find(p.router)?.kind === "router" && inside(p.lan) && inside(p.ap);
-}
+import {homeRouterParts, isHomeRouter, homeRouterOfPart} from "../../cli/src/homeRouter.js";
+export {homeRouterParts, isHomeRouter, homeRouterOfPart};
 
 const hostPart = (cidr, n) => { const [ip, len] = cidr.split("/"), o = ip.split("."); o[3] = String(n); return `${o.join(".")}`; };
 const subnetOf = cidr => { const [ip, len] = cidr.split("/"), o = ip.split(".").map(Number), l = +len; const v = ((o[0] << 24 | o[1] << 16 | o[2] << 8 | o[3]) >>> 0) & (l === 0 ? 0 : (0xffffffff << (32 - l)) >>> 0);
@@ -59,13 +53,6 @@ export function applySetup(spec, name, s) {
   return out;
 }
 
-const PART = /^(.+)-(LAN|AP)$/;
-
-/** The router a hidden part (NAME-LAN or NAME-AP) belongs to, or null. */
-export function homeRouterOfPart(spec, name) {
-  const m = PART.exec(name);
-  return m && isHomeRouter(spec, m[1]) ? m[1] : null;
-}
 /** The home router a node is the router or a part of, or null. */
 export const homeGroupOf = (spec, name) => homeRouterOfPart(spec, name) || (spec.nodes.some(n => n.name === name) && isHomeRouter(spec, name) ? name : null);
 /** True for the cables inside a home router: they are not drawn. */

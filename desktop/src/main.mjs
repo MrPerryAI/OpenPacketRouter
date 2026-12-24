@@ -399,7 +399,7 @@ function createStudio() {
   win.webContents.on("will-prevent-unload", event => {
     if (!allowClose && dialog.showMessageBoxSync(win, {
       type: "warning", message: "Discard work that is not saved?",
-      detail: dirty ? "Changes since the last save will be lost." : "Text in the Text Editor of a computer is not saved in a file and will be lost.",
+      detail: dirty ? "Changes since the last save will be lost." : "Unsaved changes in the open editor will be lost.",
       buttons: ["Discard", "Cancel"], defaultId: 1, cancelId: 1, noLink: true,
     }) !== 0) { quitting = false; return; }
     event.preventDefault();   // let the page go

@@ -113,3 +113,12 @@ test("the editor adds \"(optional)\" itself, so a field's name does not", () => 
   for (const [type, kind] of Object.entries(CHECK_KINDS)) for (const f of kind.fields)
     assert.ok(!/optional/i.test(f.label) && /^[A-Z]/.test(f.label), `${type}.${f.key}: ${f.label}`);
 });
+
+test("suggestions compare cleaned fields, ignoring wording and display options", async () => {
+  const {checkKey} = await import("../../studio/src/checkEdit.js");
+  const ping = {type:"ping", from:"PC", to:"R"};
+  assert.equal(checkKey(ping), checkKey({...ping, reach:true, text:"Try", hint:"Hint", quiet:true, id:1}));
+  assert.notEqual(checkKey(ping), checkKey({...ping, reach:false}));
+  const peer = {type:"neighbor", device:"A", neighbor:"B", protocol:"ospf"};
+  assert.equal(checkKey(peer), checkKey({...peer, device:"B", neighbor:"A"}));
+});

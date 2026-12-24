@@ -7,6 +7,7 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
+import {homeRouterOfPart} from "./homeRouter.js";
 import {management as wire, spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things, pdu as pduMod} from "./engine-modules.js";
 import {ipToInt, intToIp, networkOf, maskToPrefix} from "./types.js";
 
@@ -854,9 +855,14 @@ export function suggestChecks(source, options = {}) {
   const run = checks => runPracticeChecks({...source, checks}, options);
   if (pings.length) run(pings).forEach((r, i) => {
     const k = pings[i];
-    if (r.status === "no") Object.assign(k, {reach: false, text: k.from + " cannot reach " + k.to});
+    if (r.status === "no") Object.assign(k, {reach: false, text: k.from + " cannot ping " + k.to});
   });
-  let list = [...pings, ...others].slice(0, MAX_CHECKS);
+  const sentences = new Set();
+  let list = [...pings, ...others].filter(check => {
+    if (sentences.has(check.text)) return false;
+    sentences.add(check.text);
+    return true;
+  }).slice(0, MAX_CHECKS);
   // Removing a probe may remove traffic that helped a later probe succeed.
   while (list.length) {
     const results = run(list);
@@ -868,9 +874,11 @@ export function suggestChecks(source, options = {}) {
 }
 
 function observedChecks(spec, c) {
+  const visible = spec.nodes.filter(n => !homeRouterOfPart(spec, n.name));
+  const pairs = new Set();
   const ends = new Set(), owners = new Map(), subnets = new Map();
   const pings = [], leases = [], services = [], peers = [], roles = [], channels = [], ports = [], routes = [];
-  for (const n of spec.nodes) {
+  for (const n of visible) {
     const device = n.name, s = c.state(device);
     for (const ip of c.addresses(device)) owners.set(ip, device);
     if (["host", "server"].includes(n.kind)) {
@@ -897,13 +905,17 @@ function observedChecks(spec, c) {
   for (let i = 0; i < hosts.length && pings.length < MAX_CHECKS; i++)
     for (let j = i + 1; j < hosts.length && pings.length < MAX_CHECKS; j++) {
       const from = hosts[i], to = hosts[j];
-      pings.push({type: "ping", from, to, text: from + " can reach " + to});
+      pings.push({type: "ping", from, to, text: from + " can ping " + to});
     }
-  for (const n of spec.nodes) {
+  for (const n of visible) {
     const device = n.name, s = c.state(device);
     for (const protocol of ["ospf", "eigrp", "bgp"]) for (const row of s[protocol]?.neighbors || []) {
       const neighbor = owners.get(row.ip ?? row.address);
-      if (neighbor) peers.push({type: "neighbor", device, protocol, neighbor, text: device + " and " + neighbor + " are " + protocolName[protocol] + " neighbors"});
+      if (!neighbor) continue;
+      const pair = JSON.stringify([protocol, ...[device, neighbor].sort()]);
+      if (pairs.has(pair)) continue;
+      pairs.add(pair);
+      peers.push({type: "neighbor", device, protocol, neighbor, text: device + " and " + neighbor + " are " + protocolName[protocol] + " neighbors"});
     }
     if (!n.services) continue;
     const from = [...ends].find(x => x !== device);
@@ -918,13 +930,13 @@ function observedChecks(spec, c) {
   }
   for (const link of spec.links) for (const i of [0, 1]) {
     const [device, port] = link[i].split(":");
-    if (nodeOf(spec, device)?.kind !== "switch") continue;
+    if (nodeOf(spec, device)?.kind !== "switch" || homeRouterOfPart(spec, device)) continue;
     const {sw, name} = sameVlans(c, device, port);
     const other = link[1 - i].split(":")[0];
     if (operating(sw, name) === "trunk")
       ports.push({type: "trunk", device, port, text: device + " " + port + " is a trunk"});
-    else if (ends.has(other))
-      ports.push({type: "access", device, port, vlan: sw.vlans ? sw.vcfg(name).pvid : 1, text: other + " is in the expected VLAN on " + device});
+    else if (ends.has(other) && sw.vlans && sw.vcfg(name).pvid !== 1)
+      ports.push({type: "access", device, port, vlan: sw.vcfg(name).pvid, text: other + " is in the expected VLAN on " + device});
   }
   return {pings, others: [...leases, ...services, ...peers, ...roles, ...channels, ...ports, ...routes]};
 }

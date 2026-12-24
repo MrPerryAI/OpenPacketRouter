@@ -164,7 +164,8 @@ graded or sent anywhere.
 
 Open your finished network and choose **Files → Instructions and checks**. Write the task and
 review the preview. You can use headings, lists, emphasis and backticks. For example,
-“On PC1, try `ping 10.0.2.1`” gives the student a command to run. Links and pictures
+“On PC1, try `ping 10.0.2.1`” gives the student a command to run. Use a separate paragraph for each device.
+Links and pictures
 appear as plain text. A built-in lab keeps its guide until you open the saved project file.
 
 Choose **Suggest checks**. Review the ticks, then choose **Add selected**. With up to 20

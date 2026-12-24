@@ -39,11 +39,11 @@ function studentLines(lines) {
 }
 
 /** Render guide Markdown. `devices`: node names; `fallback`: device used for commands before any device is named. */
-export function renderGuide(md, devices = [], fallback = null, {student = true, headingOffset = 1, links = true} = {}) {
+export function renderGuide(md, devices = [], fallback = null, {student = true, headingOffset = 1, links = true, images = true} = {}) {
   let dev = fallback;
   const nameIn = text => { const m = [...text.matchAll(/\b[Oo]n (?:`)?([\w-]+)/g)].map(x => x[1]).filter(n => devices.includes(n)).pop()
     || [...text.matchAll(/(?:`|\*\*)([\w-]+)(?:`|\*\*)/g)].map(x => x[1]).filter(n => devices.includes(n)).pop(); if (m) dev = m; };
-  const button = cmd => dev ? ` <button type="button" class="run-cmd" data-device="${esc(dev)}" data-cmd="${esc(cmd)}" title="Run on ${esc(dev)}">▶ run on ${esc(dev)}</button>` : "";
+  const button = cmd => dev && !cmd.includes(">") ? ` <button type="button" class="run-cmd" data-device="${esc(dev)}" data-cmd="${esc(cmd)}" title="Run on ${esc(dev)}">▶ run on ${esc(dev)}</button>` : "";
   const inline = text => {
     let out = "", rest = text;
     const re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|(!?)\[([^\]]+)\]\(([^)\s]+)\)/;
@@ -52,13 +52,13 @@ export function renderGuide(md, devices = [], fallback = null, {student = true, 
       if (m[1] !== undefined) out += `<code>${esc(m[1])}</code>${VERBS.test(m[1]) ? button(m[1]) : ""}`;
       else if (m[2] !== undefined) out += `<strong>${esc(m[2])}</strong>`;
       else if (m[3] !== undefined) out += `<em>${esc(m[3])}</em>`;
-      else if (!links || !SAFE_HREF.test(m[6])) out += esc(m[5]);
+      else if (!(m[4] ? images : links) || !SAFE_HREF.test(m[6])) out += esc(m[5]);
       else if (m[4]) out += `<img src="${esc(m[6])}" alt="${esc(m[5])}">`;
       else out += `<a href="${esc(m[6])}" target="_blank" rel="noopener">${esc(m[5])}</a>`;
     }
     return out + esc(rest);
   };
-  const source = String(md).replace(/\r/g, "").split("\n");
+  const source = String(md).replace(/\p{Bidi_Control}/gu, "").replace(/\r/g, "").split("\n");
   const lines = student ? studentLines(source) : source, out = [];
   for (let i = 0; i < lines.length;) {
     const l = lines[i];
@@ -105,5 +105,5 @@ export function renderGuide(md, devices = [], fallback = null, {student = true, 
 
 export function renderInstructions(text, nodes) {
   const first = nodes.find(n => n.kind === "router") ?? nodes.find(n => n.kind !== "switch");
-  return renderGuide(text, nodes.map(n => n.name), first?.name, {student: false, links: false});
+  return renderGuide(text, nodes.map(n => n.name), first?.name, {student: false, links: false, images: false});
 }

@@ -2715,6 +2715,7 @@ try {
   await page.locator("#checkScope").waitFor();
   check(/every device freshly started/.test(await page.locator("#checkScope").innerText()), "the results say what was checked");
   await page.click("#checkEdit");
+  check((await page.locator(".check-editor").innerText()).includes("built-in guide"), "lab editor explains when instructions appear");
   await page.locator(".check-editor summary").first().click();
   await page.locator(".check-editor .check-fields input").first().fill("A changed sentence");
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
@@ -2732,7 +2733,11 @@ try {
   ], links: [["PC1:eth0","R:eth0"],["PC2:eth0","R:eth1"]]}));
   await page.locator(".export-menu summary").press("Enter");
   await page.locator("#editChecks").press("Enter");
+  const pendingActivity = () => page.evaluate(() =>
+    !window.dispatchEvent(new Event("beforeunload", {cancelable:true})));
+  check(!await pendingActivity(), "opening the editor leaves the file clean");
   await page.getByLabel("Instructions", {exact:true}).fill("On PC1 `ping PC2` [read](a.md)");
+  check(await pendingActivity(), "unsaved instructions warn on close");
   await page.keyboard.press("Escape");
   await page.locator("#checkSave").press("Enter");
   check(await page.evaluate(() => window.studio.S.autosaves.some(a => JSON.parse(a.contents).spec.instructions === window.studio.S.spec.instructions)),
@@ -2759,10 +2764,16 @@ try {
     await page.setViewportSize({width, height:768});
     check(await page.locator(".check-editor").evaluate(d => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth), "activity editor fits at " + width);
   }
+  await pingOffer.waitFor();
+  check(await page.locator(".suggestions [role=status]").innerText() === "1 check suggested.", "suggestion count announced");
   await pingOffer.press("Space");
   check(!await pingOffer.isChecked() && !await page.locator("[data-check]").count(), "no drafts added by suggesting");
   await pingOffer.press("Space");
   await page.getByRole("button", {name:"Add selected"}).press("Enter");
+  check(await pendingActivity(), "unsaved drafts warn on close");
+  await page.getByRole("button", {name:"Suggest checks"}).press("Enter");
+  await page.waitForFunction(() => !document.querySelector(".suggestions [role=status]").textContent.startsWith("Trying"));
+  check(await page.locator(".suggestions [role=status]").innerText() === "No new checks found." && !await page.locator(".suggestions input").count(), "added drafts are not offered again");
   await page.locator("#checkSave").press("Enter");
   await page.locator("#checkRun").press("Enter");
   await page.locator("#checkScope").waitFor();
