@@ -41,6 +41,7 @@ export function eigrpMetric(v, k = EIGRP_DEFAULTS.k) {
 }
 /** Default interface bandwidth (kbit/s) and delay (microseconds) as Cisco reports them. */
 export function eigrpInterfaceDefaults(a, link) {
+  if (a.loopback) return {bw: 8000000, delay: 5000};
   if (a.tunnel) return {bw: 100, delay: 50000};
   if (a.serial) return {bw: Math.floor((link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1000), delay: 20000};
   const mbit = a.ethernet?.speed ?? 1000;
@@ -72,7 +73,11 @@ export class Eigrp {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  routerId() { return this.cfg.routerId || this.node.loopbackId() || [...Object.values(this.node.ifaces)].filter(i => i.ip).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0] || "0.0.0.0"; }
+  /** Chosen once, when the process first has an address to choose from, and kept until it restarts. */
+  routerId() {
+    this.rid ??= this.cfg.routerId || this.node.loopbackId() || Object.values(this.node.ifaces).filter(i => i.ip && !i.adminDown).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0];
+    return this.rid ?? "0.0.0.0";
+  }
   _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.ip && this.node.linkUp(i)); }
   enabled(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return false;
@@ -83,7 +88,7 @@ export class Eigrp {
 
   // ----- lifecycle -----
   start() {
-    if (this.started) return; this.started = true;
+    if (this.started) return; this.started = true; this.routerId();
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
     if (this.redist.length) this._scanExternals();
   }

@@ -382,6 +382,7 @@ export function configLines(model, {kind, ports}) {
     if (b.routerId) out.push(` bgp router-id ${b.routerId}`);
     for (const x of b.neighbors) {
       out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
+      if (x.ebgpMultihop) out.push(` neighbor ${x.ip} ebgp-multihop ${x.ebgpMultihop}`);
       if (x.updateSource) out.push(` neighbor ${x.ip} update-source ${x.updateSource}`);
       if (x.nextHopSelf) out.push(` neighbor ${x.ip} next-hop-self`);
       if (x.passive) out.push(` neighbor ${x.ip} passive`);

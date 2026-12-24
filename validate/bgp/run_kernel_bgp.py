@@ -28,7 +28,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref", "bgp-med"]
+SPECS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref", "bgp-med", "bgp-multihop"]
 FRR = "/usr/lib/frr"
 MSG = {1: "open", 2: "update", 3: "notification", 4: "keepalive"}
 ORIGINS = {1: "igp", 2: "egp", 3: "incomplete", 0: "igp"}
@@ -132,6 +132,8 @@ class BgpNet(l3.KernelNet):
             if nt.get("keepalive") or nt.get("hold"):
                 hold = nt.get("hold", 180); conf += [f" neighbor {ip} timers {nt.get('keepalive', hold // 3)} {hold}"]
             conf += [f" neighbor {ip} timers connect {nt.get('connect', 120)}"]
+            if x.get("ebgpMultihop"): conf += [f" neighbor {ip} ebgp-multihop {x['ebgpMultihop']}"]
+            if x.get("updateSource"): conf += [f" neighbor {ip} update-source {x['updateSource']}"]
             if x.get("passive"): conf += [f" neighbor {ip} passive"]
         conf += [" !", " address-family ipv4 unicast"]
         conf += [f"  network {x}" for x in b.get("networks", [])]
@@ -412,7 +414,8 @@ def keepalive_problems(win, side, timers, link_times, allowed=()):
         if skip.get(c): skip[c] -= 1; last[c] = p.get("sent", p["t"]); continue
         if c in last and not any(last[c] < t <= p["t"] for t in link_times(a, b)):
             gap = p.get("sent", p["t"]) - last[c]
-            ks = sorted({k for k, _ in timers[a.split(":")[0]]}); hs = sorted({h for _, h in timers[a.split(":")[0]]})
+            sender = timers.get(a.split(":")[0]) or set().union(*timers.values())   # a router that only forwards a multihop session: any session's timers
+            ks = sorted({k for k, _ in sender}); hs = sorted({h for _, h in sender})
             if side == "engine" and round(gap, 3) not in ks: bad.append(["keepalive gap", c, round(last[c], 3), round(gap, 3), ks])
             if side == "linux" and gap >= min(hs): bad.append(["keepalive gap not below hold", c, round(last[c], 3), round(gap, 3), hs])
         last[c] = p.get("sent", p["t"])

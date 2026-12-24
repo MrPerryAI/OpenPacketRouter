@@ -366,9 +366,13 @@ function checkBgp(n, p, err) {
   b.neighbors.forEach((x, j) => {
     const q = `${p}.bgp.neighbors[${j}]`;
     if (!isObj(x)) return err(q, `node "${n.name}": a neighbor is an object {ip, remoteAs}`);
-    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "med", "nextHopSelf", "updateSource", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, med, nextHopSelf, updateSource, passive, timers)`);
-    if (x.updateSource !== undefined && (typeof x.updateSource !== "string" || !Object.hasOwn(n.ifaces || {}, x.updateSource)))
-      err(`${q}.updateSource`, "Choose an existing IPv4 interface for the BGP source");
+    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "med", "nextHopSelf", "updateSource", "ebgpMultihop", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, med, nextHopSelf, updateSource, ebgpMultihop, passive, timers)`);
+    // the interface may have no address (yet): the session then waits for one
+    const source = x.updateSource;
+    if (source !== undefined && !(typeof source === "string" && (Object.hasOwn(n.ifaces || {}, source) || Object.hasOwn(n.ifaces6 || {}, source) || nodeModelPorts(n).some(m => m.name === source) || /^(?:Loopback|vlan|Tunnel|Dialer)\d+$|^[A-Za-z][\w/-]*\.\d+$/.test(source))))
+      err(`${q}.updateSource`, "Choose an interface of this router for the BGP source");
+    if (x.ebgpMultihop !== undefined && !(Number.isInteger(x.ebgpMultihop) && x.ebgpMultihop >= 1 && x.ebgpMultihop <= 255))
+      err(`${q}.ebgpMultihop`, "Choose a hop limit from 1 to 255");
     if (x.passive !== undefined && typeof x.passive !== "boolean") err(`${q}.passive`, `node "${n.name}": passive is true or false`);
     if (!isIp(x.ip)) err(`${q}.ip`, `node "${n.name}": neighbor ip "${x.ip}" is not like 10.0.0.2`);
     if (!Number.isInteger(x.remoteAs) || x.remoteAs < 1 || x.remoteAs > 65535) err(`${q}.remoteAs`, `node "${n.name}": remoteAs must be a 16-bit AS number`);
@@ -698,7 +702,7 @@ function checkOspf6(n, p, err) {
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
   for (const k of Object.keys(o)) if (!["routerId", "processId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
-  if (!isIp(o.routerId) && !(o.routerId == null && Object.entries(n.ifaces || {}).some(([k,v]) => /^Loopback\d+$/.test(k) && isIp(v?.split?.("/")[0])))) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 needs a routerId like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
+  if (o.routerId != null && !isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 routerId is like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
   if (!isObj(o.interfaces) || !Object.keys(o.interfaces).length) return err(`${p}.ospf6.interfaces`, `node "${n.name}": ospf6.interfaces maps IPv6 interface names to {passive, priority, cost, hello, dead, retransmit}`);
   const KEYS = {passive: v => typeof v === "boolean", priority: v => Number.isInteger(v) && v >= 0 && v <= 255, cost: v => Number.isInteger(v) && v >= 1 && v <= 65535,
     hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};

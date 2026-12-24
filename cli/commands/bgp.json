@@ -2,6 +2,9 @@
  "feature": "bgp",
  "about": "BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS remote-as ASN, network PREFIX and timers bgp. A neighbor in our own AS is an iBGP peer, in another AS an eBGP peer. neighbor ... local-preference is this CLI's short form of an inbound route-map that sets the local preference (the FRR rendering writes the route-map).",
  "commands": [
+  {"modes":["config-bgp"],"kinds":["router"],"syntax":"neighbor ADDRESS ebgp-multihop","args":{"ADDRESS":"ipv4-address"},"handler":"bgp.hops","help":{"neighbor":"Configure a peer","ADDRESS":"Peer address","ebgp-multihop":"Allow an external peer that is not on a connected network"}},
+  {"modes":["config-bgp"],"kinds":["router"],"syntax":"neighbor ADDRESS ebgp-multihop HOPS","args":{"ADDRESS":"ipv4-address","HOPS":"uint:1-255"},"handler":"bgp.hops","help":{"neighbor":"Configure a peer","ADDRESS":"Peer address","ebgp-multihop":"Allow an external peer that is not on a connected network","HOPS":"Hop limit (255 when left out)"}},
+  {"modes":["config-bgp"],"kinds":["router"],"syntax":"no neighbor ADDRESS ebgp-multihop","args":{"ADDRESS":"ipv4-address"},"handler":"bgp.no-hops","help":{"no":"Remove a setting","neighbor":"Configure a peer","ADDRESS":"Peer address","ebgp-multihop":"Require a directly connected peer again"}},
   {"modes":["config-bgp"],"kinds":["router"],"syntax":"neighbor ADDRESS update-source IFNAME","args":{"ADDRESS":"ipv4-address","IFNAME":"ifname"},"handler":"bgp.source","help":{"neighbor":"Configure a peer","ADDRESS":"Peer address","update-source":"Send from this interface","IFNAME":"Local interface"}},
   {"modes":["config-bgp"],"kinds":["router"],"syntax":"no neighbor ADDRESS update-source","args":{"ADDRESS":"ipv4-address"},"handler":"bgp.no-source","help":{"no":"Remove a setting","neighbor":"Configure a peer","ADDRESS":"Peer address","update-source":"Use the outgoing interface"}},
   {

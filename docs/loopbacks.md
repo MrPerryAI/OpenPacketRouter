@@ -16,10 +16,27 @@ end
 show ip interface brief
 ```
 
-A loopback stays up without a cable. Other devices still need a route to it. Configure the loopback before starting routing protocols. An explicit router ID takes priority over the highest active IPv4 loopback address.
+A loopback stays up without a cable. Other devices still need a route to it. You can add, change, shut or remove one while routing protocols run: neighbors stay up and the network is announced or withdrawn.
 
-OSPF normally advertises one address. To advertise its whole IPv4 subnet use `ip ospf network point-to-point` under the loopback. Try the [loopback lab](labs/ensa-17-loopbacks.md).
+A routing process chooses its router ID when it starts (a configured router ID first, then the highest loopback address, then the highest interface address) and keeps it until it is cleared or the device restarts. A project that is closed and opened again starts fresh, so it can choose a different one.
+
+A router refuses an address whose network overlaps one on another of its interfaces.
+
+OSPF shows a loopback as type and state loopback, with a cost of 1, and normally advertises one address. To advertise its whole IPv4 subnet use `ip ospf network point-to-point` under the loopback. Try the [loopback lab](labs/ensa-17-loopbacks.md).
 
 Use `ping 192.0.2.8 source Lo0` to test the return route. A router can use `tunnel source Lo0`, `neighbor 192.0.2.8 update-source Lo0` in BGP, or `ip nat inside source list 1 interface Lo0 overload` with a configured access list and inside and outside ports. For BGP or a tunnel, make sure both endpoints can already reach each other.
+
+An external BGP neighbor has to be on a connected network. To peer between loopbacks in different AS numbers, set both ends:
+
+```
+router bgp 65001
+ neighbor 192.0.2.8 remote-as 65002
+ neighbor 192.0.2.8 update-source Lo0
+ neighbor 192.0.2.8 ebgp-multihop 2
+```
+
+The number is the hop limit (TTL) of the session's packets; 255 when left out.
+
+The OpenWrt export does not carry loopbacks. The Linux and FRRouting exports make them dummy interfaces, for which OSPF announces the whole subnet; use a /32 address to match what you see here.
 
 To remove the address and interface together, enter `no interface loopback 0` in configuration mode.

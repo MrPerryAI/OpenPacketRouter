@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "name": "Advertise a passive loopback over OSPF",
+  "name": "Loopbacks in OSPF, changed while it runs",
   "nodes": [
-    {"name":"R1","kind":"router","ifaces":{"eth0":"10.0.0.1/30","Loopback0":"192.0.2.1/32"},
-     "ospf":{"referenceBandwidth":0,"networks":["eth0","Loopback0"],"passive":["Loopback0"],"interfaces":{"eth0":{"type":"point-to-point"}}}},
+    {"name":"R1","kind":"router","ifaces":{"eth0":"10.0.0.1/30","Loopback0":"192.0.2.1/24","Loopback1":"172.16.1.1/24"},
+     "ospf":{"referenceBandwidth":0,"networks":["eth0","Loopback0","Loopback1"],"passive":["Loopback1","Loopback0"],
+             "interfaces":{"eth0":{"type":"point-to-point"},"Loopback1":{"type":"point-to-point","cost":1}}}},
     {"name":"R2","kind":"router","ifaces":{"eth0":"10.0.0.2/30"},
-     "ospf":{"referenceBandwidth":0,"networks":["eth0"],"interfaces":{"eth0":{"type":"point-to-point"}}}}
+     "ospf":{"referenceBandwidth":0,"networks":["eth0","198.51.100.0/24"],"interfaces":{"eth0":{"type":"point-to-point"}}}}
   ],
   "links":[["R1:eth0","R2:eth0"]]
 }

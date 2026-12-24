@@ -42,6 +42,7 @@ def no_ipv6(ns=None, iface=None):
 
 
 class KernelNet:
+    true_loopback = False   # a subclass that makes Loopback0 from the namespace's lo (validate/ospf)
     def __init__(self, spec):
         self.spec = spec; self.procs = []; self.ifmap = {}
         os.makedirs("/run/netns", exist_ok=True)
@@ -86,6 +87,7 @@ class KernelNet:
             ns = self.ns[n["name"]]
             for ifn in sorted({*(n.get("ifaces") or {}), *(n.get("ifaces6") or {})}):
                 if re.fullmatch(r"Loopback[0-9]+", ifn):
+                    if ifn == "Loopback0" and self.true_loopback: self.rename_lo(n["name"]); continue
                     sh("ip", "-n", ns, "link", "add", ifn, "type", "dummy")
                     no_ipv6(ns, ifn)
                     sh("ip", "-n", ns, "link", "set", ifn, "up")
@@ -112,6 +114,15 @@ class KernelNet:
             if n.get("services", {}).get("dns"):
                 self.procs.append(subprocess.Popen(["ip", "netns", "exec", ns, sys.executable, str(HERE / "dns_server.py"), json.dumps(n["services"]["dns"])]))
         time.sleep(0.5)
+
+    def rename_lo(self, name):
+        """The namespace's own lo as Loopback0: unlike a dummy it has the loopback flag."""
+        ns = self.ns[name]
+        no_ipv6(ns, "lo")
+        sh("ip", "-n", ns, "link", "set", "lo", "down")
+        sh("ip", "-n", ns, "link", "set", "lo", "name", "Loopback0")
+        sh("ip", "-n", ns, "link", "set", "Loopback0", "up")
+        sh("ip", "-n", ns, "addr", "flush", "dev", "Loopback0")   # 127.0.0.1 is no address of the router's
 
     def flush(self):
         for n in self.spec["nodes"]:

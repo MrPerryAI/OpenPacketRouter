@@ -41,8 +41,14 @@ def netfile(name): return HERE / f"{name}.net"      # .net, not .json: see READM
 
 
 class OspfNet(l3.KernelNet):
-    def __init__(self, spec):
+    # ospfd treats a dummy as a LAN port. For Loopback0 the namespace's own lo is renamed instead: it keeps the IFF_LOOPBACK flag,
+    # so ospfd gives it the type and state of a loopback, as a router does.
+    true_loopback = True
+
+    def __init__(self, spec, later=()):
         super().__init__(spec)
+        # `later`: "node:Loopback0" references that a step gives an address while ospfd runs; lo is renamed before ospfd starts
+        for name in sorted({r.split(":")[0] for r in later}): self.rename_lo(name)
         self.tmp = tempfile.mkdtemp(); os.chmod(self.tmp, 0o755); self.caps = []; self.frr = {}
         for (node, ifn), peer in sorted(self.ifmap.items()):
             f = f"{self.tmp}/{node}-{ifn}.pcap"
@@ -111,12 +117,14 @@ class OspfNet(l3.KernelNet):
         o = n["ospf"]; ifc = o.get("interfaces") or {}
         conf = [f"hostname {n['name']}"]; zebra = list(conf)
         for ifn in n["ifaces"]:
-            c = {**DEFAULTS, **ifc.get(ifn, {})}
+            # a loopback keeps what ospfd gives it, unless the spec sets its type
+            if re.fullmatch(r"Loopback[0-9]+", ifn) and ifn not in ifc: continue
+            c = {**DEFAULTS, **({"cost": 1} if re.fullmatch(r"Loopback[0-9]+", ifn) else {}), **ifc.get(ifn, {})}
             hello = c["hello"]; dead = c.get("dead", hello * 4)
             conf += [f"interface {ifn}", f" ip ospf network {'point-to-point' if c['type'] == 'point-to-point' else 'broadcast'}",
                      f" ip ospf hello-interval {hello}", f" ip ospf dead-interval {dead}",
                      f" ip ospf priority {c['priority']}", f" ip ospf retransmit-interval {c['retransmit']}"]
-            if not o.get("referenceBandwidth", 100) or "cost" in ifc.get(ifn, {}):   # absent: the 100 Mb/s default; 0: a fixed cost
+            if not o.get("referenceBandwidth", 100) or "cost" in ifc.get(ifn, {}) or re.fullmatch(r"Loopback[0-9]+", ifn):   # absent: the 100 Mb/s default; 0: a fixed cost
                 conf.append(f" ip ospf cost {c['cost']}")
             else:
                 bandwidth = n.get("ethernet", {}).get(ifn, {}).get("speed", 1000)
@@ -143,6 +151,7 @@ class OspfNet(l3.KernelNet):
         for x in o["networks"]:
             area = "0.0.0.0"
             if isinstance(x, dict): area = area_id(x.get("area", 0)); x = x["network"]
+            if "/" not in x and not n["ifaces"].get(x): continue   # named before it has an address
             if "/" not in x: x = str(__import__("ipaddress").ip_interface(n["ifaces"][x]).network)
             conf += [f" network {x} area {area}"]
         for x in o.get("ranges", []):
@@ -205,7 +214,8 @@ class OspfNet(l3.KernelNet):
         for r in json.loads(l3.nsx(self.ns[name], "ip", "-j", "route", "show")):
             if r.get("protocol") not in ("ospf", "188"): continue
             via = r.get("nexthops") or [r]
-            prefix = "0.0.0.0/0" if r["dst"] == "default" else r["dst"]
+            prefix = "0.0.0.0/0" if r["dst"] == "default" else r["dst"] if "/" in r["dst"] else r["dst"] + "/32"   # `ip route` leaves /32 out
+            if cost.get(prefix) is None: raise RuntimeError(f"{name}: no OSPF cost in zebra's table for the kernel route {prefix}")
             out.append({"network": prefix, "cost": cost.get(prefix), "via": sorted([{"gw": v.get("gateway"), "iface": v.get("dev")} for v in via], key=lambda v: (v["gw"] or "", v["iface"]))})
         return sorted(out, key=lambda r: (ip2int(r["network"].split("/")[0]), r["network"]))
 
@@ -252,7 +262,7 @@ def parse_interfaces(js):
     out = []
     for name, i in js.get("interfaces", js).items():
         if not i.get("ospfEnabled") or not i.get("ifUp"): continue
-        out.append({"iface": name, "state": i["state"], "type": "point-to-point" if i["networkType"] == "POINTOPOINT" else "broadcast",
+        out.append({"iface": name, "state": i["state"], "type": {"POINTOPOINT": "point-to-point", "LOOPBACK": "loopback"}.get(i["networkType"], "broadcast"),
                     "cost": i["cost"], "priority": i["priority"], "dr": i.get("drAddress", "0.0.0.0"), "bdr": i.get("bdrAddress", "0.0.0.0"), "passive": bool(i.get("timerPassiveIface"))})
     return sorted(out, key=lambda i: i["iface"])
 
@@ -312,7 +322,7 @@ def canon_router(r, kernel):
     db = r["database"] if kernel else engine_database(r["database"])
     for l in db:
         if "links" in l: l["links"] = sorted(l["links"], key=lambda x: (x["type"], ip2int(x["id"]), x["data"], x["metric"]))
-    return {"neighbors": r["neighbors"], "interfaces": [{k: i[k] for k in ("iface", "state", "type", "cost", "priority", "dr", "bdr", "passive")} for i in r["interfaces"]],
+    return {"neighbors": r["neighbors"], "interfaces": [{k: i[k] for k in ("iface", "state", "type", "cost", "priority", "dr", "bdr", "passive")} for i in sorted(r["interfaces"], key=lambda i: i["iface"])],   # the two sides sort names differently
             "routes": [{"network": x["network"], "cost": x["cost"], "via": x["via"]} for x in r["routes"]], "database": db}
 
 
@@ -419,13 +429,18 @@ def remover_check(eng, kr):
 
 def kernel_run(name):
     spec = json.loads(netfile(name).read_text()); steps = json.loads((HERE / f"{name}.steps.json").read_text())
-    k = OspfNet(spec); out = []; clock = 0.0; links = []
+    k = OspfNet(spec, [s["addLoopback"] for s in steps if "addLoopback" in s]); out = []; clock = 0.0; links = []
     try:
         for s in steps:
             if "wait" in s:
                 clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
             elif "linkDown" in s: k.link(s["linkDown"], False); links.append(time.time() - k.t0)
             elif "linkUp" in s: k.link(s["linkUp"], True); links.append(time.time() - k.t0)
+            elif "shutdown" in s: k.link(s["shutdown"], False)
+            elif "noShutdown" in s: k.link(s["noShutdown"], True)
+            elif "addLoopback" in s:
+                node, ifn = s["addLoopback"].split(":")
+                l3.sh("ip", "-n", k.ns[node], "addr", "add", s["address"], "dev", ifn)
             elif "ping" in s:
                 k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
@@ -571,7 +586,7 @@ def compare(name, eng, kr):
                 d["all cables (non-Hello, both sides)"] = {c: {"engine": trace(ewin, c), "linux": trace(kwin, c)} for c in sorted({p["cable"] for p in ewin + kwin}) if trace(ewin, c) or trace(kwin, c)}
             if not (checks["routes"] and checks["database"]):   # only the routers and prefixes that differ (the annotation GitHub keeps is short)
                 pf = lambda r: {x["network"] for x in ec[r]["routes"] + kc[r]["routes"]} | {f'{x["id"]}/{x["maskLen"]}' for x in ec[r]["database"] + kc[r]["database"] if "maskLen" in x}
-                d["linux debug (zebra RIB and kernel routes)"] = dict(sorted({r: {"zebra": {k: z for k, z in v["debug"]["zebra"].items() if k in pf(r)}, "kernel": [x for x in v["debug"]["kernel"] if x.split(" ")[0] in pf(r)], "external LSAs": [x for x in v["debug"].get("external", []) if x[0] + "/24" in pf(r)]}
+                d["linux debug (zebra RIB and kernel routes)"] = dict(sorted({r: {"zebra": {k: z for k, z in v["debug"]["zebra"].items() if k in pf(r)}, "kernel": [x for x in v["debug"]["kernel"] if x.split(" ")[0] in pf(r) or x.split(" ")[0] + "/32" in pf(r)], "external LSAs": [x for x in v["debug"].get("external", []) if x[0] + "/24" in pf(r)]}
                                                                    for r, v in ks["routers"].items() if ec[r]["routes"] != kc[r]["routes"] or ec[r]["database"] != kc[r]["database"]}.items(), key=lambda kv: ec[kv[0]]["routes"] == kc[kv[0]]["routes"])[:2])   # the routers whose routes differ first
             detail[f'{name}: {es["snapshot"]}'] = d
         prev_ks = ks

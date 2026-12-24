@@ -380,7 +380,7 @@ function saveServices(m, n, ifs) {
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
-    if (s.ospf6 && (s.ospf6.routerId || Object.entries(ifs).some(([p,i]) => /^Loopback\d+$/.test(p) && M.addressesOf(i).length)) && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
+    if (s.ospf6 && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
     if (s.eigrp && s.eigrp.asn !== undefined && s.eigrp.networks.length) {

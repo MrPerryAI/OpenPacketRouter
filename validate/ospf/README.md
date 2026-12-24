@@ -81,3 +81,23 @@ bandwidth in zebra so ospfd derives the cost from the same rate the engine uses.
 
 The last Hello comparison includes authentication type and MD5 key ID.
 The parser checks the MD5 trailer length separately from the OSPF body.
+
+## Loopbacks
+
+`ospf-loopback` advertises a /24 loopback (a host route), a second loopback set to point-to-point (its whole subnet), shuts the first one and
+brings it back, and gives the other router a loopback while OSPF runs.
+
+ospfd treats a Linux dummy as a LAN port, so `Loopback0` is the namespace's own `lo`, renamed: it keeps the loopback flag. A second loopback
+can only be a dummy, which is why the scenario sets it to point-to-point and gives it the lower address (ospfd takes the router ID from a
+real loopback first; a router takes the highest loopback address). The FRRouting rendering of a device CLI configuration uses a dummy too and
+says so when that changes what is announced.
+
+Where ospfd differs from a router, and where `tools/run_ospf.mjs` sets `net.frrLoopback` so that the engine does as ospfd does:
+
+- ospfd advertises a loopback's host route with metric 0; the engine (as IOS) uses cost 1.
+- With a subnet wider than /32 on the loopback, ospfd also installs that host route on the router itself; the engine does not.
+- ospfd reports a loopback as passive only when `passive-interface` names it; the engine always does.
+
+`engine/test/loopback.test.js` asserts the router behaviour.
+
+`ip route` writes a /32 route without its length; the validator adds it, and fails when zebra has no OSPF cost for a kernel route.

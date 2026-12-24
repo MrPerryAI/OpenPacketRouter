@@ -955,11 +955,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const all = body.trim() ? body.trim().split(/\s+/) : [];
     const sp = split(all), mode = sp.mode, words = joinName(joinRange(sp.words));
     const cmds = cmdsFor(mode);
+    if (trailing && loopbackWord(words.slice(0, -1), words.at(-1))) return "  <0-2147483647>  Loopback number";
     if (trailing) {
       let r = nextChoices(table, mode, cmds, words, ctx());
       if (r.error === "unknown" && canFallback(mode)) r = nextChoices(table, "config", cmdsFor("config"), words, ctx());
       if (r.error) return r.error === "ambiguous" ? ambiguous(r, words) : "% Nothing matches that";
       if (!r.choices.length) return "% Nothing matches that";
+      if (loopbackWord(words, "loopback")) r.choices.unshift({word: "loopback", help: "A virtual interface that is always up"});
       const w = Math.max(...r.choices.map(x => x.word.length)) + 2;
       return r.choices.map(x => `  ${x.word.padEnd(w)}${x.help}`.trimEnd()).join("\n");
     }
@@ -968,9 +970,18 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   const canFallback = mode => mode !== "config" && CONFIG_MODES.has(mode);
+  /** "interface loopback N" is one interface name typed as two words, so `?` and Tab have to be told about the first. */
+  function loopbackWord(words, partial) {
+    const at = words[0] === "no" ? 1 : 0;
+    if (words.length !== at + 1 || !abbrOf(words[at], "interface", 3) || !partial || !"loopback".startsWith(partial.toLowerCase())) return false;
+    if (!CONFIG_MODES.has(s.mode)) return false;
+    const device = kind();
+    return device === "router" || device === "switch" && !models.isLayer2({kind: device, model: services(backend.getConfig(s.device)).hardware?.model});
+  }
   function completeWord(mode, words, partial) {
-    const opts = completions(cmdsFor(mode), words, partial, ctx());
-    return opts.length || !canFallback(mode) ? opts : completions(cmdsFor("config"), words, partial, ctx());
+    let opts = completions(cmdsFor(mode), words, partial, ctx());
+    if (!opts.length && canFallback(mode)) opts = completions(cmdsFor("config"), words, partial, ctx());
+    return loopbackWord(words, partial) ? [...opts, "loopback"].sort() : opts;
   }
 
   function complete(line) {

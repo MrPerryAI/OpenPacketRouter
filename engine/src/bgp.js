@@ -3,8 +3,9 @@
 // copied from any implementation.
 //
 //   - cfg: {asn, routerId?, networks: ["10.1.0.0/24"], timers?: {keepalive, hold, connect},
-//           neighbors: [{ip, remoteAs, localPref?, med?, nextHopSelf?, passive?, timers?}]}. A passive neighbor never dials, it only accepts. The router ID is `routerId`, or the
-//           highest interface address. A neighbor in another AS is an eBGP peer, in our AS an iBGP peer.
+//           neighbors: [{ip, remoteAs, localPref?, med?, nextHopSelf?, updateSource?, ebgpMultihop?, passive?, timers?}]}. A passive neighbor never dials, it only accepts.
+//           The router ID is `routerId`, else the highest loopback address, else the highest interface address. An eBGP neighbor's address has to be on a
+//           connected network unless it has `ebgpMultihop` (the TTL of the session's packets). A neighbor in another AS is an eBGP peer, in our AS an iBGP peer.
 //   - Messages (OPEN, KEEPALIVE, UPDATE, NOTIFICATION) ride the engine's TCP (tcp.js) as `tcp.data = {bgp: {...}}`.
 //     Active peers start after one second. On a simultaneous boot routers stagger their first attempt by 0.1 s.
 //     A failed connection is retried after `connect` seconds, or when an unreachable peer becomes reachable.
@@ -40,7 +41,7 @@ export class Bgp {
     this.peers = new Map();
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
-      this.peers.set(n.ip, {ip: n.ip, updateSource: n.updateSource, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
+      this.peers.set(n.ip, {ip: n.ip, ebgpMultihop: n.ebgpMultihop, updateSource: n.updateSource, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
         state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), adjOutFrom: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
@@ -56,7 +57,7 @@ export class Bgp {
     const preferred = this.cfgRouterId || this.node.loopbackId();
     if (preferred) return (this.rid = preferred);
     const ips = Object.values(this.node.ifaces).filter(i => i.ip).map(i => i.ip).sort(cmpIp);
-    return (this.rid = ips[ips.length - 1] || "0.0.0.0");
+    return ips.length ? (this.rid = ips[ips.length - 1]) : "0.0.0.0";   // no address yet: chosen when there is one
   }
 
   // ----- lifecycle -----
@@ -83,7 +84,7 @@ export class Bgp {
     this.timers = next.timers;
     for (const n of this.networks) if (!next.networks.some(x => x.cidr === n.cidr)) this._removePath(n.cidr, null);
     this.networks = next.networks;
-    for (const p of [...this.peers.values()]) if (next.peers.get(p.ip)?.remoteAs !== p.remoteAs || next.peers.get(p.ip)?.updateSource !== p.updateSource) this._forget(p);
+    for (const p of [...this.peers.values()]) if (next.peers.get(p.ip)?.remoteAs !== p.remoteAs || next.peers.get(p.ip)?.updateSource !== p.updateSource || next.peers.get(p.ip)?.ebgpMultihop !== p.ebgpMultihop) this._forget(p);
     for (const q of next.peers.values()) {
       const p = this.peers.get(q.ip);
       if (!p) { this.peers.set(q.ip, q); if (this.started) this._enable(q, 0); continue; }
@@ -124,6 +125,17 @@ export class Bgp {
     this._originate();
   }
 
+  /** Interfaces changed by configuration: a session whose update-source address is gone ends, and a neighbor that waited for
+   *  its source or for a route is dialed at once. */
+  interfacesChanged() {
+    if (!this.started) return;
+    for (const p of this.peers.values()) {
+      if (p.updateSource && p.cur && this.node.ifaces[p.updateSource]?.ip !== p.cur.conn.laddr) this._down(p, false);
+      else if (p.waitingForRoute && !p.cur) this._retry(p, 0);
+    }
+    this._originate();
+  }
+
   // ----- sessions -----
   // If both ends dial around the same instant, a
   // pair usually opens two TCP connections: a connection collision (RFC 4271 6.8). Until an OPEN picks the survivor, a peer holds up to two
@@ -137,17 +149,22 @@ export class Bgp {
     if (c.conn) { if (orderly && this._cableUp(p)) tcpClose(c.conn); else tcpAbort(c.conn); }
   }
   _retry(p, dt) { if (p.passive) return; this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
+  /** An eBGP neighbor without ebgp-multihop has to be on a connected network (a loopback's own network is not one). */
+  _allowed(p) {
+    return !p.ebgp || !!p.ebgpMultihop || Object.values(this.node.ifaces).some(i =>
+      !i.loopback && i.ip && this.node.linkUp(i) && (inSubnet(p.ip, i.net, i.mask) || i.ppp?.peer === p.ip));
+  }
   _connect(p) {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
     const source = this.node.ifaces[p.updateSource];
-    p.waitingForRoute = !this.node.route(p.ip, true) || !!p.updateSource && (!source?.ip || !this.node.linkUp(source));
+    p.waitingForRoute = !this._allowed(p) || !this.node.route(p.ip, true) || !!p.updateSource && (!source?.ip || !this.node.linkUp(source));
     if (p.waitingForRoute) {
       if (!p.cands.length) this._setState(p, "Active");
       this._retry(p, p.t.connect);
       return;
     }
     const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
-    c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data), {address: source?.ip});
+    c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data), {address: source?.ip, ttl: p.ebgp ? p.ebgpMultihop : undefined});
     if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect); return; }
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
     this._retry(p, p.t.connect);
@@ -158,7 +175,8 @@ export class Bgp {
     const p = this.peers.get(conn.raddr);
     // bgpd's socket accepts every connection: while the neighbor is still shut down (not yet enabled), it closes the connection at once, after the dialer's OPEN is already on its way
     if (!p || p.enabledAt > this.net.time) { conn.onEvent = ev => { if (ev === "connected") tcpClose(conn); }; return true; }
-    if (p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
+    if (!this._allowed(p) || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
+    if (p.ebgp) conn.ttl = p.ebgpMultihop;
     const c = {role: "in", conn, sent: false, parked: !p.passive && !p.cands.some(x => x.role === "out") && (p.state === "Idle") && p.connectAt - this.net.time <= 2, queue: [], dead: false};
     conn.onEvent = (ev, n, data) => this._cevent(p, c, ev, data);
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
