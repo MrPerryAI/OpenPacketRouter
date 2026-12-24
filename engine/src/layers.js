@@ -13,6 +13,7 @@ const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
 import {spiText, ikeName, onWire} from "./ipsec.js";
 import {describeTftp} from "./tftp.js";
+import {isTls, tlsSummary} from "./tls.js";
 import {describeMqtt, MQTT_PORT} from "./mqtt.js";
 import {describeModbus, MODBUS_PORT} from "./modbus.js";
 const PASSES = {modem: "A modem passes the frame between its Ethernet port and the provider's line. It reads no addresses.",
@@ -61,6 +62,7 @@ function appLines(i, side) {
     if (p.tcp.sport === MODBUS_PORT || p.tcp.dport === MODBUS_PORT) return [describeModbus(p.tcp.data, p.tcp.dport === MODBUS_PORT)].filter(Boolean);
   }
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
+  if (i.l4 === "tcp" && isTls(p.tcp.data)) return [`TLS: ${tlsSummary(p.tcp.data)}.`];
   return [];
 }
 

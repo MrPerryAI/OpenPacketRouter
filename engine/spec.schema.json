@@ -109,12 +109,14 @@
             "webProxy": {"$ref": "#/$defs/ipv4", "description": "web proxy a PC or server sends its page requests to"},
             "dns": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ipv4"}},
             "dnsRecords": {"type": "array", "description": "Records the DNS server answers beside the name-to-address map in dns (which must be there too). engine/src/dnsrecords.js", "items": {"type": "object", "required": ["name", "type", "value"], "additionalProperties": false, "properties": {"name": {"type": "string", "description": "A host name; for PTR, the address"}, "type": {"enum": ["AAAA", "CNAME", "MX", "NS", "PTR", "TXT"]}, "value": {"type": "string", "minLength": 1}, "priority": {"type": "integer", "minimum": 0, "maximum": 65535, "description": "MX only: the preference, lowest first"}}}},
-            "tcp": {"type": "object", "propertyNames": {"pattern": "^[0-9]{1,5}$"}, "additionalProperties": {"enum": ["echo", "discard", "slow", "http", "dialog"]}, "description": "port → server kind; \"http\" answers GET from services.http"},
+            "tcp": {"type": "object", "propertyNames": {"pattern": "^[0-9]{1,5}$"}, "additionalProperties": {"enum": ["echo", "discard", "slow", "http", "https", "dialog"]}, "description": "port → server kind; \"http\" answers GET from services.http, \"https\" the same pages over TLS"},
+            "certificate": {"type": "string", "description": "the name on the server's certificate (the device's name when absent)"},
             "http": {"type": "object", "propertyNames": {"pattern": "^/"}, "additionalProperties": {"type": "string"}, "description": "path → page text, served by an \"http\" tcp listener (HTTP/1.0, closes after the response)"},
             "ntp": {"type": "integer", "minimum": 1, "maximum": 15, "description": "an NTP server on UDP 123 that answers client queries at this stratum"},
             "ftp": {"type": "object", "required": ["users"], "additionalProperties": false, "properties": {
               "users": {"type": "object", "propertyNames": {"pattern": "^[a-zA-Z0-9._-]{1,64}$"}, "additionalProperties": {"$ref": "#/$defs/servicePassword"}},
-              "files": {"$ref": "#/$defs/files"}
+              "files": {"$ref": "#/$defs/files"},
+              "rights": {"type": "object", "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"enum": ["read", "write", "delete", "rename", "list"]}}, "description": "account → what it may do; an account not listed may do everything"}
             }},
             "mail": {"type": "object", "required": ["users"], "additionalProperties": false, "properties": {
               "users": {"type": "object", "propertyNames": {"pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*$"}, "additionalProperties": {"$ref": "#/$defs/servicePassword"}}

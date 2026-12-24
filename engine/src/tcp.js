@@ -30,6 +30,7 @@ import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCr
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
+import {tlsClient, tlsServer} from "./tls.js";
 
 const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
@@ -245,6 +246,7 @@ function deliver(conn, t) {
   if (conn.server === "echo") { conn.node.log("tcp", `echo ${t.len} bytes`); sendData(conn, t.len); }
   else if (conn.server === "discard" || conn.server === "slow") conn.node.log("tcp", `discard ${t.len} bytes`);
   else if (conn.server === "http") httpServe(conn, t);
+  else if (conn.server === "https") httpsServe(conn, t);
   else if (conn.onEvent) conn.onEvent("data", t.len, t.data);
 }
 /** The peer's FIN was accepted in order (rcv already counts it). */
@@ -340,7 +342,9 @@ export const httpRequest = (path, host, via) => `GET ${path} HTTP/1.0\r\nHost: $
 export const PROXY_PORT = 8080;
 function httpServe(conn, t) {
   conn.rx = (conn.rx || "") + (t.data || "");
-  if (conn.answered || !conn.rx.includes("\r\n\r\n")) return;
+  if (conn.answered) return;
+  if (conn.rx.startsWith("\x16\x03")) return badRequest(conn, "This port speaks plain HTTP. Use an http:// address.\n");   // a TLS hello
+  if (!conn.rx.includes("\r\n\r\n")) return;
   conn.answered = true;
   if (serveWeb(conn, conn.rx)) return;
   const path = (conn.rx.split(" ")[1] || "/"), resp = httpResponse(conn.node.services.http, path);
@@ -349,17 +353,42 @@ function httpServe(conn, t) {
   closeConn(conn);
 }
 
+function badRequest(conn, text) {
+  conn.answered = true;
+  const resp = `HTTP/1.0 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: ${text.length}\r\n\r\n${text}`;
+  sendData(conn, resp.length, resp);
+  closeConn(conn);
+}
+/** The "https" server: the same pages as the "http" server, inside the TLS exchange of tls.js. */
+function httpsServe(conn, t) {
+  if (conn.answered) return;
+  const data = t.data || "";
+  if (!conn.tls) {
+    if (/^(GET|HEAD|POST) /.test(data)) return badRequest(conn, "A plain HTTP request was sent to the HTTPS port. Use an https:// address.\n");
+    conn.tls = tlsServer({name: conn.node.services.certificate ?? conn.node.hostname ?? conn.node.name, seed: `${conn.laddr} ${conn.raddr}:${conn.rport}`,
+      send(bytes, last) { sendData(conn, bytes.length, bytes); if (last) { conn.answered = true; closeConn(conn); } },
+      request(asked) {
+        const path = asked.split(" ")[1] || "/";
+        conn.node.log("tcp", `HTTPS GET ${path}: answering, then closing`);
+        return httpResponse(conn.node.services.http, path);
+      }});
+  }
+  if (!conn.tls(data)) { conn.node.log("tcp", "not a TLS message: closing"); conn.answered = true; closeConn(conn); }
+}
+
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, via = null, direct = false, exchange = null, host = null, body = false, later = null} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, via = null, direct = false, exchange = null, host = null, body = false, tls = false, later = null} = {}) {
   const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
   if (!node) return {ok: false, error: "no IP interface"};
+  if (tls && node.services.webProxy) return {ok: false, error: "HTTPS through a web proxy is not simulated: remove the web proxy setting to open https:// pages"};
   if (http !== null && !direct && node.services.webProxy) {   // the web proxy setting: ask the proxy for the whole address
     host ??= dst;
     if (port !== 80) host += `:${port}`;
     http = `http://${host}${http}`;
     dst = node.services.webProxy; port = PROXY_PORT;
   }
-  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst, via)); if (req) size = req.length;
+  const plain = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst, via));
+  const req = tls ? null : plain; if (req) size = req.length;
   if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
@@ -369,8 +398,22 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   let received = 0;
   let res = null; const t0 = net.time;
   const done = r => { if (!res) { res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; if (later) later(res); } };
+  const name = host?.replace(/:\d+$/, "");
+  const secure = tls && tlsClient({serverName: name && !/^[\d.]+$/.test(name) ? name : null, seed: `${laddr}:${lport} ${dst}:${port}`,
+    send: bytes => sendData(conn, bytes.length, bytes)});
+  const notTls = () => { done({ok: false, error: `${dst} does not speak TLS on port ${port}: it is not an HTTPS server`, from: dst}); closeConn(conn); };
+  const page = (text, extra = {}) => {
+    const i = text.indexOf("\r\n\r\n"), content = i < 0 ? "" : text.slice(i + 4);
+    return {ok: true, from: dst, status: +(text.split(" ")[1]), bytes: content.length, ...(body ? {body: content} : {}), ...extra};
+  };
   conn.onEvent = (ev, n, d) => {
-    if (ev === "connected") {
+    if (secure && ev === "connected") secure.start();
+    else if (secure && ev === "data") { if (!res && (typeof d !== "string" || secure.receive(d, plain ?? httpRequest("/", host ?? dst)).error)) notTls(); }
+    else if (secure && ev === "eof") {
+      if (secure.reply.startsWith("HTTP/")) done(page(secure.reply, {certificate: secure.certificate}));
+      else done({ok: false, error: `${dst} closed the connection before it sent a page`, from: dst});
+    }
+    else if (ev === "connected") {
       sendData(conn, size, req === null ? undefined : req);
       if (discard) net._after(pause, () => {         // nothing comes back: write, wait `pause` seconds, close
         if (conn.dead || res) return;
@@ -381,7 +424,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
       if (received >= exchange.responseLength) { done(exchange.result); closeConn(conn); }
     }
     else if (!exchange && req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
-    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +((conn.rx || "").split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4, ...(body ? {body: i < 0 ? "" : conn.rx.slice(i + 4)} : {})}); }
+    else if (!exchange && req !== null && ev === "eof") done(page(conn.rx || ""));
     else if (ev === "data") { done({ok: true, from: dst, bytes: n}); closeConn(conn); }
     else if (ev === "refused") done({ok: false, error: "refused", from: dst});
     else if (ev === "reset") done({ok: false, error: "reset", from: dst});
@@ -425,7 +468,7 @@ export function tcpAction(net, a) {
     if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
   };
   (net.taps ||= new Set()).add(tap);
-  const r = tcpRequest(net, a.src, dst, a.port, {host: a.host ?? named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true});
+  const r = tcpRequest(net, a.src, dst, a.port, {host: a.host ?? named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true, tls: a.tls === true});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
   return {...r, ...named, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
 }

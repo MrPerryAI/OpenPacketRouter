@@ -339,6 +339,10 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service tcp-discard PORT` | config | routers, hosts, servers | Stop a program. With `tcp-discard`: Stop the TCP discard service on a port. |
 | `service tcp-http PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-http`: Answer web page requests (GET) on a TCP port, from the pages set with http page. |
 | `no service tcp-http PORT` | config | routers, hosts, servers | Stop a program. With `tcp-http`: Stop the web service on a port. |
+| `service tcp-https PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-https`: Answer web page requests over TLS, usually on port 443, with the pages set with http page. |
+| `no service tcp-https PORT` | config | routers, hosts, servers | Stop a program. With `tcp-https`: Stop the HTTPS service on a port. |
+| `https certificate NAME` | config | routers, hosts, servers | HTTPS settings. With `certificate`: The name on this server's certificate. |
+| `no https certificate` | config | routers, hosts, servers | HTTPS settings. With `certificate`: Use the device's own name on the certificate. |
 | `http page PATH TEXT` | config | routers, hosts, servers | Web service pages. With `page`: Set the text served for a URL path. |
 | `no http page PATH` | config | routers, hosts, servers | Undo a setting. With `http`: Web service pages; `page`: Remove a page. |
 | `service ntp STRATUM` | config | routers, hosts, servers | Programs this device runs. With `ntp`: Answer NTP time queries on UDP port 123 at this stratum. |

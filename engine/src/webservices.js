@@ -5,7 +5,7 @@
 //     again. Any answer counts, an error page too.
 //   - a web filter (services.filter: {sites, categories, blocked, start, end}), a web proxy on TCP 8080 that refuses listed sites.
 // It is a service of a server, not a device of its own, because it needs only what a server already has: an address, a TCP stack
-// and the Services tab. Plain HTTP only (HTTPS is not simulated). A teaching model, not compared with a real product.
+// and the Services tab. The balancer and the filter carry plain HTTP only, not HTTPS. A teaching model, not compared with a real product.
 
 import {tcpRequest, sendData, closeConn, PROXY_PORT} from "./tcp.js";
 import {udpRequest} from "./apps.js";

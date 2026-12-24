@@ -1412,11 +1412,13 @@ export function validateSpec(spec) {
       }
       if (isObj(n.services) && n.services.tcp !== undefined) {
         const t = n.services.tcp;
-        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "slow", "dialog"].includes(kind)))
-          err(`${p}.services.tcp`, `node "${n.name}": tcp maps a port to "echo", "discard", "slow", "dialog" or "http" (like {"80": "http"})`);
+        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "https", "slow", "dialog"].includes(kind)))
+          err(`${p}.services.tcp`, `node "${n.name}": tcp maps a port to "echo", "discard", "slow", "dialog", "http" or "https" (like {"80": "http"})`);
       }
       if (isObj(n.services) && n.services.http !== undefined && !(isObj(n.services.http) && Object.entries(n.services.http).every(([path, body]) => path.startsWith("/") && typeof body === "string")))
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);
+      if (isObj(n.services) && n.services.certificate !== undefined && !(typeof n.services.certificate === "string" && /^[A-Za-z0-9*._-]{1,64}$/.test(n.services.certificate)))
+        err(`${p}.services.certificate`, `node "${n.name}": certificate is the name on the server's certificate, like www.school.lan`);
       if (isObj(n.services) && n.services.ntp !== undefined && !(Number.isInteger(n.services.ntp) && n.services.ntp >= 1 && n.services.ntp <= 15)) err(`${p}.services.ntp`, `node "${n.name}": ntp is a stratum from 1 to 15`);
       if (isObj(n.services) && n.services.syslog !== undefined && typeof n.services.syslog !== "boolean") err(`${p}.services.syslog`, `node "${n.name}": syslog is true or false`);
       if (isObj(n.services) && n.services.dhcpRelayTrustAll !== undefined && (n.services.dhcpRelayTrustAll !== true || n.kind !== "router")) err(`${p}.services.dhcpRelayTrustAll`, `node "${n.name}": dhcpRelayTrustAll is true, on a router (it accepts DHCP messages that carry option 82 with giaddr 0.0.0.0)`);

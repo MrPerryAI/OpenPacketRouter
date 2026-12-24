@@ -33,7 +33,7 @@ test("browse shows the pages in turn and the balancer shows health and connectio
   const status = ask("FRONT", "show balancer");
   assert.match(status, /Method: round robin/);
   assert.match(status, /10\.0\.0\.3 +up +0 +1/);
-  assert.match(ask("PC", "browse https://shop.example.com"), /HTTPS is not simulated/);
+  assert.match(ask("PC", "browse https://shop.example.com"), /Could not open the page: the connection was refused/);   // nothing listens on 443
   assert.match(ask("PC", "browse 10.0.0.5"), /Could not open the page: the connection was refused/);
 });
 

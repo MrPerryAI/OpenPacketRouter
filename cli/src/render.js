@@ -437,7 +437,8 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     if (typeof s.lldp.description === "string" && /^[^\s\r\n](?:[^\r\n]*[^\s\r\n])?$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
     out.push("!");
   }
-  if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow", "dialog"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
+  if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "https", "slow", "dialog"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
+  if (s.certificate) out.push(`https certificate ${s.certificate}`, "!");
   for (const service of ["ftp", "mail"]) {
     const config = s[service];
     if (!config) continue;

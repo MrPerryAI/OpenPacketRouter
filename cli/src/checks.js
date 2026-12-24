@@ -98,7 +98,7 @@ export function renamedInCheck(check, old, name) {
   for (const f of CHECK_KINDS[check.type].fields) {
     const value = check[f.key];
     if ((f.type === "device" || f.names === "device") && value === old) check[f.key] = name;
-    else if (f.names === "url" && typeof value === "string") check[f.key] = value.replace(/^((?:http:\/\/)?)([^:/]*)/, (all, scheme, host) => host === old ? scheme + name : all);
+    else if (f.names === "url" && typeof value === "string") check[f.key] = value.replace(/^((?:https?:\/\/)?)([^:/]*)/, (all, scheme, host) => host === old ? scheme + name : all);
   }
 }
 
@@ -366,11 +366,12 @@ const TESTS = {
     return seen === String(k.value) ? "" : `The last message on ${k.topic} is "${seen}".`;
   },
   web(c, k) {
-    const url = /^(?:http:\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(String(k.url));
-    if (!url || +(url[2] || 80) > 65535) return `"${k.url}" is not a web address.`;
+    const url = /^(?:http(s?):\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(String(k.url));
+    const tls = !!url?.[1], port = +(url?.[3] || (tls ? 443 : 80));
+    if (!url || port > 65535) return `"${k.url}" is not a web address.`;
     const why = noAddress(c, k.from);
     if (why) return why;
-    const r = act(c.net, {do: "tcp", src: k.from, dst: url[1], port: +(url[2] || 80), http: url[3] || "/", body: true});
+    const r = act(c.net, {do: "tcp", src: k.from, dst: url[2], port, http: url[4] || "/", body: true, ...(tls ? {tls: true} : {})});
     if (!r.status) return `${k.from} could not open ${k.url}${because(r)}.`;
     const blocked = r.status === 403 && r.body.startsWith("Page blocked");
     if (k.result === "the web filter blocks it") return blocked ? "" : `${k.url} is not blocked.`;

@@ -109,6 +109,7 @@ function loadServices(m, n) {
     }
     if (sv.dhcpRelay && n.kind !== "switch") relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
+    if (sv.certificate) out.certificate = sv.certificate;
     if (sv.hostFirewall) out.hostFirewall = clone(sv.hostFirewall);
     for (const key of ["balancer", "filter", "mqtt"]) if (sv[key]) out[key] = clone(sv[key]);
     if (n.iot) out.iot = clone(n.iot);
@@ -381,6 +382,7 @@ function saveServices(m, n, ifs) {
     if (s.iot) n.iot = clone(s.iot);
     if (s.webProxy) svc.webProxy = s.webProxy;
     if (s.http) svc.http = {...s.http};
+    if (s.certificate) svc.certificate = s.certificate;
     if (s.ntp) svc.ntp = s.ntp;
     for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
