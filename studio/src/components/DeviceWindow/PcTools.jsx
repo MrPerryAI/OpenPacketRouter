@@ -53,7 +53,7 @@ export function TextEditor({n}) {
         {stale === "gone" && <button type="button" onClick={() => choose(() => show("", ""))}>Discard my text</button>}
       </div>
     </div>}
-    <form className="dw-form dw-stack" aria-label="Text file" data-unsaved={unsaved || undefined} onSubmit={save}>
+    <form className="dw-form dw-stack" aria-label="Text file" data-unsaved={unsaved ? n.name : undefined} onSubmit={save}>
       <label>Open<select value={Object.hasOwn(files, open) ? open : ""} onChange={e => pick(e.target.value)}>
         <option value="">New file</option>{names.map(f => <option key={f}>{f}</option>)}</select></label>
       <label>Save as<input value={name} onChange={e => setName(e.target.value)} placeholder="notes.txt" spellCheck={false} autoComplete="off"/></label>

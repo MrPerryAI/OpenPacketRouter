@@ -69,7 +69,10 @@ test("a file may have a name that JavaScript objects also use", () => {
   assert.equal(run("type constructor"), "first");
   assert.match(run("ren toString b.txt"), /There is no file/);
   assert.match(run("del valueOf"), /There is no file/);
+  assert.match(run("ren constructor __proto__"), /Choose a file name/);
+  assert.match(run("echo x > __proto__"), /Choose a file name/);
   assert.equal(run("dir"), "constructor");
+  assert.equal(run("type constructor"), "first");
 });
 
 test("a file name with a space is refused when saving, and so is a file that is too long", () => {

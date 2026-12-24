@@ -2035,6 +2035,7 @@ try {
     await w.locator("textarea").fill("only here");
     await page.evaluate(() => window.studio.newBlankProject());
     check(await page.getByRole("alertdialog", {name: "Replace unsaved project?"}).count() === 1, "text editor: New asks before it drops unsaved text");
+    check(/Text Editor on PC1/.test(await page.locator("#projectDialogDescription").innerText()), "text editor: the question names the computer");
     await page.keyboard.press("Escape");
     check(await w.count() === 1 && await w.locator("textarea").inputValue() === "only here", "text editor: cancelling New keeps the text");
     await w.locator("textarea").fill("");

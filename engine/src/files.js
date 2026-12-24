@@ -2,7 +2,8 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
 
 export const FLASH_CAPACITY = 64 * 1024 * 1024;
-export const validFileName = name => typeof name === "string" && /^[A-Za-z0-9._-]{1,255}$/.test(name) && name !== "." && name !== "..";
+// Files are kept in plain objects, where a key called __proto__ would vanish.
+export const validFileName = name => typeof name === "string" && /^[A-Za-z0-9._-]{1,255}$/.test(name) && ![".", "..", "__proto__"].includes(name);
 export const fileSize = file => typeof file === "string" ? encoder.encode(file).length : file.size ?? file.hex.length / 2;
 export const validFile = file => typeof file === "string" ? fileSize(file) <= FLASH_CAPACITY :
   !!file && typeof file === "object" && Object.keys(file).length === 1 &&

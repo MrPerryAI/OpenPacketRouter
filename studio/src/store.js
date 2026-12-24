@@ -44,12 +44,12 @@ let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: ne
 let panelState = state;
 const listeners = new Set();
 export const getState = () => state;
-/** Text typed in a computer's text editor that is not in a file yet, so not in the project either. */
-const unsavedText = () => Boolean(globalThis.document?.querySelector("[data-unsaved]"));
+/** The computers whose text editor holds text that is not in a file yet, so not in the project either. */
+const unsavedText = () => Array.from(globalThis.document?.querySelectorAll("[data-unsaved]") ?? [], e => e.dataset.unsaved);
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
 if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
   keepTyping();
-  if (!state.dirty && !unsavedText()) return;
+  if (!state.dirty && !unsavedText().length) return;
   event.preventDefault();
   event.returnValue = true;
 });
@@ -164,8 +164,9 @@ const fileTypeHelp = "That file is not a project, network file or actions file. 
 let loading = false;
 let loadRevision = 0, replacementRequest = 0, projectId, savedProject;
 function replaceProject(label, apply) {
-  if (!state.dirty && !unsavedText()) return apply();
-  set({replacement: {label, apply}});
+  const editors = unsavedText();
+  if (!state.dirty && !editors.length) return apply();
+  set({replacement: {label, apply, changes: state.dirty, editors}});
 }
 export function answerReplacement(proceed) {
   const pending = state.replacement;
