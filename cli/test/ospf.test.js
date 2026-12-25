@@ -95,7 +95,8 @@ test("passive-interface lands in the spec, running-config and FRR config", () =>
   ok(run(s, ["configure terminal", "router ospf", "network 10.0.0.0/8", "passive-interface eth0", "end"]));
   assert.deepEqual(b.spec().nodes[0].ospf.passive, ["eth0"]);
   assert.match(s.exec("show running-config").output, /interface eth0[\s\S]*router ospf\n network 10\.0\.0\.0 0\.255\.255\.255 area 0\n passive-interface eth0\n/);
-  assert.match(frrConfig(b.getConfig("R1")), /passive-interface eth0/);
+  // before the network lines: ospfd starts a port as soon as it reads the network, and would greet once on a passive one
+  assert.match(frrConfig(b.getConfig("R1")), /router ospf\n(?: (?!network).*\n)* passive-interface eth0\n network 10\.0\.0\.0\/8 area 0\n/);
   ok(run(s, ["configure terminal", "router ospf", "no passive-interface eth0", "end"]));
   assert.equal(b.spec().nodes[0].ospf.passive, undefined);
 });

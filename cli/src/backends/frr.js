@@ -72,13 +72,14 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (reference) out.push(" auto-cost reference-bandwidth " + reference);
     const def = og.global.config["openpacketrouter:default-originate"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
+    // passive ports first: ospfd starts a port when it reads the network line, and would send one Hello on a port not yet passive
+    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
     for (const e of ospfPerInterface ? [] : og["openpacketrouter:networks"]) {
       const x = typeof e === "object" ? e.network : e, area = typeof e === "object" ? e.area ?? 0 : 0;
       if (/^\d+\./.test(x)) { out.push(` network ${x} area ${area}`); continue; }       // a prefix: its own network
       const ifc = M.iface(model, x, false);
       for (const a of ifc ? M.addressesOf(ifc) : []) out.push(` network ${networkOf(a.ip, a.prefixLength)}/${a.prefixLength} area ${area}`);
     }
-    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
     for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${r.area} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
     for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source} metric ${r.metric ?? 20} metric-type ${r.metricType ?? 2}`);   // ospfd's own defaults, written out
     out.push("exit");
