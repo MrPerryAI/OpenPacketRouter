@@ -32,7 +32,7 @@ let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: ne
   past: [], future: [], step: -1, playing: false, speedExp: 0, speed: 1, selected: null, also: [], selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
-  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB",
+  models: {switch: "S2960", router: "R4331", host: "PC", server: "SERVER", hub: "HUB",
     modem: "CABLE-MODEM",
     cloud: "ISP"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)

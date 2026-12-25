@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, cutDevice, duplicateDevice, selection, select, selectAll, deleteNodes, deleteNode, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, cutDevice, duplicateDevice, selection, select, selectAll, deleteNodes, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";

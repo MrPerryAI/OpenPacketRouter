@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- New routers use the R4331. You can enter `interface g0/0/0`.
+- New switches use the S2960. Auto connects routers to its copper ports G0/1 and G0/2.
 - In Studio, Ctrl or Cmd with C, X, V, D and A copy, cut, paste, duplicate and select all devices; Ctrl+C on a device no longer opens its console.
 - Studio selects several devices at once (Shift+click, Shift+Enter or select all), to copy or delete them together.
 - `configure` on its own enters configuration mode, and a switch trunk port accepts `switchport trunk encapsulation dot1q`.

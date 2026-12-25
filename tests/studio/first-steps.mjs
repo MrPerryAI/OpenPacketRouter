@@ -56,7 +56,9 @@ async function run({browser, BASE, serve, size, check}) {
   await focus("PC1"); await press("Control+c"); await press("Control+v");
   check(await names() === "PC1,PC2,PC3,PC4,PC5", "a focused device that is not selected can be copied", await names());
   check(await open() === null, "no console was opened by the shortcuts");
-  await focus("PC1"); await press("c");
+  await focus("PC1"); await press("Alt+c");
+  check(await open() === null, "Alt+C leaves the console closed");
+  await press("c");
   check(await open() === "PC1", "plain C opens the console");
 
   // several devices
@@ -97,10 +99,15 @@ async function run({browser, BASE, serve, size, check}) {
   const cable = await page.evaluate(() => JSON.stringify(window.studio.S.spec.links));
   check(cable === '[["R1:GigabitEthernet0/0/0","SW1:GigabitEthernet0/1"]]', "a new router cables to a new switch: G0/0/0 to G0/1", cable);
   await press("Escape");
+  await add("router", 620, 100);
+  await page.click('[data-cable="auto"]'); await click("SW1"); await click("R2");
+  const second = await page.evaluate(() => JSON.stringify(window.studio.S.spec.links[1]));
+  check(second === '["SW1:GigabitEthernet0/2","R2:GigabitEthernet0/0/0"]', "Auto uses the second copper uplink when starting from the switch", second);
+  await press("Escape");
   await focus("R1"); await press("c");
   for (const line of ["enable", "configure terminal", "interface g0/0/0"]) { await page.fill("#consoleInput", line); await page.press("#consoleInput", "Enter"); }
   const prompt = await page.textContent("#consolePrompt");
-  check(prompt === "R1(config-if)#", "interface g0/0/0 works on a new router", `${prompt} ${(await page.textContent("#consoleOut")).slice(-160)}`);
+  check(prompt === "Router(config-if)#", "interface g0/0/0 works on a new router", `${prompt} ${(await page.textContent("#consoleOut")).slice(-160)}`);
   check(errors.length === 0, "no page errors in the first steps", errors.join("; "));
   await context.close();
 }
