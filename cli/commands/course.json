@@ -675,7 +675,7 @@
     "priv"
    ],
    "syntax": "show mac address-table dynamic",
-   "handler": "show.mac-table",
+   "handler": "show.mac-table:dynamic",
    "kinds": [
     "switch"
    ],
@@ -1660,44 +1660,6 @@
     "boot": "boot",
     "system": "system",
     "NAME": "Name"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
-   "syntax": "mac address-table static NAME",
-   "handler": "classic.refuse:static-mac",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "mac": "Manage learned addresses",
-    "address-table": "Switch forwarding table",
-    "static": "Fixed entries are unavailable",
-    "NAME": "Address, VLAN and port"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
-   "syntax": "no mac address-table static NAME",
-   "handler": "classic.refuse:static-mac",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "mac": "Manage learned addresses",
-    "address-table": "Switch forwarding table",
-    "static": "Fixed entries are unavailable",
-    "NAME": "Address, VLAN and port"
    }
   },
   {

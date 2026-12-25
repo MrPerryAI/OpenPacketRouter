@@ -129,6 +129,8 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + forwarding6);
     renderLinkLocals(out, model, labParity);
     renderAdvertisements(out, model);
+    // fixed MAC table entries: `sticky` keeps a frame on another port from moving one, as on the device
+    for (const e of M.fdb(model)["openpacketrouter:static"] || []) out.push(`bridge fdb replace ${e.mac} dev ${e.port} master static sticky${vlanAware ? ` vlan ${e.vlan}` : ""}`);
     return out;
   }
 

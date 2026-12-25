@@ -494,9 +494,9 @@ export const SHOWS = {
       : "ARP table is empty (it fills when this device sends or answers traffic: try ping)"};
   },
 
-  "show.mac-table": ctx => {
-    const rows = ctx.state().mac || [];
-    return {json: rows, text: rows.length ? table(["VLAN", "MAC", "Port", "Age (s)"], rows.map(r => [r.vlan, r.mac, r.port, r.age === undefined ? "-" : +r.age.toFixed(1)])) + `\n${rows.length} entries`
+  "show.mac-table": (ctx, values, only) => {
+    const rows = (ctx.state().mac || []).filter(r => only !== "dynamic" || !r.static), fixed = rows.some(r => r.static);
+    return {json: rows, text: rows.length ? table(["VLAN", "MAC", "Port", ...(fixed ? ["Type"] : []), "Age (s)"], rows.map(r => [r.vlan, r.mac, r.port, ...(fixed ? [r.static ? "STATIC" : "DYNAMIC"] : []), r.age === undefined ? "-" : +r.age.toFixed(1)])) + `\n${rows.length} entries`
       : "MAC table is empty (it fills as frames arrive: try a ping between two hosts)"};
   },
 

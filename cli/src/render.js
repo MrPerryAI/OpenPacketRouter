@@ -47,6 +47,8 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model, forChecks), ...wirelessLines(model), ...adapterLines(model), ...dot1xLines(model)];
   const sw = kind === "switch";
 
+  const fixed = sw && M.fdb(model)["openpacketrouter:static"];
+  if (fixed?.length) out.push(...fixed.map(e => `mac address-table static ${e.mac} vlan ${e.vlan} interface ${e.port}`), "!");
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
   if (sw && M.services(model).forwardLldp) out.push("lldp forward", "!");
   {   // a hardware model (engine/src/models.js) is fixed: a comment names it; its own autoMdix default is not a setting, a different choice is

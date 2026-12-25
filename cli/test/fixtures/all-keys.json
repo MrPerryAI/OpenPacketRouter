@@ -34,6 +34,7 @@
    "ifaces6": {"vlan10": "2001:db8:10::2/64"},
    "linkLocal6": {"vlan10": "fe80::2"},
    "ipv6Enable": ["vlan10"],
+   "staticMacs": [{"mac": "02:00:00:00:00:99", "vlan": 10, "port": "p1"}],
    "gw6": "2001:db8:10::1",
    "routes6": [["2001:db8:40::/64", "2001:db8:10::1"]],
    "dad": true,

@@ -230,6 +230,7 @@ export function uciNotRendered(model, opts) {
     else if (excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))) found.set("DHCP pools with address exclusions", "render them with --render linux");
     else found.set("DHCP pools with no interface on their subnet", "render them with --render linux");
   }
+  if (M.fdb(model)["openpacketrouter:static"]?.length) found.set("fixed MAC address table entries", "render it with --render linux");
   // odhcpd advertises the prefixes of the interface's own addresses; one named by `ipv6 nd prefix` is not among them.
   for (const p of opts?.ports ?? Object.keys(M.interfaces(model))) {
     const ifc = M.iface(model, p, false);

@@ -62,7 +62,7 @@ const shutdownPatch = (net, before, now) => {
 const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp", "hsrp", "vrrp", "telephony"];
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
-  "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
+  "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
   "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingPools", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
@@ -412,6 +412,10 @@ function patchSwitch(device, plan, was, now, changed) {
       } else device.blocked.delete(port);
       if (device.ifaces[port]) device.ifaces[port].adminDown = down;
     }
+  }
+  if (changed("staticMacs")) {
+    device.staticFdb = plan.staticFdb;
+    for (const k of [...device.table.keys()]) if (device._staticPort(k)) { device.table.delete(k); device.seen.delete(k); }
   }
   if (changed("agingTime")) device.setAgingTime(plan.agingTime);
   if (changed("forwardLldp")) device.forwardLldp = plan.forwardLldp;

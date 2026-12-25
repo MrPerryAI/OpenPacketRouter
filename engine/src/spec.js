@@ -57,7 +57,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -1242,6 +1242,11 @@ export function validateSpec(spec) {
             if (Number.isInteger(c.max) && held.size > c.max) err(q, `node "${n.name}": port ${pn}: ${held.size} secured addresses are named but max is ${c.max}`);
           }
         }
+      }
+      if (n.staticMacs !== undefined) {
+        const ok = e => isObj(e) && typeof e.mac === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(e.mac) && Number.isInteger(e.vlan) && e.vlan >= 1 && e.vlan <= 4094 && typeof e.port === "string";
+        if (!Array.isArray(n.staticMacs) || !n.staticMacs.every(ok)) err(`${p}.staticMacs`, `node "${n.name}": staticMacs is a list like [{"mac": "02:00:00:00:00:01", "vlan": 1, "port": "p1"}]`);
+        else for (const e of n.staticMacs) if (!hasPort(e.port) && !Object.hasOwn(n.channels || {}, e.port)) err(`${p}.staticMacs`, `node "${n.name}": the fixed MAC entry names port "${e.port}", which has no cable`);
       }
       if (n.dot1x !== undefined) dot1xProblems(n, hasPort, (key, message) => err(`${p}.dot1x${key}`, `node "${n.name}": ${message}`));
       if (n.errdisable !== undefined) {   // {"recovery": ["psecure-violation"], "interval": 300}: causes that come back by themselves (Switch.errdisable in network.js)

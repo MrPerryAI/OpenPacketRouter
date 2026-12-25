@@ -155,7 +155,6 @@ test("what is not simulated is refused with the reason", () => {
   const {run} = addressed();
   const refused = (d, lines, why) => assert.match(run(d, ...lines), why, lines.at(-1));
   refused("S1", ["conf t", "interface f0/6", "channel-group 1 mode desirable"], /PAgP/);
-  refused("S1", ["mac address-table static 0050.56be.6c89 vlan 1 interface f0/6"], /not simulated/);
   refused("S1", ["spanning-tree loopguard default", "end"], /port by port/);
   refused("R1", ["conf t", "boot system flash c2900.bin"], /boot system/);
   refused("R1", ["ipv6 route 2001:db8:9::/64 Serial0/1/0"], /next-hop/);
@@ -194,10 +193,8 @@ test("clock set in either order, and USB or web lines refused with the reason", 
   assert.match(run("R1", "conf t", "ip http authentication local"), /web management/);
 });
 
-test("a switch recognizes Vlan1 and explains both static MAC commands", () => {
+test("a switch recognizes Vlan1 and takes both static MAC commands", () => {
   const {run, ok} = lab();
   ok("S1", "conf t", "interface Vlan1", "exit");
-  for (const prefix of ["", "no "]) {
-    assert.match(run("S1", prefix + "mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6"), /Fixed entries/);
-  }
+  ok("S1", "mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6", "no mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6");
 });

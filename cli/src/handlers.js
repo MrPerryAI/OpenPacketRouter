@@ -326,7 +326,6 @@ export const HANDLERS = {
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
       pagp: "PAgP is not simulated: use mode active or passive (LACP), or mode on, the same way at both ends.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
-      "static-mac": "Fixed entries in the MAC address table are not simulated. To tie an address to a port, use switchport port-security mac-address.",
       "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
       "mac-address": "Changing an interface's MAC address is not simulated.",
@@ -665,6 +664,16 @@ export const HANDLERS = {
   },
   "monitor.unset": (ctx, [n]) => { need(M.monitor(ctx.model, false)[n], `No monitor session ${n}`); delete ctx.model.monitor[n]; if (!Object.keys(ctx.model.monitor).length) delete ctx.model.monitor; },
   // ---- MAC address table aging (openconfig fdb mac-aging-time)
+  "fdb.static": (ctx, [mac, vlan, port]) => {
+    const fdb = M.fdb(ctx.model), others = (fdb["openpacketrouter:static"] || []).filter(e => e.mac !== mac || e.vlan !== vlan);
+    need(!(parseInt(mac, 16) & 1), `${mac} is a group address: a fixed entry takes the address of one device`);
+    fdb["openpacketrouter:static"] = [...others, {mac, vlan, port}];
+  },
+  "fdb.no-static": (ctx, [mac, vlan, port]) => {
+    const fdb = M.fdb(ctx.model), all = fdb["openpacketrouter:static"] || [], rest = all.filter(e => e.mac !== mac || e.vlan !== vlan || e.port !== port);
+    need(rest.length < all.length, `There is no fixed entry for ${mac} in VLAN ${vlan} on ${port}`);
+    if (rest.length) fdb["openpacketrouter:static"] = rest; else delete fdb["openpacketrouter:static"];
+  },
   "fdb.aging": (ctx, [v]) => { M.fdb(ctx.model)["mac-aging-time"] = v; },
   "fdb.aging.unset": ctx => { delete M.fdb(ctx.model)["mac-aging-time"]; },
 

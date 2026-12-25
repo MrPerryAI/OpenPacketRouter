@@ -401,6 +401,8 @@ default changes without bumping `version` (and `format`).
 
 ### Port security and err-disable (switch)
 
+`staticMacs` is a switch's list of fixed MAC table entries, `[{mac, vlan, port}]` (`mac address-table static`): they never age, move or clear.
+
 `portSecurity` is `{port: {max, violation, enabled?, sticky?, agingTime? (minutes), agingType?, agingStatic?, addresses?, stickyAddresses?}}`: `violation` is `protect`, `restrict` or `shutdown`;
 `enabled: false` keeps the settings but limits nothing; `addresses` are fixed secure MACs, `sticky: true` keeps learned addresses and `stickyAddresses`
 lists the ones already kept; fixed and sticky addresses together may not exceed `max`. `errdisable` is `{recovery: [cause...], interval: seconds}`

@@ -243,6 +243,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
+| `mac address-table static MAC vlan VLAN interface IFNAME` | config | switches | Switch forwarding table. With `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
+| `no mac address-table static MAC vlan VLAN interface IFNAME` | config | switches | Undo a setting. With `address-table`: Switch forwarding table; `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
 | `no mac address-table aging-time` | config | switches | Undo a setting. With `mac`: MAC address table settings; `address-table`: The table of which port each MAC address lives on; `aging-time`: Back to the default (300 seconds). |
 | `spanning-tree mode stp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `stp`: Classic spanning tree (802.1D): timers decide when a port may forward. |
 | `spanning-tree mode rstp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rstp`: Rapid spanning tree (802.1w): neighbours agree with proposals and agreements, so ports forward in moments. |
@@ -2248,8 +2250,6 @@ Command forms that course activities type: further spellings, show commands and 
 | `channel-group NUMBER mode desirable` | interface | switches | channel-group. With `mode`: mode; `desirable`: desirable. |
 | `channel-group NUMBER mode auto` | interface | switches | channel-group. With `mode`: mode; `auto`: auto. |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
-| `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
-| `no mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
 | `mac-address NAME` | interface | routers, switches | mac-address |
