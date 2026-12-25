@@ -456,3 +456,14 @@ test("delayed acknowledgments leave on the interface's own one second tick", () 
   at(net, 33);
   assert.ok(Math.abs(acks[0] - 31) < 0.01, `acknowledged at ${acks[0]}`);
 });
+
+test("a cable of one area that goes and comes back refreshes only that area's router LSA", () => {
+  // ospfd: ospf_router_lsa_update_area(oi->area) from the interface and neighbor state machines
+  const net = Network.fromSpec(load("ospf-areas"));
+  net.run(40);
+  const own = area => [...net.node("R2").ospf.lsdb.values()].find(l => l.type === 1 && l.area === area && l.adv === "2.2.2.2").seq;
+  const [backbone, one] = [own("0.0.0.0"), own("0.0.0.1")];
+  net.setLink("R1:eth0", false); net.run(65); net.setLink("R1:eth0", true); net.run(90);
+  assert.equal(own("0.0.0.0"), backbone, "nothing changed in area 0");
+  assert.ok(own("0.0.0.1") > one);
+});

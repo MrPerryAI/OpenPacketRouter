@@ -140,10 +140,10 @@ export class Ospf {
     if (this.started && this.node.routes.length) this._spf();   // a static route coming or going can cover or uncover an OSPF one
     if (this.started && (this.defaultOriginate || this.redist.length) && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
     if (!this.started || !this.enabled(ifname)) return;
-    if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
+    if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(this.ifs.get(ifname)); } return; }
     const i = this.ifs.get(ifname); if (!i) return;
     this.log("ospf", `${ifname} lost carrier: its neighbors are gone and its link leaves our router LSA`);
-    this._ifDown(i); this._lsas();
+    this._ifDown(i); this._lsas(i);
   }
   /** The settings of one interface, from the configuration. */
   _params(ifname) {
@@ -316,14 +316,14 @@ export class Ospf {
     this.log("ospf-nbr", `${n.rid} (${n.ip}) on ${n.i.name}: ${old} → ${s}`);
     if (this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, old, s, s === "Full" ? "databases are in sync" : "");
     if (n.i.type === "broadcast" && (ST[old] >= 2) !== (ST[s] >= 2)) n.i.changed = true;
-    if ((old === "Full") !== (s === "Full")) this._lsas();
+    if ((old === "Full") !== (s === "Full")) this._lsas(n.i);
   }
   _killNbr(i, n, notify, why = "the interface or the neighbor went away") {
     this._resetAdj(n); n.tInact = this._off(n.tInact);
     const was = n.state;
     n.state = "Down";
     if (was !== "Down" && this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, was, "Down", why); i.nbrs.delete(n.ip);
-    if (notify) { if (i.type === "broadcast") i.changed = true; this._lsas(); }
+    if (notify) { if (i.type === "broadcast") i.changed = true; this._lsas(i); }
   }
   _resetAdj(n) { n.reqList.clear(); n.rxmt.clear(); n.summary = []; n.tRxmt = this._off(n.tRxmt); n.tDD = this._off(n.tDD); n.tReq = this._off(n.tReq); n.reqLast = null; n.lastDD = null; n.lastRecv = null; }
   _needAdj(i, n) { return i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" || n.ip === i.dr || n.ip === i.bdr; }
@@ -360,7 +360,7 @@ export class Ospf {
     if (i.state !== oldState || i.dr !== oldDr || i.bdr !== oldBdr) {
       this.log("ospf-dr", `${i.name}: DR ${i.dr}, BDR ${i.bdr}; this router is ${i.state}`);
       for (const n of [...i.nbrs.values()]) if (ST[n.state] >= ST["2-Way"]) this._adjOk(i, n);
-      this._lsas();
+      this._lsas(i);
     }
   }
 
@@ -699,12 +699,18 @@ export class Ospf {
   // ----- originating our LSAs (12.4) -----
   /** Something happened that makes a router originate its LSAs (an interface or neighbor changed state, a DR was
    *  elected): coalesced into one pass. Like FRRouting, and unlike RFC 2328's "when the contents change", the router
-   *  LSA (and the network LSA, as DR) gets a new instance even if its contents are the same. */
-  _lsas() { if (!this.started) return; this.lsaTrigger = true; if (this.lsaPass) return; this.lsaPass = this._after(0, () => { this.lsaPass = null; const t = this.lsaTrigger; this.lsaTrigger = false; this._originateAll(t); }); }
-  _originateAll(trigger) {
-    for (const a of this.areas()) this._originate(1, this.routerId(), this._routerBody(a), trigger, a);
+   *  LSA (and the network LSA, as DR) gets a new instance even if its contents are the same. Only the area of interface `i`
+   *  gets one (ospf_router_lsa_update_area), and only its network LSA; without `i`, all of them. */
+  _lsas(i) {
+    if (!this.started) return;
+    (this.lsaTrigger ||= new Set()).add(i ?? "all"); if (this.lsaPass) return;
+    this.lsaPass = this._after(0, () => { this.lsaPass = null; const t = this.lsaTrigger; this.lsaTrigger = null; this._originateAll(t); });
+  }
+  _originateAll(changed) {
+    const all = changed.has("all"), areas = new Set([...changed].map(i => i.area));
+    for (const a of this.areas()) this._originate(1, this.routerId(), this._routerBody(a), all || areas.has(a), a);
     const seen = new Set();
-    for (const i of this.ifs.values()) if (i.type === "broadcast") { const b = this._networkBody(i.ip); if (b) { seen.add(i.ip); this._originate(2, i.ip, b, trigger, i.area); } }
+    for (const i of this.ifs.values()) if (i.type === "broadcast") { const b = this._networkBody(i.ip); if (b) { seen.add(i.ip); this._originate(2, i.ip, b, all || changed.has(i), i.area); } }
     for (const l of [...this.lsdb.values()]) if (l.type === 2 && l.adv === this.routerId() && !seen.has(l.id) && !l.maxAge) {
       this.log("ospf-lsa", `${this._name(l)}: no longer the DR with neighbors: flushing it`);
       if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
