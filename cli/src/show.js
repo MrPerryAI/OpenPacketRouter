@@ -793,7 +793,7 @@ export const SHOWS = {
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
       ...counterLines(r.errors && r.counters ? {...r.counters, collisions: 0, lateCollisions: 0} : r.counters, !r.errors && r.operationalDuplex === "half"),   // collisions are already above
-      ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
+      ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, ${r.vlan ? `VLAN ${r.vlan}` : "no encapsulation dot1q: carries no traffic"}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),
       ...(r.linkLocal6 ? [`  IPv6 link-local address ${r.linkLocal6}`] : []),

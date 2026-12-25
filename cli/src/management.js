@@ -241,6 +241,13 @@ export const MANAGEMENT_SHOWS = {
       `Version ${json.version ?? "unset"}, modulus ${json.modulus ?? "unset"}, identity ${json.identity ?? "unset"}, VTY transport ${json.transport}`,
       `Sign-in: ${attempts} password attempt${attempts === 1 ? "" : "s"}, within ${timeout} second${timeout === 1 ? "" : "s"}`].join("\n")};
   },
+  // the simulator makes no key: only what was asked for and whose it is
+  "show.ssh-key": ({model}) => {
+    const m = management(model);
+    if (!m.rsa) return {json: null, text: "No RSA key pair. Make one with crypto key generate rsa."};
+    const json = {name: m.domainName ? `${model.system.config.hostname}.${m.domainName}` : model.system.config.hostname, modulus: m.rsa};
+    return {json, text: [`Key name: ${json.name}`, "Usage: General Purpose Key", `Modulus: ${json.modulus} bits`, "The simulator makes no real key, so there is no key data to show."].join("\n")};
+  },
   "show.users": ({session, device}) => {
     const json = session.users(device);
     return {json, text: json.length ? json.map(u => `${u.line}  ${u.username ?? "(line login)"}`).join("\n") : "No signed-in sessions."};

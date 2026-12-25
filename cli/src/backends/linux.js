@@ -146,6 +146,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const upParents = new Set();
   for (const p of [...ports].sort((a, b) => (sub(a) ? 1 : 0) - (sub(b) ? 1 : 0))) {
     const m = sub(p);
+    if (m && ifs[p]?.["openpacketrouter:vlan"] === 0) { out.push(`# ${p} has no encapsulation dot1q: it carries nothing and is left out`); continue; }
     if (m && !ports.includes(m[1]) && !upParents.has(m[1])) { upParents.add(m[1]); out.push(`ip link set ${m[1]} up`); }
     if (m && ifs[p]?.native) {
       for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);

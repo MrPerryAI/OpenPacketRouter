@@ -151,3 +151,57 @@ test("ip arp inspection validate: configuration, forms, paste-back, save and the
   assert.doesNotMatch(r("do show run"), /validate/);
   assert.doesNotMatch(r("do show ip arp inspection"), /Also checked/);
 });
+
+test("show crypto key mypubkey rsa names the key, or says there is none", () => {
+  const b = net(), r = open(b, "R1"), s = open(b, "S1");
+  assert.match(r("show crypto key mypubkey rsa"), /^No RSA key pair\. Make one with crypto key generate rsa\.$/);
+  ok(r, "configure terminal", "hostname Edge", "ip domain-name lab.test", "crypto key generate rsa modulus 1024", "end");
+  const shown = r("show crypto key mypubkey rsa");
+  assert.match(shown, /Key name: Edge\.lab\.test\nUsage: General Purpose Key\nModulus: 1024 bits\n/);
+  assert.equal(r("sh cry k my r"), shown);
+  assert.deepEqual(JSON.parse(r("show crypto key mypubkey rsa | json")), {name: "Edge.lab.test", modulus: 1024});
+  assert.match(r("show crypto key ?"), /mypubkey/);
+  assert.match(s("show crypto key mypubkey rsa"), /^No RSA key pair/);
+});
+
+test("show controllers takes a serial port typed as two words", () => {
+  const r = open(net(), "R1"), one = r("show controllers s0/1/0");
+  assert.match(one, /serial|Serial|0\/1\/0/);
+  for (const line of ["show controllers serial 0/1/0", "sh controllers se 0/1/0", "show cont serial 0/1/0"]) assert.equal(r(line), one, line);
+});
+
+const stick = () => engineBackend({format: "openpacketrouter.spec/1", name: "stick", nodes: [
+  {name: "R1", kind: "router", ifaces: {eth0: null, "eth0.10": "10.0.10.1/24", "eth0.30": "10.0.30.1/24"}, subifVlan: {"eth0.10": 30, "eth0.30": 10}},
+  {name: "S1", kind: "switch", vlans: {p1: {trunk: [10, 30]}, p2: {access: 10}, p3: {access: 30}}},
+  {name: "PC10", kind: "host", ifaces: {eth0: "10.0.10.10/24"}, gw: "10.0.10.1"}, {name: "PC30", kind: "host", ifaces: {eth0: "10.0.30.10/24"}, gw: "10.0.30.1"}],
+  links: [["R1:eth0", "S1:p1"], ["PC10:eth0", "S1:p2"], ["PC30:eth0", "S1:p3"]]});
+const ping = (b, device, to) => open(b, device)(`ping ${to}`);
+const LOST = /, 0 answered/;
+
+test("no encapsulation dot1q: swapped VLANs can be taken off and typed again", () => {
+  const b = stick(), r = open(b, "R1");
+  assert.match(ping(b, "PC10", "10.0.30.10"), LOST);
+  ok(r, "configure terminal", "interface eth0.10");
+  assert.match(r("no encapsulation dot1q 99"), /% .*VLAN 30/);
+  ok(r, "no encapsulation dot1Q", "interface eth0.30", "no encap dot1q 10");
+  assert.match(r("do show run"), /interface eth0\.10\n no encapsulation dot1q\n ip address/);
+  assert.match(r("do show interfaces eth0.10"), /no encapsulation dot1q: carries no traffic/);
+  assert.match(ping(b, "PC10", "10.0.10.1"), LOST);
+  ok(r, "interface eth0.10", "encapsulation dot1q 10", "interface eth0.30", "encapsulation dot1q 30", "end");
+  assert.doesNotMatch(ping(b, "PC10", "10.0.30.10"), LOST);
+  assert.equal(b.spec().nodes[0].subifVlan, undefined);
+});
+
+test("no encapsulation dot1q is kept: paste-back, save and reopen, and help", () => {
+  const b = stick(), r = open(b, "R1");
+  ok(r, "configure terminal", "interface eth0.10", "no encapsulation dot1q");
+  assert.match(r("no encapsulation ?"), /dot1q/);
+  ok(r, "end");
+  const shown = r("show run");
+  ok(r, "configure terminal", ...shown.split("\n").filter(l => l && l !== "end" && !l.startsWith("!")), "end", "write");
+  assert.equal(r("show run"), shown);
+  assert.equal(b.spec().nodes[0].subifVlan["eth0.10"], 0);
+  const reopened = engineBackend(structuredClone(b.spec()));
+  assert.match(open(reopened, "R1")("show run"), /interface eth0\.10\n no encapsulation dot1q\n/);
+  assert.match(ping(reopened, "PC10", "10.0.10.1"), LOST);
+});

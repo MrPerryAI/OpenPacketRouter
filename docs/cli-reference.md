@@ -1248,6 +1248,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `no ip ssh authentication-retries` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `authentication-retries`: Back to the default. |
 | `no ip ssh authentication-retries COUNT` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `authentication-retries`: Back to the default |
 | `show ip ssh` | user, privileged | all devices | Show SSH readiness and the configured identity |
+| `show crypto key mypubkey rsa` | privileged | routers, switches | Show information. With `crypto`: Keys and encryption; `key`: Identity keys; `mypubkey`: This device's own key; `rsa`: The RSA key pair SSH needs. |
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |
 | `clock set TIME DAY MONTH YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |

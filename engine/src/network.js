@@ -630,7 +630,7 @@ export class IpNode extends Device {
     if (i.ppp) { if (f.type === "ipv4") this.pppoe.send(i, f.ip); return; }
     if (i.svi) return i.svi.fromStack(i.vid, f);
     if (i.routedOf) return i.routedOf.ifaces[ifname] ? i.routedOf.send(ifname, f) : undefined;   // a routed port with no cable yet has nowhere to send
-    if (i.parent) return super.send(i.parent, i.native ? f : {...f, vlan: i.vid});
+    if (i.parent) return i.native ? super.send(i.parent, f) : i.vid ? super.send(i.parent, {...f, vlan: i.vid}) : undefined;   // VLAN 0: no encapsulation, nothing leaves
     if (i.serial) return this.serialOut(i, f);
     if (i.media === "wireless") return this.net.wireless.send(this, f);
     super.send(ifname, f);

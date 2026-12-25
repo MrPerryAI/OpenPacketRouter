@@ -370,7 +370,14 @@ export const HANDLERS = {
     } else delete curIface(ctx).native;
   },
   "interface.shutdown": ctx => { curIface(ctx).config.enabled = false; },
-  "course.no-dot1q": () => { need(false, "A subinterface always carries a VLAN here: type encapsulation dot1q with the new number to change it"); },
+  // VLAN 0 is a subinterface with no encapsulation: it carries nothing until it is given a VLAN again, so two VLANs can be swapped
+  "course.no-dot1q": (ctx, [vid]) => {
+    const ifc = curIface(ctx), name = ifc.config.name, m = /^.+\.(\d+)$/.exec(name);
+    need(m, "encapsulation dot1q belongs on a subinterface: there is none to take off here");
+    const now = ifc["openpacketrouter:vlan"] ?? +m[1];
+    need(vid === undefined || +vid === now, now ? `${name} carries VLAN ${now}, not ${vid}` : `${name} has no encapsulation dot1q`);
+    ifc["openpacketrouter:vlan"] = 0; delete ifc.native;
+  },
   "course.min-length": ({model}, [n]) => { (model["openpacketrouter:management"] ||= {}).passwordMinLength = n; },
   "course.no-min-length": ({model}) => { delete model["openpacketrouter:management"]?.passwordMinLength; },
   "course.block-for": ({model}, [seconds, attempts, within]) => { (model["openpacketrouter:management"] ||= {}).loginBlock = {seconds, attempts, within}; },

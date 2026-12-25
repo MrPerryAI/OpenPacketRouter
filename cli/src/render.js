@@ -111,7 +111,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     const start = out.length;
     out.push(`interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`);
     if (ifc) {
-      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${ifc["openpacketrouter:vlan"] ?? name.split(".").pop()}${ifc.native ? " native" : ""}`);   // by default the VLAN is the number in the name; the line is what a student trained on IOS looks for
+      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(ifc["openpacketrouter:vlan"] === 0 ? " no encapsulation dot1q" : ` encapsulation dot1q ${ifc["openpacketrouter:vlan"] ?? name.split(".").pop()}${ifc.native ? " native" : ""}`);   // by default the VLAN is the number in the name; the line is what a student trained on IOS looks for
       if (ifc["openpacketrouter:routed"] && !/^Loopback/.test(name)) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");

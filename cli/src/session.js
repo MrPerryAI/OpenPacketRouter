@@ -36,7 +36,7 @@ const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) 
 const joinName = words => {
   const dial = words.findIndex((w, i) => /^(dialer|lo|loopback)$/i.test(w) && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1
   if (dial >= 0 && words[dial - 1]?.toLowerCase() !== "interface") words = [...words.slice(0, dial), words[dial] + words[dial + 1], ...words.slice(dial + 2)];
-  const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));
+  const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || abbrOf(w, "controllers", 4) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));
   return at < 0 || (at === 0 && abbrOf(words[1], "vlan", 1)) ? words : [...words.slice(0, at + 1), words[at + 1] + words[at + 2], ...words.slice(at + 3)];
 };
 

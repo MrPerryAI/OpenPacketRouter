@@ -1072,7 +1072,7 @@ export function validateSpec(spec) {
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
       const [, parent, number] = x.match(SUBIF_RE), vid = n.subifVlan?.[x] ?? +number;
-      if (!(vid >= 1 && vid <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": subinterface ${x}: VLAN ${vid} is not 1-4094`);
+      if (!(vid >= 1 && vid <= 4094) && n.subifVlan?.[x] !== 0) err(`${p}.ifaces.${x}`, `node "${n.name}": subinterface ${x}: VLAN ${vid} is not 1-4094`);
       if (mp.length && n.kind === "router" && mediaOf(n, parent) === "serial")
         err(`${p}.ifaces.${x}`, `node "${n.name}": ${parent} is serial. VLAN subinterfaces require an Ethernet port.`);
       if (x.length > 15 && !n.model) warn(`${p}.ifaces.${x}`, `node "${n.name}": Linux interface names are at most 15 characters ("${x}")`);
@@ -1388,8 +1388,8 @@ export function validateSpec(spec) {
     if (n.subifVlan !== undefined) {   // a subinterface carries the VLAN its name ends in unless this says otherwise
       const vids = isObj(n.subifVlan) && Object.entries(n.subifVlan);
       const vlanOf = x => `${x.slice(0, x.lastIndexOf("."))}|${n.subifVlan[x] ?? +x.slice(x.lastIndexOf(".") + 1)}`;
-      if (!vids || vids.some(([x, v]) => !/\.\d+$/.test(x) || !Object.hasOwn(n.ifaces || {}, x) || !(Number.isInteger(v) && v >= 1 && v <= 4094))) err(p+".subifVlan", `node "${n.name}": subifVlan is {"subinterface": VLAN 1-4094} for subinterfaces in ifaces`);
-      else { const all = Object.keys(n.ifaces).filter(x => /\.\d+$/.test(x)).map(vlanOf); if (new Set(all).size !== all.length) err(p+".subifVlan", `node "${n.name}": two subinterfaces of one port carry the same VLAN`); }
+      if (!vids || vids.some(([x, v]) => !/\.\d+$/.test(x) || !Object.hasOwn(n.ifaces || {}, x) || !(Number.isInteger(v) && v >= 0 && v <= 4094))) err(p+".subifVlan", `node "${n.name}": subifVlan is {"subinterface": VLAN 1-4094} for subinterfaces in ifaces`);
+      else { const all = Object.keys(n.ifaces).filter(x => /\.\d+$/.test(x) && n.subifVlan[x] !== 0).map(vlanOf); if (new Set(all).size !== all.length) err(p+".subifVlan", `node "${n.name}": two subinterfaces of one port carry the same VLAN`); }
     }
     if (n.nativeSubinterfaces !== undefined) {
       const a = n.nativeSubinterfaces;
