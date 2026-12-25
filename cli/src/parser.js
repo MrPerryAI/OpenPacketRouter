@@ -97,7 +97,12 @@ function walkFrom(live, words, ctx, start, execute) {
 
 /** Choices for the word after `words` (help after a space): [{word, help, arg?}] plus {word: "<cr>"} when complete. */
 export function nextChoices(table, mode, cmds, words, ctx) {
-  const r = walk(cmds, words, ctx);
+  let r = walk(cmds, words, ctx);
+  // A shared beginning that the words after it still leave open (`sh v br`) means what running the line means.
+  if (r.error === "ambiguous" && r.at < words.length - 1) {
+    const run = walk(cmds, words, ctx, true);
+    if (run.live?.some(({c}) => c.tokens.length === words.length)) r = run;
+  }
   if (r.error) return r;
   const rows = new Map();
   for (const {c, complete} of r.live) {

@@ -7,12 +7,15 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Exports with a subinterface that is left out also leave out its DHCP pool and RIP, RIPng and BGP references to it. The OpenWrt export puts a native VLAN subinterface on the untagged port.
+- `sh v br ?` shows the same help as `show vlan brief ?`.
 - `ipv6 address autoconfig` and `no ipv6 address autoconfig` on a switch's VLAN interface no longer restart the switch: leases and learned addresses stay, and the address arrives within seconds of a router advertising. The switch also asks again when the VLAN interface comes up.
 - A switch lists a VLAN interface whose only setting is `ipv6 address autoconfig`, and `no ipv6 address` with no argument takes autoconfiguration away as well as typed addresses.
 - Describing VLAN 1 leaves it down until you assign an address, request DHCP, turn on IPv6 or use `no shutdown`. An explicit `shutdown` stays in effect even after reopening the project.
 - `no ip nat inside` and `no ip nat outside` remove the matching NAT role on a port or subinterface.
 - Linux exports explain which DHCP relays were left out because their interfaces have no IPv4 address.
-- On a subinterface without an IPv4 address, the CLI asks you to add one before setting OSPF cost, standby or VRRP priority, or EIGRP hello and hold times.
+- On a subinterface without an IPv4 address, the CLI asks you to add one before setting standby or VRRP priority, or EIGRP hello and hold times. OSPF cost needs an IPv4 or IPv6 address.
+- `no ip address` and `no ipv6 address` on a subinterface are refused while a setting needs that address, and the message names the commands to type first. The running configuration can then always be pasted back.
 
 - `configure` on its own enters configuration mode, and a Layer 3 switch port accepts `switchport trunk encapsulation dot1q`.
 - `show crypto key mypubkey rsa`, `show controllers serial 0/1/0` and `no encapsulation dot1q` are accepted. A subinterface with no encapsulation carries no traffic until it gets a VLAN again, so two swapped VLANs can be fixed.

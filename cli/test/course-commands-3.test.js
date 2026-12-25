@@ -230,7 +230,7 @@ test("shortened words that meant one command before VRRP gained brief and priori
   for (const device of ["S1", "L3"]) for (const mode of ["priv", "user"]) {
     const s = createSession(b, device, {mode});
     for (const line of ["sh v br", "show v brief", "sh v bri"]) assert.equal(s.exec(line).output, s.exec("show vlan brief").output, `${device} ${mode} ${line}`);
-    assert.match(s.exec("sh v br ?").output, /vlan.*vrrp/);
+    assert.equal(s.exec("sh v br ?").output, s.exec("show vlan brief ?").output);   // help agrees with what the line runs
     if (device === "L3") ok(line => s.exec(line).output, "sh vr br", "show vrr");
     else for (const line of ["sh vr br", "show vrr"]) assert.match(s.exec(line).output, /layer 2 only/);
   }

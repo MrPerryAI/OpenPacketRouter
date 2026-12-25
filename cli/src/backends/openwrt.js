@@ -58,7 +58,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     const auto6 = M.autoconfig6(ifc);
     if (!a && !dhcp && !a6.length && !auto6 && !M.ipv6Enabled(ifc) && !M.advertisement(model, p)) continue;
     const vlan = ifc["openpacketrouter:vlan"];
-    const device = vlan ? p.replace(/\.\d+$/, "." + vlan) : p;
+    const device = ifc.native ? p.replace(/\.\d+$/, "") : vlan ? p.replace(/\.\d+$/, "." + vlan) : p;   // the native VLAN is untagged: the port itself
     out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${device}'`);
     // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
     if (auto6 && !a && !dhcp && !a6.length) {
