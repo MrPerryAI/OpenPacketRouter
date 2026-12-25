@@ -216,6 +216,13 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
 | `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
 | `channel-group NUMBER mode on` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `on`: Bundle without negotiation. Set both ends to on.. |
+| `channel-group NUMBER mode desirable` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `desirable`: Ask the neighbor to form a channel with PAgP. PAgP, Cisco's own protocol (a teaching model: Linux has no PAgP to compare it with). |
+| `channel-group NUMBER mode desirable non-silent` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `desirable`: Ask the neighbor to form a channel with PAgP. PAgP, Cisco's own protocol (a teaching model: Linux has no PAgP to compare it with). With `non-silent`: Join only after the neighbor is heard (ports here always wait for that). |
+| `channel-group NUMBER mode auto` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `auto`: Form a channel only when the neighbor asks with PAgP. PAgP, Cisco's own protocol (a teaching model: Linux has no PAgP to compare it with). |
+| `channel-group NUMBER mode auto non-silent` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `auto`: Form a channel only when the neighbor asks with PAgP. PAgP, Cisco's own protocol (a teaching model: Linux has no PAgP to compare it with). With `non-silent`: Join only after the neighbor is heard (ports here always wait for that). |
+| `channel-protocol pagp` | interface | switches | Limit this port to one negotiation protocol. With `pagp`: Only PAgP may be used on this port. PAgP, Cisco's own protocol (a teaching model: Linux has no PAgP to compare it with). |
+| `channel-protocol lacp` | interface | switches | Limit this port to one negotiation protocol. With `lacp`: Only LACP may be used on this port. |
+| `no channel-protocol` | interface | switches | Undo a setting. With `channel-protocol`: Let this port use either protocol. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
 | `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
@@ -831,6 +838,8 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show monitor` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. |
 | `show monitor session N` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. With `session`: One mirroring session. |
 | `show etherchannel summary` | user, privileged | switches | Show information. With `etherchannel`: Port channels. With `summary`: One line per channel, with the state of each member port. |
+| `show pagp neighbor` | user, privileged | switches | Port Aggregation Protocol (a teaching model). With `neighbor`: What each member port has heard from its neighbor: name, device ID, port, how long ago. |
+| `show pagp internal` | user, privileged | switches | Port Aggregation Protocol (a teaching model). With `internal`: This switch's own PAgP state on each member port. |
 | `show lacp neighbor` | user, privileged | switches | Link aggregation control protocol. With `neighbor`: What each member port has heard from its partner: system, key, port, state, how long ago. |
 | `show spanning-tree` | user, privileged | switches | Root bridge, port roles and states |
 | `show spanning-tree interface IFNAME` | user, privileged | switches | Root bridge, port roles and states. With `interface`: One port. |
@@ -2236,8 +2245,6 @@ Command forms that course activities type: further spellings, show commands and 
 | `type NAME` | user, privileged | hosts, servers | Show what a file holds |
 | `ping` | privileged | routers, switches | Send echo requests |
 | `ping` | user, privileged | hosts, servers | Send echo requests |
-| `channel-group NUMBER mode desirable` | interface | switches | channel-group. With `mode`: mode; `desirable`: desirable. |
-| `channel-group NUMBER mode auto` | interface | switches | channel-group. With `mode`: mode; `auto`: auto. |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
 | `switchport port-security aging NAME` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `aging`: aging. |
 | `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |

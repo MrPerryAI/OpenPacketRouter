@@ -66,7 +66,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
-    const bonds = [...new Set(ports.map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
+    // Linux has no PAgP: such a channel is left out, and so are its ports (bridged one by one, parallel cables would loop)
+    const pagp = p => ["desirable", "auto"].includes(ifs[p]?.["openpacketrouter:channel-mode"]);
+    const bonds = [...new Set(ports.filter(p => !pagp(p)).map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
     for (const b of bonds) {
       const fixed = Object.values(ifs).some(i => M.lagOf(i) === b && i["openpacketrouter:channel-mode"] === "on");
       const mode = fixed ? "balance-xor" : `802.3ad lacp_rate ${M.lacpInterval(model, b, false)?.interval === "FAST" ? "fast" : "slow"}`;
@@ -111,7 +113,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       for (const h of {rx: ["ingress"], tx: ["egress"], both: ["ingress", "egress"]}[d])
         out.push(`tc filter add dev ${p} ${h} matchall action mirred egress mirror dev ${s.destination}`);
     }
-    for (const p of ports) if (ifs[p] && M.lagOf(ifs[p])) out.push(`ip link set ${p} master ${M.lagOf(ifs[p])}`, `ip link set ${p} up`);
+    for (const p of ports) if (ifs[p] && bonds.includes(M.lagOf(ifs[p]))) out.push(`ip link set ${p} master ${M.lagOf(ifs[p])}`, `ip link set ${p} up`);
     // Layer 3 switch: each SVI is a VLAN device on the bridge itself (the bridge must carry that VLAN "self").
     if (svis.length) out.push("sysctl -w net.ipv4.ip_forward=" + (M.services(model).ipRouting === false ? 0 : 1));
     for (const p of svis) {

@@ -204,7 +204,8 @@ const SKIPPED = [
   [/^router rip\b/, "RIP", "render it with --render frr"],
   [/^router bgp\b/, "BGP", "render it with --render frr"],
   [/^spanning-tree\b/, "spanning tree"],
-  [/^(channel-group|lacp)\b/, "link aggregation (LACP)"],
+  [/^channel-(protocol pagp|group \d+ mode (desirable|auto))\b/, "PAgP port-channels"],
+  [/^(?!channel-group \d+ mode (desirable|auto))(channel-group|lacp)\b/, "link aggregation (LACP)"],
   [/^vrrp\b/, "VRRP"],
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
@@ -257,7 +258,7 @@ function loopbackSubnets(model) {
 
 /** Parts the Linux renderer leaves out, named as the OpenWrt one names them. */
 export function linuxNotRendered(model, opts) {
-  const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels");
+  const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels" || x.what === "PAgP port-channels");
   return [...vpn, ...cableNotRendered(model, opts)];
 }
 

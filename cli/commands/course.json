@@ -1606,44 +1606,6 @@
   },
   {
    "modes": [
-    "config-if"
-   ],
-   "syntax": "channel-group NUMBER mode desirable",
-   "handler": "classic.refuse:pagp",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NUMBER": "uint:1-64"
-   },
-   "help": {
-    "channel-group": "channel-group",
-    "NUMBER": "NUMBER",
-    "mode": "mode",
-    "desirable": "desirable"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "syntax": "channel-group NUMBER mode auto",
-   "handler": "classic.refuse:pagp",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NUMBER": "uint:1-64"
-   },
-   "help": {
-    "channel-group": "channel-group",
-    "NUMBER": "NUMBER",
-    "mode": "mode",
-    "auto": "auto"
-   }
-  },
-  {
-   "modes": [
     "config"
    ],
    "syntax": "boot system NAME",
