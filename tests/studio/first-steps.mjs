@@ -51,6 +51,8 @@ async function run({browser, BASE, serve, size, check}) {
   await page.mouse.move(center, y); await page.mouse.down(); await page.mouse.move(center+20, y+10); await page.mouse.up();
   const dragged = await positions(), dx = dragged.PC2.x - after.PC2.x;
   check(dx && Object.keys(before).every(n => dragged[n].x === after[n].x + dx), "drag moves the group");
+  await page.locator("#zoomIn").click(); await page.locator("#zoomIn").click();   // a view the student set: the copies must still come into it
+  await focus("PC2");
   await press("Control+d");
   const visible = () => page.evaluate(() => {
     const map = document.querySelector("#map").getBoundingClientRect();
@@ -65,6 +67,23 @@ async function run({browser, BASE, serve, size, check}) {
   check(await visible(), "all pasted devices fit");
   await page.locator("#device button.del").click();
   check((await names()).split(",").length === 24, "group button deletes all twelve copies");
+  // into an empty project, from places far outside the usual canvas
+  await page.evaluate(() => {
+    const nodes = ["PC1", "PC2", "PC3"].map(name => ({name, kind: "host", model: "PC"}));
+    window.studio.load({version: 1, name: "Wide", nodes, links: []}, [], "Wide", {layout: {PC1: {x: -265, y: 60}, PC2: {x: 1169, y: 80}, PC3: {x: 450, y: 900}}});
+  });
+  await focus("PC1"); await press("Control+a"); await press("Control+c");
+  await empty();
+  await page.click("#map", {position: {x: 30, y: 40}});
+  await press("Control+v");
+  const seen = await page.evaluate(() => {
+    const map = document.querySelector("#map").getBoundingClientRect();
+    return [...document.querySelectorAll("#map .node")].filter(e => {
+      const b = e.getBoundingClientRect();
+      return b.left >= map.left && b.right <= map.right && b.top >= map.top && b.bottom <= map.bottom;
+    }).length;
+  });
+  check(seen === 3, "a wide group pasted into an empty project is all on the map", String(seen));
   if (size.width === 390) {
     check(!errors.length, "no phone page errors", errors.join());
     await context.close();
