@@ -104,3 +104,25 @@ for (const [model, port] of [[undefined, "eth0"], ["R4321", "GigabitEthernet0/0/
         assert.match(s.exec("do ping 10.0.0.2").output, /100% success/);
       });
     }
+
+// ---- an OSPFv3 process with no interface
+
+for (const [what, lines] of [["alone", []], ["with a router ID", ["router-id 1.1.1.1"]], ["with a passive interface", ["router-id 1.1.1.1", "passive-interface eth0"]]]) {
+  test(`ipv6 router ospf ${what} and no interface survives save, reopen and paste-back`, () => {
+    const b = engineBackend({nodes: [{name: "R", kind: "router"}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["R:eth0", "B:eth0"]]});
+    const s = createSession(b, "R", {mode: "config"});
+    run(s, ["ipv6 unicast-routing", "ipv6 router ospf 7", ...lines]);
+    const block = ["ipv6 router ospf 7", ...lines.map(l => " " + l)].join("\n") + "\n!";
+    assert.ok(config(s).includes(block), config(s));
+    const again = createSession(reopen(b), "R", {mode: "config"});
+    assert.ok(config(again).includes(block), config(again));
+    assert.ok(config(paste(b, "R")).includes(block));
+    // the first interface puts the process to work; taking it away keeps the process
+    run(again, ["interface eth0", "ipv6 address 2001:db8::1/64", "ipv6 ospf 7 area 0"]);
+    assert.match(again.exec("do show ipv6 ospf interface").output, lines.includes("passive-interface eth0") ? /eth0/ : /eth0/);
+    run(again, ["no ipv6 ospf 7 area 0", "exit"]);
+    assert.ok(config(again).includes("ipv6 router ospf 7\n"), config(again));
+    run(again, ["no ipv6 router ospf 7"]);
+    assert.doesNotMatch(config(again), /router ospf/);
+  });
+}

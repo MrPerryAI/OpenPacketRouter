@@ -3,7 +3,7 @@
  "name": "every node key",
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
-  {"name": "Pendingrouter", "kind": "router", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}},
+  {"name": "Pendingrouter", "kind": "router", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}, "pendingOspf6": {"processId": 2, "routerId": "2.2.2.2"}},
   {"name": "Pendingswitch", "kind": "switch", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}},
   {"name": "Pendinghost", "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "host", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
   {"name": "Pendingserver", "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "server", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
