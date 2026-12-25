@@ -138,9 +138,9 @@ export class PhoneCalls {
     const last = this.lastCall = {number: call.number, reason, seconds: talked ? Math.round(now - call.since) : 0};
     if (!talked) return;
     call.endedAt = now;
-    Object.assign(last, this.quality(call, now - 0.05));
+    Object.assign(last, this.quality(call, call.endedAt));
     // packets still on the way count, so look again a moment later
-    this.net._after(1, () => Object.assign(last, this.quality(call, now - 0.05)), true);
+    this.net._after(1, () => Object.assign(last, this.quality(call, call.endedAt)), true);
   }
   /** What the person at the phone does: op is "call" (with number), "answer", "decline" or "hangup". {ok} or {ok: false, error}. */
   user(op, number) {

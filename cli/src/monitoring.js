@@ -155,6 +155,12 @@ export const MONITORING_SHOWS = {
       `Traps: ${json.traps.length ? json.traps.map(k => k === "link" ? "link up and down" : "configuration changes").join(", ") : "none enabled"}`,
       "Version 2c sends the community name as plain text."].join("\n")};
   },
+  "show.flow-export": ctx => {
+    const flow = config(ctx.model).flow;
+    if (!flow?.destination) return {json: {}, text: "No NetFlow collector configured"};
+    const json = {version: 9, destination: flow.destination, port: flow.port ?? 2055, datagrams: stack(ctx)?.flowSequence ?? 0};
+    return {json, text: `NetFlow version ${json.version} to ${json.destination} on UDP port ${json.port}\n${json.datagrams} datagrams prepared for export`};
+  },
   "show.flow-cache": ctx => {
     const node = stack(ctx), flows = node ? netmgmt.flowCache(node) : [];
     if (!config(ctx.model).flow?.interfaces) return {json: [], text: "No interface counts flows (interface, then ip flow ingress)"};

@@ -7,9 +7,9 @@ export function Badge() {
   const S = useStore(), v = S.badge;
   return <section id="badge" className="badge" hidden={!v.length}>
     {v.length > 0 && <>
-      <p>Behaviour checked against real Linux: {v.map(x => x.feature).join(", ")}</p>
       <details key={S.labValue}>
-        <summary>What was compared</summary>
+        <summary>How the simulator was tested</summary>
+        <p>Behaviour checked against real Linux: {v.map(x => x.feature).join(", ")}</p>
         <ul>{v.map(x => <li key={x.feature}>{x.description}</li>)}</ul>
       </details>
     </>}

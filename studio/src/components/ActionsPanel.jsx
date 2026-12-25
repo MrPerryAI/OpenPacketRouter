@@ -132,6 +132,7 @@ export function Actions() {
   const S = useStore(), sim = S.sim, st = sim && sim.steps[S.step];
   return <section>
     <h2>Actions</h2>
+    {S.actions.length > 0 && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
     {(!sim || (!sim.actions.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
     <ol id="actions" className="actions" role="list">
       {sim?.actions.map((a, k) => {

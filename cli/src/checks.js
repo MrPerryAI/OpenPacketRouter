@@ -463,6 +463,8 @@ const TESTS = {
     const s = c.state(k.device), want = canonPrefix(k.prefix);
     const all = [...(s.routes || []), ...(s.routes6 || [])];
     const found = all.filter(r => canonPrefix(r.prefix) === want);
+    if (!found.length && all.some(r => canonPrefix(r.prefix) === (want.includes(":") ? "::/0" : "0.0.0.0/0")))
+      return `${k.device} has a default route. This task asks for a separate route to ${k.prefix}.`;
     if (!found.length) return `${k.device} has no route to ${k.prefix}.`;
     const protocol = blank(k.protocol) ? null : k.protocol;
     const right = found.filter(r => !protocol || r.protocol === protocol || r.protocol.startsWith(protocol));

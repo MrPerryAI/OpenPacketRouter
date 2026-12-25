@@ -314,6 +314,16 @@ export const SHOWS = {
       `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`)])].join("\n")};
   },
   "show.privilege": ctx => { const level = ctx.session.mode === "user" ? 1 : 15; return {json: {level}, text: `Current privilege level is ${level}`}; },
+  "show.transceiver": ctx => {
+    const rows = [];
+    for (const link of ctx.backend.spec().links || []) {
+      for (const end of [0, 1]) {
+        const module = link[3]?.transceivers?.[end], prefix = ctx.device + ":";
+        if (module && link[end].startsWith(prefix)) rows.push({port: link[end].slice(prefix.length), type: "1000BASE-" + module.toUpperCase()});
+      }
+    }
+    return {json: rows, text: rows.length ? table(["Port", "Transceiver"], rows.map(r => [models.shortName(r.port), r.type])) : "No optical modules fitted"};
+  },
   "show.interfaces-status": ctx => {
     const st = ctx.state(), live = st.interfaces || [], errdisabled = st.errdisabled || [];
     const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
@@ -542,7 +552,8 @@ export const SHOWS = {
     // lists that choose traffic for something else than a filter
     const node = ctx.backend.spec().nodes.find(n => n.name === ctx.device) || {}, usedBy = {};
     const accessClass = node.management?.vty?.accessClass;
-    if (accessClass) usedBy[accessClass] = ["VTY sign-in"];
+    for (const acl of new Set((node.management?.snmp?.communities || []).map(c => c.acl))) if (acl) (usedBy[acl] ||= []).push("SNMP");
+    if (accessClass) (usedBy[accessClass] ||= []).push("VTY sign-in");
     for (const [name, map] of Object.entries(node.crypto?.maps || {})) for (const [seq, e] of Object.entries(map)) if (e.acl) (usedBy[e.acl] ||= []).push(`crypto map ${name} ${seq}`);
     for (const x of new Set([node.nat?.overload?.acl, ...(node.nat?.dynamic || []).map(d => d.acl)])) if (x) (usedBy[x] ||= []).push("NAT");
     const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
@@ -841,6 +852,11 @@ export const SHOWS = {
   "show.dhcp-conflict": ctx => {
     const rows = ctx.state().dhcpConflicts || [];
     return {json:rows,text:rows.length ? table(["IP address","Detection method","Time (s)"],rows.map(r => [r.ip,r.method,+r.time.toFixed(3)])) : "No DHCP conflicts"};
+  },
+  "show.dhcp-lease": ctx => {
+    const leases = (ctx.state().interfaces || []).flatMap(i => i.lease ? [i.lease] : []);
+    return {json: leases, text: leases.length ? table(["Interface", "Address", "State", "Server", "Seconds left"],
+      leases.map(l => [l.iface, l.ip ?? "-", l.state, l.server ?? "-", l.remaining == null ? "-" : Math.ceil(l.remaining)])) : "No interfaces use DHCP"};
   },
   "show.dhcp-binding": ctx => {
     const st = ctx.state(), rows = st.dhcpBindings || (st.leases || []).map(r => ({...r, pool: null, lease: null, remaining: null}));

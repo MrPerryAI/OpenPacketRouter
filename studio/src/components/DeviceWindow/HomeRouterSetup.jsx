@@ -45,7 +45,8 @@ export default function HomeRouterSetup({node}) {
 /** The router's own MQTT broker, for the small devices at home: the same section a server has on its Services tab. */
 function Broker({n}) {
   const {run, log, error} = useRunner(n);
-  return <section className="home-broker" aria-label="MQTT broker"><h3>MQTT broker</h3>
+  return <section className="home-broker" aria-label="MQTT broker"><h3>MQTT broker (optional)</h3>
+    <p className="hint">Use this to pass messages between smart devices. You can leave it off for Wi-Fi.</p>
     <MqttBroker n={n} run={run}/>
     {error && <p role="alert">{error}</p>}
     {log.length > 0 && <CommandLog log={log}/>}

@@ -84,6 +84,7 @@ test("dial, ring, answer, voice both ways, hang up: the caller's end", () => {
     const s = status(net, n);
     assert.equal(s.call, null);
     assert.ok(s.lastCall.received > 15, `${n} received ${s.lastCall.received}`);
+    assert.equal(s.lastCall.received, s.lastCall.expected);
     assert.equal(s.lastCall.lossPercent, 0);
     assert.ok(s.lastCall.delayMs > 0 && s.lastCall.delayMs < 20);
     assert.ok(s.lastCall.jitterMs >= 0);
@@ -297,4 +298,16 @@ test("a phone that dials while it is being rung is told the line is busy, and th
 test("two ephone-dns cannot have the same number", () => {
   const s = lab(); s.nodes[1].telephony.lines = {1: "1001", 2: "1001", 3: ""};
   assert.match(validateSpec(s).errors.map(e => e.message).join("; "), /1001.*already/);
+});
+
+test("a voice packet heard just before hangup counts among the packets sent", () => {
+  const net = start(lab());
+  op(net, "PH1", "call", "1002");
+  op(net, "PH2", "answer");
+  after(net, 42.04);
+  op(net, "PH1", "hangup");
+  after(net, 2);
+  const call = status(net, "PH1").lastCall;
+  assert.ok(call.received > 200);
+  assert.equal(call.expected, call.received);
 });

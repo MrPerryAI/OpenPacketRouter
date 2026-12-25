@@ -48,7 +48,7 @@ node cli/bin/opr-cli.mjs examples/itn-05-arp-and-mac/spec.json DEVICE
 ## Tasks
 
 1. **Address the PCs.** Assign each PC its address and mask from the plan. Leave the default gateway unset because all three PCs share one subnet.
-2. **Follow an address through both tables.** From PC1, ping PC2. Use `show arp` on PC1 to find PC2's MAC address, then use `show mac address-table` on SW1 to find the port associated with that MAC. The State column of `show arp` reads `reachable` when the address answered recently, `stale` when it has not (it is still used), and `delay` or `probe` while the PC is checking it.
+2. **Follow an address through both tables.** Give the switch ports 30 seconds in Realtime to start forwarding. From PC1, ping PC2. Use `show arp` on PC1 to find PC2's MAC address, then use `show mac address-table` on SW1 to find the port associated with that MAC. The State column of `show arp` reads `reachable` when the address answered recently, `stale` when it has not (it is still used), and `delay` or `probe` while the PC is checking it.
 3. **Clear and relearn.** Wait about 10 seconds after your last ping: a few seconds after talking, the PCs check each other's address once more, and that would put an entry straight back. Then, in privileged mode, clear PC1's ARP cache with `clear arp` and SW1's learned entries with `clear mac address-table dynamic`. Run both show commands before sending more traffic and check that PC2's entries are gone. Ping PC3 from PC1 and find the new entries for PC3 in both tables.
 
 ## Check your work

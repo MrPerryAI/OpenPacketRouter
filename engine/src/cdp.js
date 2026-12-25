@@ -112,6 +112,11 @@ export class Cdp {
     const p = this._p(port), key = `${d.deviceId}|${d.portId}`, old = p.nbrs.get(key);
     if (old) old.token.off = true;
     if (d.holdtime === 0) { if (old) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime 0)`); } return; }
+    const local = this.node.vlans ? this.node.vcfg(port).pvid : null;
+    if (local != null && d.nativeVlan != null && local !== d.nativeVlan) {
+      this.net.logbus?.emit(this.node.name, {facility: "CDP", severity: 4, mnemonic: "NATIVE_VLAN_MISMATCH",
+        text: `${port} uses native VLAN ${local}, but ${d.deviceId} port ${d.portId} uses VLAN ${d.nativeVlan}`});
+    }
     const token = this._after(d.holdtime, () => { if (p.nbrs.get(key)?.token === token) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime expired)`); } });
     p.nbrs.set(key, {deviceId: d.deviceId, portId: d.portId, platform: d.platform, caps: [...(d.caps || [])], address: d.address ?? null, version: d.version, holdtime: d.holdtime,
       nativeVlan: d.nativeVlan ?? null, voiceVlan: d.voiceVlan ?? null, duplex: d.duplex ?? null, expires: this.net.time + d.holdtime, token, since: this.net.time});

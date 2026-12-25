@@ -783,6 +783,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show version` | user, privileged | all devices | Show status and settings. With `version`: Software and device details. |
 | `show interfaces` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces IFNAME` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
+| `show interfaces transceiver` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `transceiver`: Optical modules fitted to switch ports. |
 | `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
 | `show interfaces brief` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `brief`: One line per interface. |
 | `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
@@ -821,6 +822,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip access-lists NAME` | user, privileged | routers, switches | IPv4 packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
 | `show ip nat statistics` | user, privileged | routers | Interfaces, rules and how often the table was used |
+| `show dhcp lease` | user, privileged | routers | DHCP client. With `lease`: Addresses this router received from DHCP. |
 | `show ip dhcp binding` | user, privileged | routers, switches, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
 | `show mac address-table` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. |
 | `show mac address-table aging-time` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `aging-time`: How long an unused entry is kept before it is forgotten. |
@@ -1358,6 +1360,7 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 | `no ip verify source` | interface | switches | Undo a setting. With `ip`: IP settings; `verify`: Verify packets; `source`: Stop checking source addresses on this port. |
 | `show ip dhcp snooping binding` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. With `binding`: The binding table: which MAC got which address on which port and VLAN, and for how long. |
 | `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
+| `show ip arp inspection statistics` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `statistics`: ARP packets forwarded and dropped by VLAN. |
 | `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
 | `show ip verify source` | user, privileged | switches | IP information. With `verify`: Verification; `source`: IP source guard: what each guarded port permits. |
 | `arp access-list NAME` | config | switches | ARP settings. With `access-list`: A static ARP access list: which sender IP and MAC pairs dynamic ARP inspection lets through even with no DHCP binding (Teaching model: follows documented behaviour, not compared with real equipment). |
@@ -2020,6 +2023,7 @@ Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that
 | `ip flow egress` | interface | routers | IP settings. With `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
 | `no ip flow egress` | interface | routers | Undo a setting. With `ip`: IP settings; `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
 | `show snmp` | user, privileged | routers, switches | Display information. With `snmp`: SNMP settings. |
+| `show ip flow export` | user, privileged | routers | NetFlow accounting. With `export`: Collector and export activity. |
 | `show ip cache flow` | user, privileged | routers | Display information. With `ip`: IP information; `cache`: Cached information; `flow`: Conversations counted by NetFlow. |
 | `monitor device ADDRESS community NAME` | config | hosts, servers | Poll routers and switches over SNMP. With `device`: A device to poll; `community`: The community name it expects. |
 | `no monitor device ADDRESS` | config | hosts, servers | Undo a setting. With `monitor`: Stop monitoring and forget the devices. With `device`: A device to poll. |

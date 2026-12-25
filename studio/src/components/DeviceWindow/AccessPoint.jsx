@@ -9,7 +9,7 @@ import {STANDARDS, widthsOf} from "../../../../engine/src/radio.js";
 export default function AccessPoint({node}) {
   const w = node.wlan || {};
   const [ssid, setSsid] = useState(w.ssid || "");
-  const [channel, setChannel] = useState(String(w.channel || 6));
+  const [channel, setChannel] = useState(String(w.channel ?? 1));
   const [secure, setSecure] = useState(w.security && w.security !== "open");
   const [psk, setPsk] = useState(w.security?.wpa2psk || "");
   const [vlan, setVlan] = useState(w.vlan === undefined ? "" : String(w.vlan));

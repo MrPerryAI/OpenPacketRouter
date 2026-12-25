@@ -781,7 +781,12 @@ export class IpNode extends Device {
     if (confirmed || !e || e.mac !== mac || e.iface !== ifname) this.arp.set(ip, e = {mac, iface: ifname, ...(confirmed ? {confirmed: this.net.time} : {})});
     e.at = this.net.time;
     const p = this.pending.get(ip);
-    if (p) { this.pending.delete(ip); for (const pkt of p.frames) this.frameOut(ifname, mac, pkt); this.arpUsed(ip, e, p.spa); }
+    if (p) {
+      this.pending.delete(ip);
+      this.log("arp-resolved", `ARP found ${mac} for ${ip}. Sending the waiting traffic on ${ifname}.`);
+      for (const pkt of p.frames) this.frameOut(ifname, mac, pkt);
+      this.arpUsed(ip, e, p.spa);
+    }
   }
   /** The entry for `ip`, or nothing. A router's entries are dropped when the interface's arp timeout runs out. */
   arpGet(ip) {

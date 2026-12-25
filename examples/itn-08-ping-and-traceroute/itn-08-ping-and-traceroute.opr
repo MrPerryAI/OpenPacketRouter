@@ -65,7 +65,7 @@
         "text": "R1 knows the way to the records office",
         "device": "R1",
         "prefix": "192.168.83.0/24",
-        "hint": "A router only knows the networks it is connected to until you add a route."
+        "hint": "Add a route for 192.168.83.0/24. A default route covers other networks too."
       },
       {
         "type": "route",
@@ -73,7 +73,7 @@
         "text": "R3 knows the way back to the field office",
         "device": "R3",
         "prefix": "192.168.81.0/24",
-        "hint": "Replies need a route too."
+        "hint": "Give replies their own route to 192.168.81.0/24."
       },
       {
         "type": "ping",

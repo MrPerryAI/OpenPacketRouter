@@ -32,9 +32,11 @@ DNS> show hosts
 
 - `show hosts`: The names this DNS server answers.
 
+On **PC1**, open **Desktop**, choose **Web Browser**, enter `http://www.school.lan/about` and click **Fetch**. Look for HTTP 200 and the address of WEB. Compare it with the answer from `nslookup`.
+
 ## What to expect
 
-- In the `ping` and `tcp` actions, a DNS query and its answer come before the first ICMP or TCP frame.
+- When PC1 pings a name or opens a page by name, it asks DNS for the address first.
 - A device with no DNS server (neither `ip name-server` nor one from DHCP) reports `no name server configured` and sends nothing.
 - The web server ignores the name in the request and answers by path.
 

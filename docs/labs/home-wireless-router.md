@@ -25,7 +25,7 @@ Laptop> show wifi
 
 - WRT1 gets `203.0.113.50` from ISP on its WAN port. Desk and Laptop get `192.168.0.100` and `192.168.0.101` from WRT1.
 - Desk and Laptop can both ping ISP at `203.0.113.1`. ISP sees every request come from WRT1's WAN address.
-- Laptop is not in the wired LAN: its frames reach WRT1 over the radio and WRT1-AP, then through WRT1-LAN.
+- Laptop joins the same LAN as Desk. Its frames reach WRT1 by radio and leave through a LAN socket when they go to Desk.
 
 ## Change something
 

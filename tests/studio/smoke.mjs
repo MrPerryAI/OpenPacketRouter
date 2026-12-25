@@ -1189,6 +1189,16 @@ try {
     check(await page.isVisible("#badge") && /Behaviour checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }
   const badgeOf = async lab => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1"); return page.textContent("#badge"); };
+  await badgeOf("srwe-18-ipv6-link-local");
+  check(!await page.isVisible("#badge p"), "validation details stay out of the course instructions");
+  await badgeOf("dhcp-dns-web");
+  check(/automatically/.test(await page.locator("#actions").locator("..").textContent()), "the actions panel explains the automatic run");
+  await badgeOf("net-24-iot");
+  await page.evaluate(() => window.studio.openDeviceWindow("AP1", "Wireless"));
+  check(await page.locator(".dw-window label").filter({hasText: /^Channel/}).locator("select").inputValue() === "1", "an unset AP starts on the same channel as the CLI");
+  await badgeOf("home-wireless-router");
+  await page.evaluate(() => window.studio.openDeviceWindow("WRT1", "Setup"));
+  check(/optional/i.test(await page.locator(".home-broker").innerText()), "the home router labels the optional broker");
   check(/Link capacity and queues \(Linux traffic shaping\)/.test(await badgeOf("bottleneck")), "bottleneck: comparison names Linux traffic shaping");
   check(/Link delay and loss \(Linux network emulation\)/.test(await badgeOf("link-loss")), "link-loss: comparison names Linux network emulation");
   check(/Storm control \(Linux traffic rate limiting\)/.test(await badgeOf("storm-control")), "storm-control: comparison names Linux traffic rate limiting");
