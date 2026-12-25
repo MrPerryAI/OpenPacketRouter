@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `ipv6 address autoconfig` and `no ipv6 address autoconfig` on a switch's VLAN interface no longer restart the switch: leases and learned addresses stay, and the address arrives within seconds of a router advertising. The switch also asks again when the VLAN interface comes up.
 - Describing VLAN 1 leaves it down until you assign an address, request DHCP, turn on IPv6 or use `no shutdown`. An explicit `shutdown` stays in effect even after reopening the project.
 - `no ip nat inside` and `no ip nat outside` remove the matching NAT role on a port or subinterface.
 - Linux exports explain which DHCP relays were left out because their interfaces have no IPv4 address.

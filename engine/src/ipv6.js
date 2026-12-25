@@ -70,8 +70,8 @@ export class Ip6 {
     // milliseconds otherwise; the validator enables the interfaces one second apart too.)
     let slot = 0;
     const listeners = this.listeners();
-    for (const n of this.node.net.nodes.values()) { if (n === this.node) break; slot += n.v6?.listeners().length || 0; }
-    listeners.forEach((iface, i) => { const at = (slot + i) * SLOT; if (at === 0) this.bringUp(iface); else this.node.net._after(at, () => this.bringUp(iface)); });
+    if (!this.joining) for (const n of this.node.net.nodes.values()) { if (n === this.node) break; slot += n.v6?.listeners().length || 0; }
+    listeners.forEach((iface, i) => { const at = this.joining ? 0 : (slot + i) * SLOT; if (at === 0) this.bringUp(iface); else this.node.net._after(at, () => this.bringUp(iface)); });
     const previous = this.previousDad;
     this.previousDad = null;
     const retained = new Set(previous?.dad ? previous.ifaceNames() : []);
@@ -361,6 +361,38 @@ export class Ip6 {
     if (this.dhcp?.config[iface]) this.remember(iface, p.src, p.icmp.slla);
     this.sendRa(iface, p.src, p.icmp.slla);
   }
+  /** Lifetimes of what an advertisement gave. A newer advertisement moves the end; the earlier timer then finds nothing to do. */
+  expireAddress(own, until) {
+    own.validUntil = until;
+    this.node.net._after(until - this.node.net.time, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${own.iface}: valid lifetime over, address removed`); } }, true);
+  }
+  expireRoute(route, until) {
+    route.until = until;
+    this.node.net._after(until - this.node.net.time, () => { if (this.routes.includes(route)) { this.routes = this.routes.filter(r => r !== route); this.node.log("slaac", `default router ${route.via} on ${route.iface}: router lifetime over, route removed`); } }, true);
+  }
+  expireOnLink(key, r, until) {
+    r.until = until;
+    this.node.net._after(until - this.node.net.time, () => { if (this.onLink.get(key) === r) this.onLink.delete(key); }, true);
+  }
+  /** A switch's IPv6 side is built again when one VLAN interface changes: the interfaces that still autoconfigure keep what they learned. */
+  carryLearned(previous) {
+    const kept = x => this.slaac.includes(x.iface) && previous.slaac.includes(x.iface), now = this.node.net.time;
+    for (const a of previous.addrs) if (a.slaac && kept(a) && !this.addrs.some(x => x.iface === a.iface && x.ip === a.ip)) {
+      const own = {...a};
+      this.addrs.push(own);
+      if (own.validUntil !== undefined) this.expireAddress(own, Math.max(now, own.validUntil));
+    }
+    for (const r of previous.routes) if (r.learned && kept(r)) {
+      const route = {...r};
+      this.routes.push(route);
+      this.expireRoute(route, Math.max(now, route.until));
+    }
+    for (const [key, r] of previous.onLink) if (kept(r)) {
+      const own = {...r};
+      this.onLink.set(key, own);
+      this.expireOnLink(key, own, Math.max(now, own.until));
+    }
+  }
   /** A router advertisement on an autoconfigured interface: remember the router (its link-layer address, from the source option), build an
    *  address from the advertised /64 prefix and our interface identifier, and use the router as the default gateway.
    *  Lifetimes expire: an address built from a prefix is dropped when its valid lifetime runs out without a newer advertisement, and a default
@@ -377,24 +409,21 @@ export class Ip6 {
         if (pf.validLifetime === 0) this.onLink.delete(key);
         else {
           this.onLink.set(key, r);
-          this.node.net._after(pf.validLifetime, () => { if (this.onLink.get(key) === r) this.onLink.delete(key); }, true);
+          this.expireOnLink(key, r, this.node.net.time + pf.validLifetime);
         }
       }
       if (autonomous && pf.onLink) {
         const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
         let own = this.addrs.find(x => x.iface === iface && x.ip === a.ip);
         if (!own) { own = a; this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
-        if (own.slaac && Number.isFinite(pf.validLifetime)) {
-          const until = own.validUntil = this.node.net.time + pf.validLifetime;
-          this.node.net._after(pf.validLifetime, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${iface}: valid lifetime over, address removed`); } }, true);
-        }
+        if (own.slaac && Number.isFinite(pf.validLifetime)) this.expireAddress(own, this.node.net.time + pf.validLifetime);
       }
     }
     this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
     if (c.routerLifetime > 0) {
       const route = {...parseCidr6("::/0"), via: p.src, iface, learned: true, born: this.node.net.time};
       this.routes.push(route); this.node.log("slaac", `default route via ${p.src} on ${iface}`);
-      this.node.net._after(c.routerLifetime, () => { if (this.routes.includes(route)) { this.routes = this.routes.filter(r => r !== route); this.node.log("slaac", `default router ${p.src} on ${iface}: router lifetime over, route removed`); } }, true);
+      this.expireRoute(route, this.node.net.time + c.routerLifetime);
     }
     this.dhcp?.onAdvertisement(iface, c);
   }
