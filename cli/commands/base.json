@@ -6,6 +6,7 @@
      "help": {"enable": "Go to privileged mode (configuration and every show command)"}},
     {"modes": ["priv"], "syntax": "disable", "handler": "session.disable",
      "help": {"disable": "Go back to user mode"}},
+    {"modes": ["priv"], "syntax": "configure", "handler": "session.configure", "help": {"configure": "Change the configuration"}},
     {"modes": ["priv"], "syntax": "configure terminal", "handler": "session.configure",
      "help": {"configure": "Change the configuration", "terminal": "Type the changes here, one command per line"}},
     {"modes": ["user", "priv", "config", "config-if", "config-router", "config-ospf", "config-ripng", "config-vlan", "config-dhcp", "config-dhcp6", "config-acl", "config-acl6", "config-line", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-telephony", "config-ephone-dn", "config-ephone"], "syntax": "exit", "undo": "exit only moves back one level; it changes no setting, so there is nothing to undo.", "handler": "session.exit",

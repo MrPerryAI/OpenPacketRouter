@@ -100,6 +100,7 @@ Moving between modes, the device name, saving.
 |---|---|---|---|
 | `enable` | user, privileged | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
+| `configure` | privileged | all devices | Change the configuration |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
 | `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
 | `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
@@ -2186,6 +2187,9 @@ Command forms that course activities type: further spellings, show commands and 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `switchport trunk encapsulation dot1q` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames; `dot1q`: 802.1Q VLAN tags (the only kind here). |
+| `no switchport trunk encapsulation dot1q` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames. With `dot1q`: 802.1Q VLAN tags (the only kind here). |
+| `no switchport trunk encapsulation` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames. |
 | `show ipv6 ospf` | user, privileged | routers | Show the OSPFv3 router ID |
 | `clear ip eigrp neighbors` | privileged | routers, switches | Restart EIGRP and form neighbor relationships again |
 | `traceroute HOST source IFNAME` | user, privileged | routers, switches | List the routers on the way to an address, one probe per hop. With `source`: Use the IPv4 address of an interface. |

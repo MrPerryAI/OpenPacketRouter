@@ -205,3 +205,16 @@ test("no encapsulation dot1q is kept: paste-back, save and reopen, and help", ()
   assert.match(open(reopened, "R1")("show run"), /interface eth0\.10\n no encapsulation dot1q\n/);
   assert.match(ping(reopened, "PC10", "10.0.10.1"), LOST);
 });
+
+test("configure alone enters global configuration, and a trunk takes encapsulation dot1q", () => {
+  const b = net();
+  const s = createSession(b, "L3", {mode: "priv"}), r = line => s.exec(line).output;
+  ok(r, "configure");
+  assert.match(s.prompt(), /\(config\)#/);
+  ok(r, "interface g1/0/2", "switchport trunk encapsulation dot1q", "sw tr enc dot", "no switchport trunk encapsulation dot1q", "switchport mode trunk");
+  assert.match(r("switchport trunk ?"), /encapsulation/);
+  assert.match(r("switchport trunk encapsulation isl"), /% /);
+  ok(r, "end");
+  assert.match(r("show run int g1/0/2"), /switchport mode trunk/);
+  assert.match(r("configure ?"), /terminal/);
+});
