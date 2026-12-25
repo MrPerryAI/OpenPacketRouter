@@ -124,6 +124,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     for (const p of svis) {
       const v = p.slice(4), ifc = ifs[p];
       out.push(`bridge vlan add dev br0 vid ${v} self`, `ip link add link br0 name ${p} type vlan id ${v}`);
+      if (M.autoconfig6(ifc || {})) out.push(`# ${p} builds an IPv6 address from router advertisements (ipv6 address autoconfig). That is left out.`);
       for (const a of M.addressesOf6(ifc || {})) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       for (const a of M.addressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);

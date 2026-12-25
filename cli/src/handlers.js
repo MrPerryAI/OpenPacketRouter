@@ -165,6 +165,14 @@ function addTcp(ctx, port, program) {
   (s.tcp ||= {})[port] = program;
 }
 
+/** Every typed IPv6 address of the interface, the hand-set link-local one too. */
+function removeAddresses6(ctx) {
+  const v6 = M.ipv6(curIface(ctx), false);
+  if (!v6) return;
+  v6.addresses.address = {};
+  delete v6.config?.["openpacketrouter:link-local"];
+}
+
 export const HANDLERS = {
   "application.start": ({model}, _, service) => { M.services(model)[service] ||= {users: {}}; },
   "application.stop": ({model}, _, service) => { delete M.services(model)[service]; },
@@ -415,7 +423,7 @@ export const HANDLERS = {
   "course.no-address6": (ctx, [prefix]) => {
     const [ip, length] = prefix.split("/");
     need(M.addressesOf6(curIface(ctx)).some(a => ip6ToInt(a.ip) === ip6ToInt(ip) && a.prefixLength === +length), `${curIface(ctx).config.name} does not have the address ${prefix}`);
-    return HANDLERS["ipv6.address.remove"](ctx, []);
+    return removeAddresses6(ctx);
   },
   "interface.no-shutdown": ctx => {
     const ifc = curIface(ctx), id = ctx.kind === "switch" && M.lagOf(ifc);
@@ -452,11 +460,9 @@ export const HANDLERS = {
     need(ip6ToInt(c.ip) !== ip6ToInt(c.cidr.split("/")[0]) || c.prefix >= 127, `${prefix} is the network itself, not a host address on it`);
     M.ipv6(curIface(ctx)).addresses.address = {[c.ip]: {config: {ip: c.ip, "prefix-length": c.prefix}}};
   },
-  "ipv6.address.remove": ctx => {   // every IPv6 address, the hand-set link-local one too
-    const v6 = M.ipv6(curIface(ctx), false);
-    if (!v6) return;
-    v6.addresses.address = {};
-    delete v6.config?.["openpacketrouter:link-local"];
+  "ipv6.address.remove": ctx => {   // `no ipv6 address` alone: every IPv6 address, autoconfiguration too
+    removeAddresses6(ctx);
+    delete M.ipv6(curIface(ctx), false)?.config?.autoconfig;
   },
   "ipv6.enable": ctx => {
     const v6 = M.ipv6(curIface(ctx));

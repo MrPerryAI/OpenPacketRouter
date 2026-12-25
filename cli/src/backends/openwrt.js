@@ -61,11 +61,16 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     const device = vlan ? p.replace(/\.\d+$/, "." + vlan) : p;
     out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${device}'`);
     // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
-    if (auto6 && !a && !dhcp && !a6.length) { out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`); continue; }
+    if (auto6 && !a && !dhcp && !a6.length) {
+      out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`);
+      if (ifc.config.enabled === false && /^vlan\d+$/.test(p)) out.push(`set network.${sec(p)}.disabled='1'`);
+      continue;
+    }
     if (dhcp) out.push(`set network.${sec(p)}.proto='dhcp'`);
     else out.push(`set network.${sec(p)}.proto='static'`);
     if (a && !dhcp) out.push(`set network.${sec(p)}.ipaddr='${a.ip}'`, `set network.${sec(p)}.netmask='${mask(a.prefixLength)}'`);
     for (const x of a6) out.push(`add_list network.${sec(p)}.ip6addr='${x.ip}/${x.prefixLength}'`);   // UCI keeps the IPv6 addresses as a list
+    if (auto6 && /^vlan\d+$/.test(p)) out.push(`# ${p} has an address of its own, so building one from router advertisements (ipv6 address autoconfig) is left out.`);
     if (ifc.config.enabled === false) out.push(`set network.${sec(p)}.disabled='1'`);
   }
   M.staticList(model).forEach((r, i) => {

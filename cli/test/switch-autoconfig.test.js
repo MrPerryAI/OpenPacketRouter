@@ -120,17 +120,17 @@ for (const bare of ["no ipv6 address", "no ipv6 address autoconfig"]) test(`${ba
   assert.equal(b.spec().nodes.find(n => n.name === "S").slaac, undefined);
 });
 
-test("no ipv6 address takes autoconfig away from a PC that has another way to be addressed; removing one typed address does not", () => {
+test("no ipv6 address takes autoconfig away from a PC too; removing one typed address does not", () => {
   const b = lab(null, 1), pc = () => b.spec().nodes.find(n => n.name === "A0");
-  at(b, "A0", "interface eth0", "ipv6 address 2001:db8:1::50/64");
-  at(b, "A0", "interface eth0", "no ipv6 address 2001:db8:1::50/64");
+  const type = line => { const s = createSession(b, "A0", {mode: "config"}); s.exec("interface eth0"); return s.exec(line).output; };
+  for (const line of ["no ipv6 address", "no ipv6 address autoconfig"]) assert.match(type(line), /^%.*needs an address on every cabled interface/);   // nothing else addresses it
+  assert.equal(type("ipv6 address 2001:db8:1::50/64"), "");
+  assert.equal(type("no ipv6 address 2001:db8:1::50/64"), "");
   assert.deepEqual(pc().slaac, ["eth0"]);
-  assert.match(createSession(b, "A0", {mode: "config"}).exec("interface eth0").output, /^$/);
-  const s = createSession(b, "A0", {mode: "config"});
-  s.exec("interface eth0");
-  assert.match(s.exec("no ipv6 address").output, /^%.*needs an address on every cabled interface/);   // as `no ipv6 address autoconfig` says
-  at(b, "A0", "interface eth0", "ip address 10.0.0.9 255.255.255.0", "no ipv6 address");
+  assert.equal(type("ipv6 address 2001:db8:1::50/64"), "");
+  assert.equal(type("no ipv6 address"), "");
   assert.equal(pc().slaac, undefined);
+  assert.equal(pc().ifaces6, undefined);
 });
 
 test("exports of a switch with autoconfig write it or say it is left out", () => {
@@ -139,6 +139,8 @@ test("exports of a switch with autoconfig write it or say it is left out", () =>
   const opts = {kind: "switch", ports: b.ports("S")}, model = b.getConfig("S");
   assert.match(linuxCommands(model, opts).join("\n"), /# vlan10 .*autoconfig.*left out/i);
   assert.match(uciCommands(model, opts).join("\n"), /set network\.vlan10\.proto='dhcpv6'/);
+  at(b, "S", "interface vlan 10", "shutdown");
+  assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /set network\.vlan10\.disabled='1'/);
   at(b, "S", "interface vlan 10", "ipv6 address 2001:db8:10::5/64");
   assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /# vlan10 .*autoconfig.*left out/i);
 });
