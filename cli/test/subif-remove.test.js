@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+
+const topology = (model, port) => ({
+  nodes: [{name: "A", kind: "router", ...(model ? {model} : {})}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+  links: [[`A:${port}`, "B:eth0"]],
+});
+const run = (s, commands) => { for (const c of commands) assert.doesNotMatch(s.exec(c).output, /^%/m, c); };
+
+for (const [model, port] of [[undefined, "eth0"], ["R4321", "GigabitEthernet0/0/0"]])
+  for (const [what, settings] of [["IPv4", ["ip address 10.0.5.1 255.255.255.0"]], ["IPv6", ["ipv6 address 2001:db8:5::1/64"]], ["a link-local address", ["ipv6 enable"]],
+    ["both", ["ip address 10.0.5.1 255.255.255.0", "ipv6 address 2001:db8:5::1/64"]]])
+    test(`${model || "a router without a model"}: the only subinterface of a cabled port, with ${what}, can be removed`, () => {
+      const b = engineBackend(topology(model, port)), s = createSession(b, "A", {mode: "config"});
+      run(s, [`interface ${port}.5`, "encapsulation dot1q 5", ...settings, "exit", `no interface ${port}.5`]);
+      const config = s.exec("do show running-config").output;
+      assert.ok(config.includes(`interface ${port}\n`), "the port itself stays");
+      assert.ok(!config.includes(`${port}.5`), "the subinterface is gone");
+      // the port is still usable, and the project opens again
+      run(s, [`interface ${port}`, "ip address 10.0.0.1 255.255.255.0", "no shutdown", "end"]);
+      assert.match(s.exec("ping 10.0.0.2").output, /100% success/);
+      engineBackend(JSON.parse(JSON.stringify(b.spec())));
+    });
+
+test("removing one of two subinterfaces keeps the other", () => {
+  const b = engineBackend(topology(undefined, "eth0")), s = createSession(b, "A", {mode: "config"});
+  run(s, ["interface eth0.5", "encapsulation dot1q 5", "ip address 10.0.5.1 255.255.255.0", "interface eth0.6", "encapsulation dot1q 6", "ip address 10.0.6.1 255.255.255.0", "exit", "no interface eth0.5"]);
+  const config = s.exec("do show running-config").output;
+  assert.match(config, /interface eth0\.6\n encapsulation dot1q 6\n ip address 10\.0\.6\.1/); assert.ok(!config.includes("eth0.5"));
+});
