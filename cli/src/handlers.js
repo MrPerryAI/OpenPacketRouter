@@ -333,7 +333,6 @@ export const HANDLERS = {
       http: "There is no web management page on this device.",
       setup: "The guided setup is not available: set the device up with configuration commands.",
       "auto-assign": "Automatic number assignment is not simulated: give each phone its button with ephone and button.",
-      loopguard: "Loop guard is set port by port here: spanning-tree guard loop on the interface.",
       sdm: "Only the IPv4 and IPv6 template exists here: sdm prefer dual-ipv4-and-ipv6 default.",
       nonegotiate: "Dynamic trunking is not modelled: trunks are always static (switchport mode trunk), so there is nothing to negotiate or disable.",
     }[feature];

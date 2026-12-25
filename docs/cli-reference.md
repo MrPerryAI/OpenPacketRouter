@@ -1340,6 +1340,9 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 | `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
 | `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
 | `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
+| `spanning-tree loopguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `loopguard`: Block a port that stops hearing its neighbor's spanning tree messages; `default`: On every port without a guard setting of its own. |
+| `no spanning-tree loopguard default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `loopguard`: Loop guard; `default`: Only on ports set one by one. |
+| `spanning-tree guard none` | interface | switches | Protect this port. With `none`: No guard here, whatever the default is. |
 | `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: Remove root guard or loop guard from this port. |
 | `show spanning-tree inconsistentports` | user, privileged | switches | Root bridge, port roles and states. With `inconsistentports`: List ports held by a guard or a VLAN mismatch. |
 | `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
@@ -2258,7 +2261,6 @@ Command forms that course activities type: further spellings, show commands and 
 | `ip http secure-server` | config | routers, switches | IPv4 settings. With `http`: http; `secure-server`: secure-server. |
 | `setup` | privileged | routers, switches | setup |
 | `auto assign NAME` | config-telephony | all devices | auto. With `assign`: assign. |
-| `spanning-tree loopguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `loopguard`: loopguard; `default`: default. |
 | `sdm prefer NAME` | config | switches | sdm. With `prefer`: prefer. |
 | `no ip proxy-arp` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `proxy-arp`: proxy-arp. |
 | `no ip http server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `server`: server. |

@@ -51,6 +51,16 @@ export const PVST_HANDLERS = {
     const g = M.stpGlobal(ctx.model);
     if (on === "on") { need(perVlanMode(ctx.model), "portfast bpduguard default is for pvst / rapid-pvst mode: spanning-tree mode pvst"); g["openpacketrouter:bpduguard-default"] = true; } else delete g["openpacketrouter:bpduguard-default"];
   },
+  "pvst.loopguard-default": (ctx, args, on) => {
+    need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)");
+    const g = M.stpGlobal(ctx.model);
+    if (on === "on") g["openpacketrouter:loopguard-default"] = true; else delete g["openpacketrouter:loopguard-default"];
+  },
+  "pvst.guard-none": ctx => {
+    need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)");
+    const c = M.stpPort(ctx.model, ctx.s.iface);
+    delete c["openpacketrouter:root-guard"]; c["openpacketrouter:loop-guard"] = false;
+  },
   "pvst.portfast-disable": ctx => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["edge-port"] = "EDGE_DISABLE"; },
 };
 
@@ -60,6 +70,7 @@ export function pvstGlobalLines(model) {
   for (const [vid, e] of Object.entries(vlanSettings(model)).sort((a, b) => a[0] - b[0])) if (e["bridge-priority"] !== undefined) out.push(`spanning-tree vlan ${vid} priority ${e["bridge-priority"]}`);
   if (g["openpacketrouter:portfast-default"]) out.push("spanning-tree portfast default");
   if (g["openpacketrouter:bpduguard-default"]) out.push("spanning-tree portfast bpduguard default");
+  if (g["openpacketrouter:loopguard-default"]) out.push("spanning-tree loopguard default");
   return out;
 }
 export function pvstIfaceLines(model, name) {
@@ -143,7 +154,7 @@ export const PVST_SHOWS = {
     const mode = d.perVlan ? (d.mode === "rapid-pvst" ? "rapid-pvst" : "pvst") : d.mode === "rstp" ? "rstp" : "stp";
     const flags = [["PortFast default", !!g["openpacketrouter:portfast-default"]], ["PortFast BPDU guard default", !!g["openpacketrouter:bpduguard-default"]]];
     return {json: {mode, trees: rows.map(r => ({tree: r[0], blocking: r[1], listening: r[2], learning: r[3], forwarding: r[4], ports: r[5]}))},
-      text: [`Spanning tree mode: ${mode}`, ...(d.perVlan ? flags.map(([k, v]) => `${k}: ${v ? "enabled" : "disabled"}`) : []), "", table(["Tree", "Blocking", "Listening", "Learning", "Forwarding", "Ports"], [...rows, ["total", sum(1), sum(2), sum(3), sum(4), sum(5)]])].join("\n")};
+      text: [`Spanning tree mode: ${mode}`, `Loop guard default: ${g["openpacketrouter:loopguard-default"] ? "enabled" : "disabled"}`, ...(d.perVlan ? flags.map(([k, v]) => `${k}: ${v ? "enabled" : "disabled"}`) : []), "", table(["Tree", "Blocking", "Listening", "Learning", "Forwarding", "Ports"], [...rows, ["total", sum(1), sum(2), sum(3), sum(4), sum(5)]])].join("\n")};
   },
 };
 

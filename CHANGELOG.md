@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `spanning-tree loopguard default` turns on loop guard for every port without its own setting; `spanning-tree guard none` leaves a port out.
 - Switches take fixed MAC table entries with `mac address-table static`, shown as STATIC.
 - Port security addresses can expire: `switchport port-security aging time`, `type` and `static`, with the time left in `show port-security`.
 - `ipv6 enable` turns on IPv6 with only a link-local address. Link-local addresses can now be pinged; name the interface with `source` when there is more than one.

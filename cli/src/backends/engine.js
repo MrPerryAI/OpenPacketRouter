@@ -277,6 +277,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (n.stp.autoEdge === false) g["openpacketrouter:auto-edge"] = false;
       if (n.stp.portfastDefault) g["openpacketrouter:portfast-default"] = true;
       if (n.stp.bpduGuardDefault) g["openpacketrouter:bpduguard-default"] = true;
+      if (n.stp.loopGuardDefault) g["openpacketrouter:loopguard-default"] = true;
       for (const [vid, v] of Object.entries(n.stp.vlans || {})) {   // per-VLAN settings (pvst, rapid-pvst): priority, per-port cost and port priority
         const e = M.vlanSettings(m, true)[vid] = {};
         if (v.priority !== undefined) e["bridge-priority"] = v.priority;
@@ -288,7 +289,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const [p, v] of Object.entries(n.stp.edge || {})) M.stpPort(m, p)["edge-port"] = v ? "EDGE_ENABLE" : "EDGE_DISABLE";
       for (const [p, v] of Object.entries(n.stp.bpduGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:bpdu-guard"] = true;
       for (const [p, v] of Object.entries(n.stp.rootGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:root-guard"] = true;
-      for (const [p, v] of Object.entries(n.stp.loopGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:loop-guard"] = true;
+      for (const [p, v] of Object.entries(n.stp.loopGuard || {})) M.stpPort(m, p)["openpacketrouter:loop-guard"] = v;
     }
   } else {
     for (const [name, a] of Object.entries(n.ifaces || {})) {
@@ -590,6 +591,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (proto === "RSTP") s.mode = "rstp"; else if (proto === "PVST") s.mode = "pvst"; else if (proto === "RAPID_PVST") s.mode = "rapid-pvst";
       if (g["openpacketrouter:portfast-default"]) s.portfastDefault = true;
       if (g["openpacketrouter:bpduguard-default"]) s.bpduGuardDefault = true;
+      if (g["openpacketrouter:loopguard-default"]) s.loopGuardDefault = true;
       for (const [vid, e] of Object.entries(M.vlanSettings(m))) {
         const v = {}; if (e["bridge-priority"] !== undefined) v.priority = e["bridge-priority"]; if (e.cost) v.cost = {...e.cost}; if (e["port-priority"]) v.portPriority = {...e["port-priority"]};
         (s.vlans ||= {})[vid] = v;
@@ -604,7 +606,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         if (e.config["edge-port"] === "EDGE_DISABLE") (s.edge ||= {})[p] = false;
         if (e.config["openpacketrouter:bpdu-guard"]) (s.bpduGuard ||= {})[p] = true;
         if (e.config["openpacketrouter:root-guard"]) (s.rootGuard ||= {})[p] = true;
-        if (e.config["openpacketrouter:loop-guard"]) (s.loopGuard ||= {})[p] = true;
+        if (e.config["openpacketrouter:loop-guard"] !== undefined) (s.loopGuard ||= {})[p] = e.config["openpacketrouter:loop-guard"];
       }
       n.stp = s;
     } else if (Object.values(portCfg).some(e => e.config.cost !== undefined || e.config["port-priority"] !== undefined || e.config["edge-port"] !== undefined || e.config["openpacketrouter:bpdu-guard"] || e.config["openpacketrouter:loop-guard"] || e.config["openpacketrouter:root-guard"]) || Object.keys(g).length || Object.keys(M.vlanSettings(m)).length)

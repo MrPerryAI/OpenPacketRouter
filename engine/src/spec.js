@@ -1202,6 +1202,7 @@ export function validateSpec(spec) {
         if (st.portfastDefault !== undefined && typeof st.portfastDefault !== "boolean") err(`${q}.portfastDefault`, `node "${n.name}": stp.portfastDefault is true or false`);
         if (!perVlan && st.bpduGuardDefault !== undefined) err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault needs "mode": "pvst" or "rapid-pvst"`);
         if (st.bpduGuardDefault !== undefined && typeof st.bpduGuardDefault !== "boolean") err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault is true or false`);
+        if (st.loopGuardDefault !== undefined && typeof st.loopGuardDefault !== "boolean") err(`${q}.loopGuardDefault`, `node "${n.name}": stp.loopGuardDefault is true or false`);
         if (st.vlans !== undefined) {
           if (!isObj(st.vlans)) err(`${q}.vlans`, `node "${n.name}": stp.vlans must be an object like {"10": {"priority": 4096}}`);
           else for (const [vid, v] of Object.entries(st.vlans)) {

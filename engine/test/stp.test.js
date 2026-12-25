@@ -128,3 +128,14 @@ for (const mode of ["stp","rstp"]) test(mode+" loop guard blocks a silent root p
  sw.receive=receive;net.run(70);
  assert.equal(sw.stp.ports.get("p2").state,"forwarding");
 });
+
+for (const mode of ["stp","rstp"]) test(mode+" loop guard by default covers ports without a setting; a port's `false` wins",()=>{
+ for (const [own,state] of [[{},"blocking"],[{p2:false},"forwarding"]]) {
+  const net=triangle({stp:{...T,mode,loopGuardDefault:true,loopGuard:own,mac:"02:aa:00:00:00:03"}});
+  net.run(20);
+  const sw=net.node("SW3"), receive=sw.receive.bind(sw);
+  sw.receive=(p,f)=>{ if(p!=="p2" || f.type!=="bpdu") receive(p,f); };
+  net.run(70);
+  assert.equal(sw.stp.describe().ports.p2.role==="loop-inconsistent",state==="blocking",mode+" "+JSON.stringify(own));
+ }
+});

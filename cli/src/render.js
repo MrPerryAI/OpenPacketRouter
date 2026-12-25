@@ -181,6 +181,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpduguard enable");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree guard root");
       if (sp && sp["openpacketrouter:loop-guard"]) out.push(" spanning-tree guard loop");
+      if (sp && sp["openpacketrouter:loop-guard"] === false) out.push(" spanning-tree guard none");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
       out.push(...flowInterfaceLines(model, name));

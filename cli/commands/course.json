@@ -1799,21 +1799,6 @@
    "modes": [
     "config"
    ],
-   "syntax": "spanning-tree loopguard default",
-   "handler": "classic.refuse:loopguard",
-   "kinds": [
-    "switch"
-   ],
-   "help": {
-    "spanning-tree": "spanning-tree",
-    "loopguard": "loopguard",
-    "default": "default"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
    "syntax": "sdm prefer NAME",
    "handler": "classic.refuse:sdm",
    "kinds": [

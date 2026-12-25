@@ -13,7 +13,7 @@
 // Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
 import {sharedPort} from "./duplex.js";
-import {STP_MAC, rootGuardState, loopGuardLog, unchanged} from "./stp.js";
+import {STP_MAC, rootGuardState, loopGuardLog, loopGuarded, unchanged} from "./stp.js";
 
 const BLOCKING = "blocking", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 const ROLE = {disabled: 0, alternate: 1, backup: 1, root: 2, designated: 3};
@@ -34,7 +34,7 @@ export class Rstp {
     this.sw = sw; this.net = sw.net; this.rstp = true;
     this.priority = opts.priority ?? 0x8000; this.mac = opts.mac;
     this.hello = opts.hello ?? 2; this.maxAge = opts.maxAge ?? 20; this.forwardDelay = opts.forwardDelay ?? 15;
-    this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true; this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {};
+    this.loopGuardDefault = !!opts.loopGuardDefault; this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true; this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {};
     this.started = false; this.ports = new Map(); this.running = false; this.again = false;
     this.tc = false; this.curFwd = this.forwardDelay;   // (`tc` stays false: classic STP shortens MAC ageing while a topology change is in force, RSTP flushes the ports instead)
     this.tcActive = false;
@@ -232,7 +232,7 @@ export class Rstp {
       case "CURRENT":
         if (p.rcvdMsg && !p.updtInfo) { p.pim = "RECEIVE"; p.rcvdInfo = this._rcvInfo(p); return true; }
         if (p.infoIs === "received" && p.rcvdInfoWhile === 0 && !p.updtInfo && !p.rcvdMsg) {
-          if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
+          if (loopGuarded(this, p.name)) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
           p.pim = "AGED"; p.infoIs = "aged"; p.reselect = true; p.selected = false; return true; }
         if (p.selected && p.updtInfo) return this._toUpdate(p);
         return false;
