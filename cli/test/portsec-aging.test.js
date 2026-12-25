@@ -95,3 +95,19 @@ test("an aged typed address heard again is still one line, after reopening too",
   const saved = engineBackend(JSON.parse(JSON.stringify(t.b.spec())));
   assert.equal(lines(createSession(saved, "S", {mode: "priv"}).exec("show running-config").output).length, 1);
 });
+
+test("a sticky or typed address that takes an aged place removes only one typed line", () => {
+  const one = "02:00:00:00:00:98", two = "02:00:00:00:00:99";
+  const typed = m => "switchport port-security mac-address " + m;
+  for (const next of ["sticky", "typed"]) {
+    const t = make("switchport port-security maximum 2", typed(one), typed(two), "switchport port-security aging time 1", "switchport port-security aging static",
+      ...(next === "sticky" ? ["switchport port-security mac-address sticky"] : []));
+    t.b.advance(200);
+    assert.deepEqual(t.secured(), []);
+    if (next === "sticky") t.talk(); else assert.equal(t.sw.exec(typed("02:00:00:00:00:97")).output, "");
+    t.priv.exec("write memory");
+    const text = t.priv.exec("show running-config").output;
+    const left = [one, two].filter(m => text.includes(typed(m) + "\n"));
+    assert.equal(left.length, 1, next + "\n" + text);
+  }
+});

@@ -30,10 +30,10 @@ const drop = (c, mac) => {
   return false;
 };
 
-/** Take out the typed addresses that have aged out (live: the port's state). */
-function dropAged(c, live) {
+/** Take out up to `count` typed addresses that have aged out (live: the port's state). */
+function dropAged(c, live, count) {
   if (!c.agingTime || !c.agingStatic || !live) return;
-  for (const mac of c.addresses || []) if (!live.secured.includes(mac)) drop(c, mac);
+  for (const mac of (c.addresses || []).filter(m => !live.secured.includes(m)).slice(0, count)) drop(c, mac);
 }
 
 export const PORTSEC_HANDLERS = {
@@ -46,7 +46,7 @@ export const PORTSEC_HANDLERS = {
   "portsec.mac": (ctx, [mac]) => {
     const c = settings(ctx); if (c.addresses?.includes(mac)) return;    // the running configuration entered again
     need(!c.stickyAddresses?.includes(mac), `${mac} is already a secure address on this port`);
-    if (held(c) >= c.max) dropAged(c, ctx.state().portSecurity?.find(p => p.port === ctx.s.iface));   // an aged-out address has given up its place
+    if (held(c) >= c.max) dropAged(c, ctx.state().portSecurity?.find(p => p.port === ctx.s.iface), held(c) - c.max + 1);   // an aged-out address has given up its place
     need(held(c) < c.max, `The port already holds its maximum of ${c.max} secure address(es): raise "switchport port-security maximum" first`);
     (c.addresses ||= []).push(mac);
   },

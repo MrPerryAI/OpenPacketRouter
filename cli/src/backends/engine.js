@@ -1134,8 +1134,9 @@ export function engineBackend(init, opts = {}) {
       const all = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
       if (all.length !== (c.stickyAddresses || []).length) {
         c.stickyAddresses = all; changed = true;
-        // a sticky address took the place of a typed one that aged out: that one leaves the configuration
-        if (new Set([...(c.addresses || []), ...all]).size > c.max) c.addresses = (c.addresses || []).filter(mac => p.secured.includes(mac));
+        // a sticky address took the place of a typed one that aged out: that one leaves the configuration (one for each place needed)
+        let over = new Set([...(c.addresses || []), ...all]).size - c.max;
+        if (over > 0) c.addresses = (c.addresses || []).filter(mac => p.secured.includes(mac) || over-- <= 0);
       }
     }
     if (changed) { const errs = install(next); if (errs.length) throw new Error(errs.join("\n")); cache.delete(device); }
