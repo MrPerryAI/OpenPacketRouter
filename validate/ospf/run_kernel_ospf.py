@@ -406,7 +406,17 @@ def replay_times(kr):
     starts = {}   # when each router's ospfd was configured (before the clock starts, so below 0), by router ID: its first Hello, sent at once
     for p in kr.get("packets") or []:
         if p["type"] == "hello" and p["t"] < 0: starts.setdefault(p["routerId"], p["t"])
-    return {"starts": starts, "links": kr.get("links") or [], "snapshots": [x["t"] for x in snaps], "reads": [x.get("read") or {} for x in snaps]}
+    # Only outgoing Hellos before the snapshot boundary can seed the next window.
+    # The periodic timer drifts slightly over a long run. Ignore mirrored switch traffic.
+    hello_starts = []
+    for snap in snaps:
+        last = {}
+        for p in kr.get("packets") or []:
+            if p["type"] == "hello" and p["t"] < snap["t"]:
+                port = p["cable"].split(">")[0]
+                last[port] = max(last.get(port, p["t"]), p["t"])
+        hello_starts.append(last)
+    return {"starts": starts, "helloStarts": hello_starts, "links": kr.get("links") or [], "snapshots": [x["t"] for x in snaps], "reads": [x.get("read") or {} for x in snaps]}
 
 
 def remover_check(eng, kr):

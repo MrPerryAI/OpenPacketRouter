@@ -426,11 +426,16 @@ export class Ospf {
       if (n.state !== "Exchange") return this._seqMismatch(i, n, "DD packet after the exchange finished");
     }
     n.lastRecv = {seq: d.seq, i: f.i, m: f.m, ms: f.ms};
+    const covered = new Set();
     for (const h of d.headers) {
       if (!this._allowsLsa(h.type, i)) return this._seqMismatch(i, n, "LSA type is not allowed in this area");
       const k = key(i.area, h.type, h.id, h.adv), mine = this.lsdb.get(k);
-      if (!mine || this._cmp(h, this._hdr(mine)) > 0) n.reqList.set(k, h);
+      const order = mine ? this._cmp(h, this._hdr(mine)) : 1;
+      if (order > 0) n.reqList.set(k, h);
+      if (mine && order >= 0) covered.add(k);
     }
+    // Like ospfd, skip unsent descriptions when the peer has this copy or a newer one.
+    if (covered.size) n.summary = n.summary.filter(h => !covered.has(key(i.area, h.type, h.id, h.adv)));
     let done;
     if (n.iAmMaster) {
       done = !n.lastDD.flags.m && !f.m;
@@ -561,14 +566,14 @@ export class Ospf {
     return back;
   }
   /** ospfd's retransmission timer: one per neighbor, started when the adjacency enters Exchange and running every retransmit interval. A
-   *  tick resends only the LSAs that were received (or originated, or flushed) longer than the interval ago, so one that is younger
+   *  tick resends only the LSAs that were received (or originated, or flushed) at least one interval ago, so one that is younger
    *  than that at a tick waits for the next one, almost two intervals in all. */
   _armRxmt(i, n) {
     if (n.tRxmt) return;
     n.tRxmt = this._after(i.rxmt, () => {
       n.tRxmt = null;
       if (ST[n.state] < ST.Exchange) return;
-      this._sendLsu(i, this._to(i, n), [...n.rxmt.values()].filter(l => this.net.time - l.rcvd > i.rxmt + 1e-9));
+      this._sendLsu(i, this._to(i, n), [...n.rxmt.values()].filter(l => this.net.time >= l.rcvd + i.rxmt));
       this._armRxmt(i, n);
     });
   }

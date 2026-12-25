@@ -83,6 +83,18 @@ for (const [n, s] of steps.entries()) {
       at(read[n.name]);
       const o = ospfOf(n); routers[n.name] = {neighbors: o.neighbors(), interfaces: o.interfaces(), routes: o.describe(), database: o.database()};
     }
+    // Carry the prior window's Hello timer phase forward on active interfaces.
+    // Link changes still cancel and restart timers in the engine.
+    for (const n of asked) {
+      const o = ospfOf(n);
+      for (const i of o.ifs.values()) {
+        const last = given?.helloStarts?.[snapN]?.[n.name + ":" + i.name];
+        if (!i.tHello || last == null || later(last) + i.hello <= t) continue;
+        const delay = i.hello - (net.time - later(last)) % i.hello;
+        o._off(i.tHello);
+        i.tHello = o._after(delay, () => o._helloTick(i));
+      }
+    }
     out.push({t, snapshot: s.snapshot, routers, packets: seen});
   }
 }

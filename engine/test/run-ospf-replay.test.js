@@ -57,3 +57,12 @@ test("replay: each router's OSPF starts when ospfd's did, and every time is stil
   out.steps.filter(s => s.snapshot).forEach((s, i) => near(s.t, [10, 21, 33][i]));
   [14, 27].forEach((t, i) => near(out.linkTimes[i], t));
 });
+
+test("a recorded Hello timer only affects the next window and resets on link loss", () => {
+  const replay = {links: [14, 27], snapshots: [10.5, 21, 33]};
+  const base = run(steps, replay);
+  const out = run(steps, {...replay, helloStarts: [{"R1:eth0": 10.125}]});
+  const times = result => result.packets.filter(p => p.type === "hello" && p.cable.startsWith("R1:")).map(p => p.t);
+  assert.deepEqual(times(out).filter(t => t <= 10.5 || t >= 27), times(base).filter(t => t <= 10.5 || t >= 27));
+  assert.deepEqual(times(out).filter(t => t > 10.5 && t < 27), [11.125, 12.125, 13.125]);
+});
