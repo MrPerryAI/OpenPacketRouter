@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- CDP logs a native VLAN mismatch between two switches. New commands: `show interfaces transceiver`, `show ip arp inspection statistics`, `show ip flow export` and `show dhcp lease`. Several lab guides now say when to wait and what a refused connection looks like. `sh int tr` is now ambiguous; type `sh int tru` for trunks.
 - Teachers can write instructions in Studio and choose practice checks suggested from a finished network.
 - PCs update their IPv6 gateway when a router changes its link-local address or shuts down an interface. Undo keeps earlier commands after a pasted restart or power off.
 - IPv6 advertisements with `ipv6 unicast-routing`: a port with only a link-local address gives PCs their gateway, `ipv6 nd prefix` adds to the connected prefix instead of replacing it, and a layer 3 switch with `no ip routing` still forwards IPv6. `ipv6 nd suppress-ra` is accepted. Saved projects without `ipv6 unicast-routing` behave as before.
