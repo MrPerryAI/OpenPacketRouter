@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- VLAN 1 stays in `show ip interface` after `interface vlan 1`, and `shutdown`, `no shutdown` and `description` work on it before it has an address. Other VLAN interfaces take `shutdown` and `description` too.
 - In Studio, a test packet sent in a lab no longer brings up the hint about actions that run automatically.
 - `traceroute` to an IPv6 address takes `source IFNAME`. To a link-local address on a router with several links, it now says to add it.
 - The OpenWrt export leaves EtherChannels and their member ports out and says so, instead of bridging the cables one by one.

@@ -69,14 +69,14 @@ function oneNeighbor(ctx, protocol, keep, name, show) {
 const layer2 = ctx => models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
 const OWN_ROUTES = "This switch works at layer 2 only and routes nothing for other devices. These routes are for traffic it sends itself.";
 
-/** VLAN 1 is on every switch: until someone configures it, it is shut down and has no address. */
-const untouchedVlan1 = (ctx, name) => ctx.kind === "switch" && name === "vlan1" && !ctx.ports().includes(name) && !M.iface(ctx.model, name, false);
+/** VLAN 1 is on every switch: until it gets an address or `no shutdown`, it is shut down, whether or not `interface vlan 1` was typed. */
+const untouchedVlan1 = (ctx, name) => ctx.kind === "switch" && name === "vlan1" && !ctx.ports().includes(name);
 /** The interfaces the lists show: the device's own, and a switch's VLAN 1 before anyone configures it. */
 const listedPorts = ctx => untouchedVlan1(ctx, "vlan1") ? [...ctx.ports(), "vlan1"] : ctx.ports();
 function interfaceStates(ctx) {
   const live = ctx.state().interfaces || [];
   return listedPorts(ctx).map(p => {
-    const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, shut = ifc ? ifc.config.enabled === false : untouchedVlan1(ctx, p);
+    const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, shut = untouchedVlan1(ctx, p) || ifc?.config.enabled === false;
     const up = !shut && l.status === "up" ? "up" : "down";
     const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!addresses.length && l.address) addresses.push(l.address);
@@ -723,7 +723,7 @@ export const SHOWS = {
     const names = values && values[0] ? [values[0]] : ctx.ports();
     const st = ctx.state().interfaces || [], relay = M.relayInterfaces(ctx.model);
     const rows = names.map(p => {
-      const ifc = untouchedVlan1(ctx, p) ? {config: {enabled: false}} : M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || (untouchedVlan1(ctx, p) ? {status: "down"} : {});
+      const own = M.iface(ctx.model, p, false), ifc = untouchedVlan1(ctx, p) ? {...own, config: {...own?.config, enabled: false}} : own, live = st.find(x => x.name === p) || (untouchedVlan1(ctx, p) ? {status: "down"} : {});
       const sv = ifc && M.switchedVlan(ifc, false), sp = ctx.kind === "switch" ? M.stpPort(ctx.model, p, false) : null;
       const addrs = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
       if (!addrs.length && live.address) addrs.push(live.address);

@@ -1,0 +1,60 @@
+// Small left-over faults a student can meet.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {blankDevice} from "./helpers.js";
+
+const run = (s, commands) => { for (const c of commands) assert.doesNotMatch(s.exec(c).output, /^%/m, c); };
+const config = s => s.exec("do show running-config").output;
+const reopen = b => engineBackend(JSON.parse(JSON.stringify(b.spec())));
+/** Type a device's running configuration into a blank one; returns the blank one's session. */
+function paste(b, device) {
+  const text = createSession(b, device, {mode: "priv"}).exec("show running-config").output;
+  const copy = engineBackend(blankDevice(b.spec(), device)), s = createSession(copy, device, {mode: "config"});
+  run(s, text.split("\n").filter(l => !/^\s*(!|end$)/.test(l)).map(l => l.trim()));
+  assert.equal(createSession(copy, device, {mode: "priv"}).exec("show running-config").output, text, "paste-back");
+  return s;
+}
+
+// ---- VLAN interfaces with no address
+
+const freshSwitch = model => engineBackend({
+  nodes: [{name: "S", kind: "switch", ...(model ? {model} : {})}, {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}],
+  links: [["A:eth0", model ? model === "S24" ? "S:FastEthernet0/1" : "S:GigabitEthernet1/0/1" : "S:p1"]],
+});
+const vlanRow = (s, name = "vlan1") => s.exec("do show ip interface brief").output.split("\n").find(l => l.startsWith(name + " "));
+
+for (const model of [undefined, "S24", "L3-24"]) {
+  for (const [what, commands, admin] of [["alone", [], "down"], ["no ip address", ["no ip address"], "down"], ["no shutdown", ["no shutdown"], "up"],
+    ["shutdown", ["shutdown"], "down"], ["shutdown then no shutdown", ["shutdown", "no shutdown"], "up"], ["a description", ["description management"], "down"],
+    ["an address taken away again", ["ip address 10.0.0.5 255.255.255.0", "no ip address"], "up"]]) {
+    test(`${model || "a switch"}: interface vlan 1, ${what}, stays in the lists`, () => {
+      const b = freshSwitch(model), s = createSession(b, "S", {mode: "config"});
+      run(s, ["interface vlan 1", ...commands]);
+      const check = x => {
+        assert.match(vlanRow(x) ?? "", new RegExp(`^vlan1 +- +none +${admin} `));
+        assert.match(x.exec("do show ip interface").output, /^vlan1 is /m);
+        assert.match(x.exec("do show ip interface vlan 1").output, admin === "up" ? /^vlan1 is up/ : /^vlan1 is administratively down/);
+        assert.doesNotMatch(x.exec("do show interfaces vlan 1").output, /unknown/);
+      };
+      check(s);
+      check(createSession(reopen(b), "S", {mode: "config"}));
+      check(paste(b, "S"));
+    });
+  }
+}
+
+test("another VLAN interface takes shutdown and a description before it has an address", () => {
+  const b = freshSwitch(), s = createSession(b, "S", {mode: "config"});
+  run(s, ["interface vlan 10", "shutdown", "description later"]);
+  assert.match(vlanRow(s, "vlan10") ?? "", /^vlan10 +- +none +down/);
+  for (const x of [createSession(reopen(b), "S", {mode: "config"}), paste(b, "S")]) assert.match(config(x), /interface vlan10\n description later\n shutdown\n/);
+});
+
+test("an address still brings up a VLAN 1 that was only described", () => {
+  const b = freshSwitch(), s = createSession(b, "S", {mode: "config"});
+  run(s, ["interface vlan 1", "description management", "ip address 10.0.0.5 255.255.255.0"]);
+  assert.match(vlanRow(s), /^vlan1 +10\.0\.0\.5\/24 +manual +up +up/);
+  assert.doesNotMatch(config(s), /shutdown/);
+});

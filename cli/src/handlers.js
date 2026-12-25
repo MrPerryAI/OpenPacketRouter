@@ -17,6 +17,8 @@ import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardP
 import {joinBundle, notMember, canJoin, membersOf, dropEmptyChannel, noFixedEntry} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+const DOWN_BY_DEFAULT = "openpacketrouter:down-by-default";
+const bringUp = ifc => { if (ifc[DOWN_BY_DEFAULT]) { ifc.config.enabled = true; delete ifc[DOWN_BY_DEFAULT]; } };
 /** The negotiation protocol a channel-group mode belongs to. */
 const protocolOf = mode => mode === "on" ? "on" : ["desirable", "auto"].includes(mode) ? "pagp" : "lacp";
 const checkServerRole = iface => need(iface["openpacketrouter:dhcp6"]?.mode !== "relay", "Remove the DHCPv6 relay before serving a pool on this interface.");
@@ -369,7 +371,7 @@ export const HANDLERS = {
       curIface(ctx).native = true;
     } else delete curIface(ctx).native;
   },
-  "interface.shutdown": ctx => { curIface(ctx).config.enabled = false; },
+  "interface.shutdown": ctx => { const ifc = curIface(ctx); ifc.config.enabled = false; delete ifc[DOWN_BY_DEFAULT]; },
   "course.no-dot1q": () => { need(false, "A subinterface always carries a VLAN here: type encapsulation dot1q with the new number to change it"); },
   "course.min-length": ({model}, [n]) => { (model["openpacketrouter:management"] ||= {}).passwordMinLength = n; },
   "course.no-min-length": ({model}) => { delete model["openpacketrouter:management"]?.passwordMinLength; },
@@ -402,9 +404,17 @@ export const HANDLERS = {
   "interface.no-shutdown": ctx => {
     const ifc = curIface(ctx), id = ctx.kind === "switch" && M.lagOf(ifc);
     need(!id || M.iface(ctx.model, id, false)?.config.enabled !== false, `${ifc.config.name} is part of ${id}, which is shut down: use no shutdown on interface port-channel ${id?.slice?.(2)}`);
-    ifc.config.enabled = true;
+    ifc.config.enabled = true; delete ifc[DOWN_BY_DEFAULT];
+    // VLAN 1 starts shut down: `no shutdown` before an address has to be remembered
+    if (ctx.kind === "switch" && ifc.config.name === "vlan1" && !M.addressesOf(ifc).length && !M.dhcpClientOf(ifc)) ifc["openpacketrouter:up"] = true;
   },
-  "interface.description": (ctx, [text]) => { curIface(ctx).config.description = text; },
+  "interface.description": (ctx, [text]) => {
+    const ifc = curIface(ctx);
+    ifc.config.description = text;
+    // describing VLAN 1 before it is in use leaves it shut down, until `no shutdown` or an address
+    if (ctx.kind === "switch" && ifc.config.name === "vlan1" && ifc.config.enabled && !ifc["openpacketrouter:up"] && !M.addressesOf(ifc).length && !M.dhcpClientOf(ifc) &&
+      !(ctx.state().interfaces || []).some(i => i.name === "vlan1")) { ifc.config.enabled = false; ifc[DOWN_BY_DEFAULT] = true; }
+  },
   "interface.no-description": ctx => { delete curIface(ctx).config.description; },
 
   "ipv4.address.set": (ctx, args) => {
@@ -423,6 +433,7 @@ export const HANDLERS = {
     const v4 = M.ipv4(curIface(ctx));
     v4.addresses.address = {[ip]: {config: {ip, "prefix-length": p}}};
     v4.config["dhcp-client"] = false;
+    bringUp(curIface(ctx));
   },
   "ipv6.address.set": (ctx, [prefix]) => {
     const c = parseCidr6(prefix);
@@ -549,7 +560,7 @@ export const HANDLERS = {
     if (hop) delete hops[index];
     if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
-  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
+  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; bringUp(curIface(ctx)); },
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }

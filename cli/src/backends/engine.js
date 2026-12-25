@@ -543,6 +543,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
+    // a VLAN interface exists without an address once it is shut down or described; VLAN 1 also once it is up, and it stays when its address goes
+    for (const [p, ifc] of Object.entries(ifs)) if (/^vlan\d+$/.test(p) && (ifc.config.enabled === false || ifc.config.description ||
+      p === "vlan1" && (ifc["openpacketrouter:up"] || Object.hasOwn(old.ifaces || {}, p)))) svis[p] ??= null;
     if (Object.keys(svis).length) n.ifaces = svis;
     if (relayToSpec(m) && !Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for");
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
