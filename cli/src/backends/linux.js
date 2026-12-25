@@ -78,7 +78,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     const monDest = new Set(Object.values(M.monitor(model, false)).map(x => x.destination).filter(Boolean));
     const hooks = new Set();
-    for (const p of [...ports.filter(p => !(ifs[p] && M.lagOf(ifs[p]))), ...bonds]) {   // bridge ports: plain ports and channels
+    for (const p of new Set([...ports.filter(p => !(ifs[p] && M.lagOf(ifs[p]))), ...bonds])) {   // bridge ports: plain ports and channels
       const ifc = ifs[p];
       if (ifc?.["openpacketrouter:routed"] && M.addressesOf6(ifc).length) {
         for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);

@@ -36,8 +36,10 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
   if (loopback) throw new Error(`The OpenWrt export cannot carry loopback interfaces (${loopback}). Remove them to export this device, or use the Linux or FRRouting export.`);
   const out = [];
-  const pagp = M.pagpPorts(model);   // OpenWrt cannot make a PAgP channel: bridging its cables one by one would loop, so they are left out
-  ports = ports.filter(p => !pagp.has(p));
+  // No channel is exported (UCI's bonding protocol is an add-on package that wants an IP address, and a switch's channel has none).
+  // Bridging its cables one by one would loop, so the member ports go too.
+  const lag = M.lagPorts(model);
+  ports = ports.filter(p => !lag.has(p));
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     // A dialer is OpenWrt's PPPoE interface, on the port that dials through its pool.
@@ -207,7 +209,7 @@ const SKIPPED = [
   [/^router bgp\b/, "BGP", "render it with --render frr"],
   [/^spanning-tree\b/, "spanning tree"],
   [/^channel-(protocol pagp|group \d+ mode (desirable|auto))\b/, "PAgP port-channels", "the port-channel and its member ports are left out, so those cables carry nothing"],
-  [/^(?!channel-group \d+ mode (desirable|auto))(channel-group|lacp)\b/, "link aggregation (LACP)"],
+  [/^(?!channel-group \d+ mode (desirable|auto))(channel-group|lacp)\b/, "link aggregation (LACP)", "the port-channel and its member ports are left out, so those cables carry nothing"],
   [/^vrrp\b/, "VRRP"],
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
