@@ -34,6 +34,7 @@ const startsOneOf = (word, choices) => !!word && choices.some(c => c.startsWith(
 export function ftpAttempt(line, configuring = false) {
   const [command, host, mode, ...rest] = commandWords(line);
   if (!shortFor(command, "ftp") || startsOneOf(mode, ["active", "passive"])) return false;
+  if (mode !== undefined && startsOneOf(host, ["user", "rights", "file"])) return false;
   if (!configuring || /^\s*do\s/i.test(line)) return true;
   return !!host && mode === undefined && !rest.length && !startsOneOf(host, ["user", "rights", "file"]);
 }

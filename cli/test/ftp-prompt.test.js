@@ -44,6 +44,9 @@ test("lines that are not a try to sign in are not marked", () => {
     assert.equal(server.exec(line).signInFailed, undefined, line);
   for (const line of ["ftp 10.0.0.2 passive ann demo ls", "ftp 10.0.0.3 passive ann demo ls", "ftp 10.0.0.2 active ann", "ipconfig", "nslookup files.test"])
     assert.equal(pc.exec(line).signInFailed, undefined, line);
+  const unready = createSession(backend, "S");   // the server's commands typed before `conf t`
+  for (const line of ["ftp user bo Secret1", "ftp rights bo read", "ftp file b.txt %22two%22"])
+    assert.equal(unready.exec(line).signInFailed, undefined, line);
   assert.equal(pc.exec("ftp 10.0.0.2").signInFailed, undefined);
   assert.equal(pc.exec("ann").signInFailed, undefined);
   assert.equal(pc.exec("wrong").signInFailed, undefined, "the sign-in goes on");
