@@ -15,7 +15,8 @@ import {phoneSummary} from "./cdp.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS, pcFiles} from "./show.js";
-import {ftpAttempt, pcLine} from "./pc-words.js";
+import {pcLine} from "./pc-words.js";
+import {ftpAttempt, mayHoldFtpPassword} from "./client-lines.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {addressesOf6, clone, hostname, services, isLagName} from "./model.js";
 import {syncBundles} from "./switchport.js";
@@ -265,7 +266,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   };
   startConsole(authenticate);
   // The sign-in step ("username" or "password") a restart cut off, until the line typed for it has been taken; and whether this line left a sign-in on purpose.
-  let interruptedLogin, leftLogin = false;
+  let interruptedLogin, leftLogin = false, signInRefused = false;
   /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
   const sync = () => {
     while (!closed && backend.bootCount && s.boot !== backend.bootCount(s.device)) {
@@ -456,13 +457,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (isIp(text) || addr6.isIp6(text)) return SESSION["tools.nslookup"]([text, tool.server]);
       return SESSION["tools.nslookup"](tool.type ? [tool.type, text, tool.server] : [text, tool.server], tool.type);
     }
-    if (!text && !tool.step) return {};
+    if (!text && tool.step !== "password") return {};   // nothing to do at ftp>, and Username: simply asks again
     if (tool.step === "username" && /^(quit|bye)$/i.test(text)) { leftLogin = true; leaveTool(); return {}; }
     if (tool.step) {
       const login = tool.step === "username";
       const r = tool.client.send(login ? {operation: "user", user: text} : {operation: "pass", password: raw});
       if (r.lost) leaveTool();
       else {
+        signInRefused = !r.ok;
         tool.step = !r.ok ? "username" : login ? "password" : null;
         tool.prompt = !r.ok ? "Username: " : login ? "Password: " : "ftp> ";
       }
@@ -1025,19 +1027,22 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return result;
   }
 
-  /** Run one line. `signInFailed` is set when the line tried to open FTP and no prompt opened, or a sign-in ended without success: it is the
+  /** Run one line. `signInFailed` is set when the line tried to open FTP and did not get a prompt for it, or a sign-in went wrong: it is the
    *  number of lines typed for that sign-in that may still follow, which a console must not run as commands (a pasted password among them). */
   function exec(input) {
     const login = interruptedLogin || s.tool?.step;
-    const tried = !s.tool && !s.auth && !running && ftpAttempt(input ?? "", CONFIG_MODES.has(s.mode));
-    leftLogin = false;
+    const atPrompt = !!s.tool && !s.tool.step && /\s/.test(String(input ?? "").trim());   // `ftp HOST` typed at ftp> or nslookup's > opens nothing
+    const tried = !s.auth && !running && (!s.tool || atPrompt) &&
+      ftpAttempt(input ?? "", {configuring: !s.tool && CONFIG_MODES.has(s.mode), own: cmdsFor(s.tool ? "priv" : s.mode)});
+    leftLogin = signInRefused = false;
     if (login) sync();
     if (interruptedLogin) {
       interruptedLogin = null;
       return {output: "% The device restarted. FTP sign-in ended.", changed: null, signInFailed: login === "username" ? 1 : 0};
     }
     const result = execHeader(input), notes = backend.notes?.() || [];
-    if ((tried || login) && !s.tool && !leftLogin) result.signInFailed = tried ? 2 : login === "username" ? 1 : 0;
+    if (tried && (atPrompt || !s.tool) || signInRefused) result.signInFailed = 2;
+    else if (login && !s.tool && !leftLogin) result.signInFailed = login === "username" ? 1 : 0;
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }
@@ -1140,7 +1145,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const full = r.live?.filter(x => isComplete(x, words)) || [];
     const credential = /^(management\.credential(?:$|:)|(?:aaa|dot1x)\.key(?:$|:)|application\.account:|tools\.ftp:(?!open$)|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
-    if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
+    const unkept = credential || /^startup-config\s/i.test(text) || !full.length && mayHoldFtpPassword(text);
+    if (!unkept) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))
       return {output: "% Use a configuration-mode command to change modes", changed: null};
     if (r.error) {
@@ -1245,6 +1251,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     get busy() { return !!running; },
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get ftpLogin() { return !!s.tool?.step; },
+    /** Is the console at ftp's or nslookup's prompt (or did a restart just take one away, with its line not yet typed)? */
+    get atClientPrompt() { return !!interruptedLogin || !!s.tool; },
+    /** Back to the computer's ordinary prompt, wherever configuration was left: a Command Prompt line starts there. */
+    toUserPrompt() { if (!s.tool && endConfig()) s.mode = "user"; },
     get toolActive() { return !!s.tool; }, get authenticating() { return !!interruptedLogin || !!s.auth || !!s.tool; }, get hiddenInput() { return !!interruptedLogin || s.tool?.step === "password" || s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
     get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },

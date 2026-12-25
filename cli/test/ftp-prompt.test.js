@@ -1,10 +1,14 @@
 // The prompts `ftp HOST` and `nslookup` open, and what happens to the lines typed for a sign-in that does not happen.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
+import {startsClient} from "../src/client-lines.js";
 
 function lab() {
   const backend = engineBackend({version: 1, nodes: [
@@ -20,7 +24,7 @@ const connected = server => /:21\b.*ESTABLISHED/.test(server.exec("netstat").out
 const signIn = pc => { pc.exec("ftp 10.0.0.2"); pc.exec("ann"); pc.exec("demo"); assert.equal(pc.prompt(), "ftp> "); };
 
 for (const line of ["ft 10.0.0.3", "ftp 10.0.0.3", "  FTP   10.0.0.3  ", "ftp 10.0.0.3 > x", "ftp 10.0.0.99", "ftp nobody.test",
-  "ftp ann@10.0.0.2", "ftp 10.0.0.2 21", "ftp", "ftp 10.0.0.3 | include x"]) {
+  "ftp ann@10.0.0.2", "ftp 10.0.0.2 21", "f 10.0.0.3", "F nobody.test", "ftp", "ftp 10.0.0.3 | include x"]) {
   test(`a try at FTP that opens no prompt says two sign-in lines may follow: ${line}`, () => {
     const {pc} = lab();
     const r = pc.exec(line);
@@ -49,7 +53,82 @@ test("lines that are not a try to sign in are not marked", () => {
     assert.equal(unready.exec(line).signInFailed, undefined, line);
   assert.equal(pc.exec("ftp 10.0.0.2").signInFailed, undefined);
   assert.equal(pc.exec("ann").signInFailed, undefined);
-  assert.equal(pc.exec("wrong").signInFailed, undefined, "the sign-in goes on");
+});
+
+test("every shortening the parser takes for ftp is known as a try, so none can slip by", () => {
+  const spellings = ["f", "ft", "ftp"].flatMap(p => [p, p.toUpperCase()]);
+  let taken = 0;
+  for (const word of spellings) {
+    for (const [mode, line] of [["user", word], ["priv", word], ["config", "do " + word], ["config", word]]) {
+      const {backend} = lab(), at = createSession(backend, "PC", {mode});
+      at.exec(`${line} 10.0.0.2`);
+      const accepted = at.toolActive;
+      at.abort();
+      const r = at.exec(`${line} 10.0.0.3`);
+      if (accepted) { taken++; assert.equal(r.signInFailed, 2, `${mode}: ${line}\n${r.output}`); }
+      else assert.equal(at.toolActive, false);
+    }
+  }
+  assert.ok(taken >= spellings.length * 3, "one letter is enough for the parser: " + taken);
+});
+
+test("a line pasted with a prompt in front of it is a try too", () => {
+  for (const line of ["PC> ftp 10.0.0.3", "PC>ftp 10.0.0.3", "C:\\>ftp 10.0.0.3", "C:\\Users\\a> ftp 10.0.0.3", "PC# f 10.0.0.3", "PC(config)#do ftp 10.0.0.3", "$ ftp 10.0.0.3"]) {
+    const {pc} = lab();
+    assert.equal(pc.exec(line).signInFailed, 2, line);
+  }
+  for (const line of ["PC> ipconfig", "ipconfig > x", "echo ftp > x"]) assert.equal(lab().pc.exec(line).signInFailed, undefined, line);
+});
+
+test("ftp HOST typed at a prompt that does not open it is a failed try", () => {
+  for (const open of [pc => pc.exec("nslookup"), signIn]) {
+    const {pc} = lab();
+    open(pc);
+    const prompt = pc.prompt();
+    for (const line of ["ftp 10.0.0.2", "f files.test"]) assert.equal(pc.exec(line).signInFailed, 2, prompt + line);
+    assert.equal(pc.prompt(), prompt);
+    assert.equal(pc.exec("ftp").signInFailed, undefined, "a lone word may be a name to look up");
+  }
+});
+
+test("a wrong password says the lines behind it are not to run; an empty line at Username: just asks again", () => {
+  const {pc} = lab();
+  pc.exec("ftp 10.0.0.2");
+  for (const line of ["", "   "]) {
+    const r = pc.exec(line);
+    assert.deepEqual([r.output, r.signInFailed, pc.prompt()], ["", undefined, "Username: "]);
+  }
+  pc.exec("ann");
+  const r = pc.exec("wrong");
+  assert.match(r.output, /530/);
+  assert.equal(r.signInFailed, 2);
+  assert.equal(pc.prompt(), "Username: ");
+  pc.exec("ann");
+  assert.equal(pc.exec("demo").signInFailed, undefined);
+  assert.equal(pc.prompt(), "ftp> ");
+});
+
+test("a mistyped one-line ftp keeps no password", () => {
+  const {backend, pc} = lab(), server = createSession(backend, "S", {mode: "config"});
+  for (const line of ["ftp 10.0.0.2 passive ann Sekr3t lss", "f 10.0.0.2 passive ann Sekr3t", "ftp 10.0.0.2 ann Sekr3t", "ftp 10.0.0.2 pasive ann Sekr3t ls",
+    "do ftp 10.0.0.2 passive ann Sekr3t ls", "ftp ann:Sekr3t@10.0.0.2", "ftp 10.0.0.2 passive ann Sekr3t get ../x", "PC> ftp 10.0.0.2 passive ann Sekr3t ls"]) {
+    const r = pc.exec(line);
+    assert.doesNotMatch(pc.history.join("\n") + JSON.stringify(r.json ?? ""), /Sekr3t/, line);
+  }
+  for (const line of ["ftp usr ann Sekr3t", "ftp user ann Sekr3t more", "ftp user ann Sekr3t"]) {
+    server.exec(line);
+    assert.doesNotMatch(server.history.join("\n"), /Sekr3t/, line);
+  }
+  pc.exec("ftp 10.0.0.2 21");
+  pc.exec("ftp 10.0.0.2");
+  assert.deepEqual(pc.history.slice(-1), ["ftp 10.0.0.2"]);
+});
+
+test("which lines a Command Prompt hands to the console", () => {
+  for (const line of ["ftp h", "f h", "do ftp h", "ftp h > x", "ftp ann@h", "ftp", "nslookup", "nsl", "nslookup > x", "PC> ftp h", "PC> nslookup"])
+    assert.ok(startsClient(line), line);
+  for (const line of ["ftp h passive ann demo ls", "nslookup files.test", "ipconfig", "dir", "", "firewall", "ping 10.0.0.1"])
+    assert.ok(!startsClient(line), line);
 });
 
 test("leaving the sign-in on purpose is not a failure", () => {
@@ -175,12 +254,24 @@ os.kill(pid, 9)
 os.waitpid(pid, 0)
 sys.stdout.buffer.write(out)
 `;
-function terminal(steps) {
-  const r = spawnSync("python3", ["-I", "-c", TERMINAL, JSON.stringify(steps), process.execPath, BIN, SPEC, "PC1", "--no-clock"], {encoding: "utf8", timeout: 90000});
+// Two hosts, one of them with an FTP account, for the sign-ins that get as far as a password.
+const SERVED = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "opr-ftp-")), "spec.json");
+fs.writeFileSync(SERVED, JSON.stringify({version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}},
+  {name: "S", kind: "server", ifaces: {eth0: "10.0.0.2/24"}, services: {ftp: {users: {ann: "demo"}}}}], links: [["PC1:eth0", "S:eth0"]]}));
+function terminal(steps, spec = SPEC) {
+  const r = spawnSync("python3", ["-I", "-c", TERMINAL, JSON.stringify(steps), process.execPath, BIN, spec, "PC1", "--no-clock"], {encoding: "utf8", timeout: 90000});
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.replace(/\x1b\[[0-9;?]*[A-Za-z~]/g, "").replaceAll("\r", "");
 }
 const UP = "\x1b[A", noPty = process.platform === "win32" && "needs a Unix terminal";
+
+test("terminal: a wrong password or a blank line in a paste never puts the password on the screen", {skip: noPty}, () => {
+  for (const block of ["ftp 10.0.0.2\rann\rwrong\rprivateInput\r", "ftp 10.0.0.2\r\rann\rprivateInput\r"]) {
+    const out = terminal([`\x1b[200~${block}\x1b[201~`, UP + UP], SERVED);
+    assert.match(out, /530/);
+    assert.doesNotMatch(out, /privateInput/, out);
+  }
+});
 
 for (const [name, open, close] of [["bracketed", "\x1b[200~", "\x1b[201~"], ["plain", "", ""]]) {
   test(`terminal, ${name} paste: the rest is not run after a failed sign-in`, {skip: noPty}, () => {
@@ -210,6 +301,19 @@ function batch(lines, ...args) {
   const r = spawnSync(process.execPath, [BIN, SPEC, "PC1", "--json", ...args], {input: lines.join("\n") + "\n", encoding: "utf8", timeout: 60000});
   return {...r, results: JSON.parse(r.stdout)};
 }
+
+test("batch input does not count blank lines among the two it skips", () => {
+  const r = batch(["ftp 10.1.0.53", "", "privateUser", "  ", "privateInput", "ipconfig"]);
+  assert.doesNotMatch(r.stdout, /privateUser|privateInput/);
+  assert.deepEqual(r.results.map(x => x.command).filter(Boolean), ["ftp 10.1.0.53", "ipconfig"]);
+});
+
+test("batch input ends a sign-in that had a wrong password, so a later line is not printed as a user name", () => {
+  const r = spawnSync(process.execPath, [BIN, SERVED, "PC1", "--json"], {input: "ftp 10.0.0.2\nann\nwrong\nprivateUser\n\nprivateInput\nipconfig\n", encoding: "utf8", timeout: 60000});
+  assert.doesNotMatch(r.stdout, /privateUser|privateInput/);
+  assert.equal(JSON.parse(r.stdout).at(-1).command, "ipconfig");
+  assert.equal(r.status, 1);
+});
 
 test("batch input skips up to two lines after a failed ftp, then goes on", () => {
   const r = batch(["ft 10.1.0.53", "privateUser", "privateInput", "ipconfig"]);

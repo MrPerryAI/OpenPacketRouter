@@ -14,7 +14,8 @@
 //
 //   opr-cli SPEC DEVICE --pcap FILE             also write every frame the session put on a cable to FILE, for Wireshark
 //                                               (--pcap-at DEVICE:PORT: only the cable on that port)
-// After an `ftp HOST` that opens no prompt, up to two following lines (the user name and password) are skipped, from stdin or -c.
+// After an `ftp HOST` that opens no prompt, or a wrong password, up to two following lines (the user name and password; blank lines are
+// not counted) are skipped, from stdin or -c.
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";
@@ -105,8 +106,9 @@ async function batch(lines) {
     else console.log(`${prompt}${command ?? ""}${r.output ? "\n" + r.output : ""}`);
     if (session.closed) break;
     // A pipe (and a list of -c commands) has no paste boundaries: the lines that may hold the user name and password are skipped, then it goes on.
+    if (r.signInFailed !== undefined && session.ftpLogin) session.abort();   // a wrong password: what follows in a script is not typed at Username:
     if (r.signInFailed && i + 1 < lines.length) {
-      i += r.signInFailed;
+      for (let left = r.signInFailed; left && i + 1 < lines.length;) if (lines[++i].trim()) left--;
       if (json) results.push({command: null, prompt: "", output: pasteNotice});
       else console.log(pasteNotice);
     }
