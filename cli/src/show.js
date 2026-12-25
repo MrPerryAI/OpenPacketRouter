@@ -214,6 +214,14 @@ export const SHOWS = {
   },
 
   "show.running-config": ctx => { const model = withLearnedSticky(ctx.model, ctx.state().portSecurity); return {text: runningConfig(model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(model)}; },
+  // The same lines `show running-config` prints for the interface, cut out of it, so the two can never differ.
+  "show.running-config-interface": (ctx, [name]) => {
+    const lines = SHOWS["show.running-config"](ctx).text.split("\n"), head = `interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`;
+    const at = lines.lastIndexOf(head);   // the last one: a banner may hold the same words
+    const block = at >= 0 ? lines.slice(at, lines.indexOf("!", at)) : untouchedVlan1(ctx, name) ? [head, " shutdown"] : null;
+    if (!block) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
+    return {json: {interface: name, lines: block.slice(1).map(l => l.trim())}, text: [...block, "end"].join("\n")};
+  },
   "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(publicConfig(ctx.model)), null, 2), json: M.toOpenConfig(publicConfig(ctx.model))}),
 
   "show.dhcp-snooping": ctx => {

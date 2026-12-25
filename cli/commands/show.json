@@ -7,6 +7,8 @@
      "help": {"show": "Show status and settings", "running-config": "The configuration, as commands that rebuild it"}},
     {"modes": ["priv"], "syntax": "show running-config openconfig", "handler": "show.running-config-openconfig",
      "help": {"openconfig": "The configuration in OpenConfig's JSON form"}},
+    {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "show running-config interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.running-config-interface",
+     "help": {"interface": "The configuration of one interface", "IFNAME": "Interface name, like g0/0/0 or vlan 1"}},
     {"modes": ["user", "priv"], "syntax": "show version", "handler": "show.version",
      "help": {"show": "Show status and settings", "version": "Software and device details"}},
     {"modes": ["user", "priv"], "syntax": "show interfaces", "handler": "show.interfaces",

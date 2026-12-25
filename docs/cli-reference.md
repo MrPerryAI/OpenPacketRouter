@@ -798,6 +798,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip dhcp conflict` | user, privileged | routers, switches, hosts, servers | Show status and settings. With `ip`: IPv4 settings; `dhcp`: Address assignment; `conflict`: Addresses in use or declined by clients. |
 | `show running-config` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. |
 | `show running-config openconfig` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. With `openconfig`: The configuration in OpenConfig's JSON form. |
+| `show running-config interface IFNAME` | privileged | routers, switches | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. With `interface`: The configuration of one interface. |
 | `show version` | user, privileged | all devices | Show status and settings. With `version`: Software and device details. |
 | `show interfaces` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces IFNAME` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
