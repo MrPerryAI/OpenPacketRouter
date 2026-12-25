@@ -47,3 +47,9 @@ test("a second subinterface that was only selected does not stop the first from 
   run(s, ["interface eth0.5", "encapsulation dot1q 5", "ip address 10.0.5.1 255.255.255.0", "interface eth0.6", "exit", "no interface eth0.5"]);
   assert.ok(!s.exec("do show running-config").output.includes("eth0.5"));
 });
+
+test("a port whose subinterfaces only have IPv6 gets no entry of its own when one of them goes", () => {
+  const b = engineBackend(topology(undefined, "eth0")), s = createSession(b, "A", {mode: "config"});
+  run(s, ["interface eth0.5", "encapsulation dot1q 5", "ipv6 address 2001:db8:5::1/64", "interface eth0.6", "encapsulation dot1q 6", "ipv6 address 2001:db8:6::1/64", "exit", "no interface eth0.5"]);
+  assert.equal("eth0" in (b.spec().nodes[0].ifaces || {}), false);
+});
