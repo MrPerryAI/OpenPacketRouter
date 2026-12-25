@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- A router subinterface takes `description`, `shutdown`, `ip access-group`, `ip helper-address`, `ip nat` and `ipv6 nd ra suppress` before it has an address. `ipv6 nd ra suppress` there no longer makes later commands fail.
 - Layer 3 switches have `traceroute` to an IPv6 address.
 - `ping` and `traceroute` with `source IFNAME` work on a PC whose IPv6 address came from a router advertisement or DHCPv6.
 - VLAN 1 stays in `show ip interface` after `interface vlan 1`, and `shutdown`, `no shutdown` and `description` work on it before it has an address. Other VLAN interfaces take `shutdown` and `description` too.

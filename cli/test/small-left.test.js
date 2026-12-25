@@ -86,3 +86,21 @@ test("a Layer 3 switch has traceroute to an IPv6 address, with and without sourc
   const priv = createSession(b, "S", {mode: "priv"});
   for (const line of ["traceroute 2001:db8:1::2", "traceroute 2001:db8:1::2 source vlan1"]) assert.match(priv.exec(line).output, /Destination 2001:db8:1::2 reached\./, line);
 });
+
+// ---- a subinterface with no address, on a router without a model or with one
+
+for (const [model, port] of [[undefined, "eth0"], ["R4321", "GigabitEthernet0/0/0"]])
+  for (const command of ["description uplink", "shutdown", "ip access-group 1 in", "ip helper-address 10.0.0.9", "ip nat inside", "ip nat outside", "ipv6 nd ra suppress"])
+    for (const first of [[], ["encapsulation dot1q 5"]]) {
+      test(`${model || "a router without a model"}: ${command} on a subinterface with no address${first.length ? ", after encapsulation" : ""}`, () => {
+        const b = engineBackend({nodes: [{name: "R", kind: "router", ...(model ? {model} : {})}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [[`R:${port}`, "B:eth0"]]});
+        const s = createSession(b, "R", {mode: "config"});
+        run(s, [`interface ${port}.5`, ...first, command, "do show ip route", `interface ${port}.6`, command, "do show ip route"]);
+        const both = x => { const text = config(x); for (const n of [5, 6]) assert.match(text, new RegExp(`interface ${port}\\.${n}\n( [^\n]*\n)* ${command}\n`)); };
+        both(s);
+        both(createSession(reopen(b), "R", {mode: "config"}));
+        both(paste(b, "R"));
+        run(s, ["exit", `no interface ${port}.5`, `interface ${port}`, "ip address 10.0.0.1 255.255.255.0", "no shutdown"]);
+        assert.match(s.exec("do ping 10.0.0.2").output, /100% success/);
+      });
+    }

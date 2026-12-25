@@ -713,6 +713,14 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
   }
+  // A subinterface with no address of either kind that a setting names is listed with none, so that the setting has somewhere to go.
+  if (n.kind !== "switch") {
+    const relay = n.services?.dhcpRelay, groups = [...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
+    const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...(n.nat?.inside || []), ...(n.nat?.outside || []), ...Object.keys(n.acl?.bind || {}),
+      ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),
+      ...Object.keys(n.firewall?.zones || {})];
+    for (const p of named) if (/^[^.]+\.\d+$/.test(p) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;
+  }
   wanToSpec(ifs, n);
   if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
   out.nodes[i] = n;
