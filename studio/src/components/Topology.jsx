@@ -107,8 +107,8 @@ function DevicePorts({S, device}) {
   return <li>
     <div className="topology-device">
       <h4>{device.name} <span>({device.model || kindWord(device.kind)})</span></h4>
-      <button type="button" aria-label={`Select ${device.name}`} aria-pressed={S.selected === device.name}
-        className={S.selected === device.name ? "on" : ""} onClick={() => { setTool("select"); select(device.name); }}>Select</button>
+      <button type="button" aria-label={`Select ${device.name}`} aria-pressed={S.selected === device.name || S.also.includes(device.name)}
+        className={S.selected === device.name || S.also.includes(device.name) ? "on" : ""} onClick={() => { setTool("select"); select(device.name); }}>Select</button>
     </div>
     {ports.length ? <ul aria-label={`Ports of ${device.name}`}>{ports.map(port => {
       const state = port.linkedTo ? linkState(linkView(S, port.linkIndex)) : null;

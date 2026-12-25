@@ -1,5 +1,6 @@
 // Undo, redo, delete, copy and paste of devices and their settings.
 import test from "node:test";
+import {runPracticeChecks} from "../../cli/src/checks.js";
 import assert from "node:assert/strict";
 
 const storage = new Map();
@@ -214,4 +215,41 @@ test("Undo power off after power on leaves the hostname and move as separate ste
   assert.deepEqual(getState().pos.PC1, {x: 180, y: 150});
   assert.ok(undoLast());
   assert.deepEqual(getState().pos.PC1, original);
+});
+
+test("wide groups paste into an empty project and move together in one undo", () => {
+  const layout = {PC1: {x: -5000, y: 8000}, R1: {x: 3000, y: -700}};
+  load(start, [], "wide", {layout});
+  store.selectAll();
+  copyDevice();
+  load({...start, nodes: [], links: []});
+  assert.ok(pasteDevice());
+  assert.deepEqual(getState().pos, layout);
+  moveNode("PC1", {x: -4990, y: 8000});
+  assert.equal(getState().pos.R1.x, 3010);
+  undoLast();
+  assert.deepEqual(getState().pos, layout);
+});
+
+test("recover null autosave coordinates without accepting broken project files", () => {
+  load({...start, nodes: [], links: []});
+  const contents = store.projectToFile({spec: start, layout: {PC1: {x: 1, y: null}, R1: {x: 2, y: null}}});
+  assert.throws(() => store.fileToProject(contents), /layout/);
+  store.restoreAutosave({contents, label: "Recovered"});
+  for (const name of ["PC1", "R1"]) {
+    const p = getState().pos[name];
+    assert.ok(Number.isFinite(p?.x) && Number.isFinite(p?.y));
+  }
+});
+
+test("cut preserves a named router, only a second paste makes a copy", () => {
+  load({...start, nodes: [{...start.nodes[0], name: "HQ", hostname: "West"}], links: [], checks: [{type: "address", text: "HQ address", device: "HQ", port: "GigabitEthernet0/0", address: "10.0.0.1/24"}]});
+  const before = JSON.parse(store.specJson()).nodes;
+  select("HQ");
+  assert.ok(store.cutDevice());
+  assert.ok(pasteDevice());
+  assert.deepEqual(JSON.parse(store.specJson()).nodes, before);
+  assert.equal(runPracticeChecks(JSON.parse(store.specJson()))[0].status, "done");
+  assert.ok(pasteDevice());
+  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["HQ", "R1"]);
 });

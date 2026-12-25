@@ -7,7 +7,7 @@ import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 
 export default async function firstSteps({browser, BASE, check, serve = async () => {}}) {
-  for (const [width, height] of [[1366, 768], [1366, 650]]) await run({browser, BASE, serve, size: {width, height},
+  for (const [width, height] of [[1366, 768], [1366, 650], [390, 844]]) await run({browser, BASE, serve, size: {width, height},
     check: (ok, what, detail) => check(ok, `${what} at ${width}x${height}`, detail)});
 }
 
@@ -34,15 +34,57 @@ async function run({browser, BASE, serve, size, check}) {
   const press = key => page.keyboard.press(key);
   const add = async (kind, x, y) => { await page.click(`[data-add="${kind}"]`); await page.click("#map", {position: {x, y}}); };
   const open = () => page.evaluate(() => window.studio.S.console);
+  await page.evaluate(() => {
+    const nodes = Array.from({length: 12}, (_, i) => ({name: "PC" + (i+1), kind: "host", model: "PC"}));
+    const layout = Object.fromEntries(nodes.map(({name}, i) => [name, {x: 120 + i%4*210, y: 90 + Math.floor(i/4)*180}]));
+    window.studio.load({version: 1, name: "Group", nodes, links: []}, [], "Group", {layout});
+  });
+  await page.locator("#fit").click();
+  await focus("PC1"); await press("Control+a");
+  const positions = () => page.evaluate(() => window.studio.S.pos);
+  const before = await positions();
+  await press("ArrowRight");
+  const after = await positions();
+  check(Object.keys(before).every(n => after[n].x === before[n].x + 10), "arrows move the group");
+  const center = await node("PC2").evaluate(e => e.getScreenCTM().e);
+  const y = await node("PC2").evaluate(e => e.getScreenCTM().f);
+  await page.mouse.move(center, y); await page.mouse.down(); await page.mouse.move(center+20, y+10); await page.mouse.up();
+  const dragged = await positions(), dx = dragged.PC2.x - after.PC2.x;
+  check(dx && Object.keys(before).every(n => dragged[n].x === after[n].x + dx), "drag moves the group");
+  await press("Control+d");
+  const visible = () => page.evaluate(() => {
+    const map = document.querySelector("#map").getBoundingClientRect();
+    const copies = [...document.querySelectorAll("#map .node.selected")];
+    return copies.length === 12 && copies.every(e => {
+      const b = e.getBoundingClientRect();
+      return b.left >= map.left && b.right <= map.right && b.top >= map.top && b.bottom <= map.bottom;
+    });
+  });
+  check(await visible(), "all duplicates fit");
+  await press("Control+c"); await press("Control+v");
+  check(await visible(), "all pasted devices fit");
+  await page.locator("#device button.del").click();
+  check((await names()).split(",").length === 24, "group button deletes all twelve copies");
+  if (size.width === 390) {
+    check(!errors.length, "no phone page errors", errors.join());
+    await context.close();
+    return;
+  }
+
 
   // one device
   await empty();
   await add("host", 150, 100);
   await click("PC1");
   if (await marked() !== "PC1") await click("PC1");   // placing a device selects it, and a click on the selected one lets it go
+  await page.locator("#zoomOut").click();
+  await focus("PC1");
+  const transform = () => page.locator("#map .viewport").getAttribute("transform");
+  const view = await transform();
   await press("Control+c");
   check(await open() === null, "Ctrl+C on a device opens no console");
   await press("Control+v");
+  check(await transform() === view, "a visible copy keeps the view still");
   check(await names() === "PC1,PC2", "Ctrl+C and Ctrl+V copy a clicked device", await names());
   await press("Meta+c"); await press("Meta+v");
   check(await names() === "PC1,PC2,PC3", "Cmd+C and Cmd+V copy it too", await names());
@@ -91,6 +133,46 @@ async function run({browser, BASE, serve, size, check}) {
   check(await marked() === "PC1,PC2,SW1", "Shift+Enter adds the focused device", await marked());
   await click("PC1");
   check(await marked() === "PC1", "a plain click selects one device again", await marked());
+  const mapTop = () => page.locator("#map").evaluate(e => e.getBoundingClientRect().top);
+  const top = await mapTop();
+  await click("PC2", "Shift");
+  check(await mapTop() === top, "adding a device keeps the map still");
+  await click("SW1", "Shift"); await click("SW1", "Shift");
+  const panel = await page.innerText("#device");
+  check(["2 devices selected", "PC1", "PC2", "Delete 2 devices"].every(s => panel.includes(s)) &&
+    await page.locator("#device button").count() === 1, "one group panel and delete button");
+  const topology = page.locator(".topology summary");
+  await topology.click();
+  await page.locator(".topology-devices").waitFor();
+  check(await page.locator('[aria-label^="Select PC"][aria-pressed=true]').count() === 2, "Topology marks both PCs");
+  await topology.click();
+  await focus("SW1");
+  await press("Delete");
+  check(await names() === "PC3,PC4,SW1,SW2", "Delete skips the device toggled off");
+  await empty();
+  await add("host", 150, 100);
+  await click("PC1", "Shift"); await press("Delete");
+  check(await names() === "PC1", "last device toggled off stays safe");
+  await empty();
+  await add("host", 150, 100);
+  await press("Escape"); await press("Delete");
+  check(await names() === "PC1", "Escape drops the keyboard target");
+  await empty();
+  await add("host", 150, 100);
+  await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".bar button")));
+  await press("Control+x");
+  check(await names() === "PC1", "cutting text leaves the device");
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await empty();
+  await add("host", 150, 100); await add("host", 350, 100);
+  await page.click("#map", {position: {x: 30, y: 40}});
+  await press("Control+a"); await press("Escape");
+  check(await marked() === "", "Escape clears select all from the map");
+  await press("Control+a"); await page.click("#map", {position: {x: 30, y: 40}});
+  check(await marked() === "", "empty click clears all");
+  await focus("PC1"); await press("Tab"); await press("Delete");
+  check(await names() === "PC1", "Tab reaches a device for deletion");
+
 
   // a new router and switch have the course's port names
   await empty();

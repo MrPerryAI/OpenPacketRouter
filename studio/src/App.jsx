@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, cutDevice, duplicateDevice, selection, select, selectAll, deleteNodes, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, cutDevice, duplicateDevice, selection, clearSelection, select, selectAll, deleteNodes, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -26,9 +26,9 @@ function useShortcuts() {
       const editing = e.target.closest?.('input, select, textarea, [contenteditable]');
       // Delete, copy, cut, paste, duplicate and select all act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
       const onMap = !editing && !e.target.closest?.("dialog, [role=dialog]") && (e.target === document.body ? clickedMap : !!e.target.closest?.(".stage, .bar"));
-      // They take the selected devices, or the device with the keyboard focus when that is not one of them.
+      // They take the selected devices, or the device with the keyboard focus when nothing is selected.
       const focused = e.target.closest?.(".node")?.dataset.node;
-      const aim = () => { if (focused && !selection().includes(focused)) select(focused); return selection().length > 0; };
+      const aim = () => { if (focused && !S.selected) select(focused); return selection().length > 0; };
       if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (focused || S.selected || S.selCable)) {
         e.preventDefault();
         if (S.selCable) (S.selCable.kind === "console" ? deleteConsole : deleteLink)(S.selCable.i);
@@ -39,7 +39,7 @@ function useShortcuts() {
         const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
         const act = !e.shiftKey && {   // with Shift these are the browser's own
           c: () => (focused || !window.getSelection()?.toString()) && aim() && copyDevice(),
-          x: () => aim() && cutDevice(),
+          x: () => !window.getSelection()?.toString() && aim() && cutDevice(),
           d: () => aim() && duplicateDevice(),
           v: pasteDevice,
           a: () => S.spec?.nodes.length > 0 && (selectAll(), true),
@@ -55,6 +55,11 @@ function useShortcuts() {
       if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
+      if (e.key === "Escape" && onMap) {
+        clearSelection();
+        if (focused) e.target.closest("svg#map")?.focus({preventScroll: true});
+        return;
+      }
       if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation")) return;
       if (!getState().sim) return;
       if (e.key === " ") { e.preventDefault(); togglePlay(); }

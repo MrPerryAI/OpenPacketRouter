@@ -196,7 +196,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   set({hidden: new Set(hide), capture});
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, script: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
+    pos: snapParts(spec, validLayout(options.layout, spec) ? options.layout : savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   checkpoint = snapshot();
@@ -230,7 +230,7 @@ export function projectToFile({spec, actions = [], layout = null, id, annotation
   return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, ...(drawn.length ? {annotations: drawn} : {}), ...(capture && hasCapture(cleanCapture(capture)) ? {capture: cleanCapture(capture)} : {}), id}, null, 2) + "\n";
 }
 
-export function fileToProject(text, {includeId = false} = {}) {
+export function fileToProject(text, {includeId = false, recover = false} = {}) {
   if (typeof text !== "string" || !text.trim()) throw new Error("The project file is empty or unreadable.");
   const input = text.trim();
   let data;
@@ -243,12 +243,13 @@ export function fileToProject(text, {includeId = false} = {}) {
     (data.format === PROJECT_FORMAT || Object.hasOwn(data, "spec") || !Object.hasOwn(data, "nodes"));
   if (bundled && data.format !== PROJECT_FORMAT) throw new Error("Unrecognized project format.");
   if (bundled && data.version !== PROJECT_VERSION) throw new Error("Unsupported project file version.");
-  const {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
+  let {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
   const v = validateSpec(spec);
   if (!v.ok) throw new Error(networkProblem(v.errors[0]));
   if (bundled) {
     const a = validateActions(actions, spec);
     if (!a.ok) throw new Error(actionsProblem(a.errors[0]));
+    if (recover && isRecord(layout) && Object.values(layout).some(p => p?.x === null || p?.y === null)) layout = autoLayout(spec);
     if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
   }
   const project = {spec, actions, layout};
@@ -409,7 +410,7 @@ export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
 export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
-    const {spec, actions, layout, annotations, capture} = fileToProject(entry.contents);
+    const {spec, actions, layout, annotations, capture} = fileToProject(entry.contents, {recover: true});
     return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, capture, restoredDraft: entry.draft ? entry : null}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
@@ -676,11 +677,11 @@ export const liveBus = () => live.bus;
 export function select(name) { commitAnnotations(); set({selected: state.selected === name && !state.also.length ? null : name, selCable: null, selNote: null}); }
 /** The selected devices: none, one, or several (Ctrl+A, Shift+click). */
 export const selection = () => state.selected ? [state.selected, ...state.also] : [];
-const selectMany = ([first = null, ...also]) => { commitAnnotations(); set({selected: first, also, selCable: null, selNote: null}); };
+const selectMany = ([first = null, ...also]) => { commitAnnotations(); set({selected: first, also, selWall: null, selCable: null, selNote: null}); };
 export const toggleSelected = name => selectMany(selection().includes(name) ? selection().filter(n => n !== name) : [...selection(), name]);
 /** Every device on the map (a home router is one device). */
 export const selectAll = () => selectMany(state.spec.nodes.map(n => n.name).filter(n => !homeRouterOfPart(state.spec, n)));
-export const clearSelection = () => set({selected: null});
+export const clearSelection = () => { commitAnnotations(); set({selected: null, selNote: null, selCable: null, selWall: null}); };
 
 // ---------------------------------------------------------------- notes and boxes on the map (annotations.js)
 // A change is shown at once (changeAnnotation) and becomes one undo step, saved with the project, on commitAnnotations:
@@ -878,6 +879,7 @@ export function copyDevice() {
 export const pasteDevice = () => !!clipboard && paste(clipboard);
 export function cutDevice() {
   if (!copyDevice()) return false;
+  clipboard.cut = true;
   deleteNodes(selection());
   return true;
 }
@@ -888,6 +890,7 @@ export function duplicateDevice() {
 }
 /** Where several copies go: the same arrangement, moved to the nearest place where none lies on another device (below them all if the canvas is full). */
 function freeShift(places) {
+  if (!Object.keys(state.pos).length || !places.length) return [0, 0];
   const taken = Object.values(state.pos), clear = ([dx, dy]) => places.every(p => taken.every(q => Math.hypot(p.x + dx - q.x, p.y + dy - q.y) >= 90));
   const inside = ([dx, dy]) => places.every(p => p.x + dx >= 30 && p.x + dx <= 870 && p.y + dy >= 30 && p.y + dy <= 530);
   const shifts = [];
@@ -898,7 +901,15 @@ function freeShift(places) {
 function paste(clip) {
   const spec = structuredClone(state.spec), {groups, links, consoles, pos} = structuredClone(clip);
   const rename = new Map(), names = [];
+  // Reserve free names before allocating any replacements for conflicts.
+  const moving = clip.cut ? groups.filter(group => group.every(n => !spec.nodes.some(other => other.name === n.name))) : [];
+  for (const group of moving) spec.nodes.push(...group);
   for (const nodes of groups) {
+    if (moving.includes(nodes)) {
+      names.push(nodes[0].name);
+      for (const n of nodes) rename.set(n.name, n.name);
+      continue;
+    }
     const source = nodes[0];
     let name = ed.freeName(spec, source.kind, source.model);
     if (nodes.length > 1) {
@@ -937,7 +948,12 @@ function paste(clip) {
   const oldPos = state.pos, from = Object.entries(pos).filter(([, p]) => p);
   if (names.length > 1) {   // one device goes to the next free spot, as a new one does
     const [dx, dy] = freeShift(from.map(([, p]) => p));
-    set({pos: {...state.pos, ...Object.fromEntries(from.map(([n, p]) => [rename.get(n), {x: p.x + dx, y: p.y + dy}]))}});
+    const shifted = Object.fromEntries(from.map(([n, p]) => [rename.get(n), {x: p.x + dx, y: p.y + dy}]));
+    if (!validLayout(shifted, {nodes: groups.flat()})) {
+      showErrors(["These devices are too far apart to paste. Move them closer together first."]);
+      return false;
+    }
+    set({pos: {...state.pos, ...shifted}});
   }
   if (!edit(spec, state.actions, true)) {
     set({pos: oldPos});
@@ -945,13 +961,22 @@ function paste(clip) {
     if (state.errors.some(e => /no cable|physical port/.test(e))) showErrors([clip.groups.length > 1 ? "These devices cannot be copied: some have port settings that need their cables." : `${clip.groups[0][0].name} cannot be copied: it has port settings that need its cables.`]);
     return false;
   }
-  set({selected: names[0], also: names.slice(1), selCable: null, selNote: null, tool: "select", placementFocus: {name: names[0]}, ...reset()});
+  clip.cut = false;
+  set({selected: names[0], also: names.slice(1), selCable: null, selNote: null, tool: "select", placementFocus: {name: names[0], pasted: true}, ...reset()});
   return true;
 }
 
 export function moveNode(name, p, save = true) {
-  const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
-  set({dragging: !save, pos: {...state.pos, [name]: p, ...Object.fromEntries(parts.map(x => [x, p]))}});
+  const origin = state.pos[name], pos = {...state.pos};
+  if (!origin || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const group = selection();
+  for (const device of group.includes(name) ? group : [name]) {
+    const at = pos[device];
+    const next = device === name ? p : {x: at.x + (p.x - origin.x), y: at.y + (p.y - origin.y)};
+    if (!Number.isFinite(next.x) || !Number.isFinite(next.y)) return;
+    for (const part of caseOf(device)) pos[part] = next;
+  }
+  set({dragging: !save, pos});
   live.setLayout(radioLayout(state.pos));
   if (save) saveLayout();
 }
@@ -1175,7 +1200,7 @@ export function toolHint(S) {
   if (S.tool === "note") return "Click the map where the note goes, or press + Note again (Esc cancels)";
   if (S.tool === "delete") return "Click a cable or a device to delete it";
   if (S.tool === "place" && S.placing) return `Click the map where the ${S.placing.kind} goes (Esc cancels)`;
-  if (S.tool !== "cable") return S.also.length ? `${S.also.length + 1} devices selected` : S.cableMsg || "";
+  if (S.tool !== "cable") return S.cableMsg || "";
   const t = cableInfo(S.cableType).label, p = S.pending;
   if (S.serialAsk) return "Serial cable: choose which end is the DCE";
   if (S.picker) return `${t}: choose a port on ${S.picker.node}`;
