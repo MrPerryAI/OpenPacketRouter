@@ -24,6 +24,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   ports = [...ports];
   const out = [];
   const ifs = M.interfaces(model);
+  // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop)
+  const pagp = M.pagpPorts(model);
+  ports = ports.filter(p => !pagp.has(p));
   const loops = ports.filter(p => /^Loopback\d+$/.test(p));
   for (const p of loops) out.push(`ip link add ${p} type dummy`);
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
@@ -66,9 +69,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
-    // Linux has no PAgP: such a channel is left out, and so are its ports (bridged one by one, parallel cables would loop)
-    const pagp = p => ["desirable", "auto"].includes(ifs[p]?.["openpacketrouter:channel-mode"]);
-    const bonds = [...new Set(ports.filter(p => !pagp(p)).map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
+    const bonds = [...new Set(ports.map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
     for (const b of bonds) {
       const fixed = Object.values(ifs).some(i => M.lagOf(i) === b && i["openpacketrouter:channel-mode"] === "on");
       const mode = fixed ? "balance-xor" : `802.3ad lacp_rate ${M.lacpInterval(model, b, false)?.interval === "FAST" ? "fast" : "slow"}`;
@@ -109,6 +110,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
     for (const s of Object.values(M.monitor(model, false))) if (s.destination) for (const [p, d] of Object.entries(s.sources)) {
+      if (pagp.has(p) && M.isLagName(p)) continue;
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }
       for (const h of {rx: ["ingress"], tx: ["egress"], both: ["ingress", "egress"]}[d])
         out.push(`tc filter add dev ${p} ${h} matchall action mirred egress mirror dev ${s.destination}`);

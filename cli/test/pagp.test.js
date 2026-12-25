@@ -6,7 +6,7 @@ import path from "node:path";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
-import {uciNotRendered, linuxNotRendered} from "../src/backends/openwrt.js";
+import {uciCommands, uciNotRendered, linuxNotRendered} from "../src/backends/openwrt.js";
 import {ROOT} from "./helpers.js";
 
 const spec = () => JSON.parse(fs.readFileSync(path.join(ROOT, "examples/lacp-channel/spec.json"), "utf8"));
@@ -118,4 +118,16 @@ test("changing a channel from LACP to PAgP, one end at a time, ends with a PAgP 
   assert.match(a("wait 30", "show etherchannel summary"), /PAgP.*23\(s\).*24\(s\)/);
   z("conf t", "int range fa0/23-24", "no channel-group", "channel-group 1 mode desirable", "end");
   assert.match(a("wait 60", "show etherchannel summary"), /Po1\(SU\)\s+PAgP.*23\(P\).*24\(P\)/);
+});
+
+test("the exports name nothing they do not make, never bridge PAgP member ports, and say what was left out", () => {
+  const b = pagp(), s = createSession(b, "SW1", {mode: "config"});
+  for (const l of ["interface Po1", "switchport mode trunk", "exit", "monitor session 1 source interface Po1", "monitor session 1 destination interface p1"]) assert.doesNotMatch(s.exec(l).output, /%/, l);
+  const opts = {kind: "switch", ports: b.ports("SW1")};
+  for (const text of [linuxCommands(b.getConfig("SW1"), opts).join("\n"), uciCommands(b.getConfig("SW1"), opts).join("\n")]) {
+    assert.doesNotMatch(text, /Po1/);
+    assert.doesNotMatch(text, /(master br0|ports=')[^\n]*p[345]|ip link set p[345] master|'p[345](:[^']*)?'/);
+  }
+  for (const list of [linuxNotRendered(b.getConfig("SW1"), opts), uciNotRendered(b.getConfig("SW1"), opts)])
+    assert.match(list.find(x => x.what === "PAgP port-channels").via, /member ports/);
 });

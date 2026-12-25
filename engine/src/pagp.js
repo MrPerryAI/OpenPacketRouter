@@ -36,9 +36,14 @@ export class Pagp extends Channel {
       if (m.partner && now - m.heardAt >= HOLD * (m.partner.flags & SLOW_HELLO ? SLOW : FAST)) { m.partner = null; m.sent = null; }
       this._state(m, now);
       this._tx(m, now);
-      if (!m.warned && m.heardAt === undefined && now - m.upAt >= 6) { m.warned = true; this.sw._warn("EC", 5, "L3DONTBNDL2", `${m.name} suspended: PAgP currently not enabled on the remote port`); }
+      if (!m.warned && m.heardAt === undefined && now - m.upAt >= 6) { m.warned = true; this.sw._warn("EC", 5, "L3DONTBNDL2", `${m.name} suspended: ${this._bothAuto(m) ? "both ends are in auto mode, so neither starts PAgP; set one end to desirable" : "PAgP currently not enabled on the remote port"}`); }
     }
     this._notifyTree();
+  }
+  /** Is the port at the other end of the cable in an auto channel too? (An auto port hears nothing from it, so only the simulator can say.) */
+  _bothAuto(m) {
+    const far = this.sw.ifaces[m.name].peer;
+    return this.mode === "auto" && far?.node.memberOf?.get(far.name)?.mode === "auto";
   }
   _state(m, now) {
     const p = m.partner, mine = !!p && p.partnerId === this.mac && p.partnerPort === m.no;

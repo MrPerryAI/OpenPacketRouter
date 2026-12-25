@@ -60,3 +60,10 @@ test("spec validator accepts the PAgP modes and nonSilent", () => {
   assert.equal(validateSpec(spec("desirable", "auto", {nonSilent: true})).errors.length, 0);
   assert.match(validateSpec(spec("active", "active", {nonSilent: true})).errors.map(e => e.message).join(), /nonSilent/);
 });
+
+test("auto at both ends is reported as such, not as a neighbor without PAgP", () => {
+  const warnings = (a, b) => { const net = Network.fromSpec(spec(a, b)), seen = []; const sw = net.node("S1"), warn = sw._warn.bind(sw); sw._warn = (...x) => { seen.push(x[3]); warn(...x); }; net.run(12); return seen.join("\n"); };
+  assert.match(warnings("auto", "auto"), /both ends are in auto mode.*desirable/);
+  assert.doesNotMatch(warnings("auto", "auto"), /not enabled/);
+  assert.match(warnings("desirable", "on"), /not enabled on the remote port/);
+});
