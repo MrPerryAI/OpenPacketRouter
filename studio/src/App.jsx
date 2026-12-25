@@ -41,7 +41,7 @@ function useShortcuts() {
         const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
         const act = !e.shiftKey && {   // with Shift these are the browser's own
           c: () => (focused || !window.getSelection()?.toString()) && aim() && copyDevice(),
-          x: () => !window.getSelection()?.toString() && aim() && cutDevice(),
+          x: () => (focused || !window.getSelection()?.toString()) && aim() && cutDevice(),
           d: () => aim() && duplicateDevice(),
           v: pasteDevice,
           a: () => S.spec?.nodes.length > 0 && (selectAll(), true),

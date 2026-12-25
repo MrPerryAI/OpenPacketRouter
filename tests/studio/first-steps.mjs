@@ -185,9 +185,13 @@ async function run({browser, BASE, serve, size, check}) {
   check(await names() === "PC1", "Enter twice lets it go again");
   await empty();
   await add("host", 150, 100);
-  await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".bar button")));
+  // Text the student selects takes the focus off the map, as a click on the title does; the device stays selected.
+  await page.evaluate(() => { document.activeElement.blur(); getSelection().selectAllChildren(document.querySelector(".bar button")); });
   await press("Control+x");
   check(await names() === "PC1", "cutting text leaves the device");
+  // Text left selected somewhere on the page does not stop a cut from the device itself.
+  await focus("PC1"); await press("Control+x");
+  check(await names() === "", "a cut from the device works while text is selected elsewhere");
   await page.evaluate(() => getSelection().removeAllRanges());
   await empty();
   await add("host", 150, 100); await add("host", 350, 100);

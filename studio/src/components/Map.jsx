@@ -172,14 +172,14 @@ const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwit
 
 // ---------------------------------------------------------------- devices
 
-/** Keyboard on a focused device: Enter/Space select (with Shift: add to the selection), C opens its console, arrows move it (Shift: bigger steps),
- *  Escape clears the selection. With Ctrl, Cmd or Alt a key is a shortcut for the page or the browser (App.jsx copies and pastes). */
 /** A click or Enter on a device. One that is let go keeps the keyboard focus but is no longer what Delete and Copy take (App.jsx). */
 function chooseDevice(device, name, extend) {
   (extend ? toggleSelected : select)(name);
   device.toggleAttribute("data-dropped", !selection().includes(name));
 }
 
+/** Keyboard on a focused device: Enter/Space select (with Shift: add to the selection), C opens its console, arrows move it (Shift: bigger steps),
+ *  Escape clears the selection. With Ctrl, Cmd or Alt a key is a shortcut for the page or the browser (App.jsx copies and pastes). */
 function nodeKey(e, tool, name, p) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const step = e.shiftKey ? 40 : 10, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
