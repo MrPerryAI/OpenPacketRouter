@@ -76,3 +76,13 @@ for (const [how, router, pc] of [
     assert.match(a.exec("traceroute 2001:db8:1::1 source eth0").output, /Destination 2001:db8:1::1 reached\./);
   });
 }
+
+// ---- traceroute to an IPv6 address on a Layer 3 switch
+
+test("a Layer 3 switch has traceroute to an IPv6 address, with and without source", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch", model: "L3-24"}, {name: "A", kind: "host", ifaces6: {eth0: "2001:db8:1::2/64"}}], links: [["A:eth0", "S:GigabitEthernet1/0/1"]]});
+  const s = createSession(b, "S", {mode: "config"});
+  run(s, ["ipv6 unicast-routing", "interface vlan 1", "ipv6 address 2001:db8:1::1/64"]);
+  const priv = createSession(b, "S", {mode: "priv"});
+  for (const line of ["traceroute 2001:db8:1::2", "traceroute 2001:db8:1::2 source vlan1"]) assert.match(priv.exec(line).output, /Destination 2001:db8:1::2 reached\./, line);
+});
