@@ -4,7 +4,7 @@ const has = (n, k) => n[k] !== undefined && n[k] !== null;
 const RULES = [
   ["Spanning tree", n => has(n, "stp") && !["pvst", "rapid-pvst"].includes(n.stp.mode), "Spanning tree (Linux bridge)"],   // (per-VLAN PVST+ is a teaching model: no Linux comparison)
   ["VLANs", n => has(n, "vlans"), "VLAN filtering (Linux bridge)"],
-  ["Link aggregation (LACP)", n => has(n, "channels"), "Link aggregation (Linux combines several links into one)"],
+  ["Link aggregation (LACP)", n => has(n, "channels") && Object.values(n.channels).some(c => !["desirable", "auto"].includes(c.mode)), "Link aggregation (Linux combines several links into one)"],   // (PAgP is a teaching model: no Linux comparison)
   ["MAC aging", n => has(n, "agingTime"), "MAC address aging (Linux bridge forwarding table)"],
   ["RIP", n => has(n, "rip") && n.rip.triggered !== false, "RIP routes and updates (routing software on Linux)"],
   ["RIPng", n => has(n, "ripng"), "RIPng routes and updates (routing software on Linux)"],

@@ -172,8 +172,8 @@ function SwitchPanel({S, n, d}) {
       <Table head={["port", "trusted", "server messages dropped"]} rows={ports0.map(p => [p, d.snooping.trusted.includes(p) ? "yes" : "no", d.snooping.dropped[p] || 0])} /></>}
     {d.poe && <><h4>Power over Ethernet</h4><When>{`${d.poe.used.toFixed(1)} W of ${d.poe.budget.toFixed(1)} W in use.`}</When>
       <Table head={["port", "setting", "power", "watts", "device"]} rows={d.poe.ports.filter(p => p.neighbor || p.mode !== "auto").map(p => [p.port, p.mode, p.status, p.watts.toFixed(1), p.neighbor])} /></>}
-    {(d.channels || []).length > 0 && <Section title={d.channels.some(c => c.mode === "on") ? "Port-channels" : "Port-channels (LACP)"} head={["channel", "member", "link", "mux", "partner state", "bundled"]}
-      rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.mode === "on" ? "on" : c.mode + ", " + c.rate})`, m.port, m.up ? "up" : "down", m.mux, c.mode === "on" ? "—" : `0x${(m.partner.state || 0).toString(16)}`, m.suspended ? "suspended" : m.aggregated ? "yes" : "no"]))} />}
+    {(d.channels || []).length > 0 && <Section title={d.channels.every(c => c.protocol === "pagp") ? "Port-channels (PAgP)" : d.channels.some(c => c.mode === "on" || c.protocol === "pagp") ? "Port-channels" : "Port-channels (LACP)"} head={["channel", "member", "link", "mux", "partner state", "bundled"]}
+      rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.mode === "on" ? "on" : c.protocol === "pagp" ? c.mode + (c.nonSilent ? " non-silent" : "") : c.mode + ", " + c.rate})`, m.port, m.up ? "up" : "down", m.mux, c.mode === "on" || (c.protocol === "pagp" && !m.partner) ? "—" : `0x${((c.protocol === "pagp" ? m.partner.flags : m.partner.state) || 0).toString(16)}`, m.suspended ? "suspended" : m.aggregated ? "yes" : "no"]))} />}
     {d.stp ? <>
       <h4>Spanning tree</h4>
       <When>{`Bridge ${d.stp.bridgeId} · root ${d.stp.root}${d.stp.isRoot ? " (this switch is the root)" : ` · root port ${d.stp.rootPort}, cost ${d.stp.rootCost}`}`}</When>
