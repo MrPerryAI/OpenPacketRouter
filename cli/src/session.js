@@ -352,7 +352,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const notes = [];   // a handler may return {out}: a line to tell the user about what it did on its own ("VLAN 30 does not exist: creating it")
     for (const port of each) {
       if (port) sel.iface = port;
-      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}, fromFile: configurationFile}, values, param); if (r?.out) notes.push(r.out); } catch (e) { if (e.badWord) return {out: `% Invalid input detected: ${e.message}`, badWord: e.badWord}; return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}, fromFile: configurationFile}, values, param); if (r?.out) notes.push(r.out); } catch (e) { if (e.badWord) return {out: `% Invalid input detected: ${e.message}`, badWord: e.badWord}; return {out: `% ${port && !e.message.startsWith(port + " ") ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     if (m === "config-if" && kind() === "switch" && sel.iface) {
@@ -415,6 +415,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (!result.ok) return {out: `% Copy failed. ${result.error.replace(/\.$/, "")}.`, changed: result.changed ? "spec" : null};
     return {out: `Copied ${result.bytes} bytes.`, changed: result.changed ? "spec" : null};
   }
+
+  /** The IPv6 address a port sends from: the configured one, else one it got by itself (router advertisements or DHCPv6). */
+  const address6 = name => addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip
+    ?? (backend.state(s.device).addresses6 || []).find(a => a.interface === name)?.addresses.find(a => a.state === "preferred")?.address.split("/")[0];
 
   const SESSION = {
     "session.flash-save": ([path], config) => {
@@ -605,8 +609,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         if (ip.includes(":")) {
           if (!opt.source.includes(":")) {
             const name = models.resolvePortName(backend.ports(s.device), opt.source);
-            const iface = backend.getConfig(s.device).interfaces.interface[name];
-            const address = iface && addressesOf6(iface)[0]?.ip;
+            const address = address6(name);
             if (!address) return {out: "% Choose an interface with an IPv6 address"};
             opt.source = address;
           }
@@ -671,7 +674,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         if (!name) return {out: `% No interface ${from} on ${s.device}`};
         if (/^fe[89ab]/i.test(ip) && ip.includes(":")) iface = name;   // a link-local address is reached through an interface: the source names the link
         else if (ip.includes(":")) {
-          source = addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip;
+          source = address6(name);
           if (!source) return {out: "% Choose an interface with an IPv6 address"};
         } else {
           source = (backend.state(s.device).interfaces || []).find(i => i.name === name)?.address?.split("/")[0];

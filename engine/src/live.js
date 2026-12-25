@@ -63,7 +63,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingPools", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingPools", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.

@@ -452,6 +452,7 @@
           "bgp": {"$ref": "#/$defs/bgp"},
           "eigrp": {"$ref": "#/$defs/eigrp"},
           "ospf6": {"$ref": "#/$defs/ospf6"},
+          "pendingOspf6": {"type": "object", "additionalProperties": false, "properties": {"processId": {"type": "integer", "minimum": 1, "maximum": 65535}, "routerId": {"type": "string"}, "passive": {"type": "array", "items": {"type": "string"}}}},
           "vrrp": {"$ref": "#/$defs/vrrp"},
           "hsrp": {"$ref": "#/$defs/hsrp"},
           "firewall": {"$ref": "#/$defs/firewall"},

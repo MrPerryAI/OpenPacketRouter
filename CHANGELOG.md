@@ -13,6 +13,14 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - `ip ssh time-out` and `ip ssh authentication-retries` limit an SSH sign-in, and `show ip ssh` shows both limits. A sign-in that takes more than 120 seconds (or the time set) is now closed.
 - VRRP can be typed as `vrrp 1 ip A.B.C.D`, and `show vrrp brief` lists one line per group. `no vrrp 1 ip`, `priority` and `interval` take a setting away.
 - `show running-config interface NAME` (`show run int g0/0/0`) prints one interface, also a VLAN interface, port-channel, subinterface or loopback.
+- `show etherchannel summary` lists a port-channel with no members, per-VLAN spanning-tree settings on a port-channel stay after its members leave, and a refusal for an interface range names the port once.
+- `show running-config` no longer drops more aged-out typed secure MAC addresses than newly learned ones need.
+- `encapsulation dot1q` alone on a subinterface of a cabled router port with no address no longer makes later commands report configuration errors.
+- `ipv6 router ospf` with no interface yet is still there after saving and opening the project again.
+- A router subinterface takes `description`, `shutdown`, `ip access-group`, `ip helper-address`, `ip nat` and `ipv6 nd ra suppress` before it has an address. `ipv6 nd ra suppress` there no longer makes later commands fail.
+- Layer 3 switches have `traceroute` to an IPv6 address.
+- `ping` and `traceroute` with `source IFNAME` work on a PC whose IPv6 address came from a router advertisement or DHCPv6.
+- VLAN 1 stays in `show ip interface` after `interface vlan 1`, and `shutdown`, `no shutdown` and `description` work on it before it has an address. Other VLAN interfaces take `shutdown` and `description` too.
 - In Studio, a test packet sent in a lab no longer brings up the hint about actions that run automatically.
 - `traceroute` to an IPv6 address takes `source IFNAME`. To a link-local address on a router with several links, it now says to add it.
 - The OpenWrt export leaves EtherChannels and their member ports out and says so, instead of bridging the cables one by one.

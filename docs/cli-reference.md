@@ -911,7 +911,7 @@ Commands that run something on the device now instead of reading or changing con
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 | `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
 | `tracert HOST` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
-| `traceroute ADDRESS` | user, privileged | routers, hosts, servers | List the routers on the way to an address, one probe per hop |
+| `traceroute ADDRESS` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
 | `tracert ADDRESS` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
 | `ipv6config` | user, privileged | hosts, servers | Show this computer's IPv6 addresses and gateway |
 | `netstat` | user, privileged | hosts, servers | Show this computer's open connections |
@@ -2193,7 +2193,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `show ipv6 ospf` | user, privileged | routers | Show the OSPFv3 router ID |
 | `clear ip eigrp neighbors` | privileged | routers, switches | Restart EIGRP and form neighbor relationships again |
 | `traceroute HOST source IFNAME` | user, privileged | routers, switches | List the routers on the way to an address, one probe per hop. With `source`: Use the IPv4 address of an interface. |
-| `traceroute ADDRESS source IFNAME` | user, privileged | routers, hosts, servers | List the routers on the way to an address, one probe per hop. With `source`: Send from an interface. |
+| `traceroute ADDRESS source IFNAME` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop. With `source`: Send from an interface. |
 | `ntp source IFNAME` | config | routers, switches | Choose the source interface |
 | `no ntp source` | config | routers, switches | Use the outgoing interface address |
 | `logging source-interface IFNAME` | config | routers, switches | Choose the source interface |

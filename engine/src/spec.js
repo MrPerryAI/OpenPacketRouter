@@ -72,6 +72,7 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
 for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf"]);
+registerNodeKeys("router", ["pendingOspf6"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
@@ -754,6 +755,13 @@ function checkOspf6(n, p, err) {
     if (c.hello !== undefined && c.dead !== undefined && c.dead <= c.hello) err(`${p}.ospf6.interfaces.${ifn}.dead`, `node "${n.name}": ${ifn}: dead must be larger than hello`);
   }
 }
+/** An OSPFv3 process no interface uses yet: what was typed under `ipv6 router ospf`. */
+function checkPendingOspf6(n, p, err) {
+  const o = n.pendingOspf6, bad = () => err(`${p}.pendingOspf6`, `node "${n.name}": pendingOspf6 is like {"processId": 1, "routerId": "1.1.1.1", "passive": ["eth0"]}`);
+  if (!isObj(o) || Object.keys(o).some(k => !["routerId", "processId", "passive"].includes(k))) return bad();
+  if (o.routerId !== undefined && !isIp(o.routerId) || o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535) ||
+    o.passive !== undefined && !(Array.isArray(o.passive) && o.passive.every(x => typeof x === "string" && x))) bad();
+}
 function checkRip(n, p, err) {
   const r = n.rip, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(r)) return err(`${p}.rip`, `node "${n.name}": rip must be an object like {"networks": ["10.0.0.0/8"]}`);
@@ -1379,6 +1387,10 @@ export function validateSpec(spec) {
       checkOspf({...n, ospf: n.pendingOspf}, p, err, true);
     }
     if (n.ospf !== undefined) checkOspf(n, p, err);
+    if (n.pendingOspf6 !== undefined) {
+      if (n.ospf6 !== undefined) err(p, "Only one OSPFv3 process can be configured.");
+      checkPendingOspf6(n, p, err);
+    }
     if (n.ospfInterfaces !== undefined) checkOspfWaiting(n, p, err);
     if (n.bgp !== undefined) checkBgp(n, p, err);
     if (n.eigrp !== undefined) checkEigrp(n, p, err);

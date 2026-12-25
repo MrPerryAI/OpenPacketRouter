@@ -36,10 +36,14 @@ const mac3 = mac => { const h = mac.replace(/:/g, ""); return `${h.slice(0, 4)}.
 
 export const L2SEC_SHOWS = {
   "show.etherchannel": ctx => {
-    const ch = ctx.state().lacp || [];
+    const running = ctx.state().lacp || [];
+    // a port-channel no port has joined runs nothing, and is listed all the same
+    const empty = Object.keys(M.interfaces(ctx.model)).filter(n => M.isLagName(n) && !running.some(c => c.name === n)).map(name => ({name, members: []}));
+    const ch = [...running, ...empty].sort((a, b) => poNumber(a.name) - poNumber(b.name));
     if (!ch.length) return {json: [], text: "No port-channels on this switch (channel-group N mode active on two or more ports makes one)"};
     const rows = ch.map(c => {
       const flags = c.members.some(m => m.up && m.aggregated) ? "SU" : "SD";
+      if (!c.members.length) return [poNumber(c.name), `${c.name}(${flags})`, "-", "-", "-", ""];
       return [poNumber(c.name), `${c.name}(${flags})`, c.mode === "on" ? "-" : c.protocol === "pagp" ? "PAgP" : "LACP", (c.mode ?? "active") + (c.nonSilent ? " non-silent" : ""), c.mode === "on" || c.protocol === "pagp" ? "-" : c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
     });
     const json = ch.map(c => ({...c, group: +poNumber(c.name), layer: 2, inUse: c.members.some(m => m.up && m.aggregated), members: c.members.map(m => ({...m, flag: memberFlag(m)}))}));

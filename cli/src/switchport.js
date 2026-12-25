@@ -61,7 +61,8 @@ export function dropEmptyChannel(model, id) {
   if (membersOf(model, id).length) return;
   const named = (M.fdb(model)["openpacketrouter:static"] || []).some(e => e.port === id)
     || Object.keys(M.stpPort(model, id, false) || {}).some(k => k !== "name")
-    || Object.values(M.monitor(model, false)).some(s => id in (s.sources || {}));
+    || Object.values(M.monitor(model, false)).some(s => id in (s.sources || {}))
+    || Object.values(M.vlanSettings(model)).some(e => e.cost?.[id] !== undefined || e["port-priority"]?.[id] !== undefined);
   if (named) return;
   delete all[id]; delete model.stp?.interfaces?.interface?.[id];
   if (model.lacp) delete model.lacp.interfaces.interface[id];

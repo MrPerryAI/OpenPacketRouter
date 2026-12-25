@@ -150,6 +150,7 @@ function loadServices(m, n) {
     if (n.bgp) out.bgp = JSON.parse(JSON.stringify({networks: [], ...n.bgp, neighbors: n.bgp.neighbors.map(x => ({...x}))}));
     if (n.ospf6) { out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
       const pas = Object.entries(out.ospf6.interfaces).filter(([, c]) => c.passive).map(([ifn]) => ifn); for (const ifn of pas) delete out.ospf6.interfaces[ifn].passive; if (pas.length) out.ospf6.passive = pas; }
+    if (n.pendingOspf6) out.ospf6 = {...clone(n.pendingOspf6), interfaces: {}};
     const ospf = n.ospf ?? n.pendingOspf;
     if (ospf) {
       const o = M.ospf(m, true);
@@ -401,7 +402,8 @@ function saveServices(m, n, ifs) {
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
-    if (s.ospf6 && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
+    if (s.ospf6 && !Object.keys(s.ospf6.interfaces).length) { const {interfaces, ...o6} = clone(s.ospf6); if (!o6.passive?.length) delete o6.passive; n.pendingOspf6 = o6; }
+    else if (s.ospf6) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
     if (s.eigrp && s.eigrp.asn !== undefined && s.eigrp.networks.length) {
@@ -474,7 +476,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingOspf6", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -543,6 +545,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
+    // a VLAN interface exists without an address once it is shut down or described; VLAN 1 also once it is up, and it stays when its address goes
+    for (const [p, ifc] of Object.entries(ifs)) if (/^vlan\d+$/.test(p) && (ifc.config.enabled === false || ifc.config.description ||
+      p === "vlan1" && (ifc["openpacketrouter:up"] || Object.hasOwn(old.ifaces || {}, p)))) svis[p] ??= null;
     if (Object.keys(svis).length) n.ifaces = svis;
     if (relayToSpec(m) && !Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for");
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
@@ -709,6 +714,20 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["bandwidth", "openpacketrouter:bandwidth"], ["arpTimeout", "openpacketrouter:arp-timeout"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
+  }
+  // A subinterface with no address of either kind that a setting names is listed with none, so that the setting has somewhere to go.
+  if (n.kind !== "switch") {
+    const relay = n.services?.dhcpRelay, groups = [...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
+    const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...(n.nat?.inside || []), ...(n.nat?.outside || []), ...Object.keys(n.acl?.bind || {}),
+      ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),
+      ...Object.keys(n.firewall?.zones || {})];
+    for (const p of named) if (/^[^.]+\.\d+$/.test(p) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;
+    // A cabled port needs something in the project to stand for it: where nothing does, its subinterface is listed with no address.
+    const listed = [...[n.ifaces, n.ifaces6, n.linkLocal6, n.ra, n.dhcp6].flatMap(x => Object.keys(x || {})), ...(n.ipv6Enable || []), ...(n.slaac || [])];
+    for (const p of Object.keys(ifs)) {
+      const parent = p.match(/^([^.]+)\.\d+$/)?.[1];
+      if (parent && !listed.some(x => x === parent || x.startsWith(`${parent}.`)) && linkIndex(spec, device, parent) >= 0) (n.ifaces ||= {})[p] = null;
+    }
   }
   wanToSpec(ifs, n);
   if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
