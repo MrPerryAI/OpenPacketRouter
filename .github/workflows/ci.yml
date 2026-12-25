@@ -371,6 +371,7 @@ jobs:
             validate/*/results.md
             validate/*/mismatches.json
             validate/ospf/diagnostics.json
+            validate/ospf/kernel-run.json
   bgp:
     name: BGP vs FRRouting
     runs-on: ubuntu-latest
