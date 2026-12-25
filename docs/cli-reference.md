@@ -758,18 +758,18 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 | `vrrp GROUP priority PRIORITY` | interface | routers, switches | Shared gateway address with other routers. With `priority`: Who wins the election: the higher number (default 100; 255 means this router owns the address). |
 | `vrrp GROUP interval SECONDS` | interface | routers, switches | Shared gateway address with other routers. With `interval`: Seconds between the master's announcements (default 1; every router of the group must agree). |
 | `vrrp GROUP preempt` | interface | routers, switches | Shared gateway address with other routers. With `preempt`: Take the address back from a lower-priority master (the default). |
-| `no vrrp GROUP preempt` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `preempt`: Stay backup even with a higher priority until the master fails. |
+| `no vrrp GROUP preempt` | interface | routers, switches | Stay backup even with a higher priority until the master fails |
 | `vrrp GROUP virtual-mac` | interface | routers, switches | Shared gateway address with other routers. With `virtual-mac`: Answer ARP for the address with the group's own MAC 00:00:5e:00:01:GROUP instead of the interface's MAC. |
-| `no vrrp GROUP virtual-mac` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `virtual-mac`: Use the interface's own MAC again (the default). |
+| `no vrrp GROUP virtual-mac` | interface | routers, switches | Use the interface's own MAC again (the default) |
 | `no vrrp GROUP` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
 | `vrrp GROUP ip ADDRESS` | interface | routers, switches | Shared gateway address with other routers. With `ip`: The virtual address hosts use as their gateway. |
-| `no vrrp GROUP ip` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `ip`: Remove the virtual address. |
-| `no vrrp GROUP ip ADDRESS` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `ip`: Remove the virtual address |
-| `no vrrp GROUP address` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `address`: Remove the virtual address. |
-| `no vrrp GROUP address ADDRESS` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `address`: Remove the virtual address |
-| `no vrrp GROUP priority` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `priority`: Back to 100. |
-| `no vrrp GROUP priority PRIORITY` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `priority`: Back to 100 |
-| `no vrrp GROUP interval` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `interval`: Back to 1 second. |
+| `no vrrp GROUP ip` | interface | routers, switches | Remove the virtual address |
+| `no vrrp GROUP ip ADDRESS` | interface | routers, switches | Remove the virtual address |
+| `no vrrp GROUP address` | interface | routers, switches | Remove the virtual address |
+| `no vrrp GROUP address ADDRESS` | interface | routers, switches | Remove the virtual address |
+| `no vrrp GROUP priority` | interface | routers, switches | Restore priority 100 |
+| `no vrrp GROUP priority PRIORITY` | interface | routers, switches | Restore priority 100 |
+| `no vrrp GROUP interval` | interface | routers, switches | Restore the one-second announcement interval |
 | `show vrrp` | user, privileged | routers, switches | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
 | `show vrrp brief` | user, privileged | routers, switches | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. With `brief`: One line per group. |
 
@@ -1077,7 +1077,7 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `encapsulation dot1q VLAN` | interface | routers, hosts, servers | How this interface frames its packets. With `dot1q`: 802.1Q VLAN tagging, on a subinterface (router on a stick). |
 | `encapsulation hdlc` | interface | routers | How a serial line frames its packets (both ends must match). With `hdlc`: HDLC framing (the default). |
 | `encapsulation ppp` | interface | routers | PPP framing |
-| `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
+| `no encapsulation` | interface | routers | Restore HDLC framing on a serial line. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
 | `bandwidth KBPS` | interface | routers, switches | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
@@ -2187,9 +2187,9 @@ Command forms that course activities type: further spellings, show commands and 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `switchport trunk encapsulation dot1q` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames; `dot1q`: 802.1Q VLAN tags (the only kind here). |
-| `no switchport trunk encapsulation dot1q` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames. With `dot1q`: 802.1Q VLAN tags (the only kind here). |
-| `no switchport trunk encapsulation` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `trunk`: Trunk settings; `encapsulation`: How a trunk tags frames. |
+| `switchport trunk encapsulation dot1q` | interface | switches | Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings. |
+| `no switchport trunk encapsulation dot1q` | interface | switches | Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings. |
+| `no switchport trunk encapsulation` | interface | switches | Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings. |
 | `show ipv6 ospf` | user, privileged | routers | Show the OSPFv3 router ID |
 | `clear ip eigrp neighbors` | privileged | routers, switches | Restart EIGRP and form neighbor relationships again |
 | `traceroute HOST source IFNAME` | user, privileged | routers, switches | List the routers on the way to an address, one probe per hop. With `source`: Use the IPv4 address of an interface. |
@@ -2213,8 +2213,8 @@ Command forms that course activities type: further spellings, show commands and 
 | `no ip address ADDRESS MASK` | interface | all devices | Remove the interface's address |
 | `no ipv6 address PREFIX` | interface | all devices | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address |
 | `no ip ospf cost COST` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Go back to the default |
-| `no encapsulation dot1q` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs. |
-| `no encapsulation dot1q VLAN` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. With `dot1q`: 802.1Q VLANs |
+| `no encapsulation dot1q` | interface | routers | Remove the VLAN tag. The subinterface keeps its addresses but carries no traffic. |
+| `no encapsulation dot1q VLAN` | interface | routers | Remove the VLAN tag. The subinterface keeps its addresses but carries no traffic. |
 | `no password WORD` | line | all devices | Undo a setting. With `password`: Remove this line's password |
 | `clear ip ospf process` | privileged | routers, switches | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
 | `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |

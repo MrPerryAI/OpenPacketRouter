@@ -77,6 +77,11 @@ const vrrpGroup = (ctx, id, make = false) => {
   need(g, `VRRP group ${id} is not set up on ${ifn}`);
   return g;
 };
+function clearVrrp(ctx, id, key, make = false) {
+  const g = vrrpGroup(ctx, id, make);
+  delete g[key];
+  if (Object.keys(g).every(k => k === "iface" || k === "vrid")) HANDLERS["vrrp.remove"](ctx, [id]);
+}
 const bgp = ctx => { need(ctx.s.router === "bgp" && M.services(ctx.model).bgp, "Not in BGP configuration"); return M.services(ctx.model).bgp; };
 const eigrp = ctx => { need(ctx.s.router === "eigrp" && M.services(ctx.model).eigrp, "Not in EIGRP configuration"); return M.services(ctx.model).eigrp; };
 const eigrpIfc = ctx => curIface(ctx);
@@ -382,6 +387,7 @@ export const HANDLERS = {
   "course.no-min-length": ({model}) => { delete model["openpacketrouter:management"]?.passwordMinLength; },
   "course.block-for": ({model}, [seconds, attempts, within]) => { (model["openpacketrouter:management"] ||= {}).loginBlock = {seconds, attempts, within}; },
   "course.no-block-for": ({model}) => { delete model["openpacketrouter:management"]?.loginBlock; },
+  "course.trunk": () => {},   // 802.1Q is the only trunk format
   "course.as-it-is": () => {},   // already how the device behaves
   "course.lease": (ctx, [days, hours, minutes = 0]) => {
     const seconds = days * 86400 + hours * 3600 + minutes * 60;
@@ -858,17 +864,16 @@ export const HANDLERS = {
   "vrrp.no-address": (ctx, [id, ip]) => {
     const g = vrrpGroup(ctx, id);
     need(ip === undefined || g.ip === ip, g.ip ? `The virtual address of group ${id} is ${g.ip}` : `Group ${id} has no virtual address`);
-    delete g.ip;
-    if (Object.keys(g).every(key => key === "iface" || key === "vrid")) HANDLERS["vrrp.remove"](ctx, [id]);   // nothing left to keep
+    clearVrrp(ctx, id, "ip");
   },
-  "vrrp.no-priority": (ctx, [id]) => { delete vrrpGroup(ctx, id).priority; },
-  "vrrp.no-interval": (ctx, [id]) => { delete vrrpGroup(ctx, id).interval; },
+  "vrrp.no-priority": (ctx, [id]) => clearVrrp(ctx, id, "priority"),
+  "vrrp.no-interval": (ctx, [id]) => clearVrrp(ctx, id, "interval"),
   "vrrp.priority": (ctx, [id, n]) => { vrrpGroup(ctx, id, true).priority = +n; },
   "vrrp.interval": (ctx, [id, n]) => { need(+n > 0, "The interval must be more than 0 seconds"); vrrpGroup(ctx, id, true).interval = +n; },
-  "vrrp.preempt": (ctx, [id]) => { delete vrrpGroup(ctx, id, true).preempt; },
+  "vrrp.preempt": (ctx, [id]) => clearVrrp(ctx, id, "preempt", true),
   "vrrp.no-preempt": (ctx, [id]) => { vrrpGroup(ctx, id, true).preempt = false; },
   "vrrp.virtual-mac": (ctx, [id]) => { vrrpGroup(ctx, id, true).virtualMac = true; },
-  "vrrp.no-virtual-mac": (ctx, [id]) => { delete vrrpGroup(ctx, id, true).virtualMac; },
+  "vrrp.no-virtual-mac": (ctx, [id]) => clearVrrp(ctx, id, "virtualMac", true),
   "vrrp.remove": (ctx, [id]) => { const g = vrrpGroup(ctx, id); const l = M.services(ctx.model).vrrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).vrrp; },
   // ---- HSRP (kept under services.hsrp, a list shaped like the spec's hsrp groups; services.hsrpVersion is the version per interface)
   "hsrp.version": (ctx, [v]) => {

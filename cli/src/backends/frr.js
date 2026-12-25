@@ -6,6 +6,7 @@ import {networkOf, ipToInt} from "../types.js";
 
 /** A network statement as FRR wants it: address/length (the wildcard is the inverse mask; a bare address covers its classful network). */
 const eigrpPrefix = n => { const a = ipToInt(n.network) >>> 24; return `${n.network}/${n.wildcard ? 32 - Math.log2(1 + ipToInt(n.wildcard)) : a < 128 ? 8 : a < 192 ? 16 : 24}`; };
+import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 
 function ospfIfLines(oi) {
@@ -28,6 +29,7 @@ const RIP_SPLIT = {simple: " ip rip split-horizon", poisoned: " ip rip split-hor
 
 export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
+  ({model, ports} = exportInterfaces(model, ports, out, "!"));
   // zebra's `bandwidth` is in kbit/s and accepts at most 100000; ospfd with a 100 Mb/s reference costs every link at or above that rate 1, as the engine does
   const og = M.ospf(model), reference = og?.global.config["openpacketrouter:reference-bandwidth"];
   const ospfNets = (og?.["openpacketrouter:networks"] || []).map(e => typeof e === "string" ? {network: e} : e);

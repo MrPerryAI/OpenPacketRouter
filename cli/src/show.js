@@ -8,7 +8,7 @@ import {WAN_SHOWS, DIALER, isDialerName} from "./wan.js";
 import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
-import {runningConfig, ruleText6} from "./render.js";
+import {configLines, runningConfig, ruleText6} from "./render.js";
 import {iosRuleText, isStandardList} from "./classic.js";
 import {formatVlanList, ospfNetworkKey, prefixToMask as prefixMask} from "./types.js";
 import {models, logbus, acl as aclMod, addr6} from "./engine-modules.js";
@@ -216,8 +216,8 @@ export const SHOWS = {
   "show.running-config": ctx => { const model = withLearnedSticky(ctx.model, ctx.state().portSecurity); return {text: runningConfig(model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(model)}; },
   // The same lines `show running-config` prints for the interface, cut out of it, so the two can never differ.
   "show.running-config-interface": (ctx, [name]) => {
-    const lines = SHOWS["show.running-config"](ctx).text.split("\n"), head = `interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`;
-    const at = lines.lastIndexOf(head);   // the last one: a banner may hold the same words
+    const lines = configLines(withLearnedSticky(ctx.model, ctx.state().portSecurity), {kind: ctx.kind, ports: ctx.ports()}), head = `interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`;
+    const at = lines.indexOf(head);   // a multiline banner stays a single entry
     const block = at >= 0 ? lines.slice(at, lines.indexOf("!", at)) : untouchedVlan1(ctx, name) ? [head, " shutdown"] : null;
     if (!block) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     return {json: {interface: name, lines: block.slice(1).map(l => l.trim())}, text: [...block, "end"].join("\n")};

@@ -12,6 +12,7 @@
 // becomes one bridge, br0. Reading a configuration back from Linux is not done yet (see docs/cli-design.md).
 
 import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
+import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 import {dnsrecords} from "../engine-modules.js";
 
@@ -23,6 +24,7 @@ const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default"
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
   const out = [];
+  ({model, ports} = exportInterfaces(model, ports, out));
   // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop), as is an
   // empty port-channel. No line below may name one of them.
   const unmade = M.unmadePorts(model);
@@ -146,7 +148,6 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const upParents = new Set();
   for (const p of [...ports].sort((a, b) => (sub(a) ? 1 : 0) - (sub(b) ? 1 : 0))) {
     const m = sub(p);
-    if (m && ifs[p]?.["openpacketrouter:vlan"] === 0) { out.push(`# ${p} has no encapsulation dot1q: it carries nothing and is left out`); continue; }
     if (m && !ports.includes(m[1]) && !upParents.has(m[1])) { upParents.add(m[1]); out.push(`ip link set ${m[1]} up`); }
     if (m && ifs[p]?.native) {
       for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
