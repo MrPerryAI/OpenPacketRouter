@@ -76,7 +76,8 @@ const routerIfaceKeys = new Set([...ifaceKeys, "ipv6Enable", "nativeSubinterface
 /** The interfaces whose own settings differ between two versions of a node. */
 function changedIfaces(a, b) {
   const names = new Set(ifaceKeys.flatMap(key => [...Object.keys(a[key] || {}), ...Object.keys(b[key] || {})]));
-  const on = a.ipv6Enable || [], on2 = b.ipv6Enable || [], enabled = [...on, ...on2].filter(n => on.includes(n) !== on2.includes(n));
+  const on = a.ipv6Enable || [], on2 = b.ipv6Enable || [], address = n => ["ifaces6", "linkLocal6"].some(key => a[key]?.[n] && b[key]?.[n]);
+  const enabled = [...on, ...on2].filter(n => on.includes(n) !== on2.includes(n) && !address(n));   // beside an IPv6 address it changes nothing
   const was = a.nativeSubinterfaces || [], is = b.nativeSubinterfaces || [];
   const native = [...was, ...is].filter(n => was.includes(n) !== is.includes(n));
   return [...new Set([...[...names].filter(n => ifaceKeys.some(key => !same(a[key]?.[n], b[key]?.[n]) || n in (a[key] || {}) !== n in (b[key] || {}))), ...enabled, ...native])];
@@ -100,6 +101,7 @@ function patchVirtual(device, plan, names, now) {
       if (!i) continue;
       if (started) device.linkChange(name, false);
       forget(device, name);
+      for (const table of [device.v6?.cache, device.v6?.pending]) for (const [key, e] of table || []) if (e.iface === name) table.delete(key);
       delete device.ifaces[name];
     } else if (!i) {
       i = device.addAddr(name, null);

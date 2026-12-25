@@ -151,3 +151,13 @@ test("ipv6 enable and its undo take effect at once on a running router, also on 
     assert.match(a.exec("do ping 10.0.0.2").output, /100% success/);
   }
 });
+
+test("ipv6 enable beside an IPv6 address changes nothing on the wire, so a running router keeps its DHCP leases", () => {
+  const b = engineBackend({nodes: [{name: "R", kind: "router"}, {name: "X", kind: "router", ifaces: {eth0: "10.0.9.2/24"}}, {name: "P", kind: "host", ifaces: {eth0: "dhcp"}}], links: [["R:eth0", "X:eth0"], ["R:eth1", "P:eth0"]]});
+  const r = createSession(b, "R", {mode: "config"});
+  run(r, "interface eth0", "ip address 10.0.9.1 255.255.255.0", "ipv6 address 2001:db8::1/64", "interface eth1", "ip address 10.0.1.1 255.255.255.0", "exit", "ip dhcp pool L", "network 10.0.1.0 255.255.255.0", "exit");
+  b.advance(120);
+  const leases = () => r.exec("do show ip dhcp binding").output;
+  assert.match(leases(), /10\.0\.1\.\d+/);
+  for (const line of ["ipv6 enable", "no ipv6 enable"]) { run(r, "interface eth0", line); assert.match(leases(), /10\.0\.1\.\d+/, line); }
+});

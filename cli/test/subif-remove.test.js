@@ -53,3 +53,15 @@ test("a port whose subinterfaces only have IPv6 gets no entry of its own when on
   run(s, ["interface eth0.5", "encapsulation dot1q 5", "ipv6 address 2001:db8:5::1/64", "interface eth0.6", "encapsulation dot1q 6", "ipv6 address 2001:db8:6::1/64", "exit", "no interface eth0.5"]);
   assert.equal("eth0" in (b.spec().nodes[0].ifaces || {}), false);
 });
+
+test("a subinterface can be removed just after IPv6 traffic went through it", () => {
+  const b = engineBackend({nodes: [{name: "A", kind: "router"}, {name: "B", kind: "router"}], links: [["A:eth0", "B:eth0"]]});
+  const [a, c] = ["A", "B"].map(n => createSession(b, n, {mode: "config"}));
+  [a, c].forEach((s, i) => run(s, ["interface eth0", `ip address 10.0.0.${i + 1} 255.255.255.0`, "interface eth0.5", "encapsulation dot1q 5", `ipv6 address 2001:db8:5::${i + 1}/64`, "exit"]));
+  b.advance(60);
+  assert.match(c.exec("do ping 2001:db8:5::1").output, /100% success/);
+  run(a, ["no interface eth0.5"]);
+  assert.equal([...b.network().nodes.get("A").v6.cache.values()].filter(e => e.iface === "eth0.5").length, 0);
+  b.advance(120);
+  assert.match(a.exec("do ping 10.0.0.2").output, /100% success/);
+});
