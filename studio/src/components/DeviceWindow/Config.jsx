@@ -35,10 +35,10 @@ export function CommandLog({log}) {
 
 const VLAN = /^\d{1,4}$/, vlanOk = v => VLAN.test(v) && +v >= 1 && +v <= 4094;
 
-/** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
 // A computer may autoconfigure and keep a typed address: take away only the typed one.
 const noAddress6 = (n, port) => "no ipv6 address" + (n.slaac?.includes(port) && n.ifaces6?.[port] ? " " + n.ifaces6[port] : "");
 
+/** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
 function SwitchPort({n, p, run}) {
   const v = n.vlans?.[p.name], [mode, setMode] = useState(v?.trunk ? "Trunk" : "Access");
   const [access, setAccess] = useState(String(v?.access ?? 1)), [allowed, setAllowed] = useState(v?.trunk === "all" ? "all" : v?.trunk?.join(",") ?? ""), [native, setNative] = useState(v?.native ? String(v.native) : "");

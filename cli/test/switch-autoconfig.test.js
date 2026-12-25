@@ -133,6 +133,14 @@ test("no ipv6 address takes autoconfig away from a PC too; removing one typed ad
   assert.equal(pc().ifaces6, undefined);
 });
 
+test("no ipv6 address takes both away from a PC that never had anything else", () => {
+  const b = lab(null, 1);
+  at(b, "A0", "interface eth0", "ipv6 address 2001:db8:1::50/64", "no ipv6 address");
+  const pc = b.spec().nodes.find(n => n.name === "A0");
+  assert.equal(pc.slaac, undefined);
+  assert.equal(pc.ifaces6, undefined);
+});
+
 test("exports of a switch with autoconfig write it or say it is left out", () => {
   const b = lab("L3-24");
   at(b, "S", "vlan 10", "exit", "interface vlan 10", "ipv6 address autoconfig");

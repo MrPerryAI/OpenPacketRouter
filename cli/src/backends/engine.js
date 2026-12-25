@@ -665,7 +665,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       bare(p);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
-    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
+    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in (n.ifaces || {})) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
     if (slaac.length) n.slaac = slaac;
     for (const [name, iface] of Object.entries(ifs)) {
