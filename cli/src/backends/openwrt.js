@@ -206,7 +206,7 @@ const SKIPPED = [
   [/^router rip\b/, "RIP", "render it with --render frr"],
   [/^router bgp\b/, "BGP", "render it with --render frr"],
   [/^spanning-tree\b/, "spanning tree"],
-  [/^channel-(protocol pagp|group \d+ mode (desirable|auto))\b/, "PAgP port-channels", "the port-channel and its member ports are left out, so those cables carry nothing"],
+  [/^channel-group \d+ mode (desirable|auto)\b/, "PAgP port-channels", "the port-channel and its member ports are left out, so those cables carry nothing"],
   [/^(?!channel-group \d+ mode (desirable|auto))(channel-group|lacp)\b/, "link aggregation (LACP)"],
   [/^vrrp\b/, "VRRP"],
   [/^lldp\b/, "LLDP"],

@@ -148,3 +148,10 @@ test("the Linux and OpenWrt exports name no PAgP or empty port-channel, and no m
   for (const out of outputs) assert.deepEqual([out].flat().join("\n").split("\n").filter(l => /\b(Po\d+|p3|p4)\b/.test(l)), []);
   assert.ok(outputs[0].some(l => l.startsWith("bridge fdb replace 02:00:00:00:00:97 dev p1 ")));
 });
+
+test("channel-protocol pagp with no channel-group is not reported as a channel left out", () => {
+  const b = engineBackend(spec()), s = createSession(b, "SW1", {mode: "config"});
+  for (const l of ["interface p1", "channel-protocol pagp"]) assert.equal(s.exec(l).output, "", l);
+  const options = {kind: "switch", ports: b.ports("SW1")};
+  for (const rows of [linuxNotRendered(b.getConfig("SW1"), options), uciNotRendered(b.getConfig("SW1"), options)]) assert.ok(!rows.some(r => r.what === "PAgP port-channels"));
+});
