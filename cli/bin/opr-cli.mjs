@@ -14,6 +14,7 @@
 //
 //   opr-cli SPEC DEVICE --pcap FILE             also write every frame the session put on a cable to FILE, for Wireshark
 //                                               (--pcap-at DEVICE:PORT: only the cable on that port)
+// After an `ftp HOST` that opens no prompt, up to two following lines (the user name and password) are skipped, from stdin or -c.
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";
@@ -103,9 +104,9 @@ async function batch(lines) {
     if (json) results.push({command, prompt, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});
     else console.log(`${prompt}${command ?? ""}${r.output ? "\n" + r.output : ""}`);
     if (session.closed) break;
-    // A pipe has no paste boundaries. Skip only the remaining login fields.
-    if (r.discardLogin && i + 1 < lines.length) {
-      i += r.discardLogin;
+    // A pipe (and a list of -c commands) has no paste boundaries: the lines that may hold the user name and password are skipped, then it goes on.
+    if (r.signInFailed && i + 1 < lines.length) {
+      i += r.signInFailed;
       if (json) results.push({command: null, prompt: "", output: pasteNotice});
       else console.log(pasteNotice);
     }
@@ -139,12 +140,13 @@ else if (!process.stdin.isTTY) {
   // Bracketed pastes may span reads. On older terminals one read is the
   // only available boundary. Filter before readline echoes or saves any key.
   let bracketed = false, discard = false, notified = false;
-  process.stdout.write("\x1b[?2004h");
+  if (process.stdout.isTTY) process.stdout.write("\x1b[?2004h");
   process.stdin.prependListener("data", () => { if (!bracketed) discard = false; });
   rl._ttyWrite = (text, key) => {
     if (key?.name === "paste-start") { bracketed = true; return; }
     if (key?.name === "paste-end") { bracketed = discard = false; return; }
     if (discard) {
+      if (key?.name === "enter") return;   // the line feed behind a carriage return is not another line
       if (!notified) { process.stdout.write(pasteNotice + "\n"); notified = true; }
       return;
     }
@@ -194,7 +196,7 @@ else if (!process.stdin.isTTY) {
     let r;
     inExec = true;
     try { r = session.exec(line); } finally { live?.executing(false); inExec = false; }
-    if (r.discardLogin !== undefined) { discard = true; notified = false; }
+    if (r.signInFailed !== undefined) { discard = true; notified = false; }
     // A paste can deliver the next key before the pager promise resolves.
     muted = session.hiddenInput;
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
@@ -206,5 +208,5 @@ else if (!process.stdin.isTTY) {
     showPrompt();
   });
   session.onIdle(() => { if (!inExec && !session.closed) { syncHistorySize(); showPrompt(); } });
-  rl.on("close", () => { process.stdout.write("\x1b[?2004l"); clearTimeout(idleTimer); live?.stop(); session.close(); });
+  rl.on("close", () => { if (process.stdout.isTTY) process.stdout.write("\x1b[?2004l"); clearTimeout(idleTimer); live?.stop(); session.close(); });
 }

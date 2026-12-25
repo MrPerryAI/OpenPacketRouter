@@ -4,7 +4,7 @@ import {PC_HELP, PC_WORDS, pcLine} from "../../../../cli/src/pc-words.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {consoleAbort, pasteCommands, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
+import {consoleAbort, pasteCommands, consoleClient, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -38,16 +38,20 @@ export function Terminal({n, cli: cliProp = false, label}) {
   const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const localCommand = line => {
-    const login = /^\s*(ftp\s+\S+|nslookup)\s*$/i.test(line) ? line : remoteLine(line);
+    let handed = consoleClient(n.name, line);
+    const login = !handed && remoteLine(line);
     if (login) {
       windowConsole(n.name);
       consoleEnter(login, n.name);
+      handed = {};
+    }
+    if (handed) {
       setRemote(true);
-      return true;
+      return handed;
     }
     const reply = promptCommand(n.name, line);
     setHistory(old => old + n.name + "> " + line + "\n" + reply + "\n\n");
-    return false;
+    return null;
   };
   const issue = () => {
     if (cli) consoleEnter(value, n.name);

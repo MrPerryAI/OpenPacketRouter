@@ -76,10 +76,26 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   store.consoleEnter("ftp files.test", "A");
   assert.match(c.cli.prompt(), /Username/);
   store.toggleCut(0);
+  // The user name at Username: is shown, as any client shows it; nothing behind it is, and it is not kept.
   paste("privateUser\nprivateInput\nipconfig");
   assert.equal(c.cli.toolActive, false);
-  assert.doesNotMatch(c.log + c.cli.history + JSON.stringify(getState().actions), /privateUser|privateInput|ipconfig/);
+  assert.doesNotMatch(c.log, /privateInput|ipconfig/);
+  assert.doesNotMatch(c.cli.history + specJson() + JSON.stringify(getState().actions), /privateUser|privateInput|ipconfig/);
   store.toggleCut(0);
+  // The same from the PC's Command Prompt, which hands ftp's lines to the console.
+  const answeredThere = [];
+  const prompted = text => store.pasteCommands({clipboardData: {getData: () => text}, preventDefault() {},
+    currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, "A", line => store.consoleClient("A", line) ?? (answeredThere.push(line), null));
+  for (const first of ["ftp 10.0.0.99", "ft 10.0.0.99", "do ftp 10.0.0.99", "ftp 10.0.0.99 > x", "ftp ann@10.0.0.2"]) {
+    const before = c.log.length;
+    prompted(first + "\npromptUser\npromptInput\nipconfig");
+    assert.match(c.log.slice(before), /rest of the paste/, first);
+    assert.deepEqual(answeredThere, [], first);
+    assert.doesNotMatch(c.log + c.cli.history + specJson() + JSON.stringify(getState().actions), /promptUser|promptInput/, first);
+  }
+  prompted("ipconfig\nftp files.test\nann\ndemo\nquit");
+  assert.deepEqual(answeredThere, ["ipconfig"]);
+  assert.match(c.log, /230 Signed in/);
   paste("ftp files.test\nann");
   store.switchPower("A"); store.switchPower("A");
   c.cli.prompt();
@@ -95,7 +111,7 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   store.savePcFile("A", "a.txt", store.pcFilesOf("A")["a.txt"]);
   const {inflateRawSync} = await import("node:zlib");
   const link = inflateRawSync(Buffer.from((await store.shareHash()).split("=")[1], "base64url")).toString();
-  assert.doesNotMatch(link, /wrongPass|privateInput|privateUser|restartInput/);
+  assert.doesNotMatch(link, /wrongPass|privateInput|privateUser|promptInput|promptUser|restartInput/);
   assert.equal(JSON.parse(link).spec.nodes[0].pcFiles["a.txt"], "sample");
   assert.ok(getState().sim.steps.some(frame => /21\b/.test(frame.desc)));
   assert.match(JSON.stringify(getState().sim.steps), /PASS demo/, "a capture shows that FTP sends the password as readable text");

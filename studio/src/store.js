@@ -7,6 +7,7 @@ import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {pinMacs} from "../../engine/src/pinmacs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
+import {startsClient} from "../../cli/src/pc-words.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
@@ -1447,6 +1448,15 @@ export function consoleEnter(line, name = state.console) {
   touch();
   return r;
 }
+/** A PC's Command Prompt hands a line that starts ftp or nslookup to the device's console, which holds their prompts. Null for any other line. */
+export function consoleClient(name, line) {
+  if (!startsClient(line)) return null;
+  const c = windowConsole(name);
+  if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
+  if (c.cli.closed) consoleEnter("", name);
+  while (c.more) showPage(c);
+  return {result: consoleEnter(line, name)};
+}
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
 export function consoleAbort(name = state.console) {
   const c = state.sessions.get(name); if (!c || !c.cli.abort()) return false;
@@ -1769,11 +1779,12 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
       }
       const line = lines.shift();
       let result;
-      if (local) {
-        if (local(line)) { local = null; session = state.sessions.get(name); }
+      if (local) {   // a Command Prompt: null when it answered the line itself, else what the console made of it
+        const handed = local(line);
+        if (handed) { local = null; session = state.sessions.get(name); result = handed.result; }
       } else result = consoleEnter(line, name);
-      // Never feed pasted credentials to the PC shell after a failed connection.
-      if (lines.length && result?.discardLogin !== undefined) {
+      // What was pasted behind a sign-in that did not happen may hold the password: none of it runs.
+      if (lines.length && result?.signInFailed !== undefined) {
         consoleNote(name, "The rest of the paste was not run.");
         touch();
         return;

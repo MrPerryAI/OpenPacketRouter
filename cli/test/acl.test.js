@@ -150,15 +150,20 @@ test("a port 21 deny interrupts FTP and blocks a new login", () => {
   assert.match(pc.exec("ftp 10.2.0.10").output, /timed out|unreachable/);
   assert.equal(pc.prompt(), "A>");
 });
-test("data port deny keeps FTP open", () => {
+test("a data connection that is refused leaves ftp> open, and works once it is allowed", () => {
   const network = blank();
-  network.nodes.find(n => n.name === "S").services.ftp = {users: {ann: "demo"}};
+  network.nodes.find(n => n.name === "S").services.ftp = {users: {ann: "demo"}, files: {"a.txt": "sample"}};
   const b = engineBackend(network), pc = createSession(b, "A"), router = createSession(b, "R", {mode: "config"});
   run(pc, ["ftp 10.2.0.10", "ann", "demo"]);
-  assert.equal(pc.prompt().trim(), "ftp>");
+  assert.equal(pc.prompt(), "ftp> ");
   assert.deepEqual(run(router, ["ip access-list BLOCK", "permit tcp any any:21", "deny tcp any any", "permit ip any any", "exit",
     "interface eth0", "ip access-group BLOCK in", "end"]).filter(Boolean), []);
-  assert.match(pc.exec("dir").output, /timed out|unreachable|closed/);
-  assert.equal(pc.prompt().trim(), "ftp>");
-  assert.match(pc.exec("quit").output, /221/);
+  for (const line of ["dir", "get a.txt", "dir"]) {
+    assert.match(pc.exec(line).output, /^% (Connection timed out|.*[Uu]nreachable)/, line);
+    assert.equal(pc.prompt(), "ftp> ", line);
+  }
+  run(router, ["configure terminal", "interface eth0", "no ip access-group BLOCK in", "end"]);
+  assert.equal(pc.exec("dir").output, "a.txt");
+  assert.equal(pc.exec("get a.txt").output, "sample");
+  assert.match(pc.exec("quit").output, /^221/);
 });

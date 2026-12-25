@@ -69,10 +69,3 @@ test("a refused FTP connection keeps pasted login lines out of batch output", ()
   assert.match(r.stdout, /No FTP service/);
   assert.doesNotMatch(r.stdout, /privateInput/);
 });
-
-for (const line of ["ft 10.1.0.53", "ftp 10.1.0.53 > x"]) test("batch resumes after " + line, () => {
-  const r = spawnSync("node", [BIN, SPEC, "PC1", "--json"], {input: line + "\nprivateUser\nprivateInput\nipconfig\n", encoding: "utf8"});
-  assert.doesNotMatch(r.stdout, /privateUser|privateInput/);
-  assert.match(r.stdout, /rest of the paste/);
-  assert.equal(JSON.parse(r.stdout).at(-1).command, "ipconfig");
-});

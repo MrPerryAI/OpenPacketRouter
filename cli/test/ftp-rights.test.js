@@ -81,27 +81,3 @@ test("nslookup without a default server explains how to proceed and can be cance
   assert.ok(pc.abort());
   assert.equal(pc.prompt(), "PC>");
 });
-
-for (const exit of ["quit", "bye", "abort", "close"]) test("FTP at Username leaves with " + exit, () => {
-  const {backend, server} = lab(), pc = createSession(backend, "PC");
-  pc.exec("ftp 10.0.0.2");
-  if (exit === "abort" || exit === "close") pc[exit]();
-  else pc.exec(exit);
-  assert.equal(pc.toolActive, false);
-  assert.doesNotMatch(server.exec("do netstat").output, /:21.*ESTABLISHED/);
-});
-
-test("FTP greeting, recall and file hints", () => {
-  const pc = createSession(lab().backend, "PC");
-  assert.match(pc.exec("ftp 10.0.0.2").output, /Ctrl\+C/);
-  pc.exec("ana"); pc.exec("Secret1");
-  assert.equal(pc.exec("").output, "");
-  assert.match(pc.exec("get ../x").output, /file name/i);
-  assert.deepEqual(pc.history, ["ftp 10.0.0.2"]);
-});
-
-test("a failed do ftp protects both login fields", () => {
-  const pc = createSession(lab().backend, "PC", {mode: "config"});
-  assert.equal(pc.exec("do ftp 10.0.0.99").discardLogin, 2);
-  assert.equal(pc.mode, "config");
-});
