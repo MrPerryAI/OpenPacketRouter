@@ -29,13 +29,29 @@ const ospfG = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router 
 const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-interval"]);
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
 /** The `ip ospf ...` forms are kept before `router ospf` too, as on real routers. */
-function requireSubinterfaceAddress(ctx) {
+const isSubinterface = i => /^[^.]+\.\d+$/.test(i.config.name);
+function requireSubinterfaceAddress(ctx, orIpv6 = false) {
   const i = curIface(ctx);
-  need(!/^[^.]+\.\d+$/.test(i.config.name) || M.addressesOf(i).length || M.dhcpClientOf(i),
-    "Give this subinterface an IPv4 address first.");
+  need(!isSubinterface(i) || M.addressesOf(i).length || M.dhcpClientOf(i) || (orIpv6 && M.addressesOf6(i).length),
+    `Give this subinterface an IPv4 ${orIpv6 ? "or IPv6 " : ""}address first.`);
+}
+/** Before a subinterface loses its last address of one family: the settings that could not be typed (or pasted) without it are not left behind. */
+function keepNeededAddress(ctx, family) {
+  const i = curIface(ctx), name = i.config.name;
+  const v4 = M.addressesOf(i).length > 0 || M.dhcpClientOf(i), v6 = M.addressesOf6(i).length > 0;
+  if (!isSubinterface(i) || !(family === 4 ? v4 : v6)) return;
+  const undo = [], services = M.services(ctx.model), other = family === 4 ? v6 : v4;
+  if (family === 4) {
+    for (const [word, list, id] of [["standby", services.hsrp, "group"], ["vrrp", services.vrrp, "vrid"]])
+      for (const g of list || []) if (g.iface === name && g.priority !== undefined) undo.push(`no ${word} ${g[id]} priority`);
+    const eigrp = i["openpacketrouter:eigrp"];
+    if (services.eigrp?.mode !== "named") for (const [key, word] of [["hello", "hello-interval"], ["hold", "hold-time"]]) if (eigrp?.[key] !== undefined) undo.push(`no ip ${word} eigrp ${eigrp.asn}`);
+  }
+  if (!other && M.ospfInterfaces(ctx.model)[name]?.config.metric !== undefined) undo.push("no ip ospf cost");
+  need(!undo.length, `${name} has settings that need this address. Remove them first: ${undo.join(", ")}`);
 }
 const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
-const ospfSet = entry => (ctx, [v], leaf) => { if (entry === ipOspfIf && leaf === "metric") requireSubinterfaceAddress(ctx); const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
+const ospfSet = entry => (ctx, [v], leaf) => { if (entry === ipOspfIf && leaf === "metric") requireSubinterfaceAddress(ctx, true); const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
 const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
 const ospfUnset = entry => (ctx, args, leaf) => {
   const e = entry(ctx), config = TIMERS.has(leaf) ? e.timers.config : e.config;
@@ -169,6 +185,7 @@ function addTcp(ctx, port, program) {
 function removeAddresses6(ctx) {
   const v6 = M.ipv6(curIface(ctx), false);
   if (!v6) return;
+  keepNeededAddress(ctx, 6);
   v6.addresses.address = {};
   delete v6.config?.["openpacketrouter:link-local"];
 }
@@ -583,6 +600,7 @@ export const HANDLERS = {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
     if (!v4) return;   // nothing to remove
+    keepNeededAddress(ctx, 4);
     v4.addresses.address = {}; v4.config["dhcp-client"] = false;
   },
 

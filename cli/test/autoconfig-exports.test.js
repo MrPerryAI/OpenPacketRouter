@@ -38,7 +38,7 @@ for (const [setting, undo] of SETTINGS) test(`no ip address on a subinterface ke
   }
   assert.match(block(r, "eth0.10"), /ip address 10\.0\.10\.1/);
   pastes(b);
-  ok(r, "ip address 10.0.11.1 255.255.255.0", undo, "no ip address");
+  ok(r, "ip address 10.0.10.2 255.255.255.0", undo, "no ip address");
   assert.doesNotMatch(block(r, "eth0.10"), /ip address/);
   pastes(b);
 });
@@ -50,6 +50,11 @@ test("ip ospf cost on an IPv6-only subinterface is kept, reopened and pasted bac
   pastes(b);
   ok(r, "no ip address");
   assert.match(block(r, "eth0.10"), /ip ospf cost 5/);
+  for (const line of ["no ipv6 address", "no ipv6 address 2001:db8:10::1/64"]) assert.match(r(line), /no ip ospf cost/, line);
+  assert.match(block(r, "eth0.10"), /ipv6 address 2001:db8:10::1/);
+  ok(r, "ip address 10.0.10.1 255.255.255.0", "no ipv6 address", "ip ospf cost 6", "ipv6 address 2001:db8:10::1/64", "no ip address");
+  pastes(b);
+  ok(r, "no ip ospf cost", "no ipv6 address");
   const bare = session(net(), "config");
   ok(bare, "interface eth0.10", "encapsulation dot1q 10");
   assert.match(bare("ip ospf cost 5"), /^%/m);
