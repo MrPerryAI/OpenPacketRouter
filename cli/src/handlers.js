@@ -17,8 +17,6 @@ import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardP
 import {joinBundle, notMember, canJoin, membersOf, dropEmptyChannel, noFixedEntry} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
-const DOWN_BY_DEFAULT = "openpacketrouter:down-by-default";
-const bringUp = ifc => { if (ifc[DOWN_BY_DEFAULT]) { ifc.config.enabled = true; delete ifc[DOWN_BY_DEFAULT]; } };
 /** The negotiation protocol a channel-group mode belongs to. */
 const protocolOf = mode => mode === "on" ? "on" : ["desirable", "auto"].includes(mode) ? "pagp" : "lacp";
 const checkServerRole = iface => need(iface["openpacketrouter:dhcp6"]?.mode !== "relay", "Remove the DHCPv6 relay before serving a pool on this interface.");
@@ -31,8 +29,13 @@ const ospfG = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router 
 const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-interval"]);
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
 /** The `ip ospf ...` forms are kept before `router ospf` too, as on real routers. */
+function requireSubinterfaceAddress(ctx) {
+  const i = curIface(ctx);
+  need(!/^[^.]+\.\d+$/.test(i.config.name) || M.addressesOf(i).length || M.dhcpClientOf(i),
+    "Give this subinterface an IPv4 address first.");
+}
 const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
-const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
+const ospfSet = entry => (ctx, [v], leaf) => { if (entry === ipOspfIf && leaf === "metric") requireSubinterfaceAddress(ctx); const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
 const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
 const ospfUnset = entry => (ctx, args, leaf) => {
   const e = entry(ctx), config = TIMERS.has(leaf) ? e.timers.config : e.config;
@@ -376,7 +379,7 @@ export const HANDLERS = {
       curIface(ctx).native = true;
     } else delete curIface(ctx).native;
   },
-  "interface.shutdown": ctx => { const ifc = curIface(ctx); ifc.config.enabled = false; delete ifc[DOWN_BY_DEFAULT]; },
+  "interface.shutdown": ctx => { const ifc = curIface(ctx); ifc.config.enabled = false; },
   // VLAN 0 is a subinterface with no encapsulation: it carries nothing until it is given a VLAN again, so two VLANs can be swapped
   "course.no-dot1q": (ctx, [vid]) => {
     const ifc = curIface(ctx), name = ifc.config.name, m = /^.+\.(\d+)$/.exec(name);
@@ -417,16 +420,13 @@ export const HANDLERS = {
   "interface.no-shutdown": ctx => {
     const ifc = curIface(ctx), id = ctx.kind === "switch" && M.lagOf(ifc);
     need(!id || M.iface(ctx.model, id, false)?.config.enabled !== false, `${ifc.config.name} is part of ${id}, which is shut down: use no shutdown on interface port-channel ${id?.slice?.(2)}`);
-    ifc.config.enabled = true; delete ifc[DOWN_BY_DEFAULT];
+    ifc.config.enabled = true;
     // VLAN 1 starts shut down: `no shutdown` before an address has to be remembered
     if (ctx.kind === "switch" && ifc.config.name === "vlan1" && !M.addressesOf(ifc).length && !M.dhcpClientOf(ifc)) ifc["openpacketrouter:up"] = true;
   },
   "interface.description": (ctx, [text]) => {
     const ifc = curIface(ctx);
     ifc.config.description = text;
-    // describing VLAN 1 before it is in use leaves it shut down, until `no shutdown` or an address
-    if (ctx.kind === "switch" && ifc.config.name === "vlan1" && ifc.config.enabled && !ifc["openpacketrouter:up"] && !M.addressesOf(ifc).length && !M.dhcpClientOf(ifc) &&
-      !(ctx.state().interfaces || []).some(i => i.name === "vlan1")) { ifc.config.enabled = false; ifc[DOWN_BY_DEFAULT] = true; }
   },
   "interface.no-description": ctx => { delete curIface(ctx).config.description; },
 
@@ -446,7 +446,6 @@ export const HANDLERS = {
     const v4 = M.ipv4(curIface(ctx));
     v4.addresses.address = {[ip]: {config: {ip, "prefix-length": p}}};
     v4.config["dhcp-client"] = false;
-    bringUp(curIface(ctx));
   },
   "ipv6.address.set": (ctx, [prefix]) => {
     const c = parseCidr6(prefix);
@@ -573,7 +572,7 @@ export const HANDLERS = {
     if (hop) delete hops[index];
     if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
-  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; bringUp(curIface(ctx)); },
+  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
@@ -879,7 +878,7 @@ export const HANDLERS = {
   },
   "vrrp.no-priority": (ctx, [id]) => clearVrrp(ctx, id, "priority"),
   "vrrp.no-interval": (ctx, [id]) => clearVrrp(ctx, id, "interval"),
-  "vrrp.priority": (ctx, [id, n]) => { vrrpGroup(ctx, id, true).priority = +n; },
+  "vrrp.priority": (ctx, [id, n]) => { requireSubinterfaceAddress(ctx); vrrpGroup(ctx, id, true).priority = +n; },
   "vrrp.interval": (ctx, [id, n]) => { need(+n > 0, "The interval must be more than 0 seconds"); vrrpGroup(ctx, id, true).interval = +n; },
   "vrrp.preempt": (ctx, [id]) => clearVrrp(ctx, id, "preempt", true),
   "vrrp.no-preempt": (ctx, [id]) => { vrrpGroup(ctx, id, true).preempt = false; },
@@ -897,7 +896,7 @@ export const HANDLERS = {
   "hsrp.no-name": (ctx, [id]) => { delete hsrpGroup(ctx, id).name; },
   "hsrp.address": (ctx, [id, ip]) => { hsrpGroup(ctx, id, true).ip = ip; },
   "hsrp.no-address": (ctx, [id]) => { const g = hsrpGroup(ctx, id); const l = M.services(ctx.model).hsrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).hsrp; },
-  "hsrp.priority": (ctx, [id, n]) => { hsrpGroup(ctx, id, true).priority = +n; },
+  "hsrp.priority": (ctx, [id, n]) => { requireSubinterfaceAddress(ctx); hsrpGroup(ctx, id, true).priority = +n; },
   "hsrp.preempt": (ctx, [id]) => { hsrpGroup(ctx, id, true).preempt = true; },
   "hsrp.preempt-delay": (ctx, [id, n]) => { const g = hsrpGroup(ctx, id, true); g.preempt = true; if (+n) g.preemptDelay = +n; else delete g.preemptDelay; },
   "hsrp.no-preempt": (ctx, [id]) => { const g = hsrpGroup(ctx, id); delete g.preempt; delete g.preemptDelay; },
@@ -1003,9 +1002,9 @@ export const HANDLERS = {
   "eigrp.no-variance": ctx => { delete eigrp(ctx).variance; },
   "eigrp.maximum-paths": (ctx, [n]) => { if (+n === 4) delete eigrp(ctx).maximumPaths; else eigrp(ctx).maximumPaths = +n; },
   "eigrp.no-maximum-paths": ctx => { delete eigrp(ctx).maximumPaths; },
-  "eigrp.hello": (ctx, [asn, n]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hello = +n; },
+  "eigrp.hello": (ctx, [asn, n]) => { requireSubinterfaceAddress(ctx); const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hello = +n; },
   "eigrp.no-hello": (ctx, [asn]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]; if (o?.asn === +asn) { delete o.hello; if (o.hold === undefined) delete c["openpacketrouter:eigrp"]; } },
-  "eigrp.hold": (ctx, [asn, n]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hold = +n; },
+  "eigrp.hold": (ctx, [asn, n]) => { requireSubinterfaceAddress(ctx); const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hold = +n; },
   "eigrp.no-hold": (ctx, [asn]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]; if (o?.asn === +asn) { delete o.hold; if (o.hello === undefined) delete c["openpacketrouter:eigrp"]; } },
   // ---- BGP-4 (kept under services.bgp, shaped like the spec's bgp block)
   "bgp.enter": (ctx, [asn]) => { const s = M.services(ctx.model); need(!s.bgp || s.bgp.asn === +asn, `BGP is already running as AS ${s.bgp && s.bgp.asn}`); s.bgp ||= {asn: +asn, networks: [], neighbors: []}; ctx.s.router = "bgp"; },
@@ -1144,7 +1143,7 @@ export const HANDLERS = {
     if (!Object.keys(s.nat.timeouts).length) delete s.nat.timeouts;
     if (!Object.keys(s.nat).length) delete s.nat;
   },
-  "nat.no-side": ctx => { const i = curIface(ctx); need(i["openpacketrouter:nat"], "This interface is neither inside nor outside"); delete i["openpacketrouter:nat"]; },
+  "nat.no-side": (ctx, args, side) => { const i = curIface(ctx); need(i["openpacketrouter:nat"], "This interface is neither inside nor outside"); if (!side || i["openpacketrouter:nat"] === side) delete i["openpacketrouter:nat"]; },
   "nat.overload": (ctx, [prefix]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = prefix ? {src: prefix} : true; },
   "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; if (!Object.keys(n).length) delete M.services(ctx.model).nat; },
   // dynamic NAT with pools (services.nat.pools {NAME: {start, end, prefix}}, services.nat.dynamic [{acl, pool, overload?}], engine/src/nat.js)

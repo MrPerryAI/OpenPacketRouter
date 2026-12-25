@@ -138,7 +138,7 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ra = null, ipv6UnicastRouting = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, staticMacs = [], ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null, arpTimeout = null} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, slaac = null, ra = null, ipv6UnicastRouting = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, staticMacs = [], ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null, arpTimeout = null} = {}) {
     super(net, name, "switch");
     /** Fixed MAC table entries (`mac address-table static`), "vlan|mac" -> port. Kept apart from the learned table, so nothing ages,
      *  clears or moves them. */
@@ -181,11 +181,11 @@ export class Switch extends Device {
     this._vc = new Map();                          // vcfg cache per port (the configuration does not change while this device lives)
     this.l3 = null;
     this.routed = new Set();                        // routed ports (`no switchport`): physical ports that are interfaces of the Layer 3 side, not bridge ports
-    const layer3Ports = new Set([...Object.keys(ifaces || {}), ...Object.keys(ifaces6 || {}), ...Object.keys(linkLocal6 || {})]);
+    const layer3Ports = new Set([...Object.keys(ifaces || {}), ...Object.keys(ifaces6 || {}), ...Object.keys(linkLocal6 || {}), ...(slaac || [])]);
     if (layer3Ports.size || ospf || rip || eigrp || vrrp || hsrp) {
       const mac = this._mac(":bridge");             // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
       const routing = ipRouting ? {ospf, rip, eigrp} : {};   // `no ip routing`: the switch runs no routing protocol
-      this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl, acl6, ra, ipv6UnicastRouting, ifaces6, linkLocal6, routes6, gw6, dad, ...routing, vrrp, hsrp, bandwidth, arpTimeout});
+      this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl, acl6, slaac, ra, ipv6UnicastRouting, ifaces6, linkLocal6, routes6, gw6, dad, ...routing, vrrp, hsrp, bandwidth, arpTimeout});
       this.l3.bridge = this;   // services: dhcp and dhcpRelay; an SVI in DHCP mode runs a client
       this.l3.forwarding = ipRouting;
       this.l3mac = mac;

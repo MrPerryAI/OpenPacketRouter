@@ -57,7 +57,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -191,6 +191,7 @@ const RA_KEYS = {suppress: v => typeof v === "boolean", prefix: v => isCidr6(v) 
 /** Router advertisements and SLAAC (ipv6.js): ra {eth0: {prefix?: "2001:db8:1::/64", interval, routerLifetime, validLifetime, preferredLifetime}} on a router, slaac ["eth0"] on a host. */
 function checkRa(n, p, err) {
   if (n.slaac !== undefined && (!Array.isArray(n.slaac) || !n.slaac.length || n.slaac.some(x => typeof x !== "string" || !x))) err(`${p}.slaac`, `node "${n.name}": slaac is a list of interface names like ["eth0"]`);
+  else if (n.kind === "switch" && n.slaac?.some(x => !/^vlan[0-9]{1,4}$/.test(x) || +x.slice(4) < 1 || +x.slice(4) > 4094)) err(`${p}.slaac`, "Choose a VLAN interface for IPv6 autoconfiguration.");
   if (n.ipv6UnicastRouting !== undefined && typeof n.ipv6UnicastRouting !== "boolean") err(`${p}.ipv6UnicastRouting`, `node "${n.name}": ipv6UnicastRouting is true or false`);
   if (n.ra === undefined) return;
   if (!isObj(n.ra)) return err(`${p}.ra`, `node "${n.name}": ra maps an interface name to {"prefix": "2001:db8:1::/64"}`);
@@ -1106,7 +1107,7 @@ export function validateSpec(spec) {
       }
       if (n.descriptions !== undefined) {
         if (!isObj(n.descriptions) || !Object.values(n.descriptions).every(v => typeof v === "string" && v && !/[\r\n]/.test(v))) err(`${p}.descriptions`, `node "${n.name}": descriptions maps interface names to one-line notes, like {"eth0": "uplink to R2"}`);
-        else for (const pn of Object.keys(n.descriptions)) if (!known(pn)) err(`${p}.descriptions`, `node "${n.name}": descriptions names "${pn}", which is not an interface of this node`);
+        else for (const pn of Object.keys(n.descriptions)) if (!known(pn) && !(n.kind === "switch" && pn === "vlan1")) err(`${p}.descriptions`, `node "${n.name}": descriptions names "${pn}", which is not an interface of this node`);
       }
     }
     if (n.kind === "switch") {

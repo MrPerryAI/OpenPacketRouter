@@ -200,10 +200,11 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     const args = ["dnsmasq --port=0 --no-resolv --no-hosts"];
     for (const [p, e] of relay) {
       const a = ifs[p] && M.addressesOf(ifs[p])[0];
+      if (!a) { out.push(`# DHCP relay on ${p} left out because it has no IPv4 address`); continue; }
       args.push(`--interface=${p}`);
-      for (const h of e.config["helper-address"]) args.push(`--dhcp-relay=${a ? a.ip : "0.0.0.0"},${h}`);
+      for (const h of e.config["helper-address"]) args.push(`--dhcp-relay=${a.ip},${h}`);
     }
-    out.push(args.join(" "));
+    if (args.length > 1) out.push(args.join(" "));
   }
   renderLldp(out,s,ifs);
   const vg = (s.vrrp || []).filter(x => x.ip);

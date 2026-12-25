@@ -368,7 +368,7 @@ export class Ip6 {
    *  lifetime is carried but not modelled (no deprecated state). */
   onRa(iface, p) {
     const c = p.icmp;
-    if (!this.listeners().includes(iface) || this.forwards || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
+    if (!this.listeners().includes(iface) || (this.forwards && !(this.node.bridge && this.slaac.includes(iface))) || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
     if (c.slla) this.remember(iface, p.src, c.slla);
     for (const pf of [c.prefix, c.extraPrefix]) {
       const autonomous = pf?.autonomous && parseCidr6(pf.cidr).prefix === 64 && this.slaac.includes(iface);

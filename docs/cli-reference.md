@@ -148,8 +148,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no ipv6 unicast-routing` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this device; `unicast-routing`: Stop router advertisements; this simulator still forwards IPv6. |
 | `ipv6 dad` | config | routers, switches, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
 | `no ipv6 dad` | config | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
-| `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
-| `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
+| `ipv6 address autoconfig` | interface | hosts, servers, switches | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
+| `no ipv6 address autoconfig` | interface | hosts, servers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
 | `ipv6 nd prefix PREFIX` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
 | `ipv6 nd interval SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `interval`: Seconds between unsolicited advertisements. |
 | `ipv6 nd router-lifetime SECONDS` | interface | routers, switches | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `router-lifetime`: How long hosts may use this router as their default gateway (0 = not a gateway). |
@@ -625,6 +625,8 @@ Address translation on routers: mark interfaces ip nat inside / ip nat outside; 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no ip nat inside` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `nat`: Stop treating this interface as inside or outside. With `inside`: Remove the inside NAT role from this interface. |
+| `no ip nat outside` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `nat`: Stop treating this interface as inside or outside. With `outside`: Remove the outside NAT role from this interface. |
 | `no ip nat translation finrst-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
 | `no ip nat translation finrst-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections |
 | `ip nat translation finrst-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
