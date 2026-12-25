@@ -258,13 +258,14 @@ const hq = {...start, nodes: [{...start.nodes[0], name: "HQ"}], links: []};
 
 test("undoing the paste of a cut device and pasting again keeps its name", () => {
   load(hq, [], "cut");
+  const before = JSON.parse(store.specJson()).nodes;
   select("HQ");
   assert.ok(store.cutDevice());
   assert.ok(pasteDevice());
   undoLast();
   assert.deepEqual(getState().spec.nodes, []);
   assert.ok(pasteDevice());
-  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["HQ"]);
+  assert.deepEqual(JSON.parse(store.specJson()).nodes, before);   // the same hardware addresses too
 });
 
 test("a cut device keeps its name in a project where its addresses are already in use", () => {
@@ -287,4 +288,26 @@ test("no paste stores a position that is not a number", () => {
   load(start, [], "high", at(1e308));
   pasteDevice();
   for (const p of Object.values(getState().pos)) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), JSON.stringify(p));
+});
+
+test("a cut phone takes a new address only where its own is in use", () => {
+  const phone = {name: "Desk", kind: "host", model: "IP-PHONE", mac: "02:50:00:00:00:10"};
+  load({...start, nodes: [phone], links: []}, [], "from");
+  select("Desk");
+  assert.ok(store.cutDevice());
+  load({...start, nodes: [{...phone, name: "Other"}], links: []}, [], "to");
+  assert.ok(pasteDevice(), getState().errors.join());
+  const [other, back] = JSON.parse(store.specJson()).nodes;
+  assert.equal(back.name, "Desk");
+  assert.notEqual(back.mac, other.mac);
+});
+
+test("opening an autosave with lost positions keeps the devices that still have one", () => {
+  load({...start, nodes: [], links: []});
+  const contents = store.projectToFile({spec: start, layout: {PC1: {x: 111, y: 222}, R1: {x: 2, y: null}}});
+  store.restoreAutosave({contents, label: "Recovered"});
+  if (getState().replacement) answerReplacement(true);
+  assert.deepEqual(getState().pos.PC1, {x: 111, y: 222});
+  const at = getState().pos.R1;
+  assert.ok(Number.isFinite(at.x) && Number.isFinite(at.y) && Math.hypot(at.x - 111, at.y - 222) >= 90);
 });

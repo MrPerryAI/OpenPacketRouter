@@ -174,17 +174,20 @@ const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwit
 
 /** Keyboard on a focused device: Enter/Space select (with Shift: add to the selection), C opens its console, arrows move it (Shift: bigger steps),
  *  Escape clears the selection. With Ctrl, Cmd or Alt a key is a shortcut for the page or the browser (App.jsx copies and pastes). */
-function chooseDevice(svg, name, extend) {
+/** A click or Enter on a device. One that is let go keeps the keyboard focus but is no longer what Delete and Copy take (App.jsx). */
+function chooseDevice(device, name, extend) {
   (extend ? toggleSelected : select)(name);
-  if (!selection().includes(name)) svg.focus({preventScroll: true});
+  device.toggleAttribute("data-dropped", !selection().includes(name));
 }
 
 function nodeKey(e, tool, name, p) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const step = e.shiftKey ? 40 : 10, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
   if (d) { e.preventDefault(); e.stopPropagation();
-    moveNode(name, {x: p.x + d[0], y: p.y + d[1]}); }
-  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") chooseDevice(e.currentTarget.ownerSVGElement, name, e.shiftKey); else toolClick(name, anchorOf(e.currentTarget)); }
+    // the arrows stop at the edge of the canvas, and do not pull back a device that is already outside it
+    const within = (v, was, low, high) => Math.max(Math.min(low, was), Math.min(Math.max(high, was), v));
+    moveNode(name, {x: within(p.x + d[0], p.x, 30, 870), y: within(p.y + d[1], p.y, 30, 530)}); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") chooseDevice(e.currentTarget, name, e.shiftKey); else toolClick(name, anchorOf(e.currentTarget)); }
   else if (e.key === "c" || e.key === "C") { e.preventDefault(); openConsole(name); }
 }
 
@@ -193,7 +196,7 @@ const anchorOf = el => { const r = el.getBoundingClientRect(); return {x: r.left
 
 function startDrag(e, name) {
   if (e.button !== 0 || !e.isPrimary) return;
-  const svg = e.currentTarget.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
+  const device = e.currentTarget, svg = device.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
   const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(vp.getScreenCTM().inverse()); };
   const move = ev => { if (ev.pointerId !== e.pointerId) return; if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
     if (!moved) return; const q = toSvg(ev); moveNode(name, {x: Math.round(q.x), y: Math.round(q.y)}, false); };
@@ -202,7 +205,7 @@ function startDrag(e, name) {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
-    if (moved) saveLayout(); else if (ev.type === "pointerup") chooseDevice(svg, name, ev.shiftKey || ev.ctrlKey || ev.metaKey);
+    if (moved) saveLayout(); else if (ev.type === "pointerup") chooseDevice(device, name, ev.shiftKey || ev.ctrlKey || ev.metaKey);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -221,6 +224,7 @@ const Device = memo(function Device({tool, n, labelScale, p, selected, pending, 
       if (tool === "select") startDrag(e, n.name);
       else toolClick(n.name, anchorOf(e.currentTarget));
     }}
+    onBlur={e => { if (document.activeElement !== e.currentTarget) e.currentTarget.removeAttribute("data-dropped"); }}
     onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, tool, n.name, p)}>
     <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />

@@ -26,8 +26,10 @@ function useShortcuts() {
       const editing = e.target.closest?.('input, select, textarea, [contenteditable]');
       // Delete, copy, cut, paste, duplicate and select all act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
       const onMap = !editing && !e.target.closest?.("dialog, [role=dialog]") && (e.target === document.body ? clickedMap : !!e.target.closest?.(".stage, .bar"));
-      // They take the selected devices, or the device with the keyboard focus when nothing is selected.
-      const focused = e.target.closest?.(".node")?.dataset.node;
+      // They take the selected devices, or the device with the keyboard focus when nothing is selected. Not one that was just let go:
+      // it keeps the focus, marked, until the focus moves on.
+      const device = e.target.closest?.(".node");
+      const focused = device && !device.hasAttribute("data-dropped") ? device.dataset.node : undefined;
       const aim = () => { if (focused && !S.selected) select(focused); return selection().length > 0; };
       if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (focused || S.selected || S.selCable)) {
         e.preventDefault();
@@ -57,7 +59,7 @@ function useShortcuts() {
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       if (e.key === "Escape" && onMap) {
         clearSelection();
-        if (focused) e.target.closest("svg#map")?.focus({preventScroll: true});
+        device?.setAttribute("data-dropped", "");
         return;
       }
       if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation")) return;

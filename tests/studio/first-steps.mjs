@@ -159,6 +159,13 @@ async function run({browser, BASE, serve, size, check}) {
   check(await names() === "PC1", "Escape drops the keyboard target");
   await empty();
   await add("host", 150, 100);
+  await focus("PC1"); await press("Escape"); await press("Delete"); await press("Control+x");
+  check(await names() === "PC1", "Escape on a device leaves it alone");
+  check(await page.evaluate(() => document.activeElement?.dataset.node) === "PC1", "and keeps the keyboard on it");
+  await press("Enter"); await press("Enter"); await press("Backspace");
+  check(await names() === "PC1", "Enter twice lets it go again");
+  await empty();
+  await add("host", 150, 100);
   await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".bar button")));
   await press("Control+x");
   check(await names() === "PC1", "cutting text leaves the device");
@@ -170,8 +177,11 @@ async function run({browser, BASE, serve, size, check}) {
   check(await marked() === "", "Escape clears select all from the map");
   await press("Control+a"); await page.click("#map", {position: {x: 30, y: 40}});
   check(await marked() === "", "empty click clears all");
-  await focus("PC1"); await press("Tab"); await press("Delete");
-  check(await names() === "PC1", "Tab reaches a device for deletion");
+  await focus("PC1"); await press("Tab"); await press("Control+c"); await press("Delete");
+  check(await names() === "PC1", "Tab reaches a device for copy and delete");
+  await page.evaluate(() => window.studio.select(null));
+  await press("Control+v");
+  check(await names() === "PC1,PC2", "and what it copied pastes", await names());
 
 
   // a new router and switch have the course's port names

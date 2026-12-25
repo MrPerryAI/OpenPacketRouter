@@ -6,6 +6,7 @@ import {factoryNode} from "../../engine/src/management.js";
 import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {pinMacs} from "../../engine/src/pinmacs.js";
+import {storedMacs} from "../../engine/src/macs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
@@ -224,6 +225,22 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validLayout = (layout, spec) => isRecord(layout) && spec.nodes.every(({name}) => Object.hasOwn(layout, name)) &&
   Object.values(layout).every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y));
 
+/** An autosave can hold positions that were lost (stored as null). Those devices get a place; the others stay where they are. */
+function withLostPositions(layout, spec) {
+  const lost = p => p?.x === null || p?.y === null;
+  if (!isRecord(layout) || !Object.values(layout).some(lost)) return layout;
+  const kept = Object.values(layout).filter(p => !lost(p));
+  if (!kept.length) return autoLayout(spec);
+  const left = Math.min(...kept.map(p => p.x)), below = Math.max(...kept.map(p => p.y)) + 100;
+  const at = new Map();   // the parts of a home router share one place
+  return Object.fromEntries(Object.entries(layout).map(([name, p]) => {
+    if (!lost(p)) return [name, p];
+    const home = homeRouterOfPart(spec, name) || name;
+    if (!at.has(home)) at.set(home, {x: left + at.size % 6 * 120, y: below + Math.floor(at.size / 6) * 100});
+    return [name, at.get(home)];
+  }));
+}
+
 export function projectToFile({spec, actions = [], layout = null, id, annotations, capture}) {
   layout ??= autoLayout(spec);
   const drawn = cleanAnnotations(annotations);   // beside `layout`, not in it: versions without notes still open the file
@@ -249,7 +266,7 @@ export function fileToProject(text, {includeId = false, recover = false} = {}) {
   if (bundled) {
     const a = validateActions(actions, spec);
     if (!a.ok) throw new Error(actionsProblem(a.errors[0]));
-    if (recover && isRecord(layout) && Object.values(layout).some(p => p?.x === null || p?.y === null)) layout = autoLayout(spec);
+    if (recover) layout = withLostPositions(layout, spec);
     if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
   }
   const project = {spec, actions, layout};
@@ -898,12 +915,25 @@ function freeShift(places) {
   shifts.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
   return shifts.find(s => inside(s) && clear(s)) ?? [0, Math.max(...taken.map(q => q.y)) + 100 - Math.min(...places.map(p => p.y))];
 }
+/** A node and the copies of it that are saved on the device. */
+const versions = n => [n, n.startupConfig?.node, n.configOld?.node].filter(Boolean);
+/** Forget the MAC addresses, so that the device gets new ones. */
+function forgetHardware(saved) {
+  delete saved.mac;
+  delete saved.macs;
+  if (saved.stp) delete saved.stp.mac;
+}
 function paste(clip) {
   const spec = structuredClone(state.spec), {groups, links, consoles, pos} = structuredClone(clip);
   const rename = new Map(), names = [];
-  // Reserve free names before allocating any replacements for conflicts.
+  // A device that was cut comes back as it was while its name is free; an address another device holds is replaced.
+  // These go in first, so that no copy below takes one of their names.
   const moving = clip.cut ? groups.filter(group => group.every(n => !spec.nodes.some(other => other.name === n.name))) : [];
-  for (const group of moving) spec.nodes.push(...group);
+  const inUse = storedMacs(spec.nodes);
+  for (const group of moving) {
+    if ([...storedMacs(group)].some(mac => inUse.has(mac))) for (const n of group) for (const saved of versions(n)) forgetHardware(saved);
+    spec.nodes.push(...group);
+  }
   for (const nodes of groups) {
     if (moving.includes(nodes)) {
       names.push(nodes[0].name);
@@ -927,15 +957,12 @@ function paste(clip) {
       if (host === was) n.hostname = n.name;
       else if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
       // A restart boots the saved configuration, so that carries the copy's names too and none of the original's addresses.
-      for (const saved of [n, n.startupConfig?.node, n.configOld?.node]) {
-        if (!saved) continue;
+      for (const saved of versions(n)) {
         if (saved !== n) {
           if (host !== undefined && saved.hostname === host) saved.hostname = n.hostname;
           if (saved.name === was) saved.name = n.name;
         }
-        delete saved.mac;
-        delete saved.macs;
-        if (saved.stp) delete saved.stp.mac;
+        forgetHardware(saved);
       }
       spec.nodes.push(n);
     }
@@ -948,12 +975,8 @@ function paste(clip) {
   const oldPos = state.pos, from = Object.entries(pos).filter(([, p]) => p);
   if (names.length > 1) {   // one device goes to the next free spot, as a new one does
     const [dx, dy] = freeShift(from.map(([, p]) => p));
-    const shifted = Object.fromEntries(from.map(([n, p]) => [rename.get(n), {x: p.x + dx, y: p.y + dy}]));
-    if (!validLayout(shifted, {nodes: groups.flat()})) {
-      showErrors(["These devices are too far apart to paste. Move them closer together first."]);
-      return false;
-    }
-    set({pos: {...state.pos, ...shifted}});
+    const finite = (value, otherwise) => Number.isFinite(value) ? value : otherwise;
+    set({pos: {...state.pos, ...Object.fromEntries(from.map(([n, p]) => [rename.get(n), {x: finite(p.x + dx, p.x), y: finite(p.y + dy, p.y)}]))}});
   }
   if (!edit(spec, state.actions, true)) {
     set({pos: oldPos});
@@ -961,7 +984,6 @@ function paste(clip) {
     if (state.errors.some(e => /no cable|physical port/.test(e))) showErrors([clip.groups.length > 1 ? "These devices cannot be copied: some have port settings that need their cables." : `${clip.groups[0][0].name} cannot be copied: it has port settings that need its cables.`]);
     return false;
   }
-  clip.cut = false;
   set({selected: names[0], also: names.slice(1), selCable: null, selNote: null, tool: "select", placementFocus: {name: names[0], pasted: true}, ...reset()});
   return true;
 }
