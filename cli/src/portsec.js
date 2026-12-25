@@ -8,7 +8,8 @@
 //    psecure-violation` (then the port comes back by itself after `errdisable recovery interval`, 300 s unless set).
 //  - sticky: addresses the port learns are kept and shown in running-config (saved by write); without sticky they are dynamic and forgotten
 //    when the port goes down again.
-//  - Not modelled: secure-address aging (`switchport port-security aging ...`): addresses never age; the show output says so.
+//  - aging time MINUTES: dynamic addresses leave that long after they were learned (absolute) or last heard (inactivity); typed ones only with
+//    `aging static`; sticky ones never.
 import * as M from "./model.js";
 import {notMember} from "./switchport.js";
 
@@ -53,6 +54,11 @@ export const PORTSEC_HANDLERS = {
     need(held(c) < c.max, `The port already holds its maximum of ${c.max} secure address(es): raise "switchport port-security maximum" first`);
     (c.stickyAddresses ||= []).push(mac);
   },
+  "portsec.aging-time": (ctx, [n]) => { const c = settings(ctx); if (n) c.agingTime = n; else delete c.agingTime; },
+  "portsec.no-aging-time": ctx => { delete settings(ctx).agingTime; },
+  "portsec.aging-type": (ctx, args, type) => { const c = settings(ctx); if (type === "inactivity") c.agingType = type; else delete c.agingType; },
+  "portsec.aging-static": ctx => { settings(ctx).agingStatic = true; },
+  "portsec.no-aging-static": ctx => { delete settings(ctx).agingStatic; },
   "errdisable.recovery": (ctx, args, cause) => {
     need(ctx.kind === "switch", "errdisable recovery is a switch setting");
     const e = (ctx.model["openpacketrouter:services"].errdisable ||= {}), list = cause === "all" ? CAUSES : [cause];
@@ -77,6 +83,9 @@ export function portSecurityLines(c) {
   if (c.enabled) out.push(" switchport port-security");
   if (c.max !== 1) out.push(` switchport port-security maximum ${c.max}`);
   if (c.violation !== "shutdown") out.push(` switchport port-security violation ${c.violation}`);
+  if (c.agingTime) out.push(` switchport port-security aging time ${c.agingTime}`);
+  if (c.agingType === "inactivity") out.push(" switchport port-security aging type inactivity");
+  if (c.agingStatic) out.push(" switchport port-security aging static");
   if (c.sticky) out.push(" switchport port-security mac-address sticky");
   for (const m of c.addresses || []) out.push(` switchport port-security mac-address ${m}`);
   for (const m of c.stickyAddresses || []) out.push(` switchport port-security mac-address sticky ${m}`);
@@ -104,7 +113,7 @@ function ports(ctx) {
     const l = live.get(name), sv = M.switchedVlan(M.iface(ctx.model, name), false);
     const secured = l?.secured || [...(c.addresses || []), ...(c.stickyAddresses || [])];
     out.push({port: name, enabled: !!c.enabled, max: c.max, violation: c.violation, sticky: !!c.sticky, configured: c.addresses || [], stickyAddresses: l?.sticky || c.stickyAddresses || [],
-      secured, violations: l?.violations ?? 0, last: l?.lastViolation ?? null, errdisabled: !!l?.errdisabled, state: c.enabled ? status({errdisabled: !!l?.errdisabled}, link.get(name)) : "off",
+      secured, violations: l?.violations ?? 0, last: l?.lastViolation ?? null, errdisabled: !!l?.errdisabled, agingTime: c.agingTime || 0, agingType: c.agingType || "absolute", agingStatic: !!c.agingStatic, remaining: l?.remaining || {}, state: c.enabled ? status({errdisabled: !!l?.errdisabled}, link.get(name)) : "off",
       vlan: sv?.["interface-mode"] === "TRUNK" ? null : sv?.["access-vlan"] ?? 1});
   }
   return out;
@@ -114,6 +123,7 @@ const table = (head, rows) => {
   const line = r => r.map((c, i) => String(c ?? "").padEnd(w[i])).join("").trimEnd();
   return [line(head), ...rows.map(line)].join("\n");
 };
+const left = seconds => seconds === undefined ? "-" : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 const typeOf = (p, mac) => p.configured.includes(mac) ? "configured" : p.stickyAddresses.includes(mac) ? "sticky" : "dynamic";
 
 export const PORTSEC_SHOWS = {
@@ -121,20 +131,21 @@ export const PORTSEC_SHOWS = {
     const rows = ports(ctx).filter(p => p.enabled);
     if (!rows.length) return {json: [], text: "Port security is not on for any port (switchport port-security, on a switch port)."};
     return {json: rows, text: [table(["Port", "Max", "Secured", "Violations", "Action", "State"], rows.map(r => [models(r.port), r.max, r.secured.length, r.violations, r.violation, r.state])),
-      `${rows.length} port${rows.length === 1 ? "" : "s"} with port security on. Secured addresses never age (aging is not modelled).`].join("\n")};
+      `${rows.length} port${rows.length === 1 ? "" : "s"} with port security on. Addresses age only on ports with switchport port-security aging time.`].join("\n")};
   },
   "show.port-security-interface": (ctx, [name]) => {
     const p = ports(ctx).find(x => x.port === name);
     if (!p) return {json: {port: name, enabled: false}, text: `Port security is not set up on ${name}.`};
-    const json = {...p, aging: "not modelled"};
-    return {json, text: [`Port ${name}`, `  Port security: ${p.enabled ? "enabled" : "configured but off (switchport port-security turns it on)"}`, `  Port status: ${p.state}`,
-      `  Violation mode: ${p.violation}`, "  Aging: not modelled (secured addresses do not age)", `  Maximum addresses: ${p.max}`,
+    return {json: p, text: [`Port ${name}`, `  Port security: ${p.enabled ? "enabled" : "configured but off (switchport port-security turns it on)"}`, `  Port status: ${p.state}`,
+      `  Violation mode: ${p.violation}`, `  Aging time: ${p.agingTime ? `${p.agingTime} minute${p.agingTime === 1 ? "" : "s"}` : "none (addresses do not age)"}`, `  Aging type: ${p.agingType}`, `  Static address aging: ${p.agingStatic ? "on" : "off"}`, `  Maximum addresses: ${p.max}`,
       `  Secured addresses now: ${p.secured.length} (configured ${p.configured.length}, sticky ${p.stickyAddresses.length}, learned ${p.secured.length - p.configured.length - p.stickyAddresses.length})`,
-      `  Sticky learning: ${p.sticky ? "on" : "off"}`, `  Last violation source: ${p.last ? `${p.last.mac} (VLAN ${p.last.vlan})` : "none"}`, `  Violation count: ${p.violations}`].join("\n")};
+      `  Sticky learning: ${p.sticky ? "on" : "off"}`, `  Last violation source: ${p.last ? `${p.last.mac} (VLAN ${p.last.vlan})` : "none"}`, `  Violation count: ${p.violations}`,
+      ...Object.entries(p.remaining).map(([mac, s]) => `  ${mac}: ${left(s)} left`)].join("\n")};
   },
   "show.port-security-address": ctx => {
-    const rows = ports(ctx).filter(p => p.enabled).flatMap(p => p.secured.map(mac => ({vlan: p.vlan ?? "trunk", mac, type: typeOf(p, mac), port: p.port})));
-    return {json: rows, text: rows.length ? table(["VLAN", "MAC address", "Type", "Port"], rows.map(r => [r.vlan, r.mac, r.type, models(r.port)])) : "No secure addresses yet."};
+    const rows = ports(ctx).filter(p => p.enabled).flatMap(p => p.secured.map(mac => ({vlan: p.vlan ?? "trunk", mac, type: typeOf(p, mac), port: p.port, ...(p.remaining[mac] !== undefined ? {secondsLeft: p.remaining[mac]} : {})})));
+    const aging = rows.some(r => r.secondsLeft !== undefined);
+    return {json: rows, text: rows.length ? table(["VLAN", "MAC address", "Type", "Port", ...(aging ? ["Age left"] : [])], rows.map(r => [r.vlan, r.mac, r.type, models(r.port), ...(aging ? [left(r.secondsLeft)] : [])])) : "No secure addresses yet."};
   },
   "show.interfaces-err-disabled": ctx => {
     const rows = (ctx.state().errdisabled || []).map(e => ({port: e.port, cause: e.cause, recoversIn: e.recoversIn, description: M.iface(ctx.model, e.port, false)?.config.description ?? ""}));

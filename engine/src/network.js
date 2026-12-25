@@ -145,7 +145,8 @@ export class Switch extends Device {
     this.portSec = new Map(Object.entries(portSecurity || {}).filter(([, c]) => c.enabled !== false).map(([p, c]) => {
       // configured = static secure addresses (`mac-address MAC`), sticky = addresses learned and kept (`mac-address sticky`); both are secured from the start and count toward max.
       const configured = new Set(c.addresses || []), sticky = new Set(c.stickyAddresses || []);
-      return [p, {max: c.max, violation: c.violation || "protect", configured, sticky, stickyOn: !!c.sticky, dynamic: new Set(), secure: new Set([...configured, ...sticky]), violations: 0, last: null}];
+      // Aging (minutes; 0 or absent: none). times: address -> {born, seen}, filled in when the address is first looked at.
+      return [p, {agingTime: c.agingTime || 0, agingType: c.agingType || "absolute", agingStatic: !!c.agingStatic, times: new Map(), max: c.max, violation: c.violation || "protect", configured, sticky, stickyOn: !!c.sticky, dynamic: new Set(), secure: new Set([...configured, ...sticky]), violations: 0, last: null}];
     }));
     /** Err-disable: one mechanism for every cause that takes a port down on its own (teaching model: follows the documented behaviour, not compared with real
      *  equipment; the port-security cause is also in the Linux-validated scenario). errdisabled: port -> {cause, since}. `errdisable` (spec) is {recovery: [cause...], interval: seconds}:
@@ -331,7 +332,7 @@ export class Switch extends Device {
     this.l3?.hsrp?.linkChange(ifname, up);   // a backup gateway may track a switch port
     this.syncSvis();
   }
-  start() { this.lldp?.start(); if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
+  start() { this.lldp?.start(); if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); this.agePortSecurity(); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
 
   startL3() {
     this.sviStarted = true;
@@ -383,7 +384,7 @@ export class Switch extends Device {
     if (st === "disabled" || st === "listening" || st === "blocking") return;
     const ps = this.portSec.get(ifname);
     if (ps && !ps.secure.has(f.src)) {   // (a broadcast source is never legal; kernel: the set is keyed on the source address as is)
-      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); }
+      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); if (ps.agingTime) this.agePortSecurity(); }
       else {
         ps.violations++; ps.last = {mac: f.src, vlan: f.vlan ?? (this.vlans ? this.vcfg(ifname).pvid : 1)};
         this.log("port-security", `${describe(f)}: ${f.src} is not one of the ${ps.max} secured address(es) on ${ifname} (${ps.violation})`);
@@ -391,6 +392,7 @@ export class Switch extends Device {
         return;
       }
     }
+    if (ps?.agingTime) { const at = ps.times.get(f.src); if (at) at.seen = this.net.time; }
     // VLAN classification
     let vid = 0;
     if (this.vlans) {
@@ -441,12 +443,33 @@ export class Switch extends Device {
     m.times.push(now); if (m.times.length > 4) m.times.shift(); seen.set(key, m);   // only the last four moves matter (a storm moves it millions of times)
     if (m.times.length === 4 && now - m.times[0] < 10 && now - m.told >= 30) { m.told = now; this._warn("SW_MATM", 4, "MACFLAP_NOTIF", `Host ${mac}${vid ? ` in VLAN ${vid}` : ""} is flapping between port ${from} and port ${to}`); }
   }
+  /** When a secure address runs out, or null: sticky ones never do, typed ones only with `aging static`. */
+  _secureExpiry(c, mac) {
+    if (!c.agingTime || c.sticky.has(mac) || c.configured.has(mac) && !c.agingStatic) return null;
+    let at = c.times.get(mac);
+    if (!at) c.times.set(mac, at = {born: this.net.time, seen: this.net.time});
+    return (c.agingType === "inactivity" ? at.seen : at.born) + c.agingTime * 60;
+  }
+  /** Drop the secure addresses that have run out and wake again for the next one. An aged address leaves the MAC table too. */
+  agePortSecurity() {
+    const gen = this._ageGen = (this._ageGen || 0) + 1, now = this.net.time;
+    let next = Infinity;
+    for (const [port, c] of this.portSec) for (const mac of [...c.secure]) {
+      const until = this._secureExpiry(c, mac);
+      if (until === null) continue;
+      if (until > now + 1e-6) { next = Math.min(next, until - now); continue; }
+      c.secure.delete(mac); c.dynamic.delete(mac); c.times.delete(mac);
+      for (const [key, on] of [...this.table]) if (on === port && key.endsWith(`|${mac}`)) { this.table.delete(key); this.seen.delete(key); }
+      this.log("port-security", `${mac} aged out of the secure addresses of ${port}`);
+    }
+    if (next < Infinity) this.net._after(next, () => { if (this._ageGen === gen) this.agePortSecurity(); }, true);
+  }
   /** Port-security state per port: [{port, max, violation, secured: [mac], violations, errdisabled}]. */
-  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, errdisabled: this.errdisabled.has(port)})); }
+  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, ...(c.agingTime ? {remaining: Object.fromEntries([...c.secure].flatMap(mac => { const until = this._secureExpiry(c, mac); return until === null ? [] : [[mac, Math.max(0, Math.ceil(until - this.net.time))]]; }))} : {}), errdisabled: this.errdisabled.has(port)})); }
   /** Forget a port's secured addresses (the configured ones stay) and violation count; bring an err-disabled port back up. */
   clearPortSecurity(port) {
     const c = this.portSec.get(port); if (!c) return;
-    c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.violations = 0; c.last = null;
+    c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); c.violations = 0; c.last = null; this.agePortSecurity();
     this.errdisableRecover(port, "psecure-violation");
   }
   /** The cables behind a port: the port itself, or a port-channel's member cables (err-disabling a channel takes every member down). */
@@ -469,14 +492,14 @@ export class Switch extends Device {
   errdisableRecover(port, cause) {
     const entry = this.errdisabled.get(port); if (!entry || (cause && entry.cause !== cause)) return false;
     this.errdisabled.delete(port);
-    if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
+    if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); this.agePortSecurity(); } }   // dynamic secured addresses are forgotten when the port goes down
     if (this.net.logbus) this.net.logbus.errdisableRecovered(this.name, port, entry.cause);
     for (const c of this._cables(port)) { const l = this.ifaces[c]?.link; if (l && !l.held) this.net._setLink(`${this.name}:${c}`, true); }
     this.net.syncPower();
     return true;
   }
   /** `shutdown` by the administrator: clears an err-disable (the port is now administratively down, no longer err-disabled), so `no shutdown` gives a fresh start. */
-  adminShutdown(port) { const entry = this.errdisabled.get(port); if (entry) { this.errdisabled.delete(port); if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } } } }
+  adminShutdown(port) { const entry = this.errdisabled.get(port); if (entry) { this.errdisabled.delete(port); if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); this.agePortSecurity(); } } } }
   /** Err-disabled ports: [{port, cause, since, recoversIn}] (recoversIn: seconds, or null when the cause has no auto-recovery). */
   errdisabledPorts() { return [...this.errdisabled].map(([port, e]) => ({port, cause: e.cause, since: e.since, recoversIn: e.recoverAt === undefined ? null : Math.max(0, e.recoverAt - this.net.time)})); }
   /** Storm control per port: [{port, broadcast: {rate, burst, passed, dropped}}]. */

@@ -400,6 +400,7 @@ function patchSwitch(device, plan, was, now, changed) {
     }
     preserveSecurePorts(device, plan);
     device.portSec = plan.portSec;
+    device.agePortSecurity();
   }
   if (changed("blocked")) {
     for (const port of new Set([...(was.blocked || []), ...(now.blocked || [])])) {
@@ -812,7 +813,9 @@ function preserveSecurePorts(old, next) {
     const n = next.portSec.get(port), shut = next.blocked.has(port) && !old.blocked.has(port);   // shutdown by hand: the port goes down, so what it learned dynamically is forgotten
     if (n) {   // what the port learned stays secured (up to the new limit); a configured or saved address comes from the new settings
       n.dynamic = shut ? new Set() : new Set([...c.dynamic]); n.sticky = new Set([...n.sticky, ...(n.stickyOn ? c.sticky : [])]);
-      n.secure = new Set([...n.configured, ...n.sticky, ...n.dynamic].slice(0, n.max)); n.violations = c.violations; n.last = c.last;
+      n.times = shut ? new Map() : c.times;
+      // an address that had aged out stays out until it is heard again
+      n.secure = new Set([...[...n.configured].filter(mac => !c.configured.has(mac) || c.secure.has(mac)), ...n.sticky, ...n.dynamic].slice(0, n.max)); n.violations = c.violations; n.last = c.last;
     }
   }
 }

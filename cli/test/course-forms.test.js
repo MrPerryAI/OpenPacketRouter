@@ -155,7 +155,6 @@ test("what is not simulated is refused with the reason", () => {
   const {run} = addressed();
   const refused = (d, lines, why) => assert.match(run(d, ...lines), why, lines.at(-1));
   refused("S1", ["conf t", "interface f0/6", "channel-group 1 mode desirable"], /PAgP/);
-  refused("S1", ["switchport port-security aging time 60"], /Aging/);
   refused("S1", ["mac address-table static 0050.56be.6c89 vlan 1 interface f0/6"], /not simulated/);
   refused("S1", ["spanning-tree loopguard default", "end"], /port by port/);
   refused("R1", ["conf t", "boot system flash c2900.bin"], /boot system/);

@@ -29,8 +29,9 @@ const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFacto
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
 // engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
-const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation: c.violation ?? "protect", ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
-const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
+const agingOf = c => ({...(c.agingTime ? {agingTime: c.agingTime} : {}), ...(c.agingType === "inactivity" ? {agingType: c.agingType} : {}), ...(c.agingStatic ? {agingStatic: true} : {})});
+const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation: c.violation ?? "protect", ...(c.sticky ? {sticky: true} : {}), ...agingOf(c), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
+const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...agingOf(c), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
 const managementKey = "openpacketrouter:management", startupKey = "openpacketrouter:startup-config";
 import * as M from "../model.js";
 import {portToSpec, defaultEntry, membersOf} from "../switchport.js";

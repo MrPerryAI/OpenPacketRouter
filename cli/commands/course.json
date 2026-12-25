@@ -1664,25 +1664,6 @@
   },
   {
    "modes": [
-    "config-if"
-   ],
-   "syntax": "switchport port-security aging NAME",
-   "handler": "classic.refuse:aging",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "switchport": "switchport",
-    "port-security": "port-security",
-    "aging": "aging",
-    "NAME": "Name"
-   }
-  },
-  {
-   "modes": [
     "config"
    ],
    "syntax": "mac address-table static NAME",

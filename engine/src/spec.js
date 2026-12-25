@@ -1233,6 +1233,9 @@ export function validateSpec(spec) {
             const macs = v => Array.isArray(v) && v.every(m => typeof m === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)) && new Set(v).size === v.length;
             if (c.enabled !== undefined && typeof c.enabled !== "boolean") err(q, `node "${n.name}": port ${pn}: enabled is true or false`);
             if (c.sticky !== undefined && typeof c.sticky !== "boolean") err(q, `node "${n.name}": port ${pn}: sticky is true or false`);
+            if (c.agingTime !== undefined && !(Number.isInteger(c.agingTime) && c.agingTime >= 1 && c.agingTime <= 1440)) err(q, `node "${n.name}": port ${pn}: agingTime is a whole number of minutes, 1 to 1440`);
+            if (c.agingType !== undefined && !["absolute", "inactivity"].includes(c.agingType)) err(q, `node "${n.name}": port ${pn}: agingType is "absolute" or "inactivity"`);
+            if (c.agingStatic !== undefined && typeof c.agingStatic !== "boolean") err(q, `node "${n.name}": port ${pn}: agingStatic is true or false`);
             for (const k of ["addresses", "stickyAddresses"]) if (c[k] !== undefined && !macs(c[k])) err(q, `node "${n.name}": port ${pn}: ${k} is a list of different lower-case MAC addresses like "02:00:00:00:00:01"`);
             if (c.stickyAddresses !== undefined && !c.sticky) err(q, `node "${n.name}": port ${pn}: stickyAddresses needs "sticky": true`);
             const held = new Set([...(c.addresses || []), ...(c.stickyAddresses || [])]);

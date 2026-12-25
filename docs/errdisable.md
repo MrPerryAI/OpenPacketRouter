@@ -40,5 +40,5 @@ carrier (it is "blocked"); recovering an err-disabled port by `shutdown` brings 
 * `switchport port-security mac-address MAC` secures a fixed address (spec `addresses`). With `mac-address sticky` the addresses the port learns are
   kept (spec `stickyAddresses`), appear in `show running-config` as `mac-address sticky MAC`, and are written into the configuration by `write`.
 * Both kinds count toward the maximum.
-* Not modelled: secure-address aging (`switchport port-security aging`); addresses never age. `show port-security interface` says so.
+* Secure addresses expire only where `switchport port-security aging time` is set (`aging type`, `aging static`); sticky addresses never do.
 * `show port-security`, `show port-security interface IFNAME`, `show port-security address` (type configured, sticky or dynamic), all with `| json`.

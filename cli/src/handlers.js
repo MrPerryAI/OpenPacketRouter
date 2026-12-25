@@ -326,7 +326,6 @@ export const HANDLERS = {
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
       pagp: "PAgP is not simulated: use mode active or passive (LACP), or mode on, the same way at both ends.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
-      aging: "Aging of secure addresses is not simulated: they stay until the port goes down or you remove them.",
       "static-mac": "Fixed entries in the MAC address table are not simulated. To tie an address to a port, use switchport port-security mac-address.",
       "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
