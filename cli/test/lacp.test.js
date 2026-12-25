@@ -86,3 +86,25 @@ test("static members survive config rendering and show no negotiation protocol",
     assert.match(view.exec("show etherchannel summary").output, /Po7\(SU\)\s+-\s+on\s+-\s+p3\(P\)/);
   }
 });
+
+test("OpenWrt export leaves an LACP or static channel out, members and all, and says so: bridging its cables one by one would loop", async () => {
+  const {uciCommands, uciNotRendered} = await import("../src/backends/openwrt.js");
+  for (const mode of ["active", "on"]) {
+    const b = engineBackend({nodes: ["A", "B"].map(name => ({name, kind: "switch", model: "S24"})), links: [23, 24].map(i => ["A", "B"].map(n => n + ":FastEthernet0/" + i))});
+    const s = createSession(b, "A", {mode: "priv"});
+    for (const l of ["conf t", "vlan 10", "exit", "int range fa0/23-24", "switchport mode trunk", `channel-group 1 mode ${mode}`, "exit", "int po1", "switchport mode trunk", "end"]) assert.doesNotMatch(s.exec(l).output, /%/, l);
+    const opts = {kind: "switch", ports: b.ports("A")};
+    const text = uciCommands(b.getConfig("A"), opts).join("\n");
+    assert.doesNotMatch(text, /Po1|FastEthernet0\/2[34](:|'|$)/m);
+    assert.match(uciNotRendered(b.getConfig("A"), opts).find(x => x.what === "link aggregation (LACP)").via, /member ports are left out/);
+  }
+});
+
+test("Linux export writes each port-channel's bridge settings once", async () => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const b = engineBackend({nodes: ["A", "B"].map(name => ({name, kind: "switch", model: "S24"})), links: [23, 24].map(i => ["A", "B"].map(n => n + ":FastEthernet0/" + i))});
+  const s = createSession(b, "A", {mode: "priv"});
+  for (const l of ["conf t", "int range fa0/23-24", "channel-group 1 mode active", "exit", "int po1", "switchport mode trunk", "end"]) assert.doesNotMatch(s.exec(l).output, /%/, l);
+  const lines = linuxCommands(b.getConfig("A"), {kind: "switch", ports: b.ports("A")});
+  assert.equal(lines.filter(l => l === "bridge vlan del dev Po1 vid 1").length, 1);
+});

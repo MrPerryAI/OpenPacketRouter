@@ -132,7 +132,9 @@ export const lagOf = ifc => ifc?.ethernet?.config?.["aggregate-id"];
 export const setLag = (ifc, id) => { own(own(ifc, "ethernet", {}), "config", {})["aggregate-id"] = id; };
 export const clearLag = ifc => { if (ifc?.ethernet?.config) delete ifc.ethernet.config["aggregate-id"]; };
 export const isLagName = n => /^Po\d+$/.test(n);
-/** The member ports and port-channels of PAgP channels: Linux and OpenWrt cannot make these, so their exports leave all of them out. */
+/** The member ports and port-channels of every channel. */
+export const lagPorts = m => new Set(Object.entries(interfaces(m)).flatMap(([p, i]) => isLagName(p) ? [p] : lagOf(i) ? [p, lagOf(i)] : []));
+/** The member ports and port-channels of PAgP channels: Linux cannot make these, so its export leaves all of them out. */
 export const pagpPorts = m => new Set(Object.entries(interfaces(m)).filter(([, i]) => ["desirable", "auto"].includes(i["openpacketrouter:channel-mode"]))
   .flatMap(([p, i]) => [p, lagOf(i)].filter(Boolean)));
 /** What those exports do not make, and so must not name: the PAgP channels and members, and a port-channel with no member. */

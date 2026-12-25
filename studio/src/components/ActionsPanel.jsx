@@ -1,6 +1,6 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, setActionAt,
+import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {lostText} from "../pdu.js";
@@ -132,7 +132,7 @@ export function Actions() {
   const S = useStore(), sim = S.sim, st = sim && sim.steps[S.step];
   return <section>
     <h2>Actions</h2>
-    {S.actions.some(a => a.do !== "wait") && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
+    {showActionsHint(S) && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
     {(!sim || (!sim.actions.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
     <ol id="actions" className="actions" role="list">
       {sim?.actions.map((a, k) => {

@@ -196,3 +196,15 @@ test("a switch recognizes Vlan1 and takes both static MAC commands", () => {
   ok("S1", "conf t", "interface Vlan1", "exit");
   ok("S1", "mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6", "no mac address-table static 0050.56be.6c89 vlan 99 interface fastethernet 0/6");
 });
+
+test("VLAN 1 of a switch nobody has configured is in show ip interface and the brief list", () => {
+  const b = engineBackend({nodes: [{name: "S1", kind: "switch", model: "S8"}], links: []}), s = createSession(b, "S1", {mode: "priv"});
+  const vlan1 = s.exec("show ip interface brief | json").json.filter(r => r.name === "vlan1");
+  assert.deepEqual(vlan1, [{name: "vlan1", address: null, method: "none", admin: "down", link: "down"}]);
+  assert.match(s.exec("show ip interface brief").output, /Vlan1\s+-\s+none\s+down\s+down/i);
+  assert.match(s.exec("show ip interface").output, /vlan1 is administratively down, line protocol is down\n  No IPv4 address/);
+  // once configured it is listed once
+  for (const l of ["conf t", "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "end"]) assert.doesNotMatch(s.exec(l).output, /%/, l);
+  assert.equal(s.exec("show ip interface brief | json").json.filter(r => r.name === "vlan1").length, 1);
+  assert.equal((s.exec("show ip interface").output.match(/^vlan1 is/gm) || []).length, 1);
+});

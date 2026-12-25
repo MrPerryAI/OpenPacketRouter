@@ -71,10 +71,12 @@ const OWN_ROUTES = "This switch works at layer 2 only and routes nothing for oth
 
 /** VLAN 1 is on every switch: until someone configures it, it is shut down and has no address. */
 const untouchedVlan1 = (ctx, name) => ctx.kind === "switch" && name === "vlan1" && !ctx.ports().includes(name) && !M.iface(ctx.model, name, false);
+/** The interfaces the lists show: the device's own, and a switch's VLAN 1 before anyone configures it. */
+const listedPorts = ctx => untouchedVlan1(ctx, "vlan1") ? [...ctx.ports(), "vlan1"] : ctx.ports();
 function interfaceStates(ctx) {
   const live = ctx.state().interfaces || [];
-  return ctx.ports().map(p => {
-    const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, shut = ifc && ifc.config.enabled === false;
+  return listedPorts(ctx).map(p => {
+    const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, shut = ifc ? ifc.config.enabled === false : untouchedVlan1(ctx, p);
     const up = !shut && l.status === "up" ? "up" : "down";
     const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!addresses.length && l.address) addresses.push(l.address);
@@ -286,12 +288,12 @@ export const SHOWS = {
 
   "show.interface-brief": ctx => {
     const st = ctx.state().interfaces || [];
-    const rows = ctx.ports().map(p => {
-      const ifc = M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || {};
+    const rows = listedPorts(ctx).map(p => {
+      const off = untouchedVlan1(ctx, p), ifc = M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || (off ? {status: "down"} : {});
       const cfg = ifc ? M.addressesOf(ifc)[0] : null;
       const method = ifc?.["openpacketrouter:negotiated"] ? "PPP" : ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
       const address = live.address || (cfg ? `${cfg.ip}/${cfg.prefixLength}` : null);
-      const admin = ifc && ifc.config.enabled === false ? "down" : "up";
+      const admin = off || ifc && ifc.config.enabled === false ? "down" : "up";
       const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
       // a serial port has a line protocol of its own (cable.js, teaching model); a link that is down from its cable says why
       if (live.serial) { row.line = live.serial.line; row.protocol = live.serial.protocol; row.link = live.serial.line; }
@@ -585,7 +587,7 @@ export const SHOWS = {
       const rows = interfaceStates(ctx).map(r => SHOWS["show.ip-interface"](ctx, [r.interface]));
       return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n")};
     }
-    const row = untouchedVlan1(ctx, name) ? {interface: name, status: "administratively down", protocol: "down", description: "", addresses: []} : interfaceStates(ctx).find(r => r.interface === name);
+    const row = interfaceStates(ctx).find(r => r.interface === name);
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     const acl = M.iface(ctx.model, name, false)?.["openpacketrouter:acl"] || {}, helpers = M.relayHelpers(ctx.model, name, false);
     const lines = [`${name} is ${row.status}, line protocol is ${row.protocol}`,

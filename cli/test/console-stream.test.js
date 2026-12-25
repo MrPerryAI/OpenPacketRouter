@@ -126,3 +126,17 @@ test("abort cancels the probe in flight (the host drops its action), not the one
   assert.equal(cancelled.length, 2, "an aborted traceroute cancels its probe in flight too");
   assert.equal(cancelled[1].ttl, sent.at(-1).ttl);
 });
+
+test("traceroute to a link-local address with several links says to add source, in Simulation mode too", () => {
+  const b = engineBackend({nodes: [{name: "A", kind: "router"}, {name: "B", kind: "router"}, {name: "C", kind: "router"}], links: [["A:eth0", "B:eth0"], ["A:eth1", "C:eth0"]]});
+  for (const [dev, ports] of [["A", ["eth0", "eth1"]], ["B", ["eth0"]], ["C", ["eth0"]]]) {
+    const c = createSession(b, dev, {mode: "config"});
+    for (const l of ports.flatMap(p => ["interface " + p, "ipv6 enable"])) assert.equal(c.exec(l).output, "", l);
+  }
+  const net = b.network(); net._start(); net.run(net.time + 5);
+  const host = engineBackend({spec: () => b.spec(), network: () => net, streaming: () => true, stream: (action, onEnd) => { const h = startPdu(net, action, onEnd); if (h.error) throw new Error(h.error); return {cancel: () => h.cancel()}; }});
+  const {s, lines} = session(host, "A");
+  s.exec("enable");
+  s.exec("traceroute fe80::1");
+  assert.deepEqual(lines.slice(1), ["No answer (add source INTERFACE to say which link)"]);
+});

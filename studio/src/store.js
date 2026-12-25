@@ -28,7 +28,7 @@ import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
 import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js";
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
-let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
+let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], script: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   past: [], future: [], step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
@@ -194,7 +194,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   const {hide, ...capture} = cleanCapture(options.capture ?? NO_CAPTURE);
   set({hidden: new Set(hide), capture});
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
-  set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+  set({spec, actions: errs.length ? [] : actions, script: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
@@ -500,7 +500,7 @@ export async function openActionsFile(file) {
     const v = validateActions(actions, state.spec);
     if (!v.ok) return showErrors(v.errors.map(actionsProblem));
     showErrors([]);
-    if (rebuildLive(actions)) set({actionsMsg: `${actions.length} action${actions.length === 1 ? "" : "s"} loaded`});
+    if (rebuildLive(actions)) set({script: actions, actionsMsg: `${actions.length} action${actions.length === 1 ? "" : "s"} loaded`});
   } catch (err) { if (revision === loadRevision) showErrors([`The actions file could not be read: ${file.name}: ${err.message}`]); }
 }
 export const chooseLab = i => {
@@ -1567,11 +1567,14 @@ export function setActionAt(k, text) {
   const v = validateActions([next], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
-  set({actions: state.actions.map((x, i) => i === k ? next : x)});
+  set({actions: state.actions.map((x, i) => i === k ? next : x), script: state.script.map(x => x === a ? next : x)});
   live.setScript(state.actions); live.updateScript(k, next);
   syncLive(true); autosave();
   return true;
 }
+
+/** The Actions hint is about what the project came with: something other than waiting that runs by itself. A student's own tests do not count. */
+export const showActionsHint = (S = state) => S.actions.some(a => a.do !== "wait" && S.script.includes(a));
 
 /** The simulated time (s) the last action ended at: where a scheduled event can start from. */
 export const lastActionEnd = () => (live.net ? live.net.time : 0);
