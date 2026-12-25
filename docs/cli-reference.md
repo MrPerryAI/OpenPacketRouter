@@ -797,7 +797,9 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show interfaces transceiver` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `transceiver`: Optical modules fitted to switch ports. |
 | `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
 | `show interfaces brief` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `brief`: One line per interface. |
-| `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
+| `show ip interface` | user, privileged | all devices | Address, helper and access list settings of every interface |
+| `show controllers` | user, privileged | routers | Cable end and clock rate of the serial interfaces |
+| `show ip interface brief` | user, privileged | all devices | Address, helper and access list settings of every interface. With `brief`: One line per interface. |
 | `show terminal` | user, privileged | all devices | Screen and command history settings for this session |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
 | `show ip route connected` | user, privileged | routers, switches | Routing table: where each network is sent. With `connected`: Only the directly connected networks. |
@@ -2178,7 +2180,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `clear ip ospf process` | privileged | routers, switches | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
 | `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |
 | `clear ipv6 neighbors` | privileged | routers, switches | Empty a table or counter. With `ipv6`: IPv6 settings; `neighbors`: Learned neighbors. |
-| `show ip interface IFNAME` | user, privileged | all devices | Show information. With `ip`: IPv4 settings; `interface`: One interface. |
+| `show ip interface IFNAME` | user, privileged | all devices | Address, helper and access list settings of every interface |
 | `show ipv6 interface IFNAME` | user, privileged | all devices | IPv6 status. With `interface`: Show addresses and router advertisements on each interface |
 | `show ip ospf interface IFNAME` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface |
 | `show cdp entry NAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
@@ -2200,7 +2202,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `show mac address-table address MAC` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `address`: Address. |
 | `show file systems` | privileged | routers, switches | Show information. With `file`: File system; `systems`: What storage there is. |
 | `show boot` | privileged | routers, switches | Show information. With `boot`: How the device starts. |
-| `show controllers IFNAME` | user, privileged | routers | Show information. With `controllers`: Interface hardware. |
+| `show controllers IFNAME` | user, privileged | routers | Cable end and clock rate of the serial interfaces |
 | `show sdm prefer` | user, privileged | switches | Show information. With `sdm`: Switch memory templates; `prefer`: Which template is in use. |
 | `sdm prefer dual-ipv4-and-ipv6 default` | config | switches | Switch memory templates. With `prefer`: Which template is in use; `dual-ipv4-and-ipv6`: IPv4 and IPv6 together; `default`: The usual sizes. |
 | `copy running-config flash:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use; `flash:`: The flash memory. |

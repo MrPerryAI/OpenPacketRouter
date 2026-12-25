@@ -69,6 +69,8 @@ function oneNeighbor(ctx, protocol, keep, name, show) {
 const layer2 = ctx => models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
 const OWN_ROUTES = "This switch works at layer 2 only and routes nothing for other devices. These routes are for traffic it sends itself.";
 
+/** VLAN 1 is on every switch: until someone configures it, it is shut down and has no address. */
+const untouchedVlan1 = (ctx, name) => ctx.kind === "switch" && name === "vlan1" && !ctx.ports().includes(name) && !M.iface(ctx.model, name, false);
 function interfaceStates(ctx) {
   const live = ctx.state().interfaces || [];
   return ctx.ports().map(p => {
@@ -579,7 +581,11 @@ export const SHOWS = {
   },
   // One interface's IPv4 settings, or its IPv6 ones.
   "show.ip-interface": (ctx, [name]) => {
-    const row = interfaceStates(ctx).find(r => r.interface === name);
+    if (!name) {
+      const rows = interfaceStates(ctx).map(r => SHOWS["show.ip-interface"](ctx, [r.interface]));
+      return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n")};
+    }
+    const row = untouchedVlan1(ctx, name) ? {interface: name, status: "administratively down", protocol: "down", description: "", addresses: []} : interfaceStates(ctx).find(r => r.interface === name);
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     const acl = M.iface(ctx.model, name, false)?.["openpacketrouter:acl"] || {}, helpers = M.relayHelpers(ctx.model, name, false);
     const lines = [`${name} is ${row.status}, line protocol is ${row.protocol}`,
@@ -644,6 +650,10 @@ export const SHOWS = {
     return {json: {images}, text: `No boot system commands: the device starts from the image in flash.\nImage in flash: ${images.join(", ") || "none"}`};
   },
   "show.controllers": (ctx, [name]) => {
+    if (!name) {
+      const rows = (ctx.state().interfaces || []).filter(i => i.serial).map(i => SHOWS["show.controllers"](ctx, [i.name]));
+      return {json: rows.map(r => r.json), text: rows.map(r => r.text).join("\n") || `${ctx.device} has no serial interfaces`};
+    }
     const live = (ctx.state().interfaces || []).find(i => i.name === name);
     if (!live) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     if (!live.serial) return {json: null, text: `% ${name} is not a serial interface`};
@@ -711,7 +721,7 @@ export const SHOWS = {
     const names = values && values[0] ? [values[0]] : ctx.ports();
     const st = ctx.state().interfaces || [], relay = M.relayInterfaces(ctx.model);
     const rows = names.map(p => {
-      const ifc = M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || {};
+      const ifc = untouchedVlan1(ctx, p) ? {config: {enabled: false}} : M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || (untouchedVlan1(ctx, p) ? {status: "down"} : {});
       const sv = ifc && M.switchedVlan(ifc, false), sp = ctx.kind === "switch" ? M.stpPort(ctx.model, p, false) : null;
       const addrs = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
       if (!addrs.length && live.address) addrs.push(live.address);

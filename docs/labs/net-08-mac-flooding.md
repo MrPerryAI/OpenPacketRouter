@@ -106,7 +106,9 @@ Port FastEthernet0/1
   Port security: enabled
   Port status: secure-up
   Violation mode: restrict
-  Aging: not modelled (secured addresses do not age)
+  Aging time: none (addresses do not age)
+  Aging type: absolute
+  Static address aging: off
   Maximum addresses: 2
   Secured addresses now: 2 (configured 0, sticky 0, learned 2)
   Sticky learning: off

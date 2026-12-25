@@ -18,6 +18,8 @@
      "help": {"status": "One line per port: description, connected or not, VLAN, speed and port type"}},
     {"modes": ["user", "priv"], "syntax": "show interfaces brief", "handler": "show.interface-brief",
      "help": {"brief": "One line per interface"}},
+    {"modes": ["user", "priv"], "syntax": "show ip interface", "handler": "show.ip-interface", "help": {"interface": "Address, helper and access list settings of every interface"}},
+    {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show controllers", "handler": "show.controllers", "help": {"controllers": "Cable end and clock rate of the serial interfaces"}},
     {"modes": ["user", "priv"], "syntax": "show ip interface brief", "handler": "show.interface-brief",
      "help": {"ip": "IPv4 status", "interface": "Interfaces", "brief": "One line per interface"}},
     {"modes": ["user", "priv"], "syntax": "show terminal", "handler": "show.terminal",
