@@ -62,3 +62,11 @@ test("on a switch it goes on a VLAN interface or a routed port", () => {
   run(s, "no switchport", "ipv6 enable", "exit", "interface vlan 1", "ipv6 enable");
   assert.deepEqual(node(b, "S").ipv6Enable.slice().sort(), ["p1", "vlan1"]);
 });
+
+test("with ipv6 unicast-routing the port advertises itself as a gateway, with no prefix", () => {
+  const b = engineBackend({nodes: [{name: "R", kind: "router", ipv6UnicastRouting: true, ipv6Enable: ["eth0"]}, {name: "PC", kind: "host", slaac: ["eth0"]}], links: [["R:eth0", "PC:eth0"]]});
+  b.advance(30);
+  const state = b.state("PC");
+  assert.ok(state.routes6.some(r => r.prefix === "::/0" && r.nextHop.startsWith("fe80::")), JSON.stringify(state.routes6));
+  assert.ok(!state.addresses6.some(i => i.addresses.length));
+});
