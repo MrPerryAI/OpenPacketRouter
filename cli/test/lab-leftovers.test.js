@@ -19,6 +19,16 @@ test("a trunk logs the remote native VLAN and its own", () => {
   run("wait 65");
   assert.match(run("show logging"), /CDP-4-NATIVE_VLAN_MISMATCH: .*99\b.*\b1\b/);
 });
+test("a routed port has no native VLAN to mismatch", () => {
+  const d = lab("srwe-20"), b = freshBackend(d), {sessions} = prepare(d, b);
+  for (const config of [d.answer, {D1: "interface g1/0/1\n no switchport\n ip address 10.77.0.1 255.255.255.0", ACCESS: "interface fa0/23\n switchport mode access\n switchport access vlan 10"}])
+    assert.deepEqual(applyConfig(config, b, sessions).refused, []);
+  for (const name of ["D1", "ACCESS"]) {
+    const s = sessions[name] ?? createSession(b, name); s.exec("enable"); if (name === "D1") s.exec("wait 130");
+    const about = s.exec("show logging").output.split("\n").filter(l => /NATIVE_VLAN_MISMATCH/.test(l));
+    assert.deepEqual(about.filter(l => /Ethernet1\/0\/1\b/.test(l)), [], name);
+  }
+});
 test("ARP inspection statistics report live counters", () => {
   assert.match(solved("srwe-14", "SW1")("show ip arp inspection statistics"), /VLAN\s+Forwarded\s+Dropped\s+\d+\s+\d+\s+\d+/);
 });

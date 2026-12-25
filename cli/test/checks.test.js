@@ -88,7 +88,8 @@ test("ports, routes, neighbors and configuration lines", () => {
   notYet({type: "route", text: "x", device: "R2", prefix: "192.168.9.0/24"}, /R2 has no route to 192\.168\.9\.0\/24/, routed);
   const withDefault = structuredClone(routed);
   withDefault.nodes[1].routes = [["0.0.0.0/0", "10.0.0.1"]];
-  notYet({type: "route", text: "x", device: "R2", prefix: "192.168.9.0/24"}, /default route.*192\.168\.9\.0\/24/, withDefault);
+  notYet({type: "route", text: "x", device: "R2", prefix: "192.168.9.0/24"}, /no route to 192\.168\.9\.0\/24\. Its default route does not count here/, withDefault);
+  notYet({type: "route", text: "x", device: "R2", prefix: "192.168.9.0/24", protocol: "ospf"}, /^R2 has no route to 192\.168\.9\.0\/24\.$/, withDefault);
   done({type: "neighbor", text: "x", device: "R1", protocol: "ospf", neighbor: "R2"}, routed);
   notYet({type: "neighbor", text: "x", device: "R1", protocol: "eigrp", neighbor: "R2"}, /no EIGRP neighbor/, routed);
   done({type: "config", text: "x", device: "SW1", under: "interface fa0/1", line: "switchport access vlan 10"});

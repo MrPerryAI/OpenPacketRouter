@@ -132,7 +132,7 @@ export default {
     ping("LT1", "10.6.30.1", "The meeting room laptop reaches its gateway through AP4, which SW1 powers."),
   ],
   troubleshooting: [
-    "`show power inline` says why a port was refused. While the switch checks the device again, the port can show off with watts already set aside.",
+    "`show power inline` says why a port was refused. A refused port is tried again as soon as enough watts are free. While the switch checks the device again, the port can show off with watts already set aside.",
     "A phone with no address usually means the voice VLAN is missing on its port, Gi0/1 is not a trunk, or the DHCP pool does not match the subinterface.",
     "If LT1 does not see the network Meeting, check that AP4 has power.",
   ],

@@ -65,7 +65,7 @@
         "text": "R1 knows the way to the records office",
         "device": "R1",
         "prefix": "192.168.83.0/24",
-        "hint": "Add a route for 192.168.83.0/24. A default route covers other networks too."
+        "hint": "Add a route for 192.168.83.0/24. A default route is not enough for this task."
       },
       {
         "type": "route",

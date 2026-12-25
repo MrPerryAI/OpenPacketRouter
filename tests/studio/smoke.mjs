@@ -1194,6 +1194,7 @@ try {
   await badgeOf("dhcp-dns-web");
   check(/automatically/.test(await page.locator("#actions").locator("..").textContent()), "the actions panel explains the automatic run");
   await badgeOf("net-24-iot");
+  check(!/automatically/.test(await page.locator("#actions").locator("..").textContent()), "a lab that only waits does not say it runs by itself");
   await page.evaluate(() => window.studio.openDeviceWindow("AP1", "Wireless"));
   check(await page.locator(".dw-window label").filter({hasText: /^Channel/}).locator("select").inputValue() === "1", "an unset AP starts on the same channel as the CLI");
   await badgeOf("home-wireless-router");

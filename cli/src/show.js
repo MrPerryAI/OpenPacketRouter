@@ -322,6 +322,8 @@ export const SHOWS = {
         if (module && link[end].startsWith(prefix)) rows.push({port: link[end].slice(prefix.length), type: "1000BASE-" + module.toUpperCase()});
       }
     }
+    const order = ctx.ports();
+    rows.sort((a, b) => order.indexOf(a.port) - order.indexOf(b.port));
     return {json: rows, text: rows.length ? table(["Port", "Transceiver"], rows.map(r => [models.shortName(r.port), r.type])) : "No optical modules fitted"};
   },
   "show.interfaces-status": ctx => {
