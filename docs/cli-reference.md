@@ -2165,6 +2165,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `show ipv6 ospf` | user, privileged | routers | Show the OSPFv3 router ID |
 | `clear ip eigrp neighbors` | privileged | routers, switches | Restart EIGRP and form neighbor relationships again |
 | `traceroute HOST source IFNAME` | user, privileged | routers, switches | List the routers on the way to an address, one probe per hop. With `source`: Use the IPv4 address of an interface. |
+| `traceroute ADDRESS source IFNAME` | user, privileged | routers, hosts, servers | List the routers on the way to an address, one probe per hop. With `source`: Send from an interface. |
 | `ntp source IFNAME` | config | routers, switches | Choose the source interface |
 | `no ntp source` | config | routers, switches | Use the outgoing interface address |
 | `logging source-interface IFNAME` | config | routers, switches | Choose the source interface |

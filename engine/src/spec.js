@@ -1563,7 +1563,7 @@ export const ACTIONS = {
     if (!n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
     return {added: n.v6.addAddress(a.iface, a.address), address: a.address};
   }},
-  traceroute: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => traceroute(net, a.src, ip, {maxHops: a.maxHops ?? 8, source: a.source}))},
+  traceroute: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => traceroute(net, a.src, ip, {maxHops: a.maxHops ?? 8, source: a.source, iface: a.iface}))},
   // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
   dns: {required: ["src", "name"], run: (net, a) => {
     const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];

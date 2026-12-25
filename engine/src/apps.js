@@ -52,10 +52,11 @@ export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, if
   return later ? {pending: true, id} : r;
 }
 
-export function traceroute(net, src, dst, {maxHops = 12, timeout = 1, source} = {}) {
+export function traceroute(net, src, dst, {maxHops = 12, timeout = 1, source, iface} = {}) {
   const hops = [];
   for (let ttl = 1; ttl <= maxHops; ttl++) {
-    const r = ping(net, src, dst, {ttl, timeout, source});
+    const r = ping(net, src, dst, {ttl, timeout, source, iface});
+    if (r.unsent) return {reached: false, hops, error: r.error};   // no probe can be sent: say why instead of listing silent hops
     hops.push(r.from ? {ttl, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl, from: null, kind: "no answer"});
     if (r.ok || (r.from && r.error !== "time exceeded")) break;   // keep probing past silent hops, like real traceroute
   }
@@ -149,7 +150,7 @@ function ping6(net, src, dst, {ttl, timeout, size, later, source, iface}) {
   let link = null;
   if (own.v6 && isLinkLocal6(dst)) {
     const up = own.v6.ifaceNames().filter(name => own.ifaces[name] && own.linkUp(own.ifaces[name]));
-    if (iface ? !up.includes(iface) : up.length !== 1) return {ok: false, error: iface ? `${iface} is down or has no IPv6` : up.length ? "add source INTERFACE to say which link" : "no interface with IPv6 is up"};
+    if (iface ? !up.includes(iface) : up.length !== 1) return {ok: false, unsent: true, error: iface ? `${iface} is down or has no IPv6` : up.length ? "add source INTERFACE to say which link" : "no interface with IPv6 is up"};
     link = iface || up[0];
     if (own.v6.linkLocal(link) === intToIp6(ip6ToInt(dst))) return localEcho(net, dst, later);
   }

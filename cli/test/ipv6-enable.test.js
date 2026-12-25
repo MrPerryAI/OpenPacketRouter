@@ -93,3 +93,22 @@ test("a setting that still needs IPv6 is named when the last of it would go", ()
     assert.deepEqual(node(b, "A").ipv6Enable, ["eth0"]);
   }
 });
+
+test("traceroute to a link-local address takes source IFNAME, and without one says what ping says", () => {
+  const b = engineBackend({nodes: [{name: "A", kind: "router"}, {name: "B", kind: "router"}, {name: "C", kind: "router"}], links: [["A:eth0", "B:eth0"], ["A:eth1", "C:eth0"]]});
+  const [a, p, q] = ["A", "B", "C"].map(n => createSession(b, n, {mode: "config"}));
+  run(a, "interface eth0", "ipv6 enable", "interface eth1", "ipv6 enable");
+  for (const s of [p, q]) run(s, "interface eth0", "ipv6 enable");
+  const far = linkLocal(p), hint = "No answer (add source INTERFACE to say which link)";
+  assert.ok(a.exec(`do ping ${far}`).output.includes(hint));
+  assert.equal(a.exec(`do traceroute ${far}`).output, `Route to ${far}:\n${hint}`);
+  assert.equal(a.exec(`do traceroute ${far} source eth0`).output, `Route to ${far}:\n  1  ${far}  (destination reached)\nDestination ${far} reached.`);
+  assert.match(a.exec(`do traceroute ${far} source eth1`).output, /was not reached/);
+});
+
+test("traceroute to a global IPv6 address takes source IFNAME as ping does", () => {
+  const b = net(), a = createSession(b, "A", {mode: "config"}), c = createSession(b, "B", {mode: "config"});
+  run(a, "interface eth0", "ipv6 address 2001:db8::1/64");
+  run(c, "interface eth0", "ipv6 address 2001:db8::2/64");
+  assert.match(a.exec("do traceroute 2001:db8::2 source eth0").output, /Destination 2001:db8::2 reached/);
+});

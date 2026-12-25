@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `traceroute` to an IPv6 address takes `source IFNAME`. To a link-local address on a router with several links, it now says to add it.
 - The OpenWrt export leaves EtherChannels and their member ports out and says so, instead of bridging the cables one by one.
 - `show ip interface` and `show controllers` work without a name, and `show interfaces vlan 1`, `show ip interface` and `show ip interface brief` show VLAN 1 before it is configured.
 - `spanning-tree loopguard default` turns on loop guard for every port without its own setting; `spanning-tree guard none` leaves a port out.

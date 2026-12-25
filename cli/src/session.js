@@ -664,9 +664,20 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (!r) return {out: "% speedtest is not available in this session."};
       return {out: speed.speedText(r, address), changed: "actions", json: r};
     },
-    "tools.traceroute": ([ip, iface]) => {
-      const source = iface && (backend.state(s.device).interfaces || []).find(i => i.name === iface)?.address?.split("/")[0];
-      if (iface && !source) return {out: `% ${iface} needs an IPv4 address.`};
+    "tools.traceroute": ([ip, from]) => {
+      let source, iface;
+      if (from) {
+        const name = models.resolvePortName(backend.ports(s.device), from);
+        if (!name) return {out: `% No interface ${from} on ${s.device}`};
+        if (/^fe[89ab]/i.test(ip) && ip.includes(":")) iface = name;   // a link-local address is reached through an interface: the source names the link
+        else if (ip.includes(":")) {
+          source = addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip;
+          if (!source) return {out: "% Choose an interface with an IPv6 address"};
+        } else {
+          source = (backend.state(s.device).interfaces || []).find(i => i.name === name)?.address?.split("/")[0];
+          if (!source) return {out: `% ${name} needs an IPv4 address.`};
+        }
+      }
       // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
       const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
       const hopLine = (h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`;
@@ -682,8 +693,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           runStreamed((run, finish) => {
             run.cancel = () => inflight?.cancel?.();
             let inflight = null;
-            const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, source, ttl: hops.length + 1, timeout: 1}, r => {
+            const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, source, ...(iface ? {iface} : {}), ttl: hops.length + 1, timeout: 1}, r => {
               ended = true; if (running !== run) return;
+              if (r.unsent) return finish(`No answer (${r.error})`);
               const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
               hops.push(h); say(hopLine(h, hops.length - 1));
               if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) finish(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute
@@ -693,9 +705,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         } catch (e) { return {out: `% ${e.message}`}; }
         return {out: "", changed: "actions"};
       }
-      let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip, source}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip, source, ...(iface ? {iface} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% traceroute is not available in this session."};
       if (r.resolved === false) return {out: `traceroute ${ip}: ${r.error}`, changed: "actions", json: r};
+      if (r.error && !r.hops?.length) return {out: `Route to ${ip}:\nNo answer (${r.error})`, changed: "actions", json: r};
       const hops = r.hops || [];
       const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...hops.map(hopLine), endLine(hops)];
       return {out: lines.join("\n"), changed: "actions", json: r};
