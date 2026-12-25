@@ -1241,6 +1241,12 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `crypto key generate rsa` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). |
 | `crypto key generate rsa modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). With `modulus`: Choose the modulus size in bits (recorded; no real key is made). |
 | `ip ssh version 2` | config | all devices | Configure simulated SSH login. This model does not carry SSH traffic. With `version`: Choose a protocol version; `2`: Use version 2. |
+| `ip ssh time-out SECONDS` | config | all devices | How long one SSH sign-in may take |
+| `no ip ssh time-out` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `time-out`: Back to the default. |
+| `no ip ssh time-out SECONDS` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `time-out`: Back to the default |
+| `ip ssh authentication-retries COUNT` | config | all devices | Passwords allowed in one SSH sign-in |
+| `no ip ssh authentication-retries` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `authentication-retries`: Back to the default. |
+| `no ip ssh authentication-retries COUNT` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `authentication-retries`: Back to the default |
 | `show ip ssh` | user, privileged | all devices | Show SSH readiness and the configured identity |
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |

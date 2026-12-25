@@ -261,7 +261,7 @@
         "flow": {"type": "object", "additionalProperties": false, "properties": {"destination": {"$ref": "#/$defs/ipv4"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "version": {"const": 9},
           "interfaces": {"type": "object", "additionalProperties": {"type": "array", "items": {"enum": ["ingress", "egress"]}}}}},
         "noDomainLookup": {"const": true}, "passwordEncryption": {"const": true},
-        "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2},
+        "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2}, "sshTimeout": {"type": "integer", "minimum": 1, "maximum": 120}, "sshRetries": {"type": "integer", "minimum": 0, "maximum": 5},
         "enable": {"$ref": "#/$defs/credential"},
         "users": {"type": "object", "propertyNames": {"pattern": "^[A-Za-z][\\w.-]*$"}, "additionalProperties": {"allOf": [{"$ref": "#/$defs/credential"}, {"maxProperties": 1}]}},
         "aaa": {"type": "object", "additionalProperties": false, "required": ["newModel"], "description": "Routers and switches: aaa new-model and its method lists. A list is tried in order; the next method is used only when one cannot answer. local is the older spelling of login.default [\"local\"].",

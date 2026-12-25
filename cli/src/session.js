@@ -539,7 +539,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const result = backend.run(s.device, {do: "management", stage: "probe", protocol, dst});
       if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${pduMod.errorWords(result.error)}.`, changed: "actions"};
       const step = protocol === "telnet" && result.login === "local" ? "username" : "password";
-      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa};
+      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa, limits: result.limits, started: now()};
       if (result.login !== "none") return {changed: "actions"};
       const opened = remoteSignIn("");   // the device asks nothing
       return {out: opened.output, changed: "actions"};
@@ -872,6 +872,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const digest = wire.credentialDigest(raw);
     let accepted = false, changed = null, denied = "Credentials did not match.";
     if (auth.type === "remote") {
+      if (auth.limits && now() - auth.started > auth.limits.timeout * 1000) {   // ip ssh time-out on the device being signed in to
+        s.auth = null;
+        return {output: `% The server closed the connection: the sign-in took longer than ${auth.limits.timeout} second${auth.limits.timeout === 1 ? "" : "s"}.`, changed: null};
+      }
       const opened = remoteSignIn(raw);
       if (opened.ok) return {output: opened.output, changed: "actions"};
       changed = opened.changed;
@@ -902,10 +906,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       else { s.username = auth.username; registry.add(s); }
       return {output: "", changed};
     }
-    if (++auth.tries >= 3) {
+    const attempts = auth.limits?.attempts ?? 3;   // SSH: ip ssh authentication-retries on the device being signed in to
+    if (++auth.tries >= attempts) {
       s.auth = null;
       if (auth.type === "console") close();
-      return {output: "% Sign-in stopped after three incorrect attempts.", changed};
+      return {output: `% Sign-in stopped after ${["", "one", "two", "three", "four", "five"][attempts]} incorrect attempt${attempts === 1 ? "" : "s"}.`, changed};
     }
     if ((auth.login === "local" || auth.login === "aaa") && auth.protocol !== "ssh" && auth.type !== "enable") auth.step = auth.login === "aaa" ? aaaStep(auth) : "username";
     return {output: `% ${denied} Try again.`, changed};

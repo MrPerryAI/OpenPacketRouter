@@ -26,7 +26,7 @@
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 import {resolve} from "./apps.js";
-import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCredential, remoteLine, revealPassword} from "./management.js";
+import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCredential, remoteLine, revealPassword, sshLimits} from "./management.js";
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
@@ -509,7 +509,8 @@ function managementServer(conn, request, line) {
     };
     // Under aaa new-model the line asks for what its method list needs.
     const login = line.login !== "aaa" ? line.login : {username: "local", password: "password", none: "none"}[loginPrompt(m, "vty")];
-    let result = {ok: true, device: conn.node.name, login, ...(line.login === "aaa" ? {aaa: true} : {})};
+    let result = {ok: true, device: conn.node.name, login, ...(line.login === "aaa" ? {aaa: true} : {}),
+      ...(action.protocol === "ssh" && action.stage === "probe" ? {limits: sshLimits(m)} : {})};
     let reply = login === "local" && action.protocol === "telnet" ? "Username: " : "Password: ";
     if (action.stage === "authenticate" && line.login === "aaa") {
       const typed = text.split("\r\n");

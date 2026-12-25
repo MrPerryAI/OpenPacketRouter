@@ -84,6 +84,8 @@ export const MANAGEMENT_HANDLERS = {
     m.rsa = bits;
   },
   "management.ssh": ({model}) => { ensure(model).sshVersion = 2; },
+  "management.ssh-limit": ({model}, [n], key) => { ensure(model)[key] = n; },
+  "management.no-ssh-limit": ({model}, _, key) => { delete model["openpacketrouter:management"]?.[key]; },
   "aaa.new-model": ({model}) => { ensure(model).aaa ||= {newModel: true}; },
   "aaa.off": ({model}) => { delete ensure(model).aaa; },
   "management.credential": (ctx, values, param) => {
@@ -169,6 +171,8 @@ export function managementLines(model, includeClock = false) {
   if (m.domainName) out.push(`ip domain-name ${m.domainName}`);
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
+  if (m.sshTimeout !== undefined) out.push(`ip ssh time-out ${m.sshTimeout}`);
+  if (m.sshRetries !== undefined) out.push(`ip ssh authentication-retries ${m.sshRetries}`);
   out.push(...aaaLines(m, password));
   if (includeClock && m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
@@ -230,9 +234,12 @@ export const MANAGEMENT_SHOWS = {
   "show.ip-ssh": ({model}) => {
     const m = management(model);
     const json = {enabled: sshReady(m), version: m.sshVersion ?? (sshReady(m) ? 2 : null), modulus: m.rsa ?? null,
-      identity: m.domainName ? `${model.system.config.hostname}.${m.domainName}` : null, transport: wire.vtyTransport(m)};
+      identity: m.domainName ? `${model.system.config.hostname}.${m.domainName}` : null, transport: wire.vtyTransport(m),
+      ...(m.sshTimeout !== undefined ? {timeout: m.sshTimeout} : {}), ...(m.sshRetries !== undefined ? {retries: m.sshRetries} : {})};
+    const {timeout, attempts} = wire.sshLimits(m);
     return {json, text: [`SSH ${json.enabled ? "identity ready" : "identity incomplete"}`,
-      `Version ${json.version ?? "unset"}, modulus ${json.modulus ?? "unset"}, identity ${json.identity ?? "unset"}, VTY transport ${json.transport}`].join("\n")};
+      `Version ${json.version ?? "unset"}, modulus ${json.modulus ?? "unset"}, identity ${json.identity ?? "unset"}, VTY transport ${json.transport}`,
+      `Sign-in: ${attempts} password attempt${attempts === 1 ? "" : "s"}, within ${timeout} second${timeout === 1 ? "" : "s"}`].join("\n")};
   },
   "show.users": ({session, device}) => {
     const json = session.users(device);

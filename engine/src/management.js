@@ -72,6 +72,8 @@ export const hostnameOf = node => node.hostname ?? node.name;
 export const validHostname = name => typeof name === "string" && /^[A-Za-z][\w-]*$/.test(name);
 export const defaultHostname = name => /^(router|switch|host|server|new)$/i.test(name);
 export const sshReady = m => !!m?.rsa && (m.sshVersion ?? 2) === 2;
+/** What one SSH sign-in allows: seconds to finish it, and how many passwords may be tried (`ip ssh authentication-retries 0` still allows the one). */
+export const sshLimits = m => ({timeout: m?.sshTimeout ?? 120, attempts: m?.sshRetries === undefined ? 3 : Math.max(1, m.sshRetries)});
 export const vtyTransport = m => m?.vty?.transport ?? (m?.vty && (m.vty.login === "local" || m.aaa?.newModel) ? "ssh" : "none");
 export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 
@@ -280,6 +282,7 @@ export function managementProblems(value, name) {
     banner: message, loginBanner: message, clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
+    sshTimeout: v => integer(v, 1, 120), sshRetries: v => integer(v, 0, 5),
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), debugTimestamps: t => ["uptime", "datetime"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,

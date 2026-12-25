@@ -71,3 +71,56 @@ test("vrrp: no forms, settings typed before the address, and abbreviations", () 
   assert.equal(b.spec().nodes[0].vrrp, undefined);
   assert.match(r("vrrp 1 ?"), /\bip\b[^]*priority/);
 });
+
+function sshPair() {
+  let at = 1000000;
+  const b = engineBackend({format: "openpacketrouter.spec/1", name: "ssh", nodes: [
+    {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["R1:eth0", "R2:eth0"]]}, {now: () => at});
+  const server = createSession(b, "R2", {mode: "priv"}), client = createSession(b, "R1", {mode: "priv"});
+  const r2 = line => server.exec(line).output, r1 = line => client.exec(line).output;
+  ok(r2, "configure terminal", "ip domain-name lab.test", "crypto key generate rsa modulus 2048", "username admin secret right", "line vty 0 4", "login local", "transport input ssh", "exit");
+  return {b, r1, r2, client, wait: seconds => { at += seconds * 1000; }};
+}
+
+test("ip ssh authentication-retries limits the password attempts of one SSH sign-in", () => {
+  for (const [limit, attempts, word] of [[null, 3, "three"], [1, 1, "one"], [2, 2, "two"], [0, 1, "one"], [5, 5, "five"]]) {
+    const {r1, r2, client} = sshPair();
+    if (limit !== null) ok(r2, `ip ssh authentication-retries ${limit}`);
+    r1("ssh -l admin 10.0.0.2");
+    for (let i = 1; i < attempts; i++) assert.match(r1("wrong"), /Try again/, `${limit}: attempt ${i}`);
+    assert.match(r1("wrong"), new RegExp(`Sign-in stopped after ${word} incorrect attempts?\\.`), `limit ${limit}`);
+    assert.equal(client.hiddenInput, false);
+  }
+});
+
+test("ip ssh time-out closes a sign-in that takes too long", () => {
+  const {r1, r2, wait, client} = sshPair();
+  ok(r2, "ip ssh time-out 30");
+  r1("ssh -l admin 10.0.0.2"); wait(29);
+  assert.match(r1("right"), /Connected to R2/);
+  ok(r1, "exit");
+  r1("ssh -l admin 10.0.0.2"); wait(31);
+  assert.match(r1("right"), /closed the connection: the sign-in took longer than 30 seconds/);
+  assert.equal(client.hiddenInput, false);
+  assert.match(r1("show clock"), /\d/);   // back at R1's own prompt
+});
+
+test("SSH limits are kept in the configuration, shown, pasted back, saved and removed", () => {
+  const {b, r2} = sshPair();
+  assert.match(r2("do show ip ssh"), /Sign-in: 3 password attempts, within 120 seconds/);
+  ok(r2, "ip ssh time-out 60", "ip ssh authentication-retries 2");
+  assert.match(r2("do show run"), /\nip ssh time-out 60\nip ssh authentication-retries 2\n/);
+  assert.match(r2("do show ip ssh"), /Sign-in: 2 password attempts, within 60 seconds/);
+  const json = JSON.parse(r2("do show ip ssh | json"));
+  assert.deepEqual([json.timeout, json.retries], [60, 2]);
+  ok(r2, "end", "write");
+  const reopened = engineBackend(structuredClone(b.spec()));
+  assert.match(open(reopened, "R2")("show run"), /ip ssh time-out 60\nip ssh authentication-retries 2/);
+  ok(r2, "configure terminal", "ip ssh t 61", "ip ssh a 3");
+  assert.match(r2("ip ssh ?"), /authentication-retries[^]*time-out[^]*version/);
+  assert.match(r2("ip ssh time-out 121"), /% /);
+  assert.match(r2("ip ssh authentication-retries 6"), /% /);
+  ok(r2, "no ip ssh time-out", "no ip ssh authentication-retries 3");
+  assert.doesNotMatch(r2("do show run"), /ip ssh (time|auth)/);
+});
