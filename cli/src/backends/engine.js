@@ -518,6 +518,16 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     else routes6.push([r.prefix, r.nextHop, ...(r.interface ? [r.distance ?? null, r.interface] : r.distance ? [r.distance] : [])]);
   }
   if (routes6.length) n.routes6 = routes6;
+  // `no ipv6 enable` (or the last address) would leave a setting with no IPv6 to work on: say which one
+  for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) {
+    if (p in ifaces6 || M.hasLinkLocal6(ifs[p] || {})) continue;
+    const inWay = [];
+    for (const d of ["in", "out"]) if (ifs[p]?.["openpacketrouter:acl6"]?.[d]) inWay.push(`no ipv6 traffic-filter ${ifs[p]["openpacketrouter:acl6"][d]} ${d}`);
+    if (M.services(m).ospf6?.interfaces?.[p]) inWay.push(`no ipv6 ospf ${M.services(m).ospf6.processId ?? 1} area 0`);
+    if (inWay.length) throw new Error(`${p} still uses IPv6. Remove this from the interface first: ${inWay.join(", ")}`);
+    const route = !(old.kind === "router" && ports.includes(p) && models.modelOf(old)) && M.staticList6(m).find(r => r.interface === p);
+    if (route) throw new Error(`A route still leaves through ${p}. Remove it first: no ipv6 route ${route.prefix} ${p} ${route.nextHop}`);
+  }
   if (old.kind === "switch") {
     for (const p of Object.keys(ifs)) if (!/^Loopback\d+$/.test(p) && !ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
     const svis = {};
@@ -642,16 +652,6 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
       if (!computer && n.ipv6UnicastRouting === undefined && !(old.ipv6Enable || []).includes(p)) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
-    }
-    // `no ipv6 enable` (or the last address) would leave a setting with no IPv6 to work on: say which one
-    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) {
-      if (p in ifaces6 || M.hasLinkLocal6(ifs[p] || {})) continue;
-      const inWay = [];
-      for (const d of ["in", "out"]) if (ifs[p]?.["openpacketrouter:acl6"]?.[d]) inWay.push(`no ipv6 traffic-filter ${ifs[p]["openpacketrouter:acl6"][d]} ${d}`);
-      if (M.services(m).ospf6?.interfaces?.[p]) inWay.push(`no ipv6 ospf ${M.services(m).ospf6.processId ?? 1} area 0`);
-      if (inWay.length) throw new Error(`${p} still uses IPv6. Remove this from the interface first: ${inWay.join(", ")}`);
-      const route = !(old.kind === "router" && ports.includes(p) && models.modelOf(old)) && M.staticList6(m).find(r => r.interface === p);
-      if (route) throw new Error(`A route still leaves through ${p}. Remove it first: no ipv6 route ${route.prefix} ${p} ${route.nextHop}`);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
     for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)

@@ -93,3 +93,18 @@ test("a setting that still needs IPv6 is named when the last of it would go", ()
     assert.deepEqual(node(b, "A").ipv6Enable, ["eth0"]);
   }
 });
+
+test("a switch names the setting in the way on a VLAN interface or a routed port", () => {
+  const net = () => engineBackend({nodes: [{name: "S", kind: "switch", vlans: {p2: {access: 1}}}, {name: "P", kind: "host"}, {name: "Q", kind: "host"}], links: [["S:p1", "P:eth0"], ["S:p2", "Q:eth0"]]});
+  const places = [["vlan1", ["interface vlan 1"]], ["p1", ["interface p1", "no switchport"]]];
+  for (const unicast of [false, true]) for (const [port, enter] of places) for (const last of ["ipv6 enable", "ipv6 address 2001:db8::1/64"]) {
+    const b = net(), s = createSession(b, "S", {mode: "config"});
+    if (unicast) run(s, "ipv6 unicast-routing");
+    run(s, ...enter, last, "ipv6 traffic-filter F in");
+    const undo = last === "ipv6 enable" ? "no ipv6 enable" : "no ipv6 address";
+    assert.match(s.exec(undo).output, new RegExp(`${port} still uses IPv6.*no ipv6 traffic-filter F in`), `${port} ${undo}`);
+    run(s, "no ipv6 traffic-filter F in", undo);
+    assert.equal(b.spec().nodes[0].ipv6Enable, undefined);
+    assert.equal(b.spec().nodes[0].ifaces6, undefined);
+  }
+});
