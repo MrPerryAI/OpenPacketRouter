@@ -76,10 +76,10 @@ const routerIfaceKeys = new Set([...ifaceKeys, "ipv6Enable", "nativeSubinterface
 /** The interfaces whose own settings differ between two versions of a node. */
 function changedIfaces(a, b) {
   const names = new Set(ifaceKeys.flatMap(key => [...Object.keys(a[key] || {}), ...Object.keys(b[key] || {})]));
-  for (const port of [...(a.ipv6Enable || []), ...(b.ipv6Enable || [])]) if ((a.ipv6Enable || []).includes(port) !== (b.ipv6Enable || []).includes(port)) names.add(port);
+  const on = a.ipv6Enable || [], on2 = b.ipv6Enable || [], enabled = [...on, ...on2].filter(n => on.includes(n) !== on2.includes(n));
   const was = a.nativeSubinterfaces || [], is = b.nativeSubinterfaces || [];
   const native = [...was, ...is].filter(n => was.includes(n) !== is.includes(n));
-  return [...new Set([...[...names].filter(n => ifaceKeys.some(key => !same(a[key]?.[n], b[key]?.[n]) || n in (a[key] || {}) !== n in (b[key] || {}))), ...native])];
+  return [...new Set([...[...names].filter(n => ifaceKeys.some(key => !same(a[key]?.[n], b[key]?.[n]) || n in (a[key] || {}) !== n in (b[key] || {}))), ...enabled, ...native])];
 }
 
 function canPatch(a, b) {
@@ -243,11 +243,11 @@ function patchSettings(device, plan, was, now) {
     if (ip.ospf?.started) { ip.ospf._originateExternals(); ip.ospf._gcMaxAge(); }   // a redistributed or default route may have come or gone
   }
   if (ip.v6 && (changed("routes6") || changed("gw6")))
-    ip.v6.routes = [...target.v6.routes, ...ip.v6.routes.filter(r => r.learned)];
-  for (const [key, live, next] of [["acl", ip, target], ["acl6", ip.v6, target.v6]]) {
+    ip.v6.routes = [...(target.v6?.routes || []), ...ip.v6.routes.filter(r => r.learned)];
+  for (const [key, live, next] of [["acl", ip, target], ["acl6", ip.v6, target.v6]]) {   // (no target.v6: the last interface with IPv6 is gone)
     if (!live || !changed(key)) continue;
-    if (live.acl) next.acl?.carryCounters(live.acl);
-    live.acl = next.acl;
+    if (live.acl) next?.acl?.carryCounters(live.acl);
+    live.acl = next?.acl ?? null;
   }
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
   if (changed("arpTimeout")) ip.arpTimeout = now.arpTimeout || {};

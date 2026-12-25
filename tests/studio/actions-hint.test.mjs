@@ -8,7 +8,7 @@ globalThis.localStorage = new Proxy({getItem: k => storage.get(k) ?? null, setIt
 globalThis.window = {addEventListener: () => {}, __oprManualClock: true};
 globalThis.location = {hash: "", pathname: "/", search: "", href: "http://x/"};
 globalThis.FileReader = class { readAsText(f) { f.text().then(t => { this.result = t; this.onload(); }); } };
-const {getState, load, addPdu, addEvent, setActionAt, openActionsFile, showActionsHint} = await import("../../studio/src/store.js");
+const {getState, load, addPdu, addEvent, setActionAt, openActionsFile, showActionsHint, editField, undoLast, redoLast} = await import("../../studio/src/store.js");
 
 const net = {version: 1, nodes: [
   {name: "A", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}},
@@ -33,4 +33,19 @@ test("a scripted project keeps the hint, also after a start time is changed", as
   assert.equal(showActionsHint(getState()), false);
   await openActionsFile(new File([JSON.stringify([{do: "ping", src: "B", dst: "10.0.0.1"}])], "a.actions.json"));
   assert.equal(showActionsHint(getState()), true);
+});
+
+test("renaming a device keeps the hint of a scripted project, also after undo and redo", () => {
+  load(net, [{do: "ping", src: "A", dst: "10.0.0.2"}], "demo");
+  const node = name => getState().spec.nodes.find(n => n.name === name);
+  for (const [old, name] of [["B", "Printer"], ["A", "Laptop"]]) {
+    assert.ok(editField(node(old), "name", name));
+    assert.equal(showActionsHint(getState()), true, name);
+  }
+  assert.equal(getState().actions[0].src, "Laptop");
+  undoLast(); assert.equal(showActionsHint(getState()), true, "after undo");
+  redoLast(); assert.equal(showActionsHint(getState()), true, "after redo");
+  load(net, [], "empty"); test_();
+  assert.ok(editField(node("B"), "name", "Printer"));
+  assert.equal(showActionsHint(getState()), false, "a student's own test stays without a hint");
 });

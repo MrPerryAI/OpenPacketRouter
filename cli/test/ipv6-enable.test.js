@@ -137,3 +137,17 @@ test("traceroute to a global IPv6 address takes source IFNAME as ping does", () 
   run(c, "interface eth0", "ipv6 address 2001:db8::2/64");
   assert.match(a.exec("do traceroute 2001:db8::2 source eth0").output, /Destination 2001:db8::2 reached/);
 });
+
+test("ipv6 enable and its undo take effect at once on a running router, also on a loopback and a subinterface", () => {
+  for (const port of ["eth0", "Loopback1", "eth0.5"]) {
+    const b = net(), a = createSession(b, "A", {mode: "config"}), c = createSession(b, "B", {mode: "config"});
+    run(a, "interface eth0", "ip address 10.0.0.1/24", ...(port === "eth0.5" ? ["interface eth0.5", "encapsulation dot1q 5", "ip address 10.0.5.1/24"] : port === "Loopback1" ? ["interface Loopback1", "ip address 1.1.1.1/32"] : []));
+    run(c, "interface eth0", "ip address 10.0.0.2/24");
+    assert.match(a.exec("do ping 10.0.0.2").output, /100% success/);
+    run(a, `interface ${port}`, "ipv6 enable");
+    assert.match(a.exec(`do show ipv6 interface ${port}`).output, /Link-local address: fe80::/, port);
+    run(a, "no ipv6 enable");
+    assert.doesNotMatch(a.exec(`do show ipv6 interface ${port}`).output, /fe80::/, port);
+    assert.match(a.exec("do ping 10.0.0.2").output, /100% success/);
+  }
+});

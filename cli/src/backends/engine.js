@@ -647,7 +647,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
     // so does a cabled port whose subinterfaces are all gone
     for (const p of new Set([old.ifaces, old.ifaces6, old.linkLocal6].flatMap(x => Object.keys(x || {})).concat(old.ipv6Enable || []).map(x => x.match(/^([^.]+)\.\d+$/)?.[1])))
-      if (p && !Object.keys(ifs).some(x => x.startsWith(`${p}.`)) && linkIndex(spec, device, p) >= 0) ifaces[p] ??= null;
+      if (p && !Object.keys(ifaces).some(x => x.startsWith(`${p}.`)) && linkIndex(spec, device, p) >= 0) ifaces[p] ??= null;
     if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
