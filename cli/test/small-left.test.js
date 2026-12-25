@@ -155,3 +155,35 @@ test("show running-config drops only as many aged typed secure addresses as a ne
   const typed = () => [...config(sw).matchAll(/mac-address (02:00:00:00:00:9\d)/g)].map(m => m[1]);
   assert.deepEqual(typed(), ["02:00:00:00:00:92"]);
 });
+
+// ---- an empty port-channel, its per-VLAN spanning-tree settings, and range refusals
+
+const twoPorts = () => engineBackend({nodes: [{name: "S", kind: "switch"}, {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+  links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"]]});
+
+test("an empty port-channel is in show etherchannel summary", () => {
+  const b = twoPorts(), s = createSession(b, "S", {mode: "config"});
+  run(s, ["interface port-channel 1"]);
+  const summary = x => x.exec("do show etherchannel summary").output;
+  assert.match(summary(s), /^1 +Po1\(SD\)/m);
+  assert.match(summary(s), /Port-channels in use: 0 of 1/);
+  assert.match(summary(createSession(reopen(b), "S", {mode: "config"})), /^1 +Po1\(SD\)/m);
+  run(s, ["interface p1", "channel-group 2 mode on"]);
+  assert.match(summary(s), /^1 +Po1\(SD\)[\s\S]*^2 +Po2/m);
+});
+
+for (const [what, line] of [["cost", "spanning-tree vlan 1 cost 7"], ["port priority", "spanning-tree vlan 1 port-priority 64"]])
+  test(`a per-VLAN ${what} on a port-channel stays after its members leave`, () => {
+    const b = twoPorts(), s = createSession(b, "S", {mode: "config"});
+    run(s, ["spanning-tree mode pvst", "interface p1", "channel-group 1 mode on", "interface port-channel 1", line, "interface p1", "no channel-group"]);
+    for (const x of [s, createSession(reopen(b), "S", {mode: "config"}), paste(b, "S")]) assert.match(config(x), new RegExp(`interface Port-channel1\n( [^\n]*\n)* ${line}\n`));
+    run(s, ["no interface port-channel 1"]);
+    assert.doesNotMatch(config(s), /Port-channel1|vlan 1 (cost|port-priority)/);
+  });
+
+test("a refusal for an interface range names the port once", () => {
+  const b = twoPorts(), s = createSession(b, "S", {mode: "config"});
+  run(s, ["mac address-table static 0200.0000.0095 vlan 1 interface p2", "interface range p1 - 2"]);
+  const out = s.exec("channel-group 1 mode on").output;
+  assert.match(out, /^% p2 has a fixed MAC entry: /);
+});

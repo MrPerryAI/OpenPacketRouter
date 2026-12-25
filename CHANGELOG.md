@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `show etherchannel summary` lists a port-channel with no members, per-VLAN spanning-tree settings on a port-channel stay after its members leave, and a refusal for an interface range names the port once.
 - `show running-config` no longer drops more aged-out typed secure MAC addresses than newly learned ones need.
 - `encapsulation dot1q` alone on a subinterface of a cabled router port with no address no longer makes later commands report configuration errors.
 - `ipv6 router ospf` with no interface yet is still there after saving and opening the project again.
