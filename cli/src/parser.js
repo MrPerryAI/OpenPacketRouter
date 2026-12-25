@@ -27,7 +27,7 @@ export function compile(files) {
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
       commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null, models: d.models || null, layer3: !!d.layer3,
-        tokens, help: d.help || {}, handler: d.handler, enter: d.enter || null});
+        tokens, help: d.help || {}, yields: !!d.yields, handler: d.handler, enter: d.enter || null});
     }
   }
   if (problems.length) throw new Error("bad command definitions:\n  " + problems.join("\n  "));
@@ -69,7 +69,10 @@ function walkFrom(live, words, ctx, start) {
       if (distinct.length > 1) {
         // Later words can rule out a keyword, but a bare shared prefix stays ambiguous.
         const branches = distinct.map(word => ({word, result: walkFrom(pre.filter(x => x.c.tokens[i].lit === word), words, ctx, i + 1)}));
-        const viable = branches.filter(({result}) => result.error !== "unknown");
+        let viable = branches.filter(({result}) => result.error !== "unknown");
+        // A command added later, marked "yields", does not take a short form away from an older one (`sh v br` stays `vlan brief`).
+        const older = viable.filter(({result}) => !result.live?.every(x => x.c.yields));
+        if (older.length) viable = older;
         if (viable.length === 1) return viable[0].result;
         if (!viable.length) return branches.reduce((best, {result}) => result.at > best.at ? result : best, branches[0].result);
         return {error: "ambiguous", at: i, options: viable.map(({word}) => word).sort()};

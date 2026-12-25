@@ -28,15 +28,15 @@
      "help": {"no": "Undo a setting", "vrrp": "Leave the group or forget a setting", "GROUP": "Group number", "address": "Remove the virtual address"}},
     {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no vrrp GROUP address ADDRESS", "args": {"GROUP": "uint:1-255", "ADDRESS": "ipv4-address"}, "handler": "vrrp.no-address",
      "help": {"no": "Undo a setting", "vrrp": "Leave the group or forget a setting", "GROUP": "Group number", "address": "Remove the virtual address", "ADDRESS": "Virtual IPv4 address"}},
-    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no vrrp GROUP priority", "args": {"GROUP": "uint:1-255"}, "handler": "vrrp.no-priority",
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "yields": true, "syntax": "no vrrp GROUP priority", "args": {"GROUP": "uint:1-255"}, "handler": "vrrp.no-priority",
      "help": {"no": "Undo a setting", "GROUP": "Group number", "priority": "Back to 100"}},
-    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no vrrp GROUP priority PRIORITY", "args": {"GROUP": "uint:1-255", "PRIORITY": "uint:1-255"}, "handler": "vrrp.no-priority",
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "yields": true, "syntax": "no vrrp GROUP priority PRIORITY", "args": {"GROUP": "uint:1-255", "PRIORITY": "uint:1-255"}, "handler": "vrrp.no-priority",
      "help": {"no": "Undo a setting", "GROUP": "Group number", "priority": "Back to 100", "PRIORITY": "The priority"}},
     {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no vrrp GROUP interval", "args": {"GROUP": "uint:1-255"}, "handler": "vrrp.no-interval",
      "help": {"no": "Undo a setting", "GROUP": "Group number", "interval": "Back to 1 second"}},
     {"modes": ["user", "priv"], "kinds": ["router", "switch"], "layer3": true, "syntax": "show vrrp", "handler": "show.vrrp",
      "help": {"show": "Show status and settings", "vrrp": "Each group: its state, who is master, priority and timers"}},
-    {"modes": ["user", "priv"], "kinds": ["router", "switch"], "layer3": true, "syntax": "show vrrp brief", "handler": "show.vrrp-brief",
+    {"modes": ["user", "priv"], "kinds": ["router", "switch"], "layer3": true, "yields": true, "syntax": "show vrrp brief", "handler": "show.vrrp-brief",
      "help": {"brief": "One line per group"}}
   ]
 }

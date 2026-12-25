@@ -218,3 +218,22 @@ test("configure alone enters global configuration, and a trunk takes encapsulati
   assert.match(r("show run int g1/0/2"), /switchport mode trunk/);
   assert.match(r("configure ?"), /terminal/);
 });
+
+test("shortened words that meant one command before VRRP gained brief and priority forms still do", () => {
+  const b = net();
+  for (const device of ["S1", "L3"]) for (const mode of ["priv", "user"]) {
+    const s = createSession(b, device, {mode});
+    for (const line of ["sh v br", "show v brief", "sh v bri"]) assert.equal(s.exec(line).output, s.exec("show vlan brief").output, `${device} ${mode} ${line}`);
+    ok(line => s.exec(line).output, "sh vr br", "show vrr");
+  }
+  assert.match(open(b, "S1")("sh v br"), /VLAN/);
+  const r = pair(), r1 = open(r, "R1");
+  ok(r1, "configure terminal", "interface eth0", "vrrp 1 ip 10.0.0.254", "vrrp 1 priority 150");
+  for (const word of ["p", "pr"]) {
+    ok(r1, `no vrrp 1 ${word}`);
+    assert.deepEqual([r.spec().nodes[0].vrrp[0].priority, r.spec().nodes[0].vrrp[0].preempt], [150, false], word);
+    ok(r1, "vrrp 1 preempt");
+  }
+  ok(r1, "no vrrp 1 pri");
+  assert.equal(r.spec().nodes[0].vrrp[0].priority, undefined);
+});
