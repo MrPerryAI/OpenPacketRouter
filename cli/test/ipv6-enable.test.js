@@ -108,3 +108,13 @@ test("a switch names the setting in the way on a VLAN interface or a routed port
     assert.equal(b.spec().nodes[0].ifaces6, undefined);
   }
 });
+
+test("no interface removes a subinterface that runs ipv6 enable and OSPFv3", () => {
+  const port = "GigabitEthernet0/0/0", sub = port + ".5";
+  const b = engineBackend({nodes: [{name: "A", kind: "router", model: "R4321"}, {name: "B", kind: "router"}], links: [["A:" + port, "B:eth0"]]}), a = createSession(b, "A", {mode: "config"});
+  run(a, "ipv6 unicast-routing", "ipv6 router ospf 1", "router-id 1.1.1.1", "exit", "interface " + sub, "encapsulation dot1q 5", "ipv6 enable",
+    "ipv6 ospf 1 area 0", "ipv6 traffic-filter F in", "exit", "no interface " + sub);
+  assert.doesNotMatch(running(a), /0\/0\/0\.5/);
+  assert.equal(node(b, "A").ipv6Enable, undefined);
+  assert.doesNotMatch(running(createSession(engineBackend(JSON.parse(JSON.stringify(b.spec()))), "A", {mode: "config"})), /0\/0\/0\.5/);
+});
