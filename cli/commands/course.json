@@ -675,7 +675,7 @@
     "priv"
    ],
    "syntax": "show mac address-table dynamic",
-   "handler": "show.mac-table",
+   "handler": "show.mac-table:dynamic",
    "kinds": [
     "switch"
    ],
@@ -1664,63 +1664,6 @@
   },
   {
    "modes": [
-    "config-if"
-   ],
-   "syntax": "switchport port-security aging NAME",
-   "handler": "classic.refuse:aging",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "switchport": "switchport",
-    "port-security": "port-security",
-    "aging": "aging",
-    "NAME": "Name"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
-   "syntax": "mac address-table static NAME",
-   "handler": "classic.refuse:static-mac",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "mac": "Manage learned addresses",
-    "address-table": "Switch forwarding table",
-    "static": "Fixed entries are unavailable",
-    "NAME": "Address, VLAN and port"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
-   "syntax": "no mac address-table static NAME",
-   "handler": "classic.refuse:static-mac",
-   "kinds": [
-    "switch"
-   ],
-   "args": {
-    "NAME": "rest"
-   },
-   "help": {
-    "mac": "Manage learned addresses",
-    "address-table": "Switch forwarding table",
-    "static": "Fixed entries are unavailable",
-    "NAME": "Address, VLAN and port"
-   }
-  },
-  {
-   "modes": [
     "config"
    ],
    "syntax": "ipv6 route PREFIX IFNAME",
@@ -1738,22 +1681,6 @@
     "route": "route",
     "PREFIX": "PREFIX",
     "IFNAME": "IFNAME"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "syntax": "ipv6 enable",
-   "handler": "classic.refuse:v6-enable",
-   "kinds": [
-    "router",
-    "switch"
-   ],
-   "undo": "The command is refused, so nothing is ever set.",
-   "help": {
-    "ipv6": "ipv6",
-    "enable": "enable"
    }
   },
   {
@@ -1866,21 +1793,6 @@
     "auto": "auto",
     "assign": "assign",
     "NAME": "Name"
-   }
-  },
-  {
-   "modes": [
-    "config"
-   ],
-   "syntax": "spanning-tree loopguard default",
-   "handler": "classic.refuse:loopguard",
-   "kinds": [
-    "switch"
-   ],
-   "help": {
-    "spanning-tree": "spanning-tree",
-    "loopguard": "loopguard",
-    "default": "default"
    }
   },
   {

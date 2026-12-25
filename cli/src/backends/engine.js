@@ -29,8 +29,9 @@ const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFacto
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
 // engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
-const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation: c.violation ?? "protect", ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
-const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
+const agingOf = c => ({...(c.agingTime ? {agingTime: c.agingTime} : {}), ...(c.agingType === "inactivity" ? {agingType: c.agingType} : {}), ...(c.agingStatic ? {agingStatic: true} : {})});
+const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation: c.violation ?? "protect", ...(c.sticky ? {sticky: true} : {}), ...agingOf(c), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
+const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...agingOf(c), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
 const managementKey = "openpacketrouter:management", startupKey = "openpacketrouter:startup-config";
 import * as M from "../model.js";
 import {portToSpec, defaultEntry, membersOf} from "../switchport.js";
@@ -204,6 +205,10 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
   }
+  for (const name of n.ipv6Enable || []) {
+    const ifc = M.iface(m, name), v6 = M.ipv6(ifc); v6.config = {...v6.config, "openpacketrouter:enable": true};
+    if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
+  }
   for (const [name, address] of Object.entries(n.linkLocal6 || {})) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, "openpacketrouter:link-local": address}; }
   for (const [dst, via, distance, out] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
     const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
@@ -216,6 +221,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [p, c] of Object.entries(n.poe || {})) M.iface(m, p)["openpacketrouter:poe"] = {...c};
     for (const cn of n.shutdown || []) for (const p of n.channels?.[cn]?.ports || []) M.iface(m, p).config.enabled = false;   // a shut port-channel's members are shut
     if (n.agingTime !== undefined) M.fdb(m)["mac-aging-time"] = n.agingTime;
+    if (n.staticMacs) M.fdb(m)["openpacketrouter:static"] = n.staticMacs.map(e => ({...e}));
     if (n.forwardLldp) M.services(m).forwardLldp = true;
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
@@ -271,6 +277,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (n.stp.autoEdge === false) g["openpacketrouter:auto-edge"] = false;
       if (n.stp.portfastDefault) g["openpacketrouter:portfast-default"] = true;
       if (n.stp.bpduGuardDefault) g["openpacketrouter:bpduguard-default"] = true;
+      if (n.stp.loopGuardDefault) g["openpacketrouter:loopguard-default"] = true;
       for (const [vid, v] of Object.entries(n.stp.vlans || {})) {   // per-VLAN settings (pvst, rapid-pvst): priority, per-port cost and port priority
         const e = M.vlanSettings(m, true)[vid] = {};
         if (v.priority !== undefined) e["bridge-priority"] = v.priority;
@@ -282,7 +289,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const [p, v] of Object.entries(n.stp.edge || {})) M.stpPort(m, p)["edge-port"] = v ? "EDGE_ENABLE" : "EDGE_DISABLE";
       for (const [p, v] of Object.entries(n.stp.bpduGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:bpdu-guard"] = true;
       for (const [p, v] of Object.entries(n.stp.rootGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:root-guard"] = true;
-      for (const [p, v] of Object.entries(n.stp.loopGuard || {})) if (v) M.stpPort(m, p)["openpacketrouter:loop-guard"] = true;
+      for (const [p, v] of Object.entries(n.stp.loopGuard || {})) M.stpPort(m, p)["openpacketrouter:loop-guard"] = v;
     }
   } else {
     for (const [name, a] of Object.entries(n.ifaces || {})) {
@@ -451,7 +458,7 @@ function fitIotPort(spec, device, cut) {
     if (!["ethernet", "media", "autoMdix"].includes(key)) rest[port] ??= moved;   // (speed, duplex and connector belong to a cable's port)
     if (Object.keys(rest).length) n[key] = rest; else delete n[key];
   }
-  for (const key of ["slaac", "shutdown"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
+  for (const key of ["slaac", "shutdown", "ipv6Enable"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
   const end = `${device}:${gone}`, dropped = (spec.links || []).flatMap((l, i) => l.slice(0, 2).includes(end) ? [i] : []);
   if (!dropped.length && JSON.stringify(n) === JSON.stringify(node)) return {spec, cut};
   return {spec: {...spec, nodes: spec.nodes.map(x => x === node ? n : x), links: (spec.links || []).filter((l, i) => !dropped.includes(i))},
@@ -466,7 +473,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -500,6 +507,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
   const linkLocal6 = Object.fromEntries(Object.entries(ifs).map(([p, i]) => [p, M.linkLocal6(i)]).filter(([, a]) => a));
   if (Object.keys(linkLocal6).length) n.linkLocal6 = linkLocal6;
+  const enabled6 = Object.keys(ifs).filter(p => M.ipv6Enabled(ifs[p]));
+  for (const p of enabled6) if (old.kind === "switch" && !/^vlan\d+$/.test(p) && !ifs[p]["openpacketrouter:routed"]) throw new Error(`${p}: use a VLAN interface or enter no switchport before ipv6 enable`);
+  if (enabled6.length) n.ipv6Enable = enabled6;
   if (M.services(m).dad) n.dad = true;
   const routes6 = [];
   for (const r of M.staticList6(m)) {
@@ -535,6 +545,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const blocked = ports.filter(p => isPhysical(p) && ifs[p] && ifs[p].config.enabled === false);
     if (blocked.length) n.blocked = blocked;
     if (M.fdb(m)["mac-aging-time"] !== undefined) n.agingTime = M.fdb(m)["mac-aging-time"];
+    if (M.fdb(m)["openpacketrouter:static"]?.length) n.staticMacs = clone(M.fdb(m)["openpacketrouter:static"]);
     if (M.services(m).forwardLldp) n.forwardLldp = true;
     if (Object.keys(M.monitor(m, false)).length) n.monitor = JSON.parse(JSON.stringify(M.monitor(m, false)));
     const snoop = snoopingSpec(m, ports, ifs); if (snoop) n.dhcpSnooping = snoop;
@@ -580,6 +591,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (proto === "RSTP") s.mode = "rstp"; else if (proto === "PVST") s.mode = "pvst"; else if (proto === "RAPID_PVST") s.mode = "rapid-pvst";
       if (g["openpacketrouter:portfast-default"]) s.portfastDefault = true;
       if (g["openpacketrouter:bpduguard-default"]) s.bpduGuardDefault = true;
+      if (g["openpacketrouter:loopguard-default"]) s.loopGuardDefault = true;
       for (const [vid, e] of Object.entries(M.vlanSettings(m))) {
         const v = {}; if (e["bridge-priority"] !== undefined) v.priority = e["bridge-priority"]; if (e.cost) v.cost = {...e.cost}; if (e["port-priority"]) v.portPriority = {...e["port-priority"]};
         (s.vlans ||= {})[vid] = v;
@@ -594,7 +606,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         if (e.config["edge-port"] === "EDGE_DISABLE") (s.edge ||= {})[p] = false;
         if (e.config["openpacketrouter:bpdu-guard"]) (s.bpduGuard ||= {})[p] = true;
         if (e.config["openpacketrouter:root-guard"]) (s.rootGuard ||= {})[p] = true;
-        if (e.config["openpacketrouter:loop-guard"]) (s.loopGuard ||= {})[p] = true;
+        if (e.config["openpacketrouter:loop-guard"] !== undefined) (s.loopGuard ||= {})[p] = e.config["openpacketrouter:loop-guard"];
       }
       n.stp = s;
     } else if (Object.values(portCfg).some(e => e.config.cost !== undefined || e.config["port-priority"] !== undefined || e.config["edge-port"] !== undefined || e.config["openpacketrouter:bpdu-guard"] || e.config["openpacketrouter:loop-guard"] || e.config["openpacketrouter:root-guard"]) || Object.keys(g).length || Object.keys(M.vlanSettings(m)).length)
@@ -623,9 +635,19 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
-    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {})])) if (!(p in ifaces6) && !M.linkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
-      if (!computer && n.ipv6UnicastRouting === undefined) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
+    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
+      if (!computer && n.ipv6UnicastRouting === undefined && !(old.ipv6Enable || []).includes(p)) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
+    }
+    // `no ipv6 enable` (or the last address) would leave a setting with no IPv6 to work on: say which one
+    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) {
+      if (p in ifaces6 || M.hasLinkLocal6(ifs[p] || {})) continue;
+      const inWay = [];
+      for (const d of ["in", "out"]) if (ifs[p]?.["openpacketrouter:acl6"]?.[d]) inWay.push(`no ipv6 traffic-filter ${ifs[p]["openpacketrouter:acl6"][d]} ${d}`);
+      if (M.services(m).ospf6?.interfaces?.[p]) inWay.push(`no ipv6 ospf ${M.services(m).ospf6.processId ?? 1} area 0`);
+      if (inWay.length) throw new Error(`${p} still uses IPv6. Remove this from the interface first: ${inWay.join(", ")}`);
+      const route = !(old.kind === "router" && ports.includes(p) && models.modelOf(old)) && M.staticList6(m).find(r => r.interface === p);
+      if (route) throw new Error(`A route still leaves through ${p}. Remove it first: no ipv6 route ${route.prefix} ${p} ${route.nextHop}`);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
     for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
@@ -1106,7 +1128,11 @@ export function engineBackend(init, opts = {}) {
     for (const p of live) {
       const c = ports[p.port]; if (!c || !c.sticky) continue;
       const all = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
-      if (all.length !== (c.stickyAddresses || []).length) { c.stickyAddresses = all; changed = true; }
+      if (all.length !== (c.stickyAddresses || []).length) {
+        c.stickyAddresses = all; changed = true;
+        // a sticky address took the place of a typed one that aged out: that one leaves the configuration
+        if (new Set([...(c.addresses || []), ...all]).size > c.max) c.addresses = (c.addresses || []).filter(mac => p.secured.includes(mac));
+      }
     }
     if (changed) { const errs = install(next); if (errs.length) throw new Error(errs.join("\n")); cache.delete(device); }
   }

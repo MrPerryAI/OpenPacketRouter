@@ -45,7 +45,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
     const oi = M.ospfIf(model, p, false);
-    if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi && !M.linkLocal6(ifc) && !M.advertisement(model, p)) continue;
+    if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi && !M.hasLinkLocal6(ifc) && !M.advertisement(model, p)) continue;
     const areas = ospfPerInterface ? addrs.flatMap(a => {
       const match = ospfNets.find(e => e.network === p || prefixCovers(e.network, a.ip));
       return match ? [" ip ospf area " + (match.area ?? 0) + " " + a.ip] : [];

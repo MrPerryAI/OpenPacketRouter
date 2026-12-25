@@ -7,6 +7,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `show ip interface` and `show controllers` work without a name, and `show interfaces vlan 1` shows VLAN 1 before it is configured.
+- `spanning-tree loopguard default` turns on loop guard for every port without its own setting; `spanning-tree guard none` leaves a port out.
+- Switches take fixed MAC table entries with `mac address-table static`, shown as STATIC.
+- Port security addresses can expire: `switchport port-security aging time`, `type` and `static`, with the time left in `show port-security`.
+- `ipv6 enable` turns on IPv6 with only a link-local address. Link-local addresses can now be pinged; name the interface with `source` when there is more than one.
 - CDP logs a native VLAN mismatch between two switches. New commands: `show interfaces transceiver`, `show ip arp inspection statistics`, `show ip flow export` and `show dhcp lease`. Several lab guides now say when to wait and what a refused connection looks like. `sh int tr` is now ambiguous; type `sh int tru` for trunks.
 - Teachers can write instructions in Studio and choose practice checks suggested from a finished network.
 - PCs update their IPv6 gateway when a router changes its link-local address or shuts down an interface. Undo keeps earlier commands after a pasted restart or power off.

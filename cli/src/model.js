@@ -51,6 +51,10 @@ export const raOf = ifc => ipv6(ifc, false)?.["router-advertisement"]?.config ||
 export const addressesOf6 = ifc => Object.values(ipv6(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
 /** The link-local address set by hand, if any. */
 export const linkLocal6 = ifc => ifc ? ipv6(ifc, false)?.config?.["openpacketrouter:link-local"] : undefined;
+/** `ipv6 enable` on the interface. */
+export const ipv6Enabled = ifc => !!(ifc && ipv6(ifc, false)?.config?.["openpacketrouter:enable"]);
+/** Does the interface have IPv6 with a link-local address of its own (typed, or from `ipv6 enable`)? */
+export const hasLinkLocal6 = ifc => !!linkLocal6(ifc) || ipv6Enabled(ifc);
 /** [{ip, prefixLength}] of an interface. */
 export const addressesOf = ifc => Object.values(ipv4(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
 export const dhcpClientOf = ifc => !!ipv4(ifc, false)?.config["dhcp-client"];
@@ -185,5 +189,5 @@ export function advertisement(model, port) {
   const i = iface(model, port, false);
   if (!i || i.config.enabled === false) return null;
   const a = addressesOf6(i)[0];
-  return addr6.advertisement6(a && `${a.ip}/${a.prefixLength}`, model.ipv6UnicastRouting, raOf(i), !!linkLocal6(i));
+  return addr6.advertisement6(a && `${a.ip}/${a.prefixLength}`, model.ipv6UnicastRouting, raOf(i), hasLinkLocal6(i));
 }

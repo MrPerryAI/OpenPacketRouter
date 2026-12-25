@@ -50,7 +50,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     }
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
     const auto6 = M.autoconfig6(ifc);
-    if (!a && !dhcp && !a6.length && !auto6 && !M.advertisement(model, p)) continue;
+    if (!a && !dhcp && !a6.length && !auto6 && !M.ipv6Enabled(ifc) && !M.advertisement(model, p)) continue;
     out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${p}'`);
     // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
     if (auto6 && !a && !dhcp && !a6.length) { out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`); continue; }
@@ -230,6 +230,7 @@ export function uciNotRendered(model, opts) {
     else if (excluded.some(([lo, hi]) => toNum(lo) <= toNum(pool.range[1]) && toNum(hi) >= toNum(pool.range[0]))) found.set("DHCP pools with address exclusions", "render them with --render linux");
     else found.set("DHCP pools with no interface on their subnet", "render them with --render linux");
   }
+  if (M.fdb(model)["openpacketrouter:static"]?.length) found.set("fixed MAC address table entries", "render it with --render linux");
   // odhcpd advertises the prefixes of the interface's own addresses; one named by `ipv6 nd prefix` is not among them.
   for (const p of opts?.ports ?? Object.keys(M.interfaces(model))) {
     const ifc = M.iface(model, p, false);

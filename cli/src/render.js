@@ -118,6 +118,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       out.push(...tunnelLines(ifc), ...wanLines(ifc));
       if (ifc[CRYPTO_MAP]) out.push(` crypto map ${ifc[CRYPTO_MAP]}`);
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
+      if (M.ipv6Enabled(ifc)) out.push(" ipv6 enable");
       const linkLocal = M.linkLocal6(ifc);
       if (linkLocal) out.push(` ipv6 address ${linkLocal} link-local`);
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
@@ -178,6 +179,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpduguard enable");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree guard root");
       if (sp && sp["openpacketrouter:loop-guard"]) out.push(" spanning-tree guard loop");
+      if (sp && sp["openpacketrouter:loop-guard"] === false) out.push(" spanning-tree guard none");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
       out.push(...flowInterfaceLines(model, name));
@@ -234,6 +236,9 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     out.push("!");
   }
 
+  // after the interfaces: an entry may name a port-channel they create
+  const fixed = sw && M.fdb(model)["openpacketrouter:static"];
+  if (fixed?.length) out.push(...fixed.map(e => `mac address-table static ${e.mac} vlan ${e.vlan} interface ${e.port}`), "!");
   if (og) {
     out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);

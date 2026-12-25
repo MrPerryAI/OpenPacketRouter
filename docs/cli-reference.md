@@ -135,6 +135,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no loss` | interface | all devices | Stop dropping frames |
 | `ipv6 address PREFIX` | interface | routers, switches, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
 | `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 enable` | interface | routers, switches | IPv6 settings of this interface. With `enable`: Use IPv6 with only a link-local address, made from the MAC address. |
+| `no ipv6 enable` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `enable`: Turn off ipv6 enable; addresses you typed stay. |
 | `ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Use this as the interface's link-local address |
 | `no ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `link-local`: Go back to the link-local address made from the MAC address. |
 | `ipv6 unicast-routing` | config | routers, switches | IPv6 settings of this device. With `unicast-routing`: Advertise connected IPv6 networks so hosts can learn a gateway and build addresses on /64 links. |
@@ -228,12 +230,21 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them. |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
 | `switchport port-security maximum COUNT` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
+| `switchport port-security aging time MINUTES` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `aging`: Let secure addresses expire; `time`: How long an address stays (0: forever, the default). |
+| `switchport port-security aging type absolute` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `type`: What the aging time counts from; `absolute`: From when the address was learned (the default). |
+| `switchport port-security aging type inactivity` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `inactivity`: From the last frame the address sent. |
+| `switchport port-security aging static` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `static`: Let typed addresses expire too. |
+| `no switchport port-security aging time` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `aging`: Secure address expiry; `time`: Addresses stay (the default). |
+| `no switchport port-security aging type` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `type`: Back to absolute. |
+| `no switchport port-security aging static` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `static`: Typed addresses stay. |
 | `switchport port-security violation protect` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
 | `switchport port-security violation restrict` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
 | `switchport port-security violation shutdown` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
+| `mac address-table static MAC vlan VLAN interface IFNAME` | config, interface | switches | Switch forwarding table. With `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
+| `no mac address-table static MAC vlan VLAN interface IFNAME` | config, interface | switches | Undo a setting. With `address-table`: Switch forwarding table; `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
 | `no mac address-table aging-time` | config | switches | Undo a setting. With `mac`: MAC address table settings; `address-table`: The table of which port each MAC address lives on; `aging-time`: Back to the default (300 seconds). |
 | `spanning-tree mode stp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `stp`: Classic spanning tree (802.1D): timers decide when a port may forward. |
 | `spanning-tree mode rstp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rstp`: Rapid spanning tree (802.1w): neighbours agree with proposals and agreements, so ports forward in moments. |
@@ -786,7 +797,9 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show interfaces transceiver` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `transceiver`: Optical modules fitted to switch ports. |
 | `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
 | `show interfaces brief` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `brief`: One line per interface. |
-| `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
+| `show ip interface` | user, privileged | all devices | Address, helper and access list settings of every interface |
+| `show controllers` | user, privileged | routers | Cable end and clock rate of the serial interfaces |
+| `show ip interface brief` | user, privileged | all devices | Address, helper and access list settings of every interface. With `brief`: One line per interface. |
 | `show terminal` | user, privileged | all devices | Screen and command history settings for this session |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
 | `show ip route connected` | user, privileged | routers, switches | Routing table: where each network is sent. With `connected`: Only the directly connected networks. |
@@ -825,6 +838,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show dhcp lease` | user, privileged | routers | DHCP client. With `lease`: Addresses this router received from DHCP. |
 | `show ip dhcp binding` | user, privileged | routers, switches, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
 | `show mac address-table` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. |
+| `show mac address-table static` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `static`: Fixed entries. |
 | `show mac address-table aging-time` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `aging-time`: How long an unused entry is kept before it is forgotten. |
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
@@ -1329,6 +1343,9 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 | `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
 | `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
 | `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
+| `spanning-tree loopguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `loopguard`: Block a port that stops hearing its neighbor's spanning tree messages; `default`: On every port without a guard setting of its own. |
+| `no spanning-tree loopguard default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `loopguard`: Loop guard; `default`: Only on ports set one by one. |
+| `spanning-tree guard none` | interface | switches | Protect this port. With `none`: No guard here, whatever the default is. |
 | `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: Remove root guard or loop guard from this port. |
 | `show spanning-tree inconsistentports` | user, privileged | switches | Root bridge, port roles and states. With `inconsistentports`: List ports held by a guard or a VLAN mismatch. |
 | `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
@@ -2164,7 +2181,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `clear ip ospf process` | privileged | routers, switches | Empty a table or counter. With `ip`: IPv4 settings; `ospf`: OSPF; `process`: Restart the process. |
 | `clear ip nat statistics` | privileged | routers | Empty a table or counter. With `ip`: IPv4 settings; `nat`: Address translation; `statistics`: Counters. |
 | `clear ipv6 neighbors` | privileged | routers, switches | Empty a table or counter. With `ipv6`: IPv6 settings; `neighbors`: Learned neighbors. |
-| `show ip interface IFNAME` | user, privileged | all devices | Show information. With `ip`: IPv4 settings; `interface`: One interface. |
+| `show ip interface IFNAME` | user, privileged | all devices | Address, helper and access list settings of every interface |
 | `show ipv6 interface IFNAME` | user, privileged | all devices | IPv6 status. With `interface`: Show addresses and router advertisements on each interface |
 | `show ip ospf interface IFNAME` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface |
 | `show cdp entry NAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `entry`: One neighbor, by name. |
@@ -2186,7 +2203,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `show mac address-table address MAC` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `address`: Address. |
 | `show file systems` | privileged | routers, switches | Show information. With `file`: File system; `systems`: What storage there is. |
 | `show boot` | privileged | routers, switches | Show information. With `boot`: How the device starts. |
-| `show controllers IFNAME` | user, privileged | routers | Show information. With `controllers`: Interface hardware. |
+| `show controllers IFNAME` | user, privileged | routers | Cable end and clock rate of the serial interfaces |
 | `show sdm prefer` | user, privileged | switches | Show information. With `sdm`: Switch memory templates; `prefer`: Which template is in use. |
 | `sdm prefer dual-ipv4-and-ipv6 default` | config | switches | Switch memory templates. With `prefer`: Which template is in use; `dual-ipv4-and-ipv6`: IPv4 and IPv6 together; `default`: The usual sizes. |
 | `copy running-config flash:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: The settings in use; `flash:`: The flash memory. |
@@ -2239,11 +2256,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `channel-group NUMBER mode desirable` | interface | switches | channel-group. With `mode`: mode; `desirable`: desirable. |
 | `channel-group NUMBER mode auto` | interface | switches | channel-group. With `mode`: mode; `auto`: auto. |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
-| `switchport port-security aging NAME` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `aging`: aging. |
-| `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
-| `no mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
-| `ipv6 enable` | interface | routers, switches | ipv6. With `enable`: enable. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
 | `mac-address NAME` | interface | routers, switches | mac-address |
 | `ip proxy-arp` | interface | routers, switches | IPv4 settings. With `proxy-arp`: proxy-arp. |
@@ -2251,7 +2264,6 @@ Command forms that course activities type: further spellings, show commands and 
 | `ip http secure-server` | config | routers, switches | IPv4 settings. With `http`: http; `secure-server`: secure-server. |
 | `setup` | privileged | routers, switches | setup |
 | `auto assign NAME` | config-telephony | all devices | auto. With `assign`: assign. |
-| `spanning-tree loopguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `loopguard`: loopguard; `default`: default. |
 | `sdm prefer NAME` | config | switches | sdm. With `prefer`: prefer. |
 | `no ip proxy-arp` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `proxy-arp`: proxy-arp. |
 | `no ip http server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `server`: server. |

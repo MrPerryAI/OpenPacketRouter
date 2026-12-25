@@ -70,7 +70,7 @@ You should see: SW1 reports a shutdown-mode violation on Fa0/8.
 ```text
 Port   Max  Secured  Violations  Action    State
 Fa0/8  1    1        1           shutdown  secure-shutdown
-1 port with port security on. Secured addresses never age (aging is not modelled).
+1 port with port security on. Addresses age only on ports with switchport port-security aging time.
 ```
 
 ```console

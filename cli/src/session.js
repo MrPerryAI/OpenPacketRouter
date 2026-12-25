@@ -595,6 +595,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           opt[key] = n;
         }
       }
+      // a link-local address is reached through an interface, so there the source names the link
+      if (/^fe[89ab]/i.test(ip) && ip.includes(":") && opt.source !== undefined && !opt.source.includes(":")) {
+        const name = models.resolvePortName(backend.ports(s.device), opt.source);
+        if (!name) return {out: `% No interface ${opt.source} on ${s.device}`};
+        opt.iface = name; delete opt.source;
+      }
       if (opt.source !== undefined) {   // an interface name stands for its address
         if (ip.includes(":")) {
           if (!opt.source.includes(":")) {
@@ -625,7 +631,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
             run.cancel = () => inflight?.cancel?.();
             const probe = () => {
               waiting = true; inflight = null; let ended = false;
-              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}, r => {
+              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {}), ...(opt.iface ? {iface: opt.iface} : {})}, r => {
                 ended = true; if (running !== run) return;   // aborted: a late answer is dropped
                 waiting = false; got.push(r); say(line(r));
                 if (got.length < opt.repeat) probe(); else finish(summary(got.length, got.filter(x => x.ok).length));
@@ -639,7 +645,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
       const results = [];
       for (let k = 0; k < opt.repeat; k++) {
-        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {}), ...(opt.iface ? {iface: opt.iface} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
         if (!r) return {out: "% ping is not available in this session."};
         if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
         // a host name is asked of the name server first (a real DNS query); a lookup that fails says why and ends the command

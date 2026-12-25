@@ -18,6 +18,8 @@
 // While a bridge has the flag, its MAC entries expire after one forward delay instead of the aging time (it
 // does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
+/** Is loop guard on for a port? Its own setting wins (false: `guard none`); without one, `loopguard default` covers every port that has no root guard. */
+export const loopGuarded = (t, port) => t.loopGuard[port] ?? (!!t.loopGuardDefault && !t.rootGuard[port]);
 /** Loop guard blocking or releasing a port, for the event log and the device's messages. */
 export function loopGuardLog(sw, port, blocked) {
   const text = blocked ? `Loop guard is blocking ${port}: BPDUs stopped arriving` : `Loop guard released ${port}: BPDUs are arriving again`;
@@ -59,7 +61,7 @@ export class Stp {
     this.mac = opts.mac;
     this.hello = opts.hello ?? 2; this.maxAge = opts.maxAge ?? 20; this.forwardDelay = opts.forwardDelay ?? 15;
     this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {};
-    this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {};   // the bridge port flags `guard` (BR_BPDU_GUARD) and `root_block` (BR_ROOT_BLOCK)
+    this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {}; this.loopGuardDefault = !!opts.loopGuardDefault;   // the bridge port flags `guard` (BR_BPDU_GUARD) and `root_block` (BR_ROOT_BLOCK)
     this.started = false; this.ports = new Map(); this.gen = {};
     this.tc = false; this.tcd = false;       // topology_change flag (in force) and topology_change_detected (our TCN not yet acknowledged)
   }
@@ -306,7 +308,7 @@ export class Stp {
   }
   _ageExpired(p) {
     if (p.state === DISABLED || this._isDesignated(p)) return;
-    if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
+    if (loopGuarded(this, p.name)) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
     this.sw.log("stp", `no BPDU on ${p.name} for max-age: its information expired`);
     const wasRoot = this.isRoot();
     this._becomeDesignated(p); this._configUpdate(); this._portStateSelection();

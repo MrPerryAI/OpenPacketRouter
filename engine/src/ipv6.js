@@ -15,10 +15,10 @@
 // Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
 // Duplicate address detection is modelled when the node's `dad` key is true (validate/ipv6); otherwise addresses are used at once (nodad).
 // Not modelled (the validators pin Linux to match):
-// MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as final ping destinations.
+// MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up.
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {OSPF6_ALL_SPF, OSPF6_ALL_SPF_MAC, OSPF6_ALL_DR, OSPF6_ALL_DR_MAC} from "./ospf6.js";
-import {advertisement6, ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
+import {advertisement6, ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac, isLinkLocal6} from "./addr6.js";
 
 import {Dhcp6, DHCP6_MAC, DHCP6_GROUP, DHCP6_SERVER, DHCP6_CLIENT} from "./dhcp6.js";
 import {Acl} from "./acl.js";
@@ -44,7 +44,7 @@ export class Ip6 {
     this.ipv6UnicastRouting = ipv6UnicastRouting;
     this.ra = {};
     for (const port of new Set([...Object.keys(ifaces6), ...Object.keys(linkLocal6 || {})])) {
-      const r = advertisement6(ifaces6[port], ipv6UnicastRouting, ra?.[port], !!linkLocal6?.[port]);
+      const r = advertisement6(ifaces6[port], ipv6UnicastRouting, ra?.[port], Object.hasOwn(linkLocal6 || {}, port));
       if (r) this.ra[port] = r;
     }
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6, dhcp6Pools) : null;
@@ -433,7 +433,10 @@ export class Ip6 {
     if (p.proto === "udp") { if (p.udp.dport === RIPNG_PORT && this.node.ripng) this.node.ripng.receive(iface, p); return; }
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.echoRequest) {
       this.node.log("echo-reply", `answering ping from ${p.src}`);
-      this.sendIp({src: p.dst, dst: p.src, hl: 64, proto: "icmp6", icmp: {type: ICMP6.echoReply, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}});
+      const reply = {src: p.dst, dst: p.src, hl: 64, proto: "icmp6", icmp: {type: ICMP6.echoReply, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}};
+      // a link-local asker is answered on the link it asked from: no route leads there
+      if (isLinkLocal6(p.src)) this.out({iface, nextHop: p.src}, reply, false);
+      else this.sendIp(reply);
     }
   }
   icmpError(orig, type, code) {

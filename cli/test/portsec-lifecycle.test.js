@@ -109,7 +109,7 @@ test("show port-security interface and address for a port with nothing yet; trun
   assert.match(priv(t.b).exec("show port-security interface p2").output, /not set up/);
   t.run(t.sw, "interface p2", "switchport port-security");
   assert.match(priv(t.b).exec("show port-security interface p2").output, /Port status: secure-up/);
-  assert.match(priv(t.b).exec("show port-security interface p2").output, /Aging: not modelled/);
+  assert.match(priv(t.b).exec("show port-security interface p2").output, /Aging time: none/);
   assert.equal(priv(t.b).exec("show port-security address").output, "No secure addresses yet.");
   t.run(t.sw, "exit", "interface vlan10");
   assert.match(t.sw.exec("switchport port-security").output, /physical ports/);

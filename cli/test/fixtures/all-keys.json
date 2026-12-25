@@ -33,6 +33,8 @@
    "ra": {"vlan10": {"suppress": true}},
    "ifaces6": {"vlan10": "2001:db8:10::2/64"},
    "linkLocal6": {"vlan10": "fe80::2"},
+   "ipv6Enable": ["vlan10"],
+   "staticMacs": [{"mac": "02:00:00:00:00:99", "vlan": 10, "port": "p1"}],
    "gw6": "2001:db8:10::1",
    "routes6": [["2001:db8:40::/64", "2001:db8:10::1"]],
    "dad": true,
@@ -164,6 +166,7 @@
     "e0": "2001:db8:10::1/64"
    },
    "linkLocal6": {"e0": "fe80::1"},
+   "ipv6Enable": ["e0"],
    "routes6": [
     [
      "2001:db8:77::/64",

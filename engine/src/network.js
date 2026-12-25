@@ -1,3 +1,4 @@
+import {linkLocalsOf} from "./addr6.js";
 // OpenPacketRouter engine: a deterministic, packet-level network simulator.
 //
 // Devices:
@@ -136,15 +137,19 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ra = null, ipv6UnicastRouting = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null, arpTimeout = null} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ra = null, ipv6UnicastRouting = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, staticMacs = [], ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null, arpTimeout = null} = {}) {
     super(net, name, "switch");
+    /** Fixed MAC table entries (`mac address-table static`), "vlan|mac" -> port. Kept apart from the learned table, so nothing ages,
+     *  clears or moves them. */
+    this.staticFdb = new Map((staticMacs || []).map(e => [`${e.vlan}|${e.mac}`, e.port]));
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
      *  shutdown also takes the port down (err-disabled) until `clearPortSecurity`. Linux reference: nftables bridge prerouting + dynamic set (validate/portsec). */
     this.portSec = new Map(Object.entries(portSecurity || {}).filter(([, c]) => c.enabled !== false).map(([p, c]) => {
       // configured = static secure addresses (`mac-address MAC`), sticky = addresses learned and kept (`mac-address sticky`); both are secured from the start and count toward max.
       const configured = new Set(c.addresses || []), sticky = new Set(c.stickyAddresses || []);
-      return [p, {max: c.max, violation: c.violation || "protect", configured, sticky, stickyOn: !!c.sticky, dynamic: new Set(), secure: new Set([...configured, ...sticky]), violations: 0, last: null}];
+      // Aging (minutes; 0 or absent: none). times: address -> {born, seen}, filled in when the address is first looked at.
+      return [p, {agingTime: c.agingTime || 0, agingType: c.agingType || "absolute", agingStatic: !!c.agingStatic, times: new Map(), max: c.max, violation: c.violation || "protect", configured, sticky, stickyOn: !!c.sticky, dynamic: new Set(), secure: new Set([...configured, ...sticky]), violations: 0, last: null}];
     }));
     /** Err-disable: one mechanism for every cause that takes a port down on its own (teaching model: follows the documented behaviour, not compared with real
      *  equipment; the port-security cause is also in the Linux-validated scenario). errdisabled: port -> {cause, since}. `errdisable` (spec) is {recovery: [cause...], interval: seconds}:
@@ -283,6 +288,9 @@ export class Switch extends Device {
   /** Spanning-tree state of port p (in VLAN vid when the tree is per-VLAN): "forwarding" when there is no tree or it does not cover the port. */
   _stpState(p, vid) { return !this.stp ? "forwarding" : this.stp.perVlan ? this.stp.stateOf(p, vid) : (this.stp.ports.get(p)?.state ?? "forwarding"); }
   _fwd(p, vid) { return !this.blocked.has(p) && this._stpState(p, vid) === "forwarding" && (!this.dot1x || this.dot1x.open(p, vid)); }
+  _staticPort(k) { if (!this.staticFdb.size) return undefined; const [vid, mac] = k.split("|"); return this.staticFdb.get(`${+vid || 1}|${mac}`); }
+  /** Where the MAC table sends "vlan|mac": the fixed entry if there is one, else what was learned. */
+  _lookup(k) { return this._staticPort(k) ?? this.table.get(k); }
   flushPort(p, vid) { for (const [k, v] of this.table) if (v === p && (vid === undefined || k.startsWith(vid + "|"))) { this.table.delete(k); this.seen.delete(k); } }
   /** MAC aging, modeled on the kernel bridge's garbage collector (br_fdb_cleanup): entries are NOT checked for expiry
    *  when a frame is forwarded; a collector removes those not refreshed for the aging time. It wakes when the
@@ -306,7 +314,9 @@ export class Switch extends Device {
   macTable() {
     const out = [], now = this.net.time, hold = this.holdTime();
     for (const [k, port] of this.table) { const at = k.indexOf("|"), idle = now - this.seen.get(k); out.push({vlan: +k.slice(0, at), mac: k.slice(at + 1), port, age: Math.round(idle * 1000) / 1000, stale: idle >= hold}); }
-    return out;
+    if (!this.staticFdb.size) return out;
+    const fixed = [...this.staticFdb].map(([k, port]) => { const [vid, mac] = k.split("|"); return {vlan: this.vlans ? +vid : 0, mac, port, static: true}; });
+    return [...fixed, ...out.filter(e => !this._staticPort(`${e.vlan}|${e.mac}`))];
   }
   /** Send `f` out port p in VLAN vid, tagged or untagged as the port is configured. False if p isn't in vid. */
   _emit(p, f, vid) {
@@ -318,7 +328,7 @@ export class Switch extends Device {
   /** A frame the switch's own IP stack sends from an SVI (Linux br_dev_xmit): known unicast goes out the
    *  learned port, anything else floods every forwarding port in the VLAN. */
   fromStack(vid, f) {
-    const out = f.dst === BROADCAST_MAC ? null : this.table.get(vid + "|" + f.dst);
+    const out = f.dst === BROADCAST_MAC ? null : this._lookup(vid + "|" + f.dst);
     if (out) { if (this._fwd(out, vid)) this._emit(out, f, vid); return; }
     const ports = this.bridgePorts().filter(p => this._fwd(p, vid) && this.ifaces[p].link && this.vcfg(p).member.has(vid));
     for (const p of ports) this._emit(p, f, vid);
@@ -330,7 +340,7 @@ export class Switch extends Device {
     this.l3?.hsrp?.linkChange(ifname, up);   // a backup gateway may track a switch port
     this.syncSvis();
   }
-  start() { this.lldp?.start(); if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
+  start() { this.lldp?.start(); if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); this.agePortSecurity(); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
 
   startL3() {
     this.sviStarted = true;
@@ -366,13 +376,13 @@ export class Switch extends Device {
     if (f.type === "lldp" && !this.forwardLldp) {   // link-local: never forwarded (Linux still learns the sender, br_handle_local_finish)
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
       const state = this._stpState(ifname, vid);
-      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }
+      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { if (!this._staticPort(vid + "|" + f.src)) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); } }
       return;
     }
     if (this.stp && f.type === "bpdu" && (this.stp.perVlan || f.dst !== PVST_MAC)) {   // STP-enabled bridges consume BPDUs; others flood them like any multicast (a single-tree bridge floods the per-VLAN ones of PVST+)
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
       const state = this.stp.perVlan ? this.stp.stateOf(ifname, vid || 1) : this.stp.ports.get(ifname)?.state;   // Linux still learns the sender's MAC from a BPDU (br_handle_local_finish), in the port's VLAN
-      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }   // nothing is learned from an unauthorized port
+      if ((state === "learning" || state === "forwarding") && vid !== null && (!this.vlans || this.vcfg(ifname).member.has(vid)) && (!this.dot1x || this.dot1x.open(ifname))) { if (!this._staticPort(vid + "|" + f.src)) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); } }   // nothing is learned from an unauthorized port
       return this.stp.receive(ifname, f);
     }
     // (a per-VLAN tree decides on the frame's VLAN: its state check comes once the VLAN is known, right after the port-security check below)
@@ -382,7 +392,8 @@ export class Switch extends Device {
     if (st === "disabled" || st === "listening" || st === "blocking") return;
     const ps = this.portSec.get(ifname);
     if (ps && !ps.secure.has(f.src)) {   // (a broadcast source is never legal; kernel: the set is keyed on the source address as is)
-      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); }
+      // (a typed address heard again after aging out is still the typed one)
+      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); if (!ps.configured.has(f.src)) (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); if (ps.agingTime) this.agePortSecurity(); }
       else {
         ps.violations++; ps.last = {mac: f.src, vlan: f.vlan ?? (this.vlans ? this.vcfg(ifname).pvid : 1)};
         this.log("port-security", `${describe(f)}: ${f.src} is not one of the ${ps.max} secured address(es) on ${ifname} (${ps.violation})`);
@@ -390,6 +401,7 @@ export class Switch extends Device {
         return;
       }
     }
+    if (ps?.agingTime) { const at = ps.times.get(f.src); if (at) at.seen = this.net.time; }
     // VLAN classification
     let vid = 0;
     if (this.vlans) {
@@ -402,11 +414,11 @@ export class Switch extends Device {
     }
     if (this.guard && this.guard.inspect(ifname, f, vid)) return;   // DHCP snooping bindings / rate limit, ARP inspection, IP source guard (l2guard.js)
     const key = m => vid + "|" + m;
-    if (f.src !== BROADCAST_MAC) { const was = this.table.get(key(f.src)); if (was !== undefined && was !== ifname) this._macMoved(vid, f.src, was, ifname); this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
+    if (f.src !== BROADCAST_MAC && !this._staticPort(key(f.src))) { const was = this.table.get(key(f.src)); if (was !== undefined && was !== ifname) this._macMoved(vid, f.src, was, ifname); this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
     if (st === "learning") return;
     const svi = this.vlans && this.l3 ? this.svi(vid) : null;
     if (svi && (f.dst === this.l3mac || (f.dst !== BROADCAST_MAC && !f.dst.startsWith("01:") && !f.dst.startsWith("33:") && this.l3.virtualAccepts(svi.name, f.dst)))) { const g = {...f}; delete g.vlan; return this.l3.receive(svi.name, g); }   // for the switch itself
-    const out = f.dst === BROADCAST_MAC ? null : this.table.get(key(f.dst));
+    const out = f.dst === BROADCAST_MAC ? null : this._lookup(key(f.dst));
     if (out === ifname) { this.log("filter", `drop: ${f.dst} lives on the port it came in on (${ifname})`); return; }
     const emit = p => this._emit(p, f, vid);
     const vtag = this.vlans ? ` [VLAN ${vid}]` : "";
@@ -440,12 +452,33 @@ export class Switch extends Device {
     m.times.push(now); if (m.times.length > 4) m.times.shift(); seen.set(key, m);   // only the last four moves matter (a storm moves it millions of times)
     if (m.times.length === 4 && now - m.times[0] < 10 && now - m.told >= 30) { m.told = now; this._warn("SW_MATM", 4, "MACFLAP_NOTIF", `Host ${mac}${vid ? ` in VLAN ${vid}` : ""} is flapping between port ${from} and port ${to}`); }
   }
+  /** When a secure address runs out, or null: sticky ones never do, typed ones only with `aging static`. */
+  _secureExpiry(c, mac) {
+    if (!c.agingTime || c.sticky.has(mac) || c.configured.has(mac) && !c.agingStatic) return null;
+    let at = c.times.get(mac);
+    if (!at) c.times.set(mac, at = {born: this.net.time, seen: this.net.time});
+    return (c.agingType === "inactivity" ? at.seen : at.born) + c.agingTime * 60;
+  }
+  /** Drop the secure addresses that have run out and wake again for the next one. An aged address leaves the MAC table too. */
+  agePortSecurity() {
+    const gen = this._ageGen = (this._ageGen || 0) + 1, now = this.net.time;
+    let next = Infinity;
+    for (const [port, c] of this.portSec) for (const mac of [...c.secure]) {
+      const until = this._secureExpiry(c, mac);
+      if (until === null) continue;
+      if (until > now + 1e-6) { next = Math.min(next, until - now); continue; }
+      c.secure.delete(mac); c.dynamic.delete(mac); c.times.delete(mac);
+      for (const [key, on] of [...this.table]) if (on === port && key.endsWith(`|${mac}`)) { this.table.delete(key); this.seen.delete(key); }
+      this.log("port-security", `${mac} aged out of the secure addresses of ${port}`);
+    }
+    if (next < Infinity) this.net._after(next, () => { if (this._ageGen === gen) this.agePortSecurity(); }, true);
+  }
   /** Port-security state per port: [{port, max, violation, secured: [mac], violations, errdisabled}]. */
-  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, errdisabled: this.errdisabled.has(port)})); }
+  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, ...(c.agingTime ? {remaining: Object.fromEntries([...c.secure].flatMap(mac => { const until = this._secureExpiry(c, mac); return until === null ? [] : [[mac, Math.max(0, Math.ceil(until - this.net.time))]]; }))} : {}), errdisabled: this.errdisabled.has(port)})); }
   /** Forget a port's secured addresses (the configured ones stay) and violation count; bring an err-disabled port back up. */
   clearPortSecurity(port) {
     const c = this.portSec.get(port); if (!c) return;
-    c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.violations = 0; c.last = null;
+    c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); c.violations = 0; c.last = null; this.agePortSecurity();
     this.errdisableRecover(port, "psecure-violation");
   }
   /** The cables behind a port: the port itself, or a port-channel's member cables (err-disabling a channel takes every member down). */
@@ -468,14 +501,14 @@ export class Switch extends Device {
   errdisableRecover(port, cause) {
     const entry = this.errdisabled.get(port); if (!entry || (cause && entry.cause !== cause)) return false;
     this.errdisabled.delete(port);
-    if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
+    if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); this.agePortSecurity(); } }   // dynamic secured addresses are forgotten when the port goes down
     if (this.net.logbus) this.net.logbus.errdisableRecovered(this.name, port, entry.cause);
     for (const c of this._cables(port)) { const l = this.ifaces[c]?.link; if (l && !l.held) this.net._setLink(`${this.name}:${c}`, true); }
     this.net.syncPower();
     return true;
   }
   /** `shutdown` by the administrator: clears an err-disable (the port is now administratively down, no longer err-disabled), so `no shutdown` gives a fresh start. */
-  adminShutdown(port) { const entry = this.errdisabled.get(port); if (entry) { this.errdisabled.delete(port); if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } } } }
+  adminShutdown(port) { const entry = this.errdisabled.get(port); if (entry) { this.errdisabled.delete(port); if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.times.clear(); this.agePortSecurity(); } } } }
   /** Err-disabled ports: [{port, cause, since, recoversIn}] (recoversIn: seconds, or null when the cause has no auto-recovery). */
   errdisabledPorts() { return [...this.errdisabled].map(([port, e]) => ({port, cause: e.cause, since: e.since, recoversIn: e.recoverAt === undefined ? null : Math.max(0, e.recoverAt - this.net.time)})); }
   /** Storm control per port: [{port, broadcast: {rate, burst, passed, dropped}}]. */
@@ -1297,7 +1330,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
-      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, subifVlan: n.subifVlan, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ipv6UnicastRouting: n.ipv6UnicastRouting, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dhcp6Pools: n.dhcp6Pools, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {staticMacs: n.staticMacs, pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, subifVlan: n.subifVlan, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: linkLocalsOf(n), routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ipv6UnicastRouting: n.ipv6UnicastRouting, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dhcp6Pools: n.dhcp6Pools, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       // the addresses kept in the project (macs.js); a phone takes its own `mac` below
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;
