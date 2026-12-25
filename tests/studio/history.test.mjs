@@ -253,3 +253,38 @@ test("cut preserves a named router, only a second paste makes a copy", () => {
   assert.ok(pasteDevice());
   assert.deepEqual(getState().spec.nodes.map(n => n.name), ["HQ", "R1"]);
 });
+
+const hq = {...start, nodes: [{...start.nodes[0], name: "HQ"}], links: []};
+
+test("undoing the paste of a cut device and pasting again keeps its name", () => {
+  load(hq, [], "cut");
+  select("HQ");
+  assert.ok(store.cutDevice());
+  assert.ok(pasteDevice());
+  undoLast();
+  assert.deepEqual(getState().spec.nodes, []);
+  assert.ok(pasteDevice());
+  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["HQ"]);
+});
+
+test("a cut device keeps its name in a project where its addresses are already in use", () => {
+  load(hq, [], "from");
+  const node = JSON.parse(store.specJson()).nodes[0];
+  select("HQ");
+  assert.ok(store.cutDevice());
+  load({...hq, nodes: [{...node, name: "Other"}]}, [], "to");
+  assert.ok(pasteDevice(), getState().errors.join());
+  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["Other", "HQ"]);
+  const [other, back] = JSON.parse(store.specJson()).nodes;
+  assert.notDeepEqual(back.macs, other.macs);
+});
+
+test("no paste stores a position that is not a number", () => {
+  const at = y => ({layout: {PC1: {x: 0, y}, R1: {x: 90, y}}});
+  load(start, [], "low", at(-1e308));
+  store.selectAll();
+  copyDevice();
+  load(start, [], "high", at(1e308));
+  pasteDevice();
+  for (const p of Object.values(getState().pos)) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), JSON.stringify(p));
+});
