@@ -1,7 +1,7 @@
 import {usePhone} from "../phone.js";
 import {HistoryButtons} from "./Editor.jsx";
 import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useMapStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
+import {useMapStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, toggleSelected, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
 import Walls, {WallCard} from "./Walls.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
@@ -172,12 +172,14 @@ const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwit
 
 // ---------------------------------------------------------------- devices
 
-/** Keyboard on a focused device: Enter/Space select, C opens its console, arrows move it (Shift: bigger steps), Escape clears the selection. */
+/** Keyboard on a focused device: Enter/Space select (with Shift: add to the selection), C opens its console, arrows move it (Shift: bigger steps),
+ *  Escape clears the selection. With Ctrl, Cmd or Alt a key is a shortcut for the page or the browser (App.jsx copies and pastes). */
 function nodeKey(e, tool, name, p) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const step = e.shiftKey ? 40 : 10, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
   if (d) { e.preventDefault(); e.stopPropagation();
     moveNode(name, {x: Math.max(30, Math.min(870, p.x + d[0])), y: Math.max(30, Math.min(530, p.y + d[1]))}); }
-  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") select(name); else toolClick(name, anchorOf(e.currentTarget)); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") (e.shiftKey ? toggleSelected : select)(name); else toolClick(name, anchorOf(e.currentTarget)); }
   else if (e.key === "c" || e.key === "C") { e.preventDefault(); openConsole(name); }
   else if (e.key === "Escape" && tool === "select") clearSelection();
 }
@@ -196,7 +198,7 @@ function startDrag(e, name) {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
-    if (moved) saveLayout(); else if (ev.type === "pointerup") select(name);
+    if (moved) saveLayout(); else if (ev.type === "pointerup") (ev.shiftKey || ev.ctrlKey || ev.metaKey ? toggleSelected : select)(name);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -209,7 +211,7 @@ const Device = memo(function Device({tool, n, labelScale, p, selected, pending, 
   const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
   const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
       if (tool === "select") startDrag(e, n.name);
@@ -519,7 +521,7 @@ export default function NetMap() {
           <g className="ports">{G.map((g, i) => g && <g key={i}>{port(g, i, "a")}{port(g, i, "b")}</g>)}</g>
           <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n =>
             <Device labelScale={labelScale} key={n.name} n={n} p={S.pos[n.name]} tool={S.tool}
-              selected={S.selected === n.name} pending={S.pending?.node === n.name} busy={step?.to === n.name}
+              selected={S.selected === n.name || S.also.includes(n.name)} pending={S.pending?.node === n.name} busy={step?.to === n.name}
               dead={!!currentState(S)?.[n.name]?.unpowered} />)}</g>
         </g>
         <PacketLayer S={S} G={G} />

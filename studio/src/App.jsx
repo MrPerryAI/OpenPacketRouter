@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, deleteNode, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, copyDevice, pasteDevice, cutDevice, duplicateDevice, selection, select, selectAll, deleteNodes, deleteNode, deleteLink, deleteConsole, redoLast, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -19,21 +19,32 @@ function useShortcuts() {
     let clickedMap = true, clickedWindow = null;
     const down = e => { clickedMap = !!e.target.closest?.(".stage, .bar"); clickedWindow = e.target.closest?.("dialog, [role=dialog]"); };
     window.addEventListener("pointerdown", down, true);
+    window.addEventListener("focusin", down, true);   // the keyboard too: after a cut the focus is nowhere, and paste must still reach the map
     const on = e => {
       const S = getState();
       if (e.defaultPrevented) return;
       const editing = e.target.closest?.('input, select, textarea, [contenteditable]');
-      // Delete, copy and paste act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
+      // Delete, copy, cut, paste, duplicate and select all act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
       const onMap = !editing && !e.target.closest?.("dialog, [role=dialog]") && (e.target === document.body ? clickedMap : !!e.target.closest?.(".stage, .bar"));
-      if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (S.selected || S.selCable)) {
+      // They take the selected devices, or the device with the keyboard focus when that is not one of them.
+      const focused = e.target.closest?.(".node")?.dataset.node;
+      const aim = () => { if (focused && !selection().includes(focused)) select(focused); return selection().length > 0; };
+      if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (focused || S.selected || S.selCable)) {
         e.preventDefault();
         if (S.selCable) (S.selCable.kind === "console" ? deleteConsole : deleteLink)(S.selCable.i);
-        else deleteNode(S.selected);
+        else if (aim()) deleteNodes(selection());
         return;
       }
       if (!editing && (e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
-        if (onMap && ((key === "c" && !window.getSelection()?.toString() && copyDevice()) || (key === "v" && pasteDevice()))) {
+        const act = !e.shiftKey && {   // with Shift these are the browser's own
+          c: () => (focused || !window.getSelection()?.toString()) && aim() && copyDevice(),
+          x: () => aim() && cutDevice(),
+          d: () => aim() && duplicateDevice(),
+          v: pasteDevice,
+          a: () => S.spec?.nodes.length > 0 && (selectAll(), true),
+        }[key];
+        if (onMap && act && act()) {
           e.preventDefault();
           return;
         }
@@ -52,7 +63,7 @@ function useShortcuts() {
       else if (e.key === "Home") toStart();
     };
     document.addEventListener("keydown", on);
-    return () => { document.removeEventListener("keydown", on); window.removeEventListener("pointerdown", down, true); };
+    return () => { document.removeEventListener("keydown", on); window.removeEventListener("pointerdown", down, true); window.removeEventListener("focusin", down, true); };
   }, []);
 }
 

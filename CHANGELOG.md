@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- In Studio, Ctrl or Cmd with C, X, V, D and A copy, cut, paste, duplicate and select all devices; Ctrl+C on a device no longer opens its console.
+- Studio selects several devices at once (Shift+click, Shift+Enter or select all), to copy or delete them together.
 - `configure` on its own enters configuration mode, and a switch trunk port accepts `switchport trunk encapsulation dot1q`.
 - `show crypto key mypubkey rsa`, `show controllers serial 0/1/0` and `no encapsulation dot1q` are accepted. A subinterface with no encapsulation carries no traffic until it gets a VLAN again, so two swapped VLANs can be fixed.
 - `ip arp inspection validate src-mac dst-mac ip` drops ARP packets whose addresses disagree on untrusted ports, and `show ip arp inspection` counts them.
