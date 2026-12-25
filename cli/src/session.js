@@ -265,8 +265,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   };
   startConsole(authenticate);
   /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
+  let interruptedLogin, openingFtp = false;
   const sync = () => {
     while (!closed && backend.bootCount && s.boot !== backend.bootCount(s.device)) {
+      if (s.tool?.step) interruptedLogin = s.tool.step;
       leaveTool();
       if (s.parent) { registry.delete(s); s = s.parent; continue; }
       registry.delete(s);
@@ -436,15 +438,25 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const tool = s.tool, text = raw.trim();
     if (raw === "\x03") { abort(); return {}; }
     if (!tool.client) {
-      if (/^exit$/i.test(text)) { leaveTool(); return {}; }
+      if (/^(exit|quit)$/i.test(text)) { leaveTool(); return {}; }
       const server = /^server\s+(\S+)$/i.exec(text)?.[1];
+      if (server && !isIp(server) && TYPES["nslookup-name"].test(server)) {
+        if (!tool.server) return {out: noServer};
+        const answer = SESSION["tools.nslookup"]([server, tool.server]);
+        if (!answer.json?.ok) return answer;
+        tool.server = answer.json.address;
+        return {out: "Server: " + tool.server, changed: "actions"};
+      }
       if (server && isIp(server)) { tool.server = server; return {out: "Server: " + server}; }
       const type = /^set\s+type=(a|aaaa|cname|mx|ns|ptr|txt)$/i.exec(text)?.[1];
       if (type) { tool.type = type.toUpperCase(); return {}; }
-      if (!TYPES["nslookup-name"].test(text)) return {out: "Enter a name, address, server ADDRESS, set type=TYPE or exit."};
+      if (!TYPES["nslookup-name"].test(text)) return {out: "Enter a name, address, server NAME, server ADDRESS, set type=TYPE or quit."};
       if (!tool.server) return {out: noServer};
+      if (isIp(text) || addr6.isIp6(text)) return SESSION["tools.nslookup"]([text, tool.server]);
       return SESSION["tools.nslookup"](tool.type ? [tool.type, text, tool.server] : [text, tool.server], tool.type);
     }
+    if (!text && !tool.step) return {};
+    if (tool.step === "username" && /^(quit|bye)$/i.test(text)) { leaveTool(); return {}; }
     if (tool.step) {
       const login = tool.step === "username";
       const r = tool.client.send(login ? {operation: "user", user: text} : {operation: "pass", password: raw});
@@ -808,13 +820,15 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
     "tools.ftp": ([dst, mode, user, password, name, more], operation) => {
       if (operation === "open") {
+        openingFtp = true;
         const client = backend.openFtp?.(s.device, dst);
         if (!client?.ok) return {out: ftpError(client?.error)};
         s.tool = {client, step: "username", prompt: "Username: "};
-        return {out: client.message};
+        return {out: client.message + "  Press Ctrl+C to leave."};
       }
       const to = operation === "rename" ? more : undefined, file = operation === "rename" || more === undefined ? undefined : JSON.parse(decodeURIComponent(more));
       const r = s.tool?.client ? s.tool.client.send({operation, name, to}) : backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});
+      if (s.tool && r?.error === "Invalid FTP request") return {out: "% Use a file name with letters, numbers, dots, dashes or underscores."};
       if (r?.lost) { leaveTool(); return {out: ftpError(r.error)}; }
       if (!r?.ok) return {out: `% ${r?.error ? pduMod.errorWords(r.error) : "FTP is unavailable in this session"}`};
       const out = operation === "ls" ? r.names.join("\n") || "No files" : operation === "delete" ? `Deleted ${name}` : operation === "rename" ? `Renamed ${name} to ${to}` :
@@ -1005,14 +1019,22 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
    *  older configuration), so that leaves for global configuration. A mistyped or incomplete line keeps the mode, as usual. */
   function execHeader(input) {
     const [word = "", name] = String(input ?? "").trim().toLowerCase().split(/\s+/);
-    const header = CONFIG_MODES.has(s.mode) && !s.auth && !running && name !== undefined && word.length > 1 && "interface".startsWith(word);
+    const header = CONFIG_MODES.has(s.mode) && !s.tool && !s.auth && !running && name !== undefined && word.length > 1 && "interface".startsWith(word);
     const result = execLine(input);
     if (header && /^% (?!Incomplete|Ambiguous)/.test(result.output || "") && CONFIG_MODES.has(s.mode)) { s.mode = "config"; clearSelection(); }
     return result;
   }
 
   function exec(input) {
+    openingFtp = false;
+    const login = interruptedLogin || s.tool?.step;
+    if (login) sync();
+    if (interruptedLogin) {
+      interruptedLogin = null;
+      return {output: "% The device restarted. FTP sign-in ended.", changed: null, discardLogin: login === "username" ? 1 : 0};
+    }
     const result = execHeader(input), notes = backend.notes?.() || [];
+    if ((openingFtp || login) && !s.tool) result.discardLogin = openingFtp ? 2 : login === "username" ? 1 : 0;
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }
@@ -1113,7 +1135,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
-    const credential = /^(management\.credential(?:$|:)|(?:aaa|dot1x)\.key(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
+    const credential = /^(management\.credential(?:$|:)|(?:aaa|dot1x)\.key(?:$|:)|application\.account:|tools\.ftp:(?!open$)|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))
@@ -1220,7 +1242,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     get busy() { return !!running; },
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get ftpLogin() { return !!s.tool?.step; },
-    get toolActive() { return !!s.tool; }, get authenticating() { return !!s.auth || !!s.tool; }, get hiddenInput() { return s.tool?.step === "password" || s.auth?.step === "password"; },
+    get toolActive() { return !!s.tool; }, get authenticating() { return !!interruptedLogin || !!s.auth || !!s.tool; }, get hiddenInput() { return !!interruptedLogin || !!s.tool?.step || s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
     get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },
     get history() { return s.history; }, get terminal() { return {...s.terminal}; },

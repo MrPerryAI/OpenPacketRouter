@@ -1445,6 +1445,7 @@ export function consoleEnter(line, name = state.console) {
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
+  return r;
 }
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
 export function consoleAbort(name = state.console) {
@@ -1767,12 +1768,16 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
         while (session.more) showPage(session);
       }
       const line = lines.shift();
-      const signingIn = session?.cli.ftpLogin;
+      let result;
       if (local) {
         if (local(line)) { local = null; session = state.sessions.get(name); }
-      } else consoleEnter(line, name);
+      } else result = consoleEnter(line, name);
       // Never feed pasted credentials to the PC shell after a failed connection.
-      if ((signingIn || /^\s*ftp\s+\S+\s*$/i.test(line)) && !session?.cli.toolActive) return;
+      if (lines.length && result?.discardLogin !== undefined) {
+        consoleNote(name, "The rest of the paste was not run.");
+        touch();
+        return;
+      }
     }
   }
   drain();

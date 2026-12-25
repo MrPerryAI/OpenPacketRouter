@@ -68,6 +68,24 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   load({...spec, nodes: [{...spec.nodes[0], nameServer: "10.0.0.2"}, {...spec.nodes[1], kind: "server",
     services: {dns: {"files.test": "10.0.0.2"}, ftp: {users: {ann: "demo"}, files: {"a.txt": "sample"}}}}]}, [], "", {keepHash: true});
   const c = store.windowConsole("A");
+  for (const cmd of ["ft", "ftp"]) {
+    paste(cmd + " 10.0.0.99" + (cmd === "ftp" ? " > x" : "") + "\nprivateUser\nprivateInput\nipconfig");
+    assert.doesNotMatch(c.log + c.cli.history + specJson() + JSON.stringify(getState().actions), /privateUser|privateInput|ipconfig/);
+    assert.match(c.log, /rest of the paste/);
+  }
+  store.consoleEnter("ftp files.test", "A");
+  assert.match(c.cli.prompt(), /Username/);
+  store.toggleCut(0);
+  paste("privateUser\nprivateInput\nipconfig");
+  assert.equal(c.cli.toolActive, false);
+  assert.doesNotMatch(c.log + c.cli.history + JSON.stringify(getState().actions), /privateUser|privateInput|ipconfig/);
+  store.toggleCut(0);
+  paste("ftp files.test\nann");
+  store.switchPower("A"); store.switchPower("A");
+  c.cli.prompt();
+  assert.ok(c.cli.hiddenInput && c.cli.authenticating, "help and completion stay disabled for the interrupted entry");
+  store.consoleEnter("restartInput", "A");
+  assert.doesNotMatch(c.log + c.cli.history + JSON.stringify(getState().actions), /restartInput/);
   paste("nslookup\nfiles.test\nexit\nftp files.test\nann\nwrongPass\nann\ndemo\nget a.txt");
   assert.match(c.log, /sample/);
   assert.doesNotMatch(c.log + c.cli.history.join(" "), /wrongPass|demo/);
@@ -77,7 +95,7 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   store.savePcFile("A", "a.txt", store.pcFilesOf("A")["a.txt"]);
   const {inflateRawSync} = await import("node:zlib");
   const link = inflateRawSync(Buffer.from((await store.shareHash()).split("=")[1], "base64url")).toString();
-  assert.doesNotMatch(link, /wrongPass/);
+  assert.doesNotMatch(link, /wrongPass|privateInput|privateUser|restartInput/);
   assert.equal(JSON.parse(link).spec.nodes[0].pcFiles["a.txt"], "sample");
   assert.ok(getState().sim.steps.some(frame => /21\b/.test(frame.desc)));
   assert.match(JSON.stringify(getState().sim.steps), /PASS demo/, "a capture shows that FTP sends the password as readable text");

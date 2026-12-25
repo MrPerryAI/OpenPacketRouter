@@ -76,14 +76,14 @@ A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connecti
 each thing an account may do (read, write, delete, rename, list); clearing one makes the server answer `550 Permission denied`. In the CLI:
 `ftp rights USER read,list`, and `ftp HOST passive USER PASSWORD delete NAME` or `rename NAME NEWNAME`.
 
-To stay connected, type `ftp HOST` on a PC, laptop or server. Enter your user name and password on separate lines. The console hides the password, but FTP sends it as readable text, so a packet capture shows it.
+To stay connected, type `ftp HOST` on a PC, laptop or server. Enter your user name and password on separate lines. The console hides both entries. Press Ctrl+C to leave, or type `quit` or `bye` at `Username:`. FTP sends the password as readable text, so a packet capture shows it.
 At `ftp>`, try `dir` or `ls`, then `get NAME`, `put NAME`, `rename OLD NEW` or `delete NAME`. Use `?` or `help` for a reminder.
 The client opens a passive data connection for each list or transfer. Check `netstat` on the server for the control connection on port 21.
 Use `quit` or `bye` to close it.
 
 **DNS.** Type `nslookup` to see your default DNS server. At `>`, enter a name to find its address or an address to look up its name.
-Try `server 192.0.2.53` to ask another server or `set type=mx` to find mail servers. The other types are A, AAAA, CNAME, NS, PTR and TXT.
-Use `exit` to leave. Ctrl+C leaves either prompt.
+Try `server 192.0.2.53` or `server NAME` to ask another server or `set type=mx` to find mail servers. The other types are A, AAAA, CNAME, NS, PTR and TXT.
+Use `exit` or `quit` to leave. Ctrl+C leaves either prompt.
 
 **HTTPS.** **Services**, **HTTP** turns HTTPS on beside HTTP and sets the name on the certificate. Type an `https://` address in the Web Browser, or
 send an **HTTPS GET** packet in Simulation and inspect the frames: the handshake and the certificate name can be read, the page cannot. It shows how

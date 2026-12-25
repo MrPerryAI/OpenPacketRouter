@@ -150,3 +150,15 @@ test("a port 21 deny interrupts FTP and blocks a new login", () => {
   assert.match(pc.exec("ftp 10.2.0.10").output, /timed out|unreachable/);
   assert.equal(pc.prompt(), "A>");
 });
+test("data port deny keeps FTP open", () => {
+  const network = blank();
+  network.nodes.find(n => n.name === "S").services.ftp = {users: {ann: "demo"}};
+  const b = engineBackend(network), pc = createSession(b, "A"), router = createSession(b, "R", {mode: "config"});
+  run(pc, ["ftp 10.2.0.10", "ann", "demo"]);
+  assert.equal(pc.prompt().trim(), "ftp>");
+  assert.deepEqual(run(router, ["ip access-list BLOCK", "permit tcp any any:21", "deny tcp any any", "permit ip any any", "exit",
+    "interface eth0", "ip access-group BLOCK in", "end"]).filter(Boolean), []);
+  assert.match(pc.exec("dir").output, /timed out|unreachable|closed/);
+  assert.equal(pc.prompt().trim(), "ftp>");
+  assert.match(pc.exec("quit").output, /221/);
+});

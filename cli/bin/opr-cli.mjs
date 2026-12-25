@@ -85,6 +85,7 @@ if (capture) process.on("exit", () => {
   catch (e) { console.error(`opr-cli: Could not write the capture "${pcap}". ${e.message}`); process.exitCode = 2; }
 });
 
+const pasteNotice = "The rest of the paste was not run.";
 async function batch(lines) {
   const results = [];
   let refused = false;
@@ -92,8 +93,8 @@ async function batch(lines) {
     if (json) results.push({command: null, prompt: "", output: session.greeting});
     else console.log(session.greeting);
   }
-  for (const line of lines) {
-    const signingIn = session.ftpLogin || /^\s*ftp\s+\S+\s*$/i.test(line);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const prompt = session.prompt(), command = session.hiddenInput ? null : line;
     const r = session.exec(line);
     capture?.attach();
@@ -101,9 +102,15 @@ async function batch(lines) {
     if (/^%|\n%/.test(r.output)) refused = true;
     if (json) results.push({command, prompt, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});
     else console.log(`${prompt}${command ?? ""}${r.output ? "\n" + r.output : ""}`);
-    if (session.closed || (signingIn && !session.toolActive)) break;
+    if (session.closed) break;
+    // A pipe has no paste boundaries. Skip only the remaining login fields.
+    if (r.discardLogin && i + 1 < lines.length) {
+      i += r.discardLogin;
+      if (json) results.push({command: null, prompt: "", output: pasteNotice});
+      else console.log(pasteNotice);
+    }
   }
-  if (session.authenticating && !session.closed) {
+  if (session.authenticating && (!session.toolActive || session.ftpLogin) && !session.closed) {
     refused = true;
     if (json) results.push({command: null, prompt: session.prompt(), output: ""});
     else console.log(session.prompt());
@@ -129,7 +136,18 @@ else if (!process.stdin.isTTY) {
   const syncHistorySize = () => { if (rl.history.length > session.terminal.historySize) rl.history.length = session.terminal.historySize; };
   rl.on("history", history => { if (session.authenticating) history.shift(); });
   rl._writeToOutput = text => { if (!muted) write(text); };
+  // Bracketed pastes may span reads. On older terminals one read is the
+  // only available boundary. Filter before readline echoes or saves any key.
+  let bracketed = false, discard = false, notified = false;
+  process.stdout.write("\x1b[?2004h");
+  process.stdin.prependListener("data", () => { if (!bracketed) discard = false; });
   rl._ttyWrite = (text, key) => {
+    if (key?.name === "paste-start") { bracketed = true; return; }
+    if (key?.name === "paste-end") { bracketed = discard = false; return; }
+    if (discard) {
+      if (!notified) { process.stdout.write(pasteNotice + "\n"); notified = true; }
+      return;
+    }
     if (moreKey) {   // at a --More-- prompt: space = next screen, enter = next line, q / Ctrl-C = stop
       const answer = key?.name === "return" || key?.name === "enter" ? "line" : text === " " ? "page" : text === "q" || key?.name === "escape" || (key?.ctrl && key.name === "c") ? "quit" : null;
       if (answer) { const done = moreKey; moreKey = null; done(answer); }
@@ -176,6 +194,7 @@ else if (!process.stdin.isTTY) {
     let r;
     inExec = true;
     try { r = session.exec(line); } finally { live?.executing(false); inExec = false; }
+    if (r.discardLogin !== undefined) { discard = true; notified = false; }
     // A paste can deliver the next key before the pager promise resolves.
     muted = session.hiddenInput;
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
@@ -187,5 +206,5 @@ else if (!process.stdin.isTTY) {
     showPrompt();
   });
   session.onIdle(() => { if (!inExec && !session.closed) { syncHistorySize(); showPrompt(); } });
-  rl.on("close", () => { clearTimeout(idleTimer); live?.stop(); session.close(); });
+  rl.on("close", () => { process.stdout.write("\x1b[?2004l"); clearTimeout(idleTimer); live?.stop(); session.close(); });
 }

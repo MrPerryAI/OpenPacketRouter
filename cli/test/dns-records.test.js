@@ -114,6 +114,8 @@ test("interactive DNS uses the default, reverse lookup and a temporary server an
   const c = pc(engineBackend(spec()));
   assert.match(run(c, "nslookup").output, /10\.0\.0\.53/);
   assert.match(run(c, "10.0.0.80").output, /web.lan/);
+  assert.match(run(c, "set type=a", "10.0.0.80").output, /web.lan/);
+  run(c, "quit"); assert.equal(c.prompt(), "PC#"); run(c, "nslookup");
   assert.match(run(c, "server 10.0.0.53", "set type=aaaa", "web.lan").output, /2001:db8::80/);
   run(c, "exit");
   assert.equal(c.prompt(), "PC#");
@@ -126,6 +128,7 @@ test("a server can query each record type and connect by name without changing i
   const backend = engineBackend(network), client = createSession(backend, "MailA");
   const original = client.prompt();
   run(client, "nslookup");
+  assert.match(run(client, "server files.lan").output, /10\.0\.0\.26/);
   assert.match(run(client, "server 10.0.0.26", "web.lan").output, /Server:\s+10\.0\.0\.26/);
   run(client, "server 10.0.0.53");
   for (const [type, name] of Object.entries({a: "web.lan", aaaa: "web.lan", cname: "www.lan", mx: "b.lan", ptr: "10.0.0.80", ns: "lan", txt: "web.lan"})) {

@@ -179,9 +179,10 @@ export function openFtp(net, src, dst) {
     start(connect);
     if (!result) net.run(net.time + 10, () => result);
     current = null;
+    if (!result && sockets.length && !control.closed) result = {ok: false, dataFailed: true, error: "Connection timed out"};
     if (!result?.ok) for (const socket of sockets) if (!socket.closed) socket.abort();
     if (!result) return lost("Connection timed out");
-    if (!result.ok && !/^(530|550) /.test(result.error)) return lost(result.error);
+    if (!result.ok && !result.dataFailed && !/^(425|426|530|550) /.test(result.error)) return lost(result.error);
     return result;
   }
   const events = {
@@ -270,7 +271,7 @@ function transfer(net, a, reuse) {
       },
       data(stream, bytes) { blocks.push(bytes); },
       eof() { ended = true; done(); },
-      fail(stream, error) { fail(error); },
+      fail(stream, error) { if (reuse) finish({ok: false, dataFailed: true, error, codes}); else fail(error); },
     };
     cleanup(() => { if (listener) unlistenStream(node, listener); });
     return {

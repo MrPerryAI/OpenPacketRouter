@@ -1606,7 +1606,10 @@ export function engineBackend(init, opts = {}) {
       const publish = result => { net.settle(1); o.onFileTransfer?.(); return result; };
       publish();
       if (!client.ok) return client;
-      return {...client, send(action) {
+      return {...client, close() {
+        client.close();
+        if (network() === net) publish();
+      }, send(action) {
         if (network() !== net) return {ok: false, lost: true, error: "Connection closed"};
         return publish(client.send(action));
       }};
