@@ -204,6 +204,10 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
   }
+  for (const name of n.ipv6Enable || []) {
+    const ifc = M.iface(m, name), v6 = M.ipv6(ifc); v6.config = {...v6.config, "openpacketrouter:enable": true};
+    if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
+  }
   for (const [name, address] of Object.entries(n.linkLocal6 || {})) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, "openpacketrouter:link-local": address}; }
   for (const [dst, via, distance, out] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
     const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
@@ -451,7 +455,7 @@ function fitIotPort(spec, device, cut) {
     if (!["ethernet", "media", "autoMdix"].includes(key)) rest[port] ??= moved;   // (speed, duplex and connector belong to a cable's port)
     if (Object.keys(rest).length) n[key] = rest; else delete n[key];
   }
-  for (const key of ["slaac", "shutdown"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
+  for (const key of ["slaac", "shutdown", "ipv6Enable"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
   const end = `${device}:${gone}`, dropped = (spec.links || []).flatMap((l, i) => l.slice(0, 2).includes(end) ? [i] : []);
   if (!dropped.length && JSON.stringify(n) === JSON.stringify(node)) return {spec, cut};
   return {spec: {...spec, nodes: spec.nodes.map(x => x === node ? n : x), links: (spec.links || []).filter((l, i) => !dropped.includes(i))},
@@ -466,7 +470,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -500,6 +504,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
   const linkLocal6 = Object.fromEntries(Object.entries(ifs).map(([p, i]) => [p, M.linkLocal6(i)]).filter(([, a]) => a));
   if (Object.keys(linkLocal6).length) n.linkLocal6 = linkLocal6;
+  const enabled6 = Object.keys(ifs).filter(p => M.ipv6Enabled(ifs[p]));
+  for (const p of enabled6) if (old.kind === "switch" && !/^vlan\d+$/.test(p) && !ifs[p]["openpacketrouter:routed"]) throw new Error(`${p}: use a VLAN interface or enter no switchport before ipv6 enable`);
+  if (enabled6.length) n.ipv6Enable = enabled6;
   if (M.services(m).dad) n.dad = true;
   const routes6 = [];
   for (const r of M.staticList6(m)) {
@@ -623,7 +630,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
-    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {})])) if (!(p in ifaces6) && !M.linkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
+    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
       if (!computer && n.ipv6UnicastRouting === undefined) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
     }

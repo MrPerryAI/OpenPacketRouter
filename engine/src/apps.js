@@ -4,7 +4,7 @@
 import {sourceAddress} from "./management.js";
 import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
-import {intToIp6, ip6ToInt, isIp6} from "./addr6.js";
+import {intToIp6, ip6ToInt, isIp6, isLinkLocal6} from "./addr6.js";
 const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}};
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
 
@@ -38,8 +38,8 @@ function localEcho(net, dst, later) {
   return {pending: true};
 }
 
-export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, later = null} = {}) {
-  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later, source});
+export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, iface, later = null} = {}) {
+  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later, source, iface});
   if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
   if (stackOf(net, src).owns(dst)) return localEcho(net, dst, later);
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
@@ -141,12 +141,27 @@ export function byName(net, src, dst, fn, opts) {
 }
 
 /** ICMPv6 echo (ipv6.js): same result shape as ping(); errors are named "no route", "address unreachable", "time exceeded". */
-function ping6(net, src, dst, {ttl, timeout, size, later, source}) {
+function ping6(net, src, dst, {ttl, timeout, size, later, source, iface}) {
   const own = stackOf(net, src);
   if (source && !own.v6?.owns(source)) return {ok: false, error: "Choose a local IPv6 address"};
   if (own.v6?.addrs.some(a => a.ip === dst && own.v6.usable(a.iface, a.ip) && !own.ifaces[a.iface].adminDown)) return localEcho(net, dst, later);
+  // A link-local address means something on one link only: the interface says which.
+  let link = null;
+  if (own.v6 && isLinkLocal6(dst)) {
+    const up = own.v6.ifaceNames().filter(name => own.ifaces[name] && own.linkUp(own.ifaces[name]));
+    if (iface ? !up.includes(iface) : up.length !== 1) return {ok: false, error: iface ? `${iface} is down or has no IPv6` : up.length ? "say which interface to send from" : "no interface with IPv6 is up"};
+    link = iface || up[0];
+    if (own.v6.linkLocal(link) === intToIp6(ip6ToInt(dst))) return localEcho(net, dst, later);
+  }
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  const r = await_(net, src, n => n.v6 && n.v6.sendIp({dst, ...(source ? {src: source} : {}), hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const echo = {dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}};
+  const r = await_(net, src, n => {
+    if (!n.v6) return false;
+    if (!link) return n.v6.sendIp({...echo, ...(source ? {src: source} : {})});
+    const to = intToIp6(ip6ToInt(dst));
+    n.v6.out({iface: link, nextHop: to}, {...echo, dst: to, src: source || n.v6.linkLocal(link)}, false);
+    return true;
+  }, p => {
     if (p.proto !== "icmp6") return null;
     if (p.icmp.type === ICMP6.echoReply && p.icmp.id === id) return {ok: true, from: p.src};
     if (p.icmp.type < 128 && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName6(p.icmp)};

@@ -1,0 +1,64 @@
+// `ipv6 enable`: an interface with a link-local address made from its MAC address, and no other.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {linuxCommands} from "../src/backends/linux.js";
+import {uciCommands} from "../src/backends/openwrt.js";
+
+const net = () => engineBackend({nodes: [{name: "A", kind: "router"}, {name: "B", kind: "router"}], links: [["A:eth0", "B:eth0"]]});
+const node = (b, n) => b.spec().nodes.find(x => x.name === n);
+const run = (s, ...lines) => { for (const l of lines) assert.equal(s.exec(l).output, "", l); };
+const running = s => s.exec("do show running-config").output;
+const linkLocal = s => s.exec("do show ipv6 interface brief | json").json.find(r => r.interface === "eth0")?.linkLocal;
+
+test("ipv6 enable makes a link-local address that a neighbor can ping", () => {
+  const b = net(), a = createSession(b, "A", {mode: "config"}), c = createSession(b, "B", {mode: "config"});
+  for (const s of [a, c]) run(s, "interface eth0", "ipv6 enable");
+  assert.deepEqual(node(b, "A").ipv6Enable, ["eth0"]);
+  assert.match(running(a), /interface eth0\n ipv6 enable/);
+  assert.match(linkLocal(a), /^fe80::/);
+  for (const from of [" source eth0", ""]) assert.match(a.exec(`do ping ${linkLocal(c)}${from}`).output, /5 sent, 5 answered/);
+});
+
+test("OSPFv3, a filter and a static route with a link-local next hop work over it", () => {
+  const b = net(), a = createSession(b, "A", {mode: "config"}), c = createSession(b, "B", {mode: "config"});
+  run(c, "interface Loopback0", "ipv6 address 2001:db8:b::1/64", "exit");
+  for (const [s, id] of [[a, "1.1.1.1"], [c, "2.2.2.2"]]) run(s, "ipv6 unicast-routing", "ipv6 router ospf 1", `router-id ${id}`, "exit",
+    "interface eth0", "ipv6 enable", "ipv6 ospf 1 area 0", "ipv6 traffic-filter F in", "exit");
+  run(c, "interface Loopback0", "ipv6 ospf 1 area 0");
+  b.advance?.(60000);
+  assert.match(a.exec("do show ipv6 route").output, /O\s+2001:db8:b::/);
+  run(a, "ipv6 route 2001:db8:c::/64 eth0 fe80::1");
+});
+
+test("no ipv6 enable, saved projects and pasting back", () => {
+  const b = net(), a = createSession(b, "A", {mode: "config"});
+  run(a, "interface eth0", "ipv6 enable", "ipv6 address 2001:db8::1/64", "no ipv6 address");
+  assert.deepEqual(node(b, "A").ipv6Enable, ["eth0"]);
+  run(a, "ipv6 address 2001:db8::1/64", "no ipv6 enable");
+  assert.equal(node(b, "A").ipv6Enable, undefined);
+  assert.equal(node(b, "A").ifaces6.eth0, "2001:db8::1/64");
+  run(a, "ipv6 enable", "no ipv6 address");
+  const saved = engineBackend(JSON.parse(JSON.stringify(b.spec())));
+  assert.match(running(createSession(saved, "A", {mode: "config"})), /ipv6 enable/);
+  const fresh = net(), p = createSession(fresh, "A", {mode: "config"});
+  for (const line of running(a).split("\n")) if (line && !/^(!|Building|Current|end)/.test(line)) p.exec(line.trim());
+  assert.deepEqual(node(fresh, "A").ipv6Enable, ["eth0"]);
+});
+
+test("the Linux and OpenWrt exports keep IPv6 on for the interface", () => {
+  const b = net(), a = createSession(b, "A", {mode: "config"});
+  run(a, "interface eth0", "ipv6 enable");
+  const options = {kind: "router", ports: b.ports("A")};
+  assert.ok(!linuxCommands(b.getConfig("A"), {...options, labParity: true}).some(l => /eth0\.disable_ipv6=1/.test(l)));
+  assert.match(String(uciCommands(b.getConfig("A"), options)), /network\.eth0\.proto='static'/);
+});
+
+test("on a switch it goes on a VLAN interface or a routed port", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch", vlans: {p2: {access: 1}}}, {name: "P", kind: "host"}, {name: "Q", kind: "host"}], links: [["S:p1", "P:eth0"], ["S:p2", "Q:eth0"]]});
+  const s = createSession(b, "S", {mode: "config"});
+  assert.match(s.exec("interface p1").output + s.exec("ipv6 enable").output, /no switchport/);
+  run(s, "no switchport", "ipv6 enable", "exit", "interface vlan 1", "ipv6 enable");
+  assert.deepEqual(node(b, "S").ipv6Enable.slice().sort(), ["p1", "vlan1"]);
+});

@@ -135,6 +135,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no loss` | interface | all devices | Stop dropping frames |
 | `ipv6 address PREFIX` | interface | routers, switches, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
 | `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 enable` | interface | routers, switches | IPv6 settings of this interface. With `enable`: Use IPv6 with only a link-local address, made from the MAC address. |
+| `no ipv6 enable` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this interface; `enable`: Turn off ipv6 enable; addresses you typed stay. |
 | `ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Use this as the interface's link-local address |
 | `no ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `link-local`: Go back to the link-local address made from the MAC address. |
 | `ipv6 unicast-routing` | config | routers, switches | IPv6 settings of this device. With `unicast-routing`: Advertise connected IPv6 networks so hosts can learn a gateway and build addresses on /64 links. |
@@ -2243,7 +2245,6 @@ Command forms that course activities type: further spellings, show commands and 
 | `mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
 | `no mac address-table static NAME` | config | switches | Manage learned addresses. With `address-table`: Switch forwarding table; `static`: Fixed entries are unavailable. |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
-| `ipv6 enable` | interface | routers, switches | ipv6. With `enable`: enable. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
 | `mac-address NAME` | interface | routers, switches | mac-address |
 | `ip proxy-arp` | interface | routers, switches | IPv4 settings. With `proxy-arp`: proxy-arp. |

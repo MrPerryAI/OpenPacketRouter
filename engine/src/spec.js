@@ -36,7 +36,7 @@ import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings, dhcpClearCo
 import {reverseName, recordProblems, QUERY_TYPES} from "./dnsrecords.js";
 import {ping, traceroute, dns, addressResult, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
-import {isLinkLocal6, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
+import {isLinkLocal6, linkLocalsOf, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, DETAIL_KEYS, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
@@ -57,8 +57,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -244,6 +244,8 @@ function checkDhcp6(n, p, err) {
 
 /** linkLocal6 {eth0: "fe80::1"}: link-local addresses set by hand. */
 function checkLinkLocal(n, p, err) {
+  if (n.ipv6Enable !== undefined && !(Array.isArray(n.ipv6Enable) && n.ipv6Enable.every(x => typeof x === "string" && x)))
+    err(`${p}.ipv6Enable`, `node "${n.name}": ipv6Enable is a list of interface names`);
   if (n.linkLocal6 === undefined) return;
   if (!isObj(n.linkLocal6)) return err(`${p}.linkLocal6`, `node "${n.name}": linkLocal6 must map interface name to a link-local address like "fe80::1"`);
   for (const [ifn, a] of Object.entries(n.linkLocal6))
@@ -262,7 +264,7 @@ function checkIpv6(n, p, err, warn) {
     nets.push({...parseCidr6(cidr), ifn});
   }
   // a link-local next hop only needs the interface to speak IPv6: an address typed in, or one it gets by itself
-  const speaks = new Set([...nets.map(c => c.ifn), ...(Array.isArray(n.slaac) ? n.slaac : []), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {}), ...Object.keys(isObj(n.ra) ? n.ra : {})]);
+  const speaks = new Set([...nets.map(c => c.ifn), ...Object.keys(linkLocalsOf(n) || {}), ...(Array.isArray(n.slaac) ? n.slaac : []), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {}), ...Object.keys(isObj(n.ra) ? n.ra : {})]);
   const reachable = via => nets.some(c => inSubnet6(via, c.net, c.mask));
   if (n.gw6 !== undefined && n.gw6 !== null) {
     if (!isIp6(n.gw6)) err(`${p}.gw6`, `node "${n.name}": gateway "${n.gw6}" is not an IPv6 address`);
@@ -416,7 +418,7 @@ const isAddrOrAny = x => x === "any" || (typeof x === "string" && (isIp(x) || is
 const isPortSpec = x => (Number.isInteger(x) && x >= 0 && x <= 65535) || (typeof x === "string" && /^\d+-\d+$/.test(x) && x.split("-").every(v => +v <= 65535) && +x.split("-")[0] <= +x.split("-")[1]);
 function checkAcl(n, p, err, key = "acl") {
   const ipv6 = key === "acl6", icmp = ipv6 ? "icmp6" : "icmp";
-  const a = n[key], names = Object.keys(isObj(ipv6 ? n.ifaces6 : n.ifaces) ? (ipv6 ? n.ifaces6 : n.ifaces) : {});
+  const a = n[key], names = [...new Set([...Object.keys(isObj(ipv6 ? n.ifaces6 : n.ifaces) ? (ipv6 ? n.ifaces6 : n.ifaces) : {}), ...Object.keys((ipv6 && linkLocalsOf(n)) || {})])];
   const validAddress = ipv6 ? x => x === "any" || isIp6(x) || isCidr6(x) : isAddrOrAny;
   if (!isObj(a)) return err(`${p}.${key}`, `node "${n.name}": acl must be an object like {"lists": {...}, "bind": {...}}`);
   const known = ["lists", "bind", ...(ipv6 ? [] : ["standard"])];   // standard: names of the lists made with `ip access-list standard`
@@ -736,7 +738,7 @@ function checkEigrp(n, p, err) {
   }
 }
 function checkOspf6(n, p, err) {
-  const o = n.ospf6, names = [...new Set([...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(isObj(n.linkLocal6) ? n.linkLocal6 : {})])];   // a link-local address is enough
+  const o = n.ospf6, names = [...new Set([...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(linkLocalsOf(n) || {})])];   // a link-local address is enough
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
   for (const k of Object.keys(o)) if (!["routerId", "processId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
@@ -795,7 +797,7 @@ function checkTunnels(n, p, err) {
 /** What a tunnel interface cannot have (yet): IPv6 in any form, and an address from DHCP (there is no Ethernet under it). */
 function checkTunnelLimits(n, p, err) {
   const keys = x => Object.keys(isObj(x) ? x : {}).filter(isTunnelName);
-  for (const [key, value] of [["ifaces6", n.ifaces6], ["linkLocal6", n.linkLocal6], ["ra", n.ra], ["dhcp6", n.dhcp6], ["acl6.bind", n.acl6?.bind], ["ospf6.interfaces", n.ospf6?.interfaces]])
+  for (const [key, value] of [["ifaces6", n.ifaces6], ["linkLocal6", n.linkLocal6], ["ipv6Enable", Object.fromEntries((Array.isArray(n.ipv6Enable) ? n.ipv6Enable : []).map(x => [x, true]))], ["ra", n.ra], ["dhcp6", n.dhcp6], ["acl6.bind", n.acl6?.bind], ["ospf6.interfaces", n.ospf6?.interfaces]])
     for (const name of keys(value)) err(`${p}.${key}.${name}`, `node "${n.name}": ${name}: IPv6 over a tunnel is not modeled yet (remove its ${key.split(".")[0]} entry)`);
   for (const name of keys(n.ifaces)) if (n.ifaces[name] === "dhcp") err(`${p}.ifaces.${name}`, `node "${n.name}": ${name} is a tunnel: a DHCP address needs Ethernet, give it a fixed address`);
 }
@@ -1053,7 +1055,7 @@ export function validateSpec(spec) {
     }
     const fixed = nodeModelPorts(n).map(port => port.name);
     const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
-    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(isObj(n.linkLocal6) ? n.linkLocal6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {}), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {})])];   // ifaces6 names count too
+    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(linkLocalsOf(n) || {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {}), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {})])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const loopback = x => /^Loopback\d+$/.test(x) && (n.kind === "router" || n.kind === "switch" && !isLayer2(n));
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
@@ -1543,7 +1545,7 @@ export function validateSpec(spec) {
 export const ACTIONS = {
   // ping, traceroute and the tcp action take a host name for `dst`: the client asks its name server first (a real DNS query, UDP 53)
   speedtest: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => speedTest(net, a.src, ip, {bytes: a.size}))},
-  ping: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => ping(net, a.src, ip, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df}))},
+  ping: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => ping(net, a.src, ip, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df, iface: a.iface}))},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);

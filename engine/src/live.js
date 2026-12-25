@@ -67,15 +67,16 @@ const independent = new Set([
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
-const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "dad", "bandwidth"]);
+const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "dad", "bandwidth"]);
 
 // A router takes changes to its virtual interfaces (loopbacks and subinterfaces) in place too; the same settings on a physical port restart it.
 const virtualName = name => /^Loopback\d+$|\.\d+$/.test(name);
 const ifaceKeys = ["ifaces", "ifaces6", "linkLocal6", "bandwidth"];   // {interface: value}
-const routerIfaceKeys = new Set([...ifaceKeys, "nativeSubinterfaces"]);
+const routerIfaceKeys = new Set([...ifaceKeys, "ipv6Enable", "nativeSubinterfaces"]);
 /** The interfaces whose own settings differ between two versions of a node. */
 function changedIfaces(a, b) {
   const names = new Set(ifaceKeys.flatMap(key => [...Object.keys(a[key] || {}), ...Object.keys(b[key] || {})]));
+  for (const port of [...(a.ipv6Enable || []), ...(b.ipv6Enable || [])]) if ((a.ipv6Enable || []).includes(port) !== (b.ipv6Enable || []).includes(port)) names.add(port);
   const was = a.nativeSubinterfaces || [], is = b.nativeSubinterfaces || [];
   const native = [...was, ...is].filter(n => was.includes(n) !== is.includes(n));
   return [...new Set([...[...names].filter(n => ifaceKeys.some(key => !same(a[key]?.[n], b[key]?.[n]) || n in (a[key] || {}) !== n in (b[key] || {}))), ...native])];
@@ -170,7 +171,7 @@ function patchVirtual6(device, plan, names) {
     if (local !== nextLocal) {   // OSPFv3 and RIPng speak from this address: they take the interface up afresh
       for (const p of [device.ospf6, device.ripng]) if (p?.started && device.ifaces[name]) p.linkChange(name, false);
       device.v6.configuredLinkLocal = {...device.v6.configuredLinkLocal};
-      if (nextLocal) device.v6.configuredLinkLocal[name] = nextLocal; else delete device.v6.configuredLinkLocal[name];
+      if (nextLocal !== undefined) device.v6.configuredLinkLocal[name] = nextLocal; else delete device.v6.configuredLinkLocal[name];
       if (device.ripng?.started && device.ifaces[name] && device.linkUp(device.ifaces[name])) device.ripng.linkChange(name, true);
     }
     for (const a of was) device.v6.dadState.delete(`${name}|${a.ip}`);
@@ -197,8 +198,8 @@ function patchSettings(device, plan, was, now) {
   if (!sw && changed("bandwidth")) ip.bandwidth = target.bandwidth;   // before the interfaces: a new one is costed from it
   if (virtual.length) patchVirtual(device, plan, virtual, now);
   if (sw && device.l3) {
-    if (changed("ifaces") || changed("ifaces6") || changed("linkLocal6")) patchL3Ifaces(device, target);
-    if (changed("ifaces6") || changed("linkLocal6") || changed("dad")) patchL3v6(device, target);
+    if (changed("ifaces") || changed("ifaces6") || changed("linkLocal6") || changed("ipv6Enable")) patchL3Ifaces(device, target);
+    if (changed("ifaces6") || changed("linkLocal6") || changed("ipv6Enable") || changed("dad")) patchL3v6(device, target);
     if (changed("bandwidth")) ip.bandwidth = target.bandwidth;
     if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
   }

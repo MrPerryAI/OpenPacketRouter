@@ -37,6 +37,10 @@ export const solicitedNode = ip => intToIp6(ip6ToInt("ff02::1:ff00:0") | (ip6ToI
 export const multicastMac = ip => { const v = ip6ToInt(ip) & 0xffffffffn; return "33:33:" + [24n, 16n, 8n, 0n].map(s => ((v >> s) & 255n).toString(16).padStart(2, "0")).join(":"); };
 export const ALL_NODES = "ff02::1";
 
+/** Every interface with a link-local address of its own: `ipv6Enable` ports (null: made from the MAC address) and the ones typed in
+ *  (linkLocal6). Null when the node has neither. */
+export const linkLocalsOf = n => Array.isArray(n.ipv6Enable)
+  ? {...Object.fromEntries(n.ipv6Enable.map(port => [port, null])), ...n.linkLocal6} : n.linkLocal6 ?? null;
 export const isLinkLocal6 = ip => (ip6ToInt(ip) >> 118n) === 0x3fan;   // fe80::/10
 
 // Keep implicit prefixes out of saved settings. Older projects opt in per port.

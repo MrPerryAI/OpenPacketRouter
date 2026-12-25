@@ -118,6 +118,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       out.push(...tunnelLines(ifc), ...wanLines(ifc));
       if (ifc[CRYPTO_MAP]) out.push(` crypto map ${ifc[CRYPTO_MAP]}`);
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
+      if (M.ipv6Enabled(ifc)) out.push(" ipv6 enable");
       const linkLocal = M.linkLocal6(ifc);
       if (linkLocal) out.push(` ipv6 address ${linkLocal} link-local`);
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");

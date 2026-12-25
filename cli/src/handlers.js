@@ -329,7 +329,6 @@ export const HANDLERS = {
       aging: "Aging of secure addresses is not simulated: they stay until the port goes down or you remove them.",
       "static-mac": "Fixed entries in the MAC address table are not simulated. To tie an address to a port, use switchport port-security mac-address.",
       "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
-      "v6-enable": "ipv6 enable is not simulated: give the interface an IPv6 address (ipv6 address), or a link-local address of your own (ipv6 address FE80::1 link-local).",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
       "mac-address": "Changing an interface's MAC address is not simulated.",
       "proxy-arp": "Proxy ARP is not simulated: a device answers ARP only for its own addresses.",
@@ -438,6 +437,11 @@ export const HANDLERS = {
     v6.addresses.address = {};
     delete v6.config?.["openpacketrouter:link-local"];
   },
+  "ipv6.enable": ctx => {
+    const v6 = M.ipv6(curIface(ctx));
+    v6.config = {...v6.config, "openpacketrouter:enable": true};
+  },
+  "ipv6.no-enable": ctx => { delete M.ipv6(curIface(ctx), false)?.config?.["openpacketrouter:enable"]; },
   "ipv6.link-local": (ctx, [address]) => {
     need(isLinkLocal6(address), `${address} is not a link-local address: those start with fe80:`);
     const v6 = M.ipv6(curIface(ctx));
@@ -1003,7 +1007,7 @@ export const HANDLERS = {
   },
   "acl6.bind": (ctx, [name], direction) => {
     const iface = curIface(ctx);
-    need(M.addressesOf6(iface).length, "Assign an IPv6 address to this interface first");
+    need(M.addressesOf6(iface).length || M.hasLinkLocal6(iface), "Assign an IPv6 address to this interface first");
     (iface["openpacketrouter:acl6"] ||= {})[direction] = name;
   },
   "acl6.unbind": (ctx, [name], direction) => {

@@ -1744,22 +1744,6 @@
    "modes": [
     "config-if"
    ],
-   "syntax": "ipv6 enable",
-   "handler": "classic.refuse:v6-enable",
-   "kinds": [
-    "router",
-    "switch"
-   ],
-   "undo": "The command is refused, so nothing is ever set.",
-   "help": {
-    "ipv6": "ipv6",
-    "enable": "enable"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
    "syntax": "ipv6 address autoconfig",
    "handler": "classic.refuse:v6-auto",
    "kinds": [
