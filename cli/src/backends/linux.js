@@ -24,6 +24,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   ports = [...ports];
   const out = [];
   const ifs = M.interfaces(model);
+  // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop)
+  const pagp = M.pagpPorts(model);
+  ports = ports.filter(p => !pagp.has(p));
   const loops = ports.filter(p => /^Loopback\d+$/.test(p));
   for (const p of loops) out.push(`ip link add ${p} type dummy`);
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
@@ -107,11 +110,12 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
     for (const s of Object.values(M.monitor(model, false))) if (s.destination) for (const [p, d] of Object.entries(s.sources)) {
+      if (pagp.has(p) && M.isLagName(p)) continue;
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }
       for (const h of {rx: ["ingress"], tx: ["egress"], both: ["ingress", "egress"]}[d])
         out.push(`tc filter add dev ${p} ${h} matchall action mirred egress mirror dev ${s.destination}`);
     }
-    for (const p of ports) if (ifs[p] && M.lagOf(ifs[p])) out.push(`ip link set ${p} master ${M.lagOf(ifs[p])}`, `ip link set ${p} up`);
+    for (const p of ports) if (ifs[p] && bonds.includes(M.lagOf(ifs[p]))) out.push(`ip link set ${p} master ${M.lagOf(ifs[p])}`, `ip link set ${p} up`);
     // Layer 3 switch: each SVI is a VLAN device on the bridge itself (the bridge must carry that VLAN "self").
     if (svis.length) out.push("sysctl -w net.ipv4.ip_forward=" + (M.services(model).ipRouting === false ? 0 : 1));
     for (const p of svis) {

@@ -12,6 +12,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - Switches take fixed MAC table entries with `mac address-table static`, shown as STATIC.
 - Port security addresses can expire: `switchport port-security aging time`, `type` and `static`, with the time left in `show port-security`.
 - `ipv6 enable` turns on IPv6 with only a link-local address. Link-local addresses can now be pinged; name the interface with `source` when there is more than one.
+- EtherChannel with PAgP: `channel-group N mode desirable` and `auto` (with or without `non-silent`), `channel-protocol`, `show pagp neighbor` and `show pagp internal`. It is a teaching model, and Linux and OpenWrt exports leave such channels out and say so.
 - CDP logs a native VLAN mismatch between two switches. New commands: `show interfaces transceiver`, `show ip arp inspection statistics`, `show ip flow export` and `show dhcp lease`. Several lab guides now say when to wait and what a refused connection looks like. `sh int tr` is now ambiguous; type `sh int tru` for trunks.
 - Teachers can write instructions in Studio and choose practice checks suggested from a finished network.
 - PCs update their IPv6 gateway when a router changes its link-local address or shuts down an interface. Undo keeps earlier commands after a pasted restart or power off.

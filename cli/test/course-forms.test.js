@@ -154,7 +154,6 @@ test("further spellings", () => {
 test("what is not simulated is refused with the reason", () => {
   const {run} = addressed();
   const refused = (d, lines, why) => assert.match(run(d, ...lines), why, lines.at(-1));
-  refused("S1", ["conf t", "interface f0/6", "channel-group 1 mode desirable"], /PAgP/);
   refused("R1", ["conf t", "boot system flash c2900.bin"], /boot system/);
   refused("R1", ["ipv6 route 2001:db8:9::/64 Serial0/1/0"], /next-hop/);
   refused("R1", ["ip http server", "end"], /web management/);

@@ -36,6 +36,8 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
   if (loopback) throw new Error(`The OpenWrt export cannot carry loopback interfaces (${loopback}). Remove them to export this device, or use the Linux or FRRouting export.`);
   const out = [];
+  const pagp = M.pagpPorts(model);   // OpenWrt cannot make a PAgP channel: bridging its cables one by one would loop, so they are left out
+  ports = ports.filter(p => !pagp.has(p));
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     // A dialer is OpenWrt's PPPoE interface, on the port that dials through its pool.
@@ -204,7 +206,8 @@ const SKIPPED = [
   [/^router rip\b/, "RIP", "render it with --render frr"],
   [/^router bgp\b/, "BGP", "render it with --render frr"],
   [/^spanning-tree\b/, "spanning tree"],
-  [/^(channel-group|lacp)\b/, "link aggregation (LACP)"],
+  [/^channel-(protocol pagp|group \d+ mode (desirable|auto))\b/, "PAgP port-channels", "the port-channel and its member ports are left out, so those cables carry nothing"],
+  [/^(?!channel-group \d+ mode (desirable|auto))(channel-group|lacp)\b/, "link aggregation (LACP)"],
   [/^vrrp\b/, "VRRP"],
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
@@ -258,7 +261,7 @@ function loopbackSubnets(model) {
 
 /** Parts the Linux renderer leaves out, named as the OpenWrt one names them. */
 export function linuxNotRendered(model, opts) {
-  const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels");
+  const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels" || x.what === "PAgP port-channels");
   return [...vpn, ...cableNotRendered(model, opts)];
 }
 

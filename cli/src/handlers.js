@@ -14,9 +14,11 @@ const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, ospfNetworkKey, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardPrefix} from "./classic.js";
-import {joinBundle, notMember, canJoin} from "./switchport.js";
+import {joinBundle, notMember, canJoin, membersOf} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+/** The negotiation protocol a channel-group mode belongs to. */
+const protocolOf = mode => mode === "on" ? "on" : ["desirable", "auto"].includes(mode) ? "pagp" : "lacp";
 const checkServerRole = iface => need(iface["openpacketrouter:dhcp6"]?.mode !== "relay", "Remove the DHCPv6 relay before serving a pool on this interface.");
 const pool6 = ctx => M.services(ctx.model).dhcp6Pools?.[ctx.s.pool6] ?? need(false, "Choose a pool first: ipv6 dhcp pool NAME");
 const cidrOf = (args) => {   // [prefix] or [ip, mask]
@@ -324,7 +326,6 @@ export const HANDLERS = {
       secondary: "This engine supports one IPv4 address per interface.",
       "acl-proto": "That protocol cannot be matched here: a rule can name ip, icmp, tcp, udp, gre or esp.",
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
-      pagp: "PAgP is not simulated: use mode active or passive (LACP), or mode on, the same way at both ends.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
       "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
@@ -610,24 +611,37 @@ export const HANDLERS = {
   "stp.port.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c[leaf]; },
 
   // ---- link aggregation (LACP): channel-group N mode active on a member port makes interface PoN
-  "lag.join": (ctx, [n], mode = "active") => {
+  "lag.join": (ctx, [n], how = "active") => {
     const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "A port-channel cannot join a channel");
-    const id = `Po${n}`;
+    const id = `Po${n}`, mode = how.replace("-non-silent", ""), quiet = how !== mode;
     canJoin(ifc, id);
+    const only = ifc["openpacketrouter:channel-protocol"];
+    need(!only || protocolOf(mode) === only, `This port has channel-protocol ${only}: use ${only === "pagp" ? "mode desirable or auto" : "mode active or passive"}, or enter no channel-protocol first`);
     const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
-    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${others[0]?.["openpacketrouter:channel-mode"] ?? "active"}: every member of a channel must use the same mode`);
+    const theirs = others[0] && (others[0]["openpacketrouter:channel-mode"] ?? "active");
+    need(!others.length || protocolOf(theirs) === protocolOf(mode), `The other members of ${id} use mode ${theirs}: every port of a channel uses one protocol`);
+    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode && !!i["openpacketrouter:channel-non-silent"] === quiet), `The other members of ${id} use mode ${theirs}${others[0]?.["openpacketrouter:channel-non-silent"] ? " non-silent" : ""}: every member of a channel must use the same mode`);
     if (mode !== "active") ifc["openpacketrouter:channel-mode"] = mode; else delete ifc["openpacketrouter:channel-mode"];
-    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": mode === "on" ? "STATIC" : "LACP"}};
+    if (quiet) ifc["openpacketrouter:channel-non-silent"] = true; else delete ifc["openpacketrouter:channel-non-silent"];
+    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": {on: "STATIC", pagp: "PAGP"}[protocolOf(mode)] ?? "LACP"}};
     M.setLag(ifc, id);
     const out = joinBundle(ctx.model, ifc.config.name, id);
     return out ? {out} : undefined;
   },
+  "lag.protocol": (ctx, args, protocol) => {
+    const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "channel-protocol is set on a member port, not on the port-channel");
+    if (protocol === "none") { delete ifc["openpacketrouter:channel-protocol"]; return; }
+    const id = M.lagOf(ifc), mode = ifc["openpacketrouter:channel-mode"] ?? "active";
+    need(!id || protocolOf(mode) === protocol, `This port is in ${id} with mode ${mode}: enter no channel-group first`);
+    ifc["openpacketrouter:channel-protocol"] = protocol;
+  },
   "lag.leave": ctx => {
-    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"];
+    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"]; delete ifc["openpacketrouter:channel-non-silent"];
     if (id && !Object.values(M.interfaces(ctx.model)).some(i => M.lagOf(i) === id)) { delete M.interfaces(ctx.model)[id]; if (ctx.model.lacp) delete ctx.model.lacp.interfaces.interface[id]; }
   },
   "lag.rate": (ctx, args, rate) => {
     const ifc = curIface(ctx); need(M.isLagName(ifc.config.name), "lacp rate is set on a port-channel (interface Po1)");
+    need(!membersOf(ctx.model, ifc.config.name).some(p => protocolOf(M.iface(ctx.model, p)["openpacketrouter:channel-mode"] ?? "active") === "pagp"), `${ifc.config.name} uses PAgP, which has no lacp rate`);
     if (rate === "fast") M.lacpInterval(ctx.model, ifc.config.name).interval = "FAST"; else { const c = M.lacpInterval(ctx.model, ifc.config.name, false); if (c) delete c.interval; }
   },
   // ---- LLDP passes through a switch (bridge group_fwd_mask bit 14)

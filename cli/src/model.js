@@ -132,6 +132,9 @@ export const lagOf = ifc => ifc?.ethernet?.config?.["aggregate-id"];
 export const setLag = (ifc, id) => { own(own(ifc, "ethernet", {}), "config", {})["aggregate-id"] = id; };
 export const clearLag = ifc => { if (ifc?.ethernet?.config) delete ifc.ethernet.config["aggregate-id"]; };
 export const isLagName = n => /^Po\d+$/.test(n);
+/** The member ports and port-channels of PAgP channels: Linux and OpenWrt cannot make these, so their exports leave all of them out. */
+export const pagpPorts = m => new Set(Object.entries(interfaces(m)).filter(([, i]) => ["desirable", "auto"].includes(i["openpacketrouter:channel-mode"]))
+  .flatMap(([p, i]) => [p, lagOf(i)].filter(Boolean)));
 export const lacpInterval = (m, name, make = true) => {
   const all = ((m.lacp ||= {interfaces: {interface: {}}}).interfaces.interface);
   if (!all[name]) { if (!make) return null; all[name] = {name, config: {name}}; }

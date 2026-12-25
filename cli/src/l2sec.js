@@ -26,6 +26,8 @@ const table = (head, rows) => {
 };
 const short = n => models.shortName(n);
 const ACT = 1, TIMEOUT = 2;
+const PAGP_AUTO = 2;
+const pagpFlags = f => [[1, "S"], [PAGP_AUTO, "A"], [4, "C"]].filter(([bit]) => f & bit).map(([, l]) => l).join("") || "-";
 const memberFlag = m => !m.up ? "D" : m.aggregated ? "P" : m.mux === "waiting" ? "w" : "s";
 const poNumber = name => name.replace(/^Po/, "");
 const hex = n => "0x" + n.toString(16).toUpperCase();
@@ -37,14 +39,45 @@ export const L2SEC_SHOWS = {
     if (!ch.length) return {json: [], text: "No port-channels on this switch (channel-group N mode active on two or more ports makes one)"};
     const rows = ch.map(c => {
       const flags = c.members.some(m => m.up && m.aggregated) ? "SU" : "SD";
-      return [poNumber(c.name), `${c.name}(${flags})`, c.mode === "on" ? "-" : "LACP", c.mode ?? "active", c.mode === "on" ? "-" : c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
+      return [poNumber(c.name), `${c.name}(${flags})`, c.mode === "on" ? "-" : c.protocol === "pagp" ? "PAgP" : "LACP", (c.mode ?? "active") + (c.nonSilent ? " non-silent" : ""), c.mode === "on" || c.protocol === "pagp" ? "-" : c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
     });
     const json = ch.map(c => ({...c, group: +poNumber(c.name), layer: 2, inUse: c.members.some(m => m.up && m.aggregated), members: c.members.map(m => ({...m, flag: memberFlag(m)}))}));
     return {json, text: ["Flags (port-channel): S Layer 2, U in use, D down", "Flags (member): P bundled, w waiting to be bundled, s suspended (link up, not bundled, carries nothing), D down",
       `Port-channels in use: ${json.filter(c => c.inUse).length} of ${ch.length}`, "", table(["Group", "Port-channel", "Protocol", "Mode", "Rate", "Ports"], rows)].join("\n")};
   },
+  "show.pagp-neighbor": ctx => {
+    const ch = (ctx.state().lacp || []).filter(c => c.protocol === "pagp");
+    if (!ch.length) return {json: [], text: "No PAgP port-channels on this switch"};
+    const out = [], json = [];
+    for (const c of ch) {
+      out.push(`Channel group ${poNumber(c.name)} (${c.name}), this end ${c.mode}, device ID ${mac3(c.mac)}`);
+      const rows = c.members.map(m => {
+        const p = m.partner;
+        json.push({channel: c.name, port: m.port, heard: !!p, partner: p ? {name: p.deviceName, deviceId: p.deviceId, port: p.portName, priority: p.priority, flags: p.flags, groupCapability: p.groupCap} : null, ageSeconds: p ? m.heardAgo : null});
+        return p ? [short(m.port), p.deviceName, mac3(p.deviceId), short(p.portName), `${Math.floor(m.heardAgo)}s`, pagpFlags(p.flags), hex(p.groupCap)] : [short(m.port), "(no neighbor heard)", "-", "-", "-", "-", "-"];
+      });
+      out.push(table(["Port", "Partner name", "Partner device ID", "Partner port", "Age", "Flags", "Group cap"], rows), "", "Flags: S sends every 30 s (else every second), A auto mode, C ready to bundle");
+    }
+    return {json, text: out.join("\n")};
+  },
+  "show.pagp-internal": ctx => {
+    const ch = (ctx.state().lacp || []).filter(c => c.protocol === "pagp");
+    if (!ch.length) return {json: [], text: "No PAgP port-channels on this switch"};
+    const out = [], json = [];
+    for (const c of ch) {
+      out.push(`Channel group ${poNumber(c.name)} (${c.name}), mode ${c.mode}${c.nonSilent ? " non-silent" : ""}`);
+      const rows = c.members.map(m => {
+        const flags = m.flags ?? (c.mode === "auto" ? PAGP_AUTO : 0), state = !m.up ? "down" : m.aggregated ? "bundled" : m.mux === "detached" ? "not bundled" : "waiting";
+        const every = m.flags === null ? null : flags & 1 ? 30 : 1;
+        json.push({channel: c.name, port: m.port, number: m.number, flags, state, helloSeconds: every, partners: m.partner ? 1 : 0});
+        return [short(m.port), pagpFlags(flags), state, every ? every + "s" : "-", m.partner ? 1 : 0, m.number];
+      });
+      out.push(table(["Port", "Flags", "State", "Hello interval", "Partners", "Port index"], rows), "", "Flags: S sends every 30 s (else every second), A auto mode, C ready to bundle");
+    }
+    return {json, text: out.join("\n")};
+  },
   "show.lacp-neighbor": ctx => {
-    const ch = (ctx.state().lacp || []).filter(c => c.mode !== "on");
+    const ch = (ctx.state().lacp || []).filter(c => c.mode !== "on" && c.protocol !== "pagp");
     if (!ch.length) return {json: [], text: "No LACP port-channels on this switch"};
     const out = [], json = [];
     for (const c of ch) {

@@ -501,6 +501,7 @@
    "shutdown": ["Po1"],
    "blocked": ["p1", "p2"],
    "agingTime": 5,
+   "channelProtocol": {"p1": "lacp"},
    "channels": {
     "Po1": {
      "ports": [

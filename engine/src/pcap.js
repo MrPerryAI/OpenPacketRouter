@@ -183,8 +183,8 @@ function bpdu(b = {}) {
   return [0x42, 0x42, 3, 0, 0, rapid ? 2 : 0, tcn ? 0x80 : rapid ? 2 : 0, ...(tcn ? [] : [(b.tc ? 1 : 0) | (b.tca ? 0x80 : 0), ...bridge(b.root), ...be(b.cost, 4), ...bridge(b.bridge ?? b.sender ?? b.root),
     ...be(typeof b.port === "number" ? b.port : 0x8001, 2), ...be((b.age ?? 0) * 256, 2), ...be((b.maxAge ?? 20) * 256, 2), ...be((b.hello ?? 2) * 256, 2), ...be((b.fwd ?? 15) * 256, 2), ...(rapid ? [0] : [])])];
 }
-const LINK = {lacpdu: [0x8809], lldp: [0x88cc], eapol: [0x888e], cdp: [], dtp: []};   // an EtherType, or none: an 802.3 length
-const ENCODE = {lacpdu: f => link.lacp(f.lacpdu), lldp: f => link.lldp(f.lldp), eapol: f => link.eapol(f.eapol), cdp: f => link.cdp(f.cdp), dtp: f => link.dtp(f.dtp)};
+const LINK = {lacpdu: [0x8809], lldp: [0x88cc], eapol: [0x888e], cdp: [], dtp: [], pagp: []};   // an EtherType, or none: an 802.3 length
+const ENCODE = {lacpdu: f => link.lacp(f.lacpdu), lldp: f => link.lldp(f.lldp), eapol: f => link.eapol(f.eapol), cdp: f => link.cdp(f.cdp), dtp: f => link.dtp(f.dtp), pagp: f => link.pagp(f.pagp)};
 function ethernet(f) {
   const head = [...mac(f.dst), ...mac(f.src), ...(f.vlan !== undefined ? [0x81, 0, ...be(((f.pcp ?? 0) << 13) | f.vlan, 2)] : [])];
   if (f.type === "ipv4") return [...head, 8, 0, ...packet4(f.ip, f.src)];
@@ -284,7 +284,7 @@ function packet6Length(ip = {}) {
   return 40 + (ip.proto === "icmp6" ? icmp6Length(ip.icmp) : ip.proto === "udp" ? udpBytes(ip.udp || {}) : ip.proto === "tcp" ? tcpBytes(ip.tcp)
     : ip.proto === "ospf6" && ip.ospf6 ? routing.ospf3Length(ip.ospf6) : labelLength("IPv6 payload"));
 }
-const LENGTHS = {lacpdu: f => link.lacpLength(f.lacpdu), lldp: f => link.lldpLength(f.lldp), eapol: f => link.eapolLength(f.eapol), cdp: f => link.cdpLength(f.cdp), dtp: f => link.dtpLength(f.dtp)};
+const LENGTHS = {lacpdu: f => link.lacpLength(f.lacpdu), lldp: f => link.lldpLength(f.lldp), eapol: f => link.eapolLength(f.eapol), cdp: f => link.cdpLength(f.cdp), dtp: f => link.dtpLength(f.dtp), pagp: f => link.pagpLength(f.pagp)};
 
 /** encodeFrame(f).length, worked out without encoding. Never throws. */
 export function wireLength(f) {

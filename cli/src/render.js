@@ -161,7 +161,8 @@ export function configLines(model, {kind, ports, forChecks = false}) {
         if (sv["native-vlan"] !== undefined && (mode === "TRUNK" || bearing)) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
         if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }
-      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);   // after the VLAN settings, so a matching port joins as itself
+      if (ifc["openpacketrouter:channel-protocol"]) out.push(` channel-protocol ${ifc["openpacketrouter:channel-protocol"]}`);
+      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}${ifc["openpacketrouter:channel-non-silent"] ? " non-silent" : ""}`);   // after the VLAN settings, so a matching port joins as itself
       for (const d of ["transmit","receive"]) if (ifc["lldp-"+d]) out.push(" no lldp "+d);
       if (ifc["openpacketrouter:cdp-disabled"] && (kind === "router" || kind === "switch")) out.push(" no cdp enable");
       const ps = ifc["openpacketrouter:port-security"];

@@ -26,6 +26,7 @@ const SIZES = {
   eapol: f => f.size ?? 60,
   bpdu: f => 14 + tagOf(f) + 3 + (f.bpdu.tcn ? 4 : f.bpdu.version === 2 ? 36 : 35),   // 3 LLC + BPDU: config 35, RSTP 36, TCN 4 bytes
   lacpdu: f => 14 + tagOf(f) + 110,                         // slow-protocols subtype + LACPDU, fixed 110 bytes
+  pagp: f => 14 + tagOf(f) + wire.pagpLength(f.pagp),
   lldp: f => {                                  // TLVs: chassis (MAC) 9, port (MAC) 9, TTL 4, description TLVs, capabilities 8, end 2
     const l = f.lldp, t = x => 2 + String(x ?? "").length;
     return 14 + tagOf(f) + 9 + 9 + 4 + t(l.portDescr) + t(l.sysName) + t(l.sysDescr) + 8 + 2;

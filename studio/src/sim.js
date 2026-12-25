@@ -44,6 +44,7 @@ export function frameKind(f) {
   if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
+  if (f.type === "pagp") return "pagp";
   if (f.type === "eapol") return "eapol";
   if (f.type === "pppoed" || f.type === "pppoes" && !f.ip) return "pppoe";   // a session frame with an IP packet inside is that packet
   if (f.type === "ppp" && f.ppp) return "ppp";   // a serial line's own message, with no packet inside
@@ -171,6 +172,7 @@ export function describeFrame(f) {
   if (f.type === "pppoes" && !f.ip) return `PPPoE session ${f.pppoe.session}: ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}${tag}`;
   if (f.type === "ppp" && f.ppp) return `PPP LCP ${f.ppp.code} (serial line)`;
   if (f.type === "bpdu") return f.bpdu.tcn ? `STP topology change notice${tag}` : `STP BPDU: root ${f.bpdu.root[1]}, cost ${f.bpdu.cost}${f.bpdu.tc ? ", topology change" : ""}${f.bpdu.tca ? ", change acknowledged" : ""}${tag}`;
+  if (f.type === "pagp") return `PAgP: ${f.pagp.deviceName} port ${f.pagp.portName}, ${f.pagp.flags & 2 ? "auto" : "desirable"}, ${f.pagp.partnerCount ? "neighbor heard" : "no neighbor heard yet"}${tag}`;
   if (f.type === "lacpdu") return `LACPDU: port ${f.lacpdu.actor.port} state 0x${f.lacpdu.actor.state.toString(16)}, partner state 0x${f.lacpdu.partner.state.toString(16)}${tag}`;
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
   if (f.type === "cdp") return `CDP: ${f.cdp.deviceId} port ${f.cdp.portId}, holdtime ${f.cdp.holdtime} s${tag}`;
@@ -253,7 +255,7 @@ export function tcpRecovery(st, f, where = "") {
 export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
-  for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
+  for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // a port-channel bundles its cables a few seconds after the switches start
   if ((spec.nodes || []).some(n => n.iot?.broker || n.iot?.plc)) t = Math.max(t, 12);   // the small devices get an address, then reach their broker or PLC
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // phones get an address, then register with the call manager
   for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 60); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs

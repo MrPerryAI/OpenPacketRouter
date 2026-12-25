@@ -265,9 +265,10 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [p, c] of Object.entries(n.portSecurity || {})) M.iface(m, p)["openpacketrouter:port-security"] = portSecModel(c);
     if (n.errdisable) M.services(m).errdisable = JSON.parse(JSON.stringify(n.errdisable));
     for (const [p, c] of Object.entries(n.stormControl || {})) M.iface(m, p)["openpacketrouter:storm-control"] = {broadcast: {...c.broadcast}};
+    for (const [p, v] of Object.entries(n.channelProtocol || {})) M.iface(m, p)["openpacketrouter:channel-protocol"] = v;
     for (const [cn, c] of Object.entries(n.channels || {})) {   // port-channels: members point at the channel, the channel is an interface (Po1)
-      const po = M.iface(m, cn); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": c.mode === "on" ? "STATIC" : "LACP"}};
-      for (const p of c.ports) { M.setLag(M.iface(m, p), cn); if (c.mode && c.mode !== "active") M.iface(m, p)["openpacketrouter:channel-mode"] = c.mode; }
+      const po = M.iface(m, cn); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": c.mode === "on" ? "STATIC" : ["desirable", "auto"].includes(c.mode) ? "PAGP" : "LACP"}};
+      for (const p of c.ports) { M.setLag(M.iface(m, p), cn); if (c.mode && c.mode !== "active") M.iface(m, p)["openpacketrouter:channel-mode"] = c.mode; if (c.nonSilent) M.iface(m, p)["openpacketrouter:channel-non-silent"] = true; }
       if (c.rate === "fast") M.lacpInterval(m, cn).interval = "FAST";
     }
     if (n.stp) {
@@ -473,7 +474,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -555,10 +556,13 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [id, c] of Object.entries(channels)) if (M.lacpInterval(m, id, false)?.interval === "FAST") c.rate = "fast";
     for (const [id, c] of Object.entries(channels)) {   // the mode is per member port on the command line; the engine has one per channel
       const modes = new Set(c.ports.map(p => ifs[p]?.["openpacketrouter:channel-mode"] ?? "active"));
-      if (modes.size > 1) throw new Error(`The members of ${id} use different LACP modes: every member of a channel must use the same mode`);
+      if (modes.size > 1) throw new Error(`The members of ${id} use different channel modes: every member of a channel must use the same mode`);
       if (modes.size && !modes.has("active")) c.mode = [...modes][0];
+      if (["desirable", "auto"].includes(c.mode)) { delete c.rate; if (c.ports.some(p => ifs[p]?.["openpacketrouter:channel-non-silent"])) c.nonSilent = true; }
     }
     if (Object.keys(channels).length) n.channels = channels;
+    const only = Object.fromEntries(ports.filter(p => ifs[p]?.["openpacketrouter:channel-protocol"]).map(p => [p, ifs[p]["openpacketrouter:channel-protocol"]]));
+    if (Object.keys(only).length) n.channelProtocol = only;
     const vl = {}, defMode = models.defaultSwitchportMode(old);
     for (const p of new Set([...ports, ...Object.keys(channels)])) {
       const sv = ifs[p] && M.switchedVlan(ifs[p], false);
@@ -734,7 +738,7 @@ export function convergeTime(spec) {
   if ((spec.nodes || []).some(n => n.dialers)) t = Math.max(t, 3);   // PPPoE dials half a second after the start
   if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
-  for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
+  for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // a port-channel bundles its cables a few seconds after the switches start
   // OSPF: adjacencies need a few dead intervals (broadcast networks wait one for the DR election), then SPF runs
   for (const n of spec.nodes || []) if (n.ospf) {
     const dead = Math.max(1, ...Object.keys(n.ifaces || {}).map(p => { const c = n.ospf.interfaces?.[p] || {}; return c.dead ?? 4 * (c.hello ?? 10); }));
