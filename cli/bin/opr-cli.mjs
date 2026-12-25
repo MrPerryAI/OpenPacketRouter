@@ -93,6 +93,7 @@ async function batch(lines) {
     else console.log(session.greeting);
   }
   for (const line of lines) {
+    const signingIn = session.ftpLogin || /^\s*ftp\s+\S+\s*$/i.test(line);
     const prompt = session.prompt(), command = session.hiddenInput ? null : line;
     const r = session.exec(line);
     capture?.attach();
@@ -100,7 +101,7 @@ async function batch(lines) {
     if (/^%|\n%/.test(r.output)) refused = true;
     if (json) results.push({command, prompt, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});
     else console.log(`${prompt}${command ?? ""}${r.output ? "\n" + r.output : ""}`);
-    if (session.closed) break;
+    if (session.closed || (signingIn && !session.toolActive)) break;
   }
   if (session.authenticating && !session.closed) {
     refused = true;
@@ -141,6 +142,10 @@ else if (!process.stdin.isTTY) {
       else if (key?.ctrl && (key.name === "c" || key.name === "d")) tty(text, key);
       return;
     }
+    if (session.toolActive && key?.ctrl && key.name === "c") {
+      rl.line = ""; rl.cursor = 0;
+      session.abort(); process.stdout.write("\n"); showPrompt(); return;
+    }
     if (session.authenticating) {
       if (key && (["up", "down", "tab"].includes(key.name) || (key.ctrl && ["p", "n", "r"].includes(key.name)))) return;
       tty(text, key); return;
@@ -171,6 +176,8 @@ else if (!process.stdin.isTTY) {
     let r;
     inExec = true;
     try { r = session.exec(line); } finally { live?.executing(false); inExec = false; }
+    // A paste can deliver the next key before the pager promise resolves.
+    muted = session.hiddenInput;
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
     if (r.output) await paged(r.output, session.terminal, text => process.stdout.write(text), more);
     syncHistorySize();

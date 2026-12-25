@@ -405,6 +405,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `echo TEXT` | user, privileged | hosts, servers | Print the text; end with > NAME to save it in a file |
 | `del NAME` | user, privileged | hosts, servers | Delete a file on this computer |
 | `ren NAME NEWNAME` | user, privileged | hosts, servers | Rename a file on this computer |
+| `ftp HOST` | user, privileged | hosts, servers | Connect to an FTP server |
 | `ftp HOST MODE USER PASSWORD ls` | user, privileged | hosts, servers | Connect to an FTP server. With `ls`: List files. |
 | `ftp HOST MODE USER PASSWORD get NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `get`: Read a file. |
 | `ftp HOST MODE USER PASSWORD put NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device. |
@@ -924,10 +925,11 @@ Commands that run something on the device now instead of reading or changing con
 | `ipconfig /all` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/all`: Everything: MAC address, DHCP lease and its timers, DNS servers. |
 | `ipconfig /renew` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/renew`: Renew the DHCP lease (ask for a new one when there is none). |
 | `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
-| `nslookup TYPE NAME` | user, privileged | routers, hosts, servers | Look a name up with the name server |
-| `nslookup TYPE NAME SERVER` | user, privileged | routers, hosts, servers | Look a name up with the name server |
-| `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
-| `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
+| `nslookup` | user, privileged | hosts, servers | Ask a DNS server for names and addresses |
+| `nslookup TYPE NAME` | user, privileged | routers, hosts, servers | Ask a DNS server for names and addresses |
+| `nslookup TYPE NAME SERVER` | user, privileged | routers, hosts, servers | Ask a DNS server for names and addresses |
+| `nslookup NAME` | user, privileged | routers, hosts, servers | Ask a DNS server for names and addresses |
+| `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask a DNS server for names and addresses |
 | `portscan HOST` | user, privileged | hosts, servers | Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered |
 | `portscan HOST PORTS` | user, privileged | hosts, servers | Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered |
 | `ntp query ADDRESS` | user, privileged | routers, hosts, servers | Network time. With `query`: Ask an NTP server for the time (one request on UDP port 123). |

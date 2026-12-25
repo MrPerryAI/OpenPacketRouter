@@ -28,6 +28,9 @@ export default function Console() {
   const complete = () => setValue(consoleComplete(value));
   const key = e => {
     if (!c) return;
+    if (c.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
+      e.preventDefault(); setValue(""); consoleAbort(); return;
+    }
     if (c.cli.busy) {   // a ping or traceroute holds the console: keys are not taken, Ctrl-Shift-6 (Ctrl-^) stops it
       if (e.ctrlKey && (e.key === "^" || e.key === "6" || e.code === "Digit6" || e.key === "\x1e")) { e.preventDefault(); consoleAbort(); }
       else if (!(e.ctrlKey || e.metaKey) && e.key.length === 1 || e.key === "Enter" || e.key === "Backspace") e.preventDefault();

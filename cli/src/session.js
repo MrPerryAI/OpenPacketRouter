@@ -193,7 +193,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     try { start(run, finish); } catch (e) { if (running === run) running = null; throw e; }
   }
   /** Ctrl-Shift-6 (Ctrl-^): stop the running ping or traceroute: no more probes are sent, what happened so far is printed, the prompt returns. False when nothing was running. */
+  function leaveTool() {
+    s.tool?.client?.close();
+    s.tool = null;
+  }
   const abort = () => {
+    if (s.tool) { leaveTool(); return true; }
     const run = running; if (!run) return false;
     running = null; run.cancel?.(); say(run.abortText()); releaseConsole(); return true;   // the probe in flight is cancelled with the host (Studio removes its action instead of leaving one that finishes silently)
   };
@@ -214,6 +219,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return () => { unlisten?.(); unlisten = null; notify = null; };
   };
   const close = () => {
+    leaveTool();
     for (let current = s; current; current = current.parent) { signedOut(current); registry.delete(current); }
     closed = true; running = null;
     unlisten?.(); unlisten = null;
@@ -261,6 +267,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
   const sync = () => {
     while (!closed && backend.bootCount && s.boot !== backend.bootCount(s.device)) {
+      leaveTool();
       if (s.parent) { registry.delete(s); s = s.parent; continue; }
       registry.delete(s);
       s.boot = backend.bootCount(s.device);
@@ -419,6 +426,47 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   /** The IPv6 address a port sends from: the configured one, else one it got by itself (router advertisements or DHCPv6). */
   const address6 = name => addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip
     ?? (backend.state(s.device).addresses6 || []).find(a => a.interface === name)?.addresses.find(a => a.state === "preferred")?.address.split("/")[0];
+
+  const noServer = "No DNS server configured. Type server followed by its address.";
+  const ftpHelp = "dir or ls, get NAME, put NAME, delete NAME, rename OLD NEW, help or ?, quit or bye";
+  const ftpError = error => "% " + (({refused: "No FTP service at this address", reset: "Connection closed",
+    unreachable: "Address unreachable", "no route": "Address unreachable"})[error] || error || "FTP unavailable");
+
+  function toolLine(raw) {
+    const tool = s.tool, text = raw.trim();
+    if (raw === "\x03") { abort(); return {}; }
+    if (!tool.client) {
+      if (/^exit$/i.test(text)) { leaveTool(); return {}; }
+      const server = /^server\s+(\S+)$/i.exec(text)?.[1];
+      if (server && isIp(server)) { tool.server = server; return {out: "Server: " + server}; }
+      const type = /^set\s+type=(a|aaaa|cname|mx|ns|ptr|txt)$/i.exec(text)?.[1];
+      if (type) { tool.type = type.toUpperCase(); return {}; }
+      if (!TYPES["nslookup-name"].test(text)) return {out: "Enter a name, address, server ADDRESS, set type=TYPE or exit."};
+      if (!tool.server) return {out: noServer};
+      return SESSION["tools.nslookup"](tool.type ? [tool.type, text, tool.server] : [text, tool.server], tool.type);
+    }
+    if (tool.step) {
+      const login = tool.step === "username";
+      const r = tool.client.send(login ? {operation: "user", user: text} : {operation: "pass", password: raw});
+      if (r.lost) leaveTool();
+      else {
+        tool.step = !r.ok ? "username" : login ? "password" : null;
+        tool.prompt = !r.ok ? "Username: " : login ? "Password: " : "ftp> ";
+      }
+      return {out: r.ok ? r.message : ftpError(r.error)};
+    }
+    const [word, name, to, extra] = text.split(/\s+/);
+    const op = word.toLowerCase();
+    if (op === "quit" || op === "bye") {
+      const r = tool.client.send({operation: "quit"});
+      leaveTool();
+      return {out: r.ok ? r.message : ftpError(r.error)};
+    }
+    const operation = op === "dir" ? "ls" : op;
+    if (!["ls", "get", "put", "delete", "rename"].includes(operation) || extra ||
+        !!name !== (operation !== "ls") || !!to !== (operation === "rename")) return {out: ftpHelp};
+    return SESSION["tools.ftp"]([null, null, null, null, name, to], operation);
+  }
 
   const SESSION = {
     "session.flash-save": ([path], config) => {
@@ -718,6 +766,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
     ...iotTools(action => backend.application?.(s.device, action)),
     "tools.nslookup": (values, typed) => {
+      if (typed === "open") {
+        const server = backend.defaultDns?.(s.device);
+        s.tool = {prompt: "> ", server};
+        return {out: server ? "Default server: " + server : noServer};
+      }
       const [type, name, server] = typed ? values : [undefined, ...values];
       let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(type ? {type} : {}), ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% nslookup is not available in this session."};
@@ -754,8 +807,15 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return found ? {out: "", changed: "spec"} : {out: `% There is no file called ${name}`};
     },
     "tools.ftp": ([dst, mode, user, password, name, more], operation) => {
+      if (operation === "open") {
+        const client = backend.openFtp?.(s.device, dst);
+        if (!client?.ok) return {out: ftpError(client?.error)};
+        s.tool = {client, step: "username", prompt: "Username: "};
+        return {out: client.message};
+      }
       const to = operation === "rename" ? more : undefined, file = operation === "rename" || more === undefined ? undefined : JSON.parse(decodeURIComponent(more));
-      const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});
+      const r = s.tool?.client ? s.tool.client.send({operation, name, to}) : backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});
+      if (r?.lost) { leaveTool(); return {out: ftpError(r.error)}; }
       if (!r?.ok) return {out: `% ${r?.error ? pduMod.errorWords(r.error) : "FTP is unavailable in this session"}`};
       const out = operation === "ls" ? r.names.join("\n") || "No files" : operation === "delete" ? `Deleted ${name}` : operation === "rename" ? `Renamed ${name} to ${to}` :
         operation === "get" ? (typeof r.file === "string" && r.file ? r.file : `Downloaded ${r.bytes} bytes`) : `Uploaded ${r.bytes} bytes`;
@@ -968,6 +1028,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (/^(int\w*\s+r\w*|ping|tracert|arp|ipconfig|ipv6config|netstat)\b/i.test(text)) text = text.replace(/[\u2013\u2014]/g, "-");
     s.lastInput = now();
     sync();
+    if (s.tool) {
+      const r = toolLine(raw);
+      return {output: r.out ?? "", changed: r.changed ?? null};
+    }
     // The switch is on the case: it works whatever the console is showing.
     const toggle = atConsole() && /^power\s+(on|off)$/i.exec(text)?.[1].toLowerCase();
     if (toggle && (s.auth || backend.stopped?.(s.device))) {
@@ -1101,7 +1165,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       ? cmds.filter(c => !c.tokens.some(t => t.arg === "MATCH" && t.type === typeOf("acl-match"))) : cmds;
   }
   function help(text) {
-    if (closed || s.auth) return "";
+    if (closed || s.auth || s.tool) return "";
     if (inMonitor()) return atConsole() ? monitorHelp(backend.kind(s.device)) : "";
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
     if (splitPipes(body).length > 1) return PIPE_HELP.map(([name, description]) => "  " + name.padEnd(10) + description).join("\n");
@@ -1138,7 +1202,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   function complete(line) {
-    if (closed || s.auth || inMonitor()) return {line, options: []};
+    if (closed || s.auth || s.tool || inMonitor()) return {line, options: []};
     const m = /^(.*?)(\S*)$/.exec(String(line)); const head = m[1], word = m[2];
     if (!word) return {line, options: []};
     const all = head.trim() ? head.trim().split(/\s+/) : [];
@@ -1150,12 +1214,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : `Destination file name [${s.auth.config}]: `) : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : s.tool ? s.tool.prompt : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : `Destination file name [${s.auth.config}]: `) : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
-    get authenticating() { return !!s.auth; }, get hiddenInput() { return s.auth?.step === "password"; },
+    get ftpLogin() { return !!s.tool?.step; },
+    get toolActive() { return !!s.tool; }, get authenticating() { return !!s.auth || !!s.tool; }, get hiddenInput() { return s.tool?.step === "password" || s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
     get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },
     get history() { return s.history; }, get terminal() { return {...s.terminal}; },

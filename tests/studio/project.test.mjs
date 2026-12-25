@@ -59,3 +59,37 @@ test("Studio saves TFTP files and flash and records the transfer on its live net
     assert.deepEqual(restored.nodes[1].services.tftp.files["renamed.bin"], {size: 512});
   } finally { cli.close(); }
 });
+
+test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable", async () => {
+  const store = await import("../../studio/src/store.js");
+  const paste = text => store.pasteCommands({clipboardData: {getData: () => text}, preventDefault() {},
+    currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, "A");
+  setMode("sim");
+  load({...spec, nodes: [{...spec.nodes[0], nameServer: "10.0.0.2"}, {...spec.nodes[1], kind: "server",
+    services: {dns: {"files.test": "10.0.0.2"}, ftp: {users: {ann: "demo"}, files: {"a.txt": "sample"}}}}]}, [], "", {keepHash: true});
+  const c = store.windowConsole("A");
+  paste("nslookup\nfiles.test\nexit\nftp files.test\nann\nwrongPass\nann\ndemo\nget a.txt");
+  assert.match(c.log, /sample/);
+  assert.doesNotMatch(c.log + c.cli.history.join(" "), /wrongPass|demo/);
+  assert.doesNotMatch(specJson() + JSON.stringify(getState().actions), /wrongPass/);
+  assert.equal(store.pcFilesOf("A")["a.txt"], "sample");
+  assert.equal(JSON.parse(specJson()).nodes[0].pcFiles, undefined);
+  store.savePcFile("A", "a.txt", store.pcFilesOf("A")["a.txt"]);
+  const {inflateRawSync} = await import("node:zlib");
+  const link = inflateRawSync(Buffer.from((await store.shareHash()).split("=")[1], "base64url")).toString();
+  assert.doesNotMatch(link, /wrongPass/);
+  assert.equal(JSON.parse(link).spec.nodes[0].pcFiles["a.txt"], "sample");
+  assert.ok(getState().sim.steps.some(frame => /21\b/.test(frame.desc)));
+  assert.match(JSON.stringify(getState().sim.steps), /PASS demo/, "a capture shows that FTP sends the password as readable text");
+  store.toggleCut(0);
+  store.consoleEnter("dir", "A");
+  assert.equal(c.cli.prompt(), "A>");
+  paste("ftp 10.0.0.2\nann\nneverEcho");
+  assert.doesNotMatch(c.log, /neverEcho/);
+  store.toggleCut(0);
+  paste("ftp 10.0.0.2\nann\ndemo");
+  assert.equal(c.cli.prompt().trim(), "ftp>");
+  store.switchPower("B");
+  store.consoleEnter("ls", "A");
+  assert.equal(c.cli.prompt(), "A>");
+});

@@ -1,4 +1,6 @@
 import {validFile, validFileName, validFiles, fileReader, fileSize, receivedFile} from "./files.js";
+import {resolve} from "./apps.js";
+import {ipToInt} from "./addr.js";
 import {connectStream, listenStream, unlistenStream, streamEvents, runStream} from "./stream.js";
 
 export const servicePassword = value => typeof value === "string" && /^[\x21-\x7e]{1,128}$/.test(value);
@@ -153,25 +155,106 @@ export function acceptFtp(conn) {
   return true;
 }
 
+// Keep the control socket between turns. Only the current turn owns data
+// sockets and reply handlers. As in real FTP, PASS crosses the network as readable text.
+export function openFtp(net, src, dst) {
+  const target = resolve(net, src, dst);
+  if (!target.ok) return target;
+  try { ipToInt(target.address); } catch { return {ok: false, error: "Use an IPv4 address or host name"}; }
+  const node = net.node(src);
+  let control, current, result;
+  const finish = value => { result ??= value; };
+  const lost = error => {
+    control?.abort();
+    return {ok: false, lost: true, error};
+  };
+  function turn(start) {
+    result = null;
+    const sockets = [];
+    const connect = (port, events) => {
+      const socket = connectStream(node, target.address, port, events);
+      if (socket) sockets.push(socket);
+      return socket;
+    };
+    start(connect);
+    if (!result) net.run(net.time + 10, () => result);
+    current = null;
+    if (!result?.ok) for (const socket of sockets) if (!socket.closed) socket.abort();
+    if (!result) return lost("Connection timed out");
+    if (!result.ok && !/^(530|550) /.test(result.error)) return lost(result.error);
+    return result;
+  }
+  const events = {
+    data(stream, text) { current?.data(stream, text); },
+    fail(stream, error) { finish({ok: false, error}); },
+    eof() { finish({ok: false, error: "Connection closed"}); },
+  };
+  function exchange(command, expected) {
+    if (control?.closed) return lost("Connection closed");
+    if (/[\r\n]/.test(command)) return lost("Enter one line at a time");
+    return turn(() => {
+      current = {data(stream, text) {
+        for (const line of stream.lines(text)) finish(line.startsWith(expected + " ") ? {ok: true, message: line} : {ok: false, error: line});
+      }};
+      if (command) control.write(command + "\r\n");
+      else control = connectStream(node, target.address, 21, events);
+    });
+  }
+  const welcome = exchange("", 220);
+  if (!welcome.ok) return welcome;
+  return {...welcome, close() { if (!control.closed) control.close(); },
+    send(a) {
+      if (control.closed) return lost("Connection closed");
+      if (a.operation === "user") return exchange("USER " + a.user, 331);
+      if (a.operation === "pass") return exchange("PASS " + a.password, 230);
+      if (a.operation === "quit") return exchange("QUIT", 221);
+      return transfer(net, {...a, src, dst, mode: "passive"}, handlers => turn(connect => {
+        current = handlers({node, connect, finish, cleanup() {}});
+        current.open(control);
+        control.write("TYPE I\r\n");
+      }));
+    }};
+}
+
 export function ftpAction(net, a) {
+  return transfer(net, a);
+}
+
+function transfer(net, a, reuse) {
   const node = net.node(a.src);
   const local = ftpDownloads(node);
   // A file fetched since the project was opened is newer than the one saved with it.
   const uploadFile = a.file ?? local.get(a.name) ?? net.spec?.nodes.find(n => n.name === a.src)?.pcFiles?.[a.name];
-  if (!ftpUser(a.user) || !servicePassword(a.password) || !["active", "passive"].includes(a.mode) ||
+  if ((!reuse && (!ftpUser(a.user) || !servicePassword(a.password))) || !["active", "passive"].includes(a.mode) ||
       !["ls", "get", "put", "delete", "rename"].includes(a.operation) || (a.operation !== "ls" && !validFileName(a.name)) ||
       (a.operation === "rename" && !validFileName(a.to)) ||
       (a.file !== undefined && !validFile(a.file))) return {ok: false, error: "Invalid FTP request"};
   if (a.operation === "put" && !validFile(uploadFile)) return {ok: false, error: "File unavailable on this device"};
-  return runStream(net, a, 21, ({node, connect, finish, cleanup}) => {
-    const commands = [`USER ${a.user}`, `PASS ${a.password}`, "TYPE I"];
+  const run = reuse ?? (handlers => runStream(net, a, 21, handlers));
+  return run(({node, connect, finish, cleanup}) => {
+    const commands = reuse ? [] : [`USER ${a.user}`, `PASS ${a.password}`, "TYPE I"];
     const codes = [], blocks = [];
     const operation = {ls: "NLST", get: `RETR ${a.name}`, put: `STOR ${a.name}`, delete: `DELE ${a.name}`, rename: `RNFR ${a.name}`}[a.operation];
     const onControl = ["delete", "rename"].includes(a.operation);   // no data connection
     let control, listener, data, refused, preliminary = false, complete = false, ended = false;
     function fail(error) { finish({ok: false, error, codes}); }
+    function success() {
+      if (reuse) report();
+      else control.write("QUIT\r\n");
+    }
+    function report() {
+      const bytes = blocks.reduce((total, block) => total + block.length, 0);
+      if (a.operation === "ls") finish({ok: true, names: blocks.join("").split("\r\n").filter(Boolean), codes});
+      else if (a.operation === "get") {
+        const file = receivedFile(blocks, bytes);
+        local.set(a.name, file);
+        finish({ok: true, file, bytes, codes});
+      }
+      else if (onControl) finish({ok: true, codes});
+      else finish({ok: true, bytes: fileSize(uploadFile), codes});
+    }
     function done() {
-      if (complete && ended) control.write("QUIT\r\n");
+      if (complete && ended) success();
     }
     function upload() {
       if (a.operation === "put" && preliminary && data && !data.closed) {
@@ -197,10 +280,10 @@ export function ftpAction(net, a) {
           const code = Number(line.slice(0, 3));
           codes.push(code);
           if (refused && code === 221) return fail(refused);
-          if (code === 530 || code === 550) { refused = line; stream.write("QUIT\r\n"); continue; }   // like ftplib, say goodbye after a refusal
+          if (code === 530 || code === 550) { if (reuse) return fail(line); refused = line; stream.write("QUIT\r\n"); continue; }   // like ftplib, say goodbye after a refusal
           if (code >= 400) return fail(line);
           if (commands.length) stream.write(commands.shift() + "\r\n");
-          else if (code === 200 && codes.length === 4) {
+          else if (code === 200 && codes.length === (reuse ? 1 : 4)) {
             if (onControl) stream.write(operation + "\r\n");
             else if (a.mode === "passive") stream.write("PASV\r\n");
             else {
@@ -217,19 +300,11 @@ export function ftpAction(net, a) {
             connect(port, dataHandlers);
           } else if (code === 200) stream.write(operation + "\r\n");
           else if (code === 350) stream.write(`RNTO ${a.to}\r\n`);
-          else if (code === 250) stream.write("QUIT\r\n");
+          else if (code === 250) success();
           else if (code === 150) { preliminary = true; upload(); }
           else if (code === 226) { complete = true; done(); }
           else if (code === 221) {
-            const bytes = blocks.reduce((total, block) => total + block.length, 0);
-            if (a.operation === "ls") finish({ok: true, names: blocks.join("").split("\r\n").filter(Boolean), codes});
-            else if (a.operation === "get") {
-              const file = receivedFile(blocks, bytes);
-              local.set(a.name, file);
-              finish({ok: true, file, bytes, codes});
-            }
-            else if (onControl) finish({ok: true, codes});
-            else finish({ok: true, bytes: fileSize(uploadFile), codes});
+            report();
           }
         }
       },

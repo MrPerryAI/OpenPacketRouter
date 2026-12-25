@@ -47,7 +47,7 @@ node cli/bin/opr-cli.mjs examples/itn-10-file-transfer-and-email/spec.json DEVIC
 
 1. **Address the LAN.** Set the three addresses and check that ALICE can reach SERVER.
 2. **Prepare the server.** Under Services, start FTP, add the account alice with password class-ftp, and save worksheet.txt with the text Read chapter one. Start Mail and add bob@lab.test with password class-mail.
-3. **Transfer files.** On ALICE open Desktop, then FTP. Use SERVER's address and the FTP account. List and get worksheet.txt in passive mode, then put reply.txt in active mode. In Simulation, follow the SYN packets on ports other than 21 to see which end opens the data connection.
+3. **Transfer files.** On ALICE open Desktop, then FTP. Use SERVER's address and the FTP account. List and get worksheet.txt in passive mode, then put reply.txt in active mode. In Command Prompt, type ftp 192.0.2.10 and sign in. Try dir and get worksheet.txt. Run netstat on SERVER before and after you type quit on ALICE. Which connection closed? In Simulation, follow the SYN packets on ports other than 21 to see which end opens the data connection.
 4. **Send and receive a message.** On ALICE open Email. Use 192.0.2.10 as the outgoing server and alice@lab.test as your address. Send Bob a message with subject Worksheet and body File received. On BOB use 192.0.2.10 as the incoming server and sign in as bob@lab.test to receive it. Find the TCP connections to ports 25 and 110.
 
 ## Check your work

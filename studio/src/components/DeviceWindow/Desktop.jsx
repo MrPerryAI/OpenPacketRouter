@@ -4,7 +4,7 @@ import {PC_HELP, PC_WORDS, pcLine} from "../../../../cli/src/pc-words.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {pasteCommands, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
+import {consoleAbort, pasteCommands, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -38,7 +38,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
   const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const localCommand = line => {
-    const login = remoteLine(line);
+    const login = /^\s*(ftp\s+\S+|nslookup)\s*$/i.test(line) ? line : remoteLine(line);
     if (login) {
       windowConsole(n.name);
       consoleEnter(login, n.name);
@@ -54,9 +54,12 @@ export function Terminal({n, cli: cliProp = false, label}) {
     else localCommand(value);
     setValue("");
   };
-  return <div className="dw-terminal"><header>{label || (cli ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{remote && <button type="button" onClick={() => setRemote(false)}>Back to Command Prompt</button>}</header>
+  return <div className="dw-terminal"><header>{label || (cli ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{remote && <button type="button" onClick={() => { if (c.cli.toolActive) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
     <pre ref={out}>{cli ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+      if (c?.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
+        e.preventDefault(); setValue(""); consoleAbort(n.name); return;
+      }
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
       if (canComplete && ((e.key === " " && e.ctrlKey) || (e.key === "Tab" && !e.ctrlKey && value.trim())) && !e.altKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();

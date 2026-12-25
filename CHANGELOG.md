@@ -7,6 +7,9 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- On PCs, laptops and servers, `ftp HOST` keeps a connection open for file transfers and hides the password as you type.
+- On the same devices, `nslookup` opens a prompt for repeated lookups and lets you change the DNS server or record type.
+
 - `configure` on its own enters configuration mode, and a switch trunk port accepts `switchport trunk encapsulation dot1q`.
 - `show crypto key mypubkey rsa`, `show controllers serial 0/1/0` and `no encapsulation dot1q` are accepted. A subinterface with no encapsulation carries no traffic until it gets a VLAN again, so two swapped VLANs can be fixed.
 - `ip arp inspection validate src-mac dst-mac ip` drops ARP packets whose addresses disagree on untrusted ports, and `show ip arp inspection` counts them.

@@ -109,3 +109,34 @@ test("broken project files are refused in plain words", () => {
   assert.match(bad([{name: "a.lan", type: "MX", value: "m.lan"}]), /preference/);
   assert.match(bad([{name: "web.lan", type: "CNAME", value: "x.lan"}]), /CNAME/);
 });
+
+test("interactive DNS uses the default, reverse lookup and a temporary server and type", () => {
+  const c = pc(engineBackend(spec()));
+  assert.match(run(c, "nslookup").output, /10\.0\.0\.53/);
+  assert.match(run(c, "10.0.0.80").output, /web.lan/);
+  assert.match(run(c, "server 10.0.0.53", "set type=aaaa", "web.lan").output, /2001:db8::80/);
+  run(c, "exit");
+  assert.equal(c.prompt(), "PC#");
+});
+
+test("a server can query each record type and connect by name without changing its DNS settings", () => {
+  const network = spec();
+  network.nodes.find(n => n.name === "DNS").services.dns["files.lan"] = "10.0.0.26";
+  network.nodes.find(n => n.name === "MailB").services.ftp = {users: {ann: "demo"}};
+  const backend = engineBackend(network), client = createSession(backend, "MailA");
+  const original = client.prompt();
+  run(client, "nslookup");
+  assert.match(run(client, "server 10.0.0.26", "web.lan").output, /Server:\s+10\.0\.0\.26/);
+  run(client, "server 10.0.0.53");
+  for (const [type, name] of Object.entries({a: "web.lan", aaaa: "web.lan", cname: "www.lan", mx: "b.lan", ptr: "10.0.0.80", ns: "lan", txt: "web.lan"})) {
+    assert.equal(run(client, "set type=" + type, name).output, look(backend, `nslookup -type=${type} ${name}`));
+  }
+  run(client, "exit");
+  assert.match(client.exec("ftp missing.lan").output, /unknown host/);
+  assert.match(client.exec("ftp 192.0.2.1").output, /unreachable/);
+  run(client, "ftp files.lan", "ann", "demo");
+  assert.match(run(client, "?").output, /rename OLD NEW/);
+  assert.deepEqual(client.complete("ge"), {line: "ge", options: []});
+  assert.ok(client.abort());
+  assert.equal(client.prompt(), original);
+});

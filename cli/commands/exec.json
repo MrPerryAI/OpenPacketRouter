@@ -68,6 +68,7 @@
      "help": {"/renew": "Renew the DHCP lease (ask for a new one when there is none)"}},
     {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipconfig /release", "handler": "tools.ipconfig:release",
      "help": {"/release": "Give the DHCP lease back and drop the address"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "nslookup", "handler": "tools.nslookup:open", "help": {"nslookup": "Ask a DNS server for names and addresses"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup TYPE NAME", "args": {"TYPE": "nslookup-type", "NAME": "nslookup-name"}, "handler": "tools.nslookup:typed",
      "help": {"nslookup": "Look a name up with the name server"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup TYPE NAME SERVER", "args": {"TYPE": "nslookup-type", "NAME": "nslookup-name", "SERVER": "ipv4-address"}, "handler": "tools.nslookup:typed",

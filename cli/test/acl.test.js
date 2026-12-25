@@ -136,3 +136,17 @@ test("routed ports (no switchport): address, show ip interface brief, route, pin
   assert.equal(b.spec().nodes.find(n => n.name === "SW").ifaces?.p1, undefined);
   assert.equal(b.spec().nodes.find(n => n.name === "SW").acl?.bind?.p1, undefined, "switchport removes the interface's L3 settings, ACL binding included");
 });
+
+test("a port 21 deny interrupts FTP and blocks a new login", () => {
+  const network = blank();
+  network.nodes.find(n => n.name === "S").services.ftp = {users: {ann: "demo"}};
+  const b = engineBackend(network), pc = createSession(b, "A"), router = createSession(b, "R", {mode: "config"});
+  run(pc, ["ftp 10.2.0.10", "ann", "demo"]);
+  assert.equal(pc.prompt().trim(), "ftp>");
+  assert.deepEqual(run(router, ["ip access-list BLOCK", "deny tcp any any:21", "permit ip any any", "exit",
+    "interface eth0", "ip access-group BLOCK in", "end"]).filter(Boolean), []);
+  assert.match(pc.exec("dir").output, /timed out|unreachable|closed/);
+  assert.equal(pc.prompt(), "A>");
+  assert.match(pc.exec("ftp 10.2.0.10").output, /timed out|unreachable/);
+  assert.equal(pc.prompt(), "A>");
+});

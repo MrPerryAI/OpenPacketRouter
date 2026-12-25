@@ -1449,6 +1449,7 @@ export function consoleEnter(line, name = state.console) {
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
 export function consoleAbort(name = state.console) {
   const c = state.sessions.get(name); if (!c || !c.cli.abort()) return false;
+  c.more = null;
   touch(); return true;
 }
 /** Return the completed line and list options in the log when there are several. */
@@ -1766,9 +1767,12 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
         while (session.more) showPage(session);
       }
       const line = lines.shift();
+      const signingIn = session?.cli.ftpLogin;
       if (local) {
         if (local(line)) { local = null; session = state.sessions.get(name); }
       } else consoleEnter(line, name);
+      // Never feed pasted credentials to the PC shell after a failed connection.
+      if ((signingIn || /^\s*ftp\s+\S+\s*$/i.test(line)) && !session?.cli.toolActive) return;
     }
   }
   drain();

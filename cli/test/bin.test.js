@@ -62,3 +62,10 @@ test("a long rendering arrives whole through a pipe", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /bvlan4094\.ports='p:t'\ncommit network\n$/);
 });
+
+test("a refused FTP connection keeps pasted login lines out of batch output", () => {
+  const r = spawnSync("node", [BIN, SPEC, "PC1", "--json"], {input: "ftp 10.1.0.53\nann\nprivateInput\n", encoding: "utf8"});
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /No FTP service/);
+  assert.doesNotMatch(r.stdout, /privateInput/);
+});

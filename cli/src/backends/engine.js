@@ -1598,6 +1598,19 @@ export function engineBackend(init, opts = {}) {
       const running = network();
       return running ? stateOf(running, device, spec(), baseline) : {};
     },
+    defaultDns(device) { return network()?.node(device).nameServers?.()[0]; },
+    openFtp(device, dst) {
+      const net = network();
+      if (!net) return {ok: false, error: "Network unavailable"};
+      const client = ftp.openFtp(net, device, dst);
+      const publish = result => { net.settle(1); o.onFileTransfer?.(); return result; };
+      publish();
+      if (!client.ok) return client;
+      return {...client, send(action) {
+        if (network() !== net) return {ok: false, lost: true, error: "Connection closed"};
+        return publish(client.send(action));
+      }};
+    },
     ftpFileNames(device) {
       const n = network()?.node(device);
       return n?.services?.ftp ? [...ftp.ftpFiles(n).keys()].sort() : [];

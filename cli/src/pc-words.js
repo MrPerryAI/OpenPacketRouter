@@ -7,8 +7,8 @@ export const PC_WORDS = new Set(["answer", "arp", "browse", "call", "decline", "
   "portscan", "power", "proxy", "ren", "sense", "show", "snmpget", "snmpgetnext", "snmpwalk", "speedtest", "ssh", "telnet", "terminal", "traceroute",
   "tracert", "traffic", "turn", "type", "unlock", "wait", "write", "balancer", "webfilter"]);
 
-export const PC_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, " +
-  "arp -a, portscan <name or ip> [ports], telnet <ip>, ssh <user>@<ip>, ftp, browse <page>, proxy [address], firewall, " +
+export const PC_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup [name], " +
+  "arp -a, portscan <name or ip> [ports], telnet <ip>, ssh <user>@<ip>, ftp <host>, browse <page>, proxy [address], firewall, " +
   "snmpget, snmpgetnext, snmpwalk, dir, type <file>, echo <text> > <file>, ren <old> <new>, del <file>, mosquitto_pub, mosquitto_sub, modbus. " +
   "Type a command and ? in the CLI tab to see what may follow it.";
 

@@ -46,3 +46,38 @@ test("an unknown account or right is refused, and removing an account forgets it
   ok("no ftp user ana");
   assert.equal(ftpOf(backend).rights, undefined);
 });
+
+test("interactive FTP keeps one control connection, retries login and transfers files", () => {
+  const {backend, ok} = lab();
+  ok("ftp rights ana read,list,write,rename");
+  const pc = createSession(backend, "PC"), other = createSession(backend, "PC");
+  const send = line => pc.exec(line).output;
+  send("ftp 10.0.0.2");
+  assert.match(pc.prompt(), /Username/);
+  assert.match(other.exec("netstat").output, /:21.*ESTABLISHED/);
+  send("ana");
+  assert.ok(pc.hiddenInput);
+  assert.match(send("wrong"), /530/);
+  send("ana");
+  send("Secret1");
+  assert.equal(pc.prompt().trim(), "ftp>");
+  assert.equal(send("dir"), "a.txt");
+  assert.equal(send("get a.txt"), "one");
+  assert.match(send("rename a.txt b.txt"), /Renamed/);
+  assert.match(send("get a.txt"), /550/);
+  assert.match(send("put a.txt"), /Uploaded/);
+  assert.match(send("delete b.txt"), /denied/);
+  assert.equal(send("ls"), "a.txt\nb.txt");
+  send("bye");
+  assert.equal(pc.prompt(), "PC>");
+  assert.doesNotMatch(other.exec("netstat").output, /:21.*ESTABLISHED/);
+  assert.doesNotMatch(pc.history.join(" "), /Secret1|wrong/);
+});
+
+test("nslookup without a default server explains how to proceed and can be cancelled", () => {
+  const pc = createSession(lab().backend, "PC");
+  assert.match(pc.exec("nslookup").output, /no .*server/i);
+  assert.equal(pc.prompt().trim(), ">");
+  assert.ok(pc.abort());
+  assert.equal(pc.prompt(), "PC>");
+});
