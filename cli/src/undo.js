@@ -97,6 +97,10 @@ export const UNDO_HANDLERS = {
     if (all[name][TUNNEL]) dropTunnelRoutes(ctx.model, name);
     const used = isDialerName(name) ? dropDialerUses(ctx.model, name) : null;
     for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
+    if (M.isLagName(name)) {   // fixed MAC entries on a port-channel go with it
+      const fdb = M.fdb(ctx.model), rest = (fdb["openpacketrouter:static"] || []).filter(e => e.port !== name);
+      if (rest.length) fdb["openpacketrouter:static"] = rest; else delete fdb["openpacketrouter:static"];
+    }
     resetInterface(ctx.model, name); delete all[name];
     if (ctx.s.iface === name) ctx.s.iface = null;
     // a mirroring session that reads this interface would name something that is gone

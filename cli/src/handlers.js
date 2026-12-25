@@ -665,6 +665,8 @@ export const HANDLERS = {
   // ---- MAC address table aging (openconfig fdb mac-aging-time)
   "fdb.static": (ctx, [mac, vlan, port]) => {
     const fdb = M.fdb(ctx.model), others = (fdb["openpacketrouter:static"] || []).filter(e => e.mac !== mac || e.vlan !== vlan);
+    const on = M.iface(ctx.model, port, false);
+    need(!/^(vlan|loopback)/i.test(port) && !(on && (M.lagOf(on) || on["openpacketrouter:routed"])), `A fixed entry goes on a switch port or a port-channel, not on ${port}`);
     need(!(parseInt(mac, 16) & 1), `${mac} is a group address: a fixed entry takes the address of one device`);
     fdb["openpacketrouter:static"] = [...others, {mac, vlan, port}];
   },

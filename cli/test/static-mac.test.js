@@ -37,3 +37,28 @@ test("running configuration, saved project, paste back and removal", () => {
   assert.equal(b.spec().nodes[0].staticMacs, undefined);
   assert.equal(createSession(b, "S", {mode: "priv"}).exec("show mac address-table | json").json.filter(r => r.static).length, 0);
 });
+
+const bundle = () => engineBackend({nodes: [{name: "S", kind: "switch"}, {name: "T", kind: "switch"}], links: [["S:p1", "T:p1"], ["S:p2", "T:p2"]]});
+const po = "mac address-table static 02:00:00:00:00:95 vlan 1 interface Po1";
+const channel = b => {
+  const s = createSession(b, "S", {mode: "config"});
+  for (const l of ["interface p1", "channel-group 1 mode on", "interface p2", "channel-group 1 mode on", "exit"]) assert.equal(s.exec(l).output, "", l);
+  return s;
+};
+
+test("an entry on a port-channel pastes back and leaves with the port-channel", () => {
+  const b = bundle(), s = channel(b);
+  assert.equal(s.exec(po).output, "");
+  const fresh = bundle(), p = createSession(fresh, "S", {mode: "config"});
+  for (const l of createSession(b, "S", {mode: "priv"}).exec("show running-config").output.split("\n")) if (l && !/^(!|Building|Current|end)/.test(l)) p.exec(l.trim());
+  assert.deepEqual(fresh.spec().nodes[0].staticMacs, b.spec().nodes[0].staticMacs);
+  assert.equal(s.exec("no interface port-channel 1").output, "");
+  assert.equal(b.spec().nodes[0].staticMacs, undefined);
+});
+
+test("only a switch port or port-channel takes an entry, and show ... static lists them", () => {
+  const b = bundle(), s = channel(b);
+  for (const where of ["vlan 1", "p1"]) assert.match(s.exec(`mac address-table static 02:00:00:00:00:95 vlan 1 interface ${where}`).output, /switch port or a port-channel/);
+  assert.equal(s.exec(po).output, "");
+  assert.match(createSession(b, "S", {mode: "priv"}).exec("show mac address-table static").output, /02:00:00:00:00:95\s+Po1\s+STATIC/);
+});

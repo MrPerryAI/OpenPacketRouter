@@ -149,7 +149,7 @@ function ping6(net, src, dst, {ttl, timeout, size, later, source, iface}) {
   let link = null;
   if (own.v6 && isLinkLocal6(dst)) {
     const up = own.v6.ifaceNames().filter(name => own.ifaces[name] && own.linkUp(own.ifaces[name]));
-    if (iface ? !up.includes(iface) : up.length !== 1) return {ok: false, error: iface ? `${iface} is down or has no IPv6` : up.length ? "say which interface to send from" : "no interface with IPv6 is up"};
+    if (iface ? !up.includes(iface) : up.length !== 1) return {ok: false, error: iface ? `${iface} is down or has no IPv6` : up.length ? "add source INTERFACE to say which link" : "no interface with IPv6 is up"};
     link = iface || up[0];
     if (own.v6.linkLocal(link) === intToIp6(ip6ToInt(dst))) return localEcho(net, dst, later);
   }

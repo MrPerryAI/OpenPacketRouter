@@ -243,8 +243,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
-| `mac address-table static MAC vlan VLAN interface IFNAME` | config | switches | Switch forwarding table. With `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
-| `no mac address-table static MAC vlan VLAN interface IFNAME` | config | switches | Undo a setting. With `address-table`: Switch forwarding table; `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
+| `mac address-table static MAC vlan VLAN interface IFNAME` | config, interface | switches | Switch forwarding table. With `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
+| `no mac address-table static MAC vlan VLAN interface IFNAME` | config, interface | switches | Undo a setting. With `address-table`: Switch forwarding table; `static`: A fixed entry: the address is always on this port; `vlan`: VLAN of the entry; `interface`: Port the address is on. |
 | `no mac address-table aging-time` | config | switches | Undo a setting. With `mac`: MAC address table settings; `address-table`: The table of which port each MAC address lives on; `aging-time`: Back to the default (300 seconds). |
 | `spanning-tree mode stp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `stp`: Classic spanning tree (802.1D): timers decide when a port may forward. |
 | `spanning-tree mode rstp` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rstp`: Rapid spanning tree (802.1w): neighbours agree with proposals and agreements, so ports forward in moments. |
@@ -838,6 +838,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show dhcp lease` | user, privileged | routers | DHCP client. With `lease`: Addresses this router received from DHCP. |
 | `show ip dhcp binding` | user, privileged | routers, switches, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
 | `show mac address-table` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. |
+| `show mac address-table static` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `static`: Fixed entries. |
 | `show mac address-table aging-time` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `aging-time`: How long an unused entry is kept before it is forgotten. |
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
