@@ -49,6 +49,19 @@ export function canJoin(ifc, id) {
   if (ifc["openpacketrouter:port-security"]?.enabled) throw new Error(`${name} has port security, which does not work in ${id}: remove it first (no switchport port-security)`);
 }
 
+/** A port-channel that lost its last member goes, unless something names it (a fixed MAC entry, a spanning-tree setting, monitoring):
+ *  then it stays, empty, as on a real switch, until `no interface port-channel N`. */
+export function dropEmptyChannel(model, id) {
+  const all = M.interfaces(model);
+  if (membersOf(model, id).length) return;
+  const named = (M.fdb(model)["openpacketrouter:static"] || []).some(e => e.port === id)
+    || Object.keys(M.stpPort(model, id, false) || {}).some(k => k !== "name")
+    || Object.values(M.monitor(model, false)).some(s => id in (s.sources || {}));
+  if (named) return;
+  delete all[id]; delete model.stp?.interfaces?.interface?.[id];
+  if (model.lacp) delete model.lacp.interfaces.interface[id];
+}
+
 /** A port has just joined `id`. A new port-channel copies the settings of its first port; an existing one keeps its own, and a port that differs is suspended.
  *  Returns the line to tell the user, or nothing. */
 export function joinBundle(model, port, id) {

@@ -14,7 +14,7 @@ const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, ospfNetworkKey, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardPrefix} from "./classic.js";
-import {joinBundle, notMember, canJoin, membersOf} from "./switchport.js";
+import {joinBundle, notMember, canJoin, membersOf, dropEmptyChannel} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 /** The negotiation protocol a channel-group mode belongs to. */
@@ -637,7 +637,7 @@ export const HANDLERS = {
   },
   "lag.leave": ctx => {
     const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"]; delete ifc["openpacketrouter:channel-non-silent"];
-    if (id && !Object.values(M.interfaces(ctx.model)).some(i => M.lagOf(i) === id)) { delete M.interfaces(ctx.model)[id]; if (ctx.model.lacp) delete ctx.model.lacp.interfaces.interface[id]; }
+    if (id) dropEmptyChannel(ctx.model, id);
   },
   "lag.rate": (ctx, args, rate) => {
     const ifc = curIface(ctx); need(M.isLagName(ifc.config.name), "lacp rate is set on a port-channel (interface Po1)");

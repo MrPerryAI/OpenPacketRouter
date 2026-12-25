@@ -7,6 +7,7 @@ import {aclEndpoint} from "./types.js";
 import {removeAt, typedRule} from "./aclseq.js";
 import {TUNNEL, dropTunnelRoutes} from "./tunnel.js";
 import {isDialerName, dropDialerUses} from "./wan.js";
+import {dropEmptyChannel} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
@@ -28,7 +29,7 @@ function resetInterface(model, name) {
   if (!ifc) return;
   const lag = M.lagOf(ifc), media = ifc["openpacketrouter:media"];
   all[name] = {config: {name, enabled: true}, ...(media ? {"openpacketrouter:media": media} : {}), ...(ifc[TUNNEL] ? {[TUNNEL]: {}} : {})};
-  if (lag && !Object.values(all).some(i => M.lagOf(i) === lag)) { delete all[lag]; if (model.lacp) delete model.lacp.interfaces.interface[lag]; }
+  if (lag) dropEmptyChannel(model, lag);
   delete model.stp?.interfaces?.interface?.[name];
   delete model["relay-agent"]?.dhcp?.interfaces?.interface?.[name];
   if (model.lacp) delete model.lacp.interfaces.interface[name];

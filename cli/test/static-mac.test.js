@@ -62,3 +62,30 @@ test("only a switch port or port-channel takes an entry, and show ... static lis
   assert.equal(s.exec(po).output, "");
   assert.match(createSession(b, "S", {mode: "priv"}).exec("show mac address-table static").output, /02:00:00:00:00:95\s+Po1\s+STATIC/);
 });
+
+test("removing the last member keeps a port-channel that an entry, a guard or monitoring names", () => {
+  const uses = [po, "interface Po1\nspanning-tree guard loop", "interface Po1\nspanning-tree guard root", "monitor session 1 source interface Po1"];
+  const leave = [p => ["interface " + p, "no channel-group", "exit"], p => ["default interface " + p]];
+  for (const use of uses) for (const out of leave) {
+    const b = bundle(), s = channel(b);
+    if (use.includes("guard")) assert.equal(s.exec("spanning-tree mode pvst").output, "");
+    for (const l of use.split("\n")) assert.equal(s.exec(l).output, "", l);
+    if (use.includes("\n")) s.exec("exit");
+    for (const l of [...out("p1"), ...out("p2")]) assert.equal(s.exec(l).output, "", `${use}: ${l}`);
+    const config = x => createSession(x, "S", {mode: "priv"}).exec("show running-config").output;
+    const text = config(b);
+    assert.match(text, /interface Port-channel1/, use);
+    assert.equal(config(engineBackend(JSON.parse(JSON.stringify(b.spec())))), text, use);
+    const fresh = bundle(), p = createSession(fresh, "S", {mode: "config"});
+    for (const l of text.split("\n")) if (l && !/^(!|Building|Current|end)/.test(l)) assert.equal(p.exec(l.trim()).output, "", `${use}: ${l}`);
+    assert.equal(config(fresh), text, use);
+    assert.doesNotMatch(s.exec("no interface port-channel 1").output, /%/, use);
+    assert.doesNotMatch(config(b), /Po1|Port-channel/, use);
+  }
+});
+
+test("a port-channel that nothing names still goes with its last member", () => {
+  const b = bundle(), s = channel(b);
+  for (const l of ["interface p1", "no channel-group", "interface p2", "no channel-group"]) s.exec(l);
+  assert.doesNotMatch(createSession(b, "S", {mode: "priv"}).exec("show running-config").output, /Port-channel/);
+});
