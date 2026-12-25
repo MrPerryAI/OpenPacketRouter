@@ -119,3 +119,26 @@ test("another neighbor delivers what was asked for: the adjacency still becomes 
   assert.equal(adj(net, "R2", "1.1.1.1").state, "Full");
   assert.deepEqual(lsdb(net, "R1"), lsdb(net, "R2"));
 });
+
+test("DD reply omits entries the neighbor already described at the same sequence", () => {
+  const net = build([["R1", "R2"], ["R2", "R3"], ["R3", "R1"]]);
+  net.setLink("R1:eth0", false); at(net, 20);
+  const seen = tap(net); net.setLink("R1:eth0", true); at(net, 24);
+  const described = r => seen.filter(p => p.from === r && p.port === "eth0" && p.o.type === "dd")
+    .flatMap(p => p.o.headers).some(h => h.adv === "3.3.3.3");
+  assert.equal(described("R1"), true);
+  assert.equal(described("R2"), false);
+  assert.equal(adj(net, "R2", "1.1.1.1").state, "Full");
+});
+
+test("a retransmission tick includes an LSA exactly one interval old", () => {
+  const net = build([["R1", "R2"]]); at(net, 20);
+  const o = net.node("R1").ospf, n = adj(net, "R1", "2.2.2.2");
+  n.tRxmt = o._off(n.tRxmt);
+  const [k, l] = o.lsdb.entries().next().value;
+  n.rxmt.set(k, {...l, rcvd: net.time});
+  const seen = tap(net);
+  o._armRxmt(n.i, n);
+  at(net, 20 + n.i.rxmt);
+  assert.ok(seen.some(p => p.from === "R1" && p.o.type === "lsu"));
+});
