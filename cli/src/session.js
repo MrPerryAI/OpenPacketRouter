@@ -264,9 +264,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } else registry.add(s);
   };
   startConsole(authenticate);
-  /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
   // The sign-in step ("username" or "password") a restart cut off, until the line typed for it has been taken; and whether this line left a sign-in on purpose.
   let interruptedLogin, leftLogin = false;
+  /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
   const sync = () => {
     while (!closed && backend.bootCount && s.boot !== backend.bootCount(s.device)) {
       if (s.tool?.step) interruptedLogin = s.tool.step;
