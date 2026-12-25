@@ -4,6 +4,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
+import {models} from "../src/engine-modules.js";
+
+import {linuxCommands} from "../src/backends/linux.js";
+import {uciCommands} from "../src/backends/openwrt.js";
+import {frrConfig} from "../src/backends/frr.js";
+import {readFileSync} from "node:fs";
 
 const spec = () => ({format: "openpacketrouter.spec/1", name: "course3", nodes: [
   {name: "R1", kind: "router", model: "R4321"}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/24"}},
@@ -217,4 +223,104 @@ test("configure alone enters global configuration, and a trunk takes encapsulati
   ok(r, "end");
   assert.match(r("show run int g1/0/2"), /switchport mode trunk/);
   assert.match(r("configure ?"), /terminal/);
+});
+
+test("shortened words that meant one command before VRRP gained brief and priority forms still do", () => {
+  const b = net();
+  for (const device of ["S1", "L3"]) for (const mode of ["priv", "user"]) {
+    const s = createSession(b, device, {mode});
+    for (const line of ["sh v br", "show v brief", "sh v bri"]) assert.equal(s.exec(line).output, s.exec("show vlan brief").output, `${device} ${mode} ${line}`);
+    assert.match(s.exec("sh v br ?").output, /vlan.*vrrp/);
+    if (device === "L3") ok(line => s.exec(line).output, "sh vr br", "show vrr");
+    else for (const line of ["sh vr br", "show vrr"]) assert.match(s.exec(line).output, /layer 2 only/);
+  }
+  assert.match(open(b, "S1")("sh v br"), /VLAN/);
+  const r = pair(), r1 = open(r, "R1");
+  ok(r1, "configure terminal", "interface eth0", "vrrp 1 ip 10.0.0.254", "vrrp 1 priority 150");
+  for (const word of ["p", "pr"]) {
+    ok(r1, `no vrrp 1 ${word}`);
+    assert.deepEqual([r.spec().nodes[0].vrrp[0].priority, r.spec().nodes[0].vrrp[0].preempt], [150, false], word);
+    ok(r1, "vrrp 1 preempt");
+  }
+  ok(r1, "no vrrp 1 pri");
+  assert.equal(r.spec().nodes[0].vrrp[0].priority, undefined);
+});
+
+for (const render of [linuxCommands, uciCommands, frrConfig]) test(render.name + " omits a subinterface without a tag", () => {
+  const b = pair(), r = open(b, "R1");
+  ok(r, "configure", "ipv6 unicast-routing", "interface eth0.10", "encapsulation dot1q 30", "ip address 10.0.30.1/24", "ipv6 address 2001:db8:30::1/64", "vrrp 1 ip 10.0.30.254");
+  const output = () => {
+    const result = render(b.getConfig("R1"), {kind: "router"});
+    return Array.isArray(result) ? result.join("\n") : result;
+  };
+  if (render === linuxCommands) {
+    assert.match(output(), /name eth0\.10 type vlan id 30/);
+    assert.match(output(), /radvd/);
+    assert.match(output(), /keepalived/);
+  }
+  if (render === uciCommands) assert.match(output(), /network.eth0_10.device='eth0.30'/);
+  ok(r, "no encapsulation dot1q");
+  const text = output();
+  assert.match(text, /^[#!] .*eth0\.10.*left out/m);
+  assert.doesNotMatch(text.replace(/^[#!].*$/gm, ""), /eth0[._]10|10\.0\.30\.|2001:db8:30/);
+  assert.match(text, /10\.0\.0\.1/);
+  ok(r, "encapsulation dot1q 30");
+  assert.match(output(), /10\.0\.30\.1/);
+});
+
+test("trunk encapsulation is offered only on Layer 3 switch ports", () => {
+  const b = net();
+  for (const [name, port] of [["S1", "f0/1"], ["L3", "vlan 1"]]) {
+    const r = open(b, name);
+    ok(r, "configure", "interface " + port);
+    for (const prefix of ["", "no "]) {
+      assert.match(r(prefix + "switchport trunk encapsulation dot1q"), /% .*trunk/i);
+      assert.doesNotMatch(r(prefix + "switchport trunk ?"), /encapsulation/);
+    }
+  }
+});
+
+test("banner lines cannot supply an interface block", () => {
+  const r = open(net(), "R1");
+  ok(r, "configure", "banner motd #", "interface Loopback7", "private", "#", "end");
+  assert.match(r("show run int lo7"), /has no interface/);
+});
+
+for (const setting of ["priority 7", "interval 2"]) test("no ghost VRRP group after removing " + setting, () => {
+  const b = pair(), r = open(b, "R1");
+  ok(r, "configure", "interface eth0", "vrrp 3 " + setting, "no vrrp 3 " + setting.split(" ")[0]);
+  assert.equal(b.spec().nodes[0].vrrp?.length ?? 0, 0);
+  assert.doesNotMatch(r("do show vrrp brief"), /eth0/);
+});
+
+test("reference distinguishes trunk tagging, VLAN removal and VRRP resets", () => {
+  const ref = readFileSync(new URL("../../docs/cli-reference.md", import.meta.url), "utf8");
+  assert.match(ref, /\x60switchport trunk encapsulation dot1q\x60 .*only.*802\.1Q/i);
+  assert.doesNotMatch(ref, /\x60no encapsulation dot1q.*HDLC|\x60no vrrp GROUP \w+.*Leave the group/i);
+});
+
+test("help keeps both possible keywords and explains removal", () => {
+  const r = open(pair(), "R1");
+  ok(r, "configure", "interface eth0");
+  assert.match(r("no vrrp 1 p ?"), /preempt.*priority/);
+  assert.doesNotMatch(r("no ?"), /HDLC|Leave the group and/);
+  assert.match(r("no encapsulation ?"), /dot1q.*remove/i);
+  assert.match(r("vrrp 1 p"), /Ambiguous/);
+});
+
+
+test("do sh v br lists VLANs on every switch model", () => {
+  for (const model of models.modelNames("switch")) {
+    const b = engineBackend({...spec(), nodes: [{name: "SW", kind: "switch", model}], links: []});
+    const r = open(b, "SW"), expected = r("show vlan brief");
+    assert.match(expected, /VLAN/);
+    ok(r, "configure");
+    assert.equal(r("do sh v br"), expected, model);
+  }
+});
+
+test("a banner cannot override the untouched VLAN 1", () => {
+  const r = open(net(), "S1");
+  ok(r, "configure", "banner motd #", "interface vlan1", "private", "#", "end");
+  assert.equal(r("show run int vlan 1"), "interface vlan1\n shutdown\nend");
 });

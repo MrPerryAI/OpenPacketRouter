@@ -3,6 +3,7 @@
 
 import {vlanStatus} from "../vlans.js";
 import {isIp} from "../types.js";
+import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
 import {DIALER, PPPOE_CLIENT} from "../wan.js";
@@ -36,6 +37,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
   if (loopback) throw new Error(`The OpenWrt export cannot carry loopback interfaces (${loopback}). Remove them to export this device, or use the Linux or FRRouting export.`);
   const out = [];
+  ({model, ports} = exportInterfaces(model, ports, out));
   // No channel is exported (UCI's bonding protocol is an add-on package that wants an IP address, and a switch's channel has none; PAgP it
   // does not know). Bridging its cables one by one would loop, so the member ports go too.
   const lag = M.lagPorts(model);
@@ -55,7 +57,9 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
     const auto6 = M.autoconfig6(ifc);
     if (!a && !dhcp && !a6.length && !auto6 && !M.ipv6Enabled(ifc) && !M.advertisement(model, p)) continue;
-    out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${p}'`);
+    const vlan = ifc["openpacketrouter:vlan"];
+    const device = vlan ? p.replace(/\.\d+$/, "." + vlan) : p;
+    out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${device}'`);
     // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
     if (auto6 && !a && !dhcp && !a6.length) { out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`); continue; }
     if (dhcp) out.push(`set network.${sec(p)}.proto='dhcp'`);

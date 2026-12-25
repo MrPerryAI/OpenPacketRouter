@@ -27,7 +27,7 @@ export function compile(files) {
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
       commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null, models: d.models || null, layer3: !!d.layer3,
-        tokens, help: d.help || {}, handler: d.handler, enter: d.enter || null});
+        tokens, help: d.help || {}, yields: !!d.yields, handler: d.handler, enter: d.enter || null});
     }
   }
   if (problems.length) throw new Error("bad command definitions:\n  " + problems.join("\n  "));
@@ -53,11 +53,11 @@ export const available = (table, mode, kind, model) => table.commands.filter(c =
  * words, or {error: "unknown" | "ambiguous", at: index, options?}.
  * A keyword typed in full beats one it is a prefix of; a keyword beats an argument.
  */
-export function walk(cmds, words, ctx) {
-  return walkFrom(cmds.map(c => ({c, values: []})), words, ctx, 0);
+export function walk(cmds, words, ctx, execute = false) {
+  return walkFrom(cmds.map(c => ({c, values: []})), words, ctx, 0, execute);
 }
 
-function walkFrom(live, words, ctx, start) {
+function walkFrom(live, words, ctx, start, execute) {
   for (let i = start; i < words.length; i++) {
     const w = words[i], lw = w.toLowerCase();
     const here = live.filter(x => x.c.tokens.length > i);
@@ -68,8 +68,12 @@ function walkFrom(live, words, ctx, start) {
       const distinct = [...new Set(pre.map(x => x.c.tokens[i].lit))];
       if (distinct.length > 1) {
         // Later words can rule out a keyword, but a bare shared prefix stays ambiguous.
-        const branches = distinct.map(word => ({word, result: walkFrom(pre.filter(x => x.c.tokens[i].lit === word), words, ctx, i + 1)}));
-        const viable = branches.filter(({result}) => result.error !== "unknown");
+        const branches = distinct.map(word => ({word, result: walkFrom(pre.filter(x => x.c.tokens[i].lit === word), words, ctx, i + 1, execute)}));
+        let viable = branches.filter(({result}) => result.error !== "unknown");
+        // Only execution can prefer an established complete command. Keep all choices for help and Tab.
+        if (execute && viable.some(b => b.result.live?.some(({c}) => !c.yields && c.tokens.length === words.length))) {
+          viable = viable.filter(b => !b.result.live?.every(({c}) => c.yields));
+        }
         if (viable.length === 1) return viable[0].result;
         if (!viable.length) return branches.reduce((best, {result}) => result.at > best.at ? result : best, branches[0].result);
         return {error: "ambiguous", at: i, options: viable.map(({word}) => word).sort()};
