@@ -8,6 +8,7 @@
 //    database forward. `no vlan N` leaves the ports that use it assigned but inactive; the VLAN coming back brings them back.
 //  - In an explicit database `switchport access vlan N` and `switchport voice vlan N` create the VLAN when it is missing (as a Catalyst does).
 //  - VLAN 1 and 1002-1005 always exist and cannot be deleted or renamed. 1006-4094 are accepted (there is no VTP, so every switch is "transparent").
+import {noFixedEntry} from "./switchport.js";
 import * as M from "./model.js";
 import {formatVlanList} from "./types.js";
 import {models} from "./engine-modules.js";
@@ -86,6 +87,7 @@ export const VLAN_HANDLERS = {
       if (i["openpacketrouter:routed"]) return;   // saying it again changes nothing, so a saved configuration can be pasted back
       need(!i["openpacketrouter:dot1x"], `${name} has 802.1X settings: remove its 802.1X settings (\`no dot1x pae authenticator\`, \`no authentication port-control\`) before \`no switchport\``);
       need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
+      noFixedEntry(ctx.model, name);
       if (i.ethernet) delete i.ethernet["switched-vlan"];
       for (const k of ["openpacketrouter:port-security", "openpacketrouter:storm-control", "openpacketrouter:dhcp-snooping-trust"]) delete i[k];
       if (ctx.model.stp?.interfaces?.interface) delete ctx.model.stp.interfaces.interface[name];

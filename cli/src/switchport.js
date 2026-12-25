@@ -41,6 +41,11 @@ export function notMember(ifc, why) {
   const id = M.lagOf(ifc);
   if (id) throw new Error(`${ifc.config.name} is part of ${id}: ${why ?? `set this on interface port-channel ${id.slice(2)}`}`);
 }
+/** A fixed MAC entry goes on a switch port or a port-channel: refuse to make a port that has one into something else. */
+export function noFixedEntry(model, port) {
+  const entries = (M.fdb(model)["openpacketrouter:static"] || []).filter(e => e.port === port);
+  if (entries.length) throw new Error(`${port} has a fixed MAC entry: remove it first (${entries.map(e => `no mac address-table static ${e.mac} vlan ${e.vlan} interface ${port}`).join(", ")})`);
+}
 /** Refuse to bundle a port that has a setting its port-channel would hide. */
 export function canJoin(ifc, id) {
   const name = ifc.config.name, po = `interface port-channel ${id.slice(2)}`;

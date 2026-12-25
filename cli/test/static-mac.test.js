@@ -89,3 +89,28 @@ test("a port-channel that nothing names still goes with its last member", () => 
   for (const l of ["interface p1", "no channel-group", "interface p2", "no channel-group"]) s.exec(l);
   assert.doesNotMatch(createSession(b, "S", {mode: "priv"}).exec("show running-config").output, /Port-channel/);
 });
+
+test("a port with a fixed entry cannot join a channel or become a routed port until the entry is removed", () => {
+  const entry = "mac address-table static 02:00:00:00:00:95 vlan 1 interface p1";
+  for (const change of ["channel-group 1 mode on", "channel-group 1 mode desirable", "channel-group 1 mode active", "no switchport"]) {
+    const b = bundle(), s = createSession(b, "S", {mode: "config"});
+    assert.equal(s.exec(entry).output, "");
+    s.exec("interface p1");
+    const before = JSON.stringify(b.spec());
+    assert.match(s.exec(change).output, new RegExp(`p1 has a fixed MAC entry.*no ${entry}`), change);
+    assert.equal(JSON.stringify(b.spec()), before, change);
+    s.exec("exit");
+    assert.equal(s.exec("no " + entry).output, "");
+    s.exec("interface p1");
+    assert.equal(s.exec(change).output, "", change);
+  }
+});
+
+test("an interface range with one such port changes nothing", () => {
+  const b = bundle(), s = createSession(b, "S", {mode: "config"});
+  s.exec("mac address-table static 02:00:00:00:00:95 vlan 1 interface p2");
+  s.exec("interface range p1-2");
+  const before = JSON.stringify(b.spec());
+  assert.match(s.exec("channel-group 1 mode on").output, /p2 has a fixed MAC entry/);
+  assert.equal(JSON.stringify(b.spec()), before);
+});

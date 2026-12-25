@@ -14,7 +14,7 @@ const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, ospfNetworkKey, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, standardRule, refuseOldStandard, isStandardList, wildcardPrefix} from "./classic.js";
-import {joinBundle, notMember, canJoin, membersOf, dropEmptyChannel} from "./switchport.js";
+import {joinBundle, notMember, canJoin, membersOf, dropEmptyChannel, noFixedEntry} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 /** The negotiation protocol a channel-group mode belongs to. */
@@ -615,6 +615,7 @@ export const HANDLERS = {
     const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "A port-channel cannot join a channel");
     const id = `Po${n}`, mode = how.replace("-non-silent", ""), quiet = how !== mode;
     canJoin(ifc, id);
+    noFixedEntry(ctx.model, ifc.config.name);
     const only = ifc["openpacketrouter:channel-protocol"];
     need(!only || protocolOf(mode) === only, `This port has channel-protocol ${only}: use ${only === "pagp" ? "mode desirable or auto" : "mode active or passive"}, or enter no channel-protocol first`);
     const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
