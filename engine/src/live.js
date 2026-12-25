@@ -101,7 +101,7 @@ function patchVirtual(device, plan, names, now) {
       if (!i) continue;
       if (started) device.linkChange(name, false);
       forget(device, name);
-      for (const table of [device.v6?.cache, device.v6?.pending]) for (const [key, e] of table || []) if (e.iface === name) table.delete(key);
+      forget6(device, name);
       delete device.ifaces[name];
     } else if (!i) {
       i = device.addAddr(name, null);
@@ -151,6 +151,11 @@ function forget(ip, name) {
   for (const [a, q] of ip.pending) if (q.iface === name) ip.pending.delete(a);
   const c = ip.dhcpClients?.get(name);
   if (c) { c.gen++; ip.dhcpClients.delete(name); ip.routes = ip.routes.filter(r => r.dhcp !== name); }
+}
+
+/** The IPv6 neighbors of an interface that is removed: their timers must not speak from it any more. */
+function forget6(ip, name) {
+  for (const table of [ip.v6?.cache, ip.v6?.pending]) for (const [key, e] of table || []) if (e.iface === name) table.delete(key);
 }
 
 /** The IPv6 addresses of the changed virtual interfaces. */
@@ -302,6 +307,7 @@ function patchL3Ifaces(device, target) {
     drop(name);
     for (const k of ["ip", "prefix", "net", "mask", "dhcp", "dhcpLease"]) delete i[k];
     if (!next) {
+      forget6(ip, name);
       delete ip.ifaces[name];
       if (i.routedOf) { device.routed.delete(name); moved.push(name); }
     }

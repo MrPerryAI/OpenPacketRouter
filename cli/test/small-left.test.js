@@ -187,3 +187,15 @@ test("a refusal for an interface range names the port once", () => {
   const out = s.exec("channel-group 1 mode on").output;
   assert.match(out, /^% p2 has a fixed MAC entry: /);
 });
+
+test("a switch's VLAN interface can be removed just after IPv6 traffic went through it", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router"}], links: [["S:GigabitEthernet1/0/1", "R:eth0"]]});
+  const go = (s, ...lines) => { for (const l of lines) assert.doesNotMatch(s.exec(l).output, /^%/m, l); };
+  const [s, r] = ["S", "R"].map(n => createSession(b, n, {mode: "config"}));
+  go(s, "ipv6 unicast-routing", "vlan 10", "exit", "interface GigabitEthernet1/0/1", "switchport mode access", "switchport access vlan 10", "interface vlan 10", "ipv6 address 2001:db8:10::1/64", "no shutdown", "exit");
+  go(r, "interface eth0", "ipv6 address 2001:db8:10::2/64", "exit");
+  b.advance(60);
+  assert.match(r.exec("do ping 2001:db8:10::1").output, /100% success/);
+  go(s, "no interface vlan 10");
+  b.advance(120);
+});
