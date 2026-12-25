@@ -392,7 +392,8 @@ export class Switch extends Device {
     if (st === "disabled" || st === "listening" || st === "blocking") return;
     const ps = this.portSec.get(ifname);
     if (ps && !ps.secure.has(f.src)) {   // (a broadcast source is never legal; kernel: the set is keyed on the source address as is)
-      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); if (ps.agingTime) this.agePortSecurity(); }
+      // (a typed address heard again after aging out is still the typed one)
+      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); if (!ps.configured.has(f.src)) (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); if (ps.agingTime) this.agePortSecurity(); }
       else {
         ps.violations++; ps.last = {mac: f.src, vlan: f.vlan ?? (this.vlans ? this.vcfg(ifname).pvid : 1)};
         this.log("port-security", `${describe(f)}: ${f.src} is not one of the ${ps.max} secured address(es) on ${ifname} (${ps.violation})`);

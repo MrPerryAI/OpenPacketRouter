@@ -30,6 +30,12 @@ const drop = (c, mac) => {
   return false;
 };
 
+/** Take out the typed addresses that have aged out (live: the port's state). */
+function dropAged(c, live) {
+  if (!c.agingTime || !c.agingStatic || !live) return;
+  for (const mac of c.addresses || []) if (!live.secured.includes(mac)) drop(c, mac);
+}
+
 export const PORTSEC_HANDLERS = {
   "portsec.on": ctx => { settings(ctx).enabled = true; },
   "portsec.off": ctx => { const i = curIface(ctx); need(i[KEY], "Port security is not set up on this port"); delete i[KEY]; },
@@ -40,6 +46,7 @@ export const PORTSEC_HANDLERS = {
   "portsec.mac": (ctx, [mac]) => {
     const c = settings(ctx); if (c.addresses?.includes(mac)) return;    // the running configuration entered again
     need(!c.stickyAddresses?.includes(mac), `${mac} is already a secure address on this port`);
+    if (held(c) >= c.max) dropAged(c, ctx.state().portSecurity?.find(p => p.port === ctx.s.iface));   // an aged-out address has given up its place
     need(held(c) < c.max, `The port already holds its maximum of ${c.max} secure address(es): raise "switchport port-security maximum" first`);
     (c.addresses ||= []).push(mac);
   },
@@ -97,6 +104,7 @@ export function withLearnedSticky(model, live) {
   for (const p of live || []) {
     const c = out.interfaces?.interface?.[p.port]?.[KEY];
     if (c?.sticky && p.sticky?.length) c.stickyAddresses = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
+    if (c && held(c) > c.max) dropAged(c, p);
   }
   return out;
 }
@@ -138,7 +146,7 @@ export const PORTSEC_SHOWS = {
     if (!p) return {json: {port: name, enabled: false}, text: `Port security is not set up on ${name}.`};
     return {json: p, text: [`Port ${name}`, `  Port security: ${p.enabled ? "enabled" : "configured but off (switchport port-security turns it on)"}`, `  Port status: ${p.state}`,
       `  Violation mode: ${p.violation}`, `  Aging time: ${p.agingTime ? `${p.agingTime} minute${p.agingTime === 1 ? "" : "s"}` : "none (addresses do not age)"}`, `  Aging type: ${p.agingType}`, `  Static address aging: ${p.agingStatic ? "on" : "off"}`, `  Maximum addresses: ${p.max}`,
-      `  Secured addresses now: ${p.secured.length} (configured ${p.configured.length}, sticky ${p.stickyAddresses.length}, learned ${p.secured.length - p.configured.length - p.stickyAddresses.length})`,
+      `  Secured addresses now: ${p.secured.length} (${['configured', 'sticky', 'dynamic'].map(type => `${type === 'dynamic' ? 'learned' : type} ${p.secured.filter(mac => typeOf(p, mac) === type).length}`).join(', ')})`,
       `  Sticky learning: ${p.sticky ? "on" : "off"}`, `  Last violation source: ${p.last ? `${p.last.mac} (VLAN ${p.last.vlan})` : "none"}`, `  Violation count: ${p.violations}`,
       ...Object.entries(p.remaining).map(([mac, s]) => `  ${mac}: ${left(s)} left`)].join("\n")};
   },

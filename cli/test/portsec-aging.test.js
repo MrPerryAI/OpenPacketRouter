@@ -57,3 +57,41 @@ test("aging is in the running configuration, survives saving and pasting back, a
   for (const l of ["time", "type", "static"]) assert.equal(t.sw.exec(`no switchport port-security aging ${l}`).output, "");
   assert.doesNotMatch(t.priv.exec("show running-config").output, /aging/);
 });
+
+const mac99 = "switchport port-security mac-address 02:00:00:00:00:99";
+const run = (t, ...lines) => { for (const l of lines) assert.equal(t.sw.exec(l).output, "", l); };
+const shown = t => t.priv.exec("show port-security interface p1").output;
+
+test("turning aging on, or typing an address again, starts a new period", () => {
+  const t = make("switchport port-security aging time 2");
+  t.talk();
+  run(t, "no switchport port-security aging time"); t.b.advance(600); run(t, "switchport port-security aging time 2");
+  assert.equal(t.secured().length, 1);
+  const s = make("switchport port-security aging time 2", "switchport port-security aging static", mac99);
+  s.b.advance(60); run(s, "no " + mac99); s.b.advance(600); run(s, mac99);
+  assert.deepEqual(s.secured(), ["02:00:00:00:00:99"]);
+});
+
+test("an aged typed address frees its place, comes back without aging static, and is never counted as -1", () => {
+  const t = make("switchport port-security maximum 1", "switchport port-security aging time 1", "switchport port-security aging static", mac99);
+  t.b.advance(200);
+  assert.match(shown(t), /configured 0, sticky 0, learned 0/);
+  run(t, "no switchport port-security aging static");
+  assert.deepEqual(t.secured(), ["02:00:00:00:00:99"]);
+  run(t, "switchport port-security aging static"); t.b.advance(200);
+  run(t, "switchport port-security mac-address 02:00:00:00:00:98");
+  assert.deepEqual(t.secured(), ["02:00:00:00:00:98"]);
+  assert.doesNotMatch(t.priv.exec("show running-config").output, /00:99/);
+});
+
+test("an aged typed address heard again is still one line, after reopening too", () => {
+  const t = make("switchport port-security mac-address sticky");
+  const own = t.b.state("A").interfaces.find(i => i.name === "eth0").mac;
+  run(t, `switchport port-security mac-address ${own}`, "switchport port-security aging time 1", "switchport port-security aging static");
+  t.b.advance(200); t.talk();
+  const lines = text => text.split("\n").filter(l => l.includes(own));
+  assert.equal(lines(t.priv.exec("show running-config").output).length, 1);
+  assert.match(shown(t), /learned 0/);
+  const saved = engineBackend(JSON.parse(JSON.stringify(t.b.spec())));
+  assert.equal(lines(createSession(saved, "S", {mode: "priv"}).exec("show running-config").output).length, 1);
+});

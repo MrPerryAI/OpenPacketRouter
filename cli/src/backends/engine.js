@@ -636,8 +636,18 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
     for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
-      if (!computer && n.ipv6UnicastRouting === undefined) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
+      if (!computer && n.ipv6UnicastRouting === undefined && !(old.ipv6Enable || []).includes(p)) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
+    }
+    // `no ipv6 enable` (or the last address) would leave a setting with no IPv6 to work on: say which one
+    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) {
+      if (p in ifaces6 || M.hasLinkLocal6(ifs[p] || {})) continue;
+      const inWay = [];
+      for (const d of ["in", "out"]) if (ifs[p]?.["openpacketrouter:acl6"]?.[d]) inWay.push(`no ipv6 traffic-filter ${ifs[p]["openpacketrouter:acl6"][d]} ${d}`);
+      if (M.services(m).ospf6?.interfaces?.[p]) inWay.push(`no ipv6 ospf ${M.services(m).ospf6.processId ?? 1} area 0`);
+      if (inWay.length) throw new Error(`${p} still uses IPv6. Remove this from the interface first: ${inWay.join(", ")}`);
+      const route = !(old.kind === "router" && ports.includes(p) && models.modelOf(old)) && M.staticList6(m).find(r => r.interface === p);
+      if (route) throw new Error(`A route still leaves through ${p}. Remove it first: no ipv6 route ${route.prefix} ${p} ${route.nextHop}`);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
     for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
@@ -1118,7 +1128,11 @@ export function engineBackend(init, opts = {}) {
     for (const p of live) {
       const c = ports[p.port]; if (!c || !c.sticky) continue;
       const all = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
-      if (all.length !== (c.stickyAddresses || []).length) { c.stickyAddresses = all; changed = true; }
+      if (all.length !== (c.stickyAddresses || []).length) {
+        c.stickyAddresses = all; changed = true;
+        // a sticky address took the place of a typed one that aged out: that one leaves the configuration
+        if (new Set([...(c.addresses || []), ...all]).size > c.max) c.addresses = (c.addresses || []).filter(mac => p.secured.includes(mac));
+      }
     }
     if (changed) { const errs = install(next); if (errs.length) throw new Error(errs.join("\n")); cache.delete(device); }
   }

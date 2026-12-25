@@ -70,3 +70,26 @@ test("with ipv6 unicast-routing the port advertises itself as a gateway, with no
   assert.ok(state.routes6.some(r => r.prefix === "::/0" && r.nextHop.startsWith("fe80::")), JSON.stringify(state.routes6));
   assert.ok(!state.addresses6.some(i => i.addresses.length));
 });
+
+test("no ipv6 enable works on a cabled router port with nothing else on it, and on a VLAN interface", () => {
+  for (const model of [{}, {model: "R4321"}]) {
+    const port = model.model ? "GigabitEthernet0/0/0" : "eth0";
+    const b = engineBackend({nodes: [{name: "A", kind: "router", ...model}, {name: "B", kind: "router"}], links: [["A:" + port, "B:eth0"]]}), s = createSession(b, "A", {mode: "config"});
+    run(s, "interface " + port, "ipv6 enable", "no ipv6 enable");
+    assert.equal(node(b, "A").ipv6Enable, undefined);
+    assert.doesNotMatch(running(s), /ipv6 enable/);
+  }
+});
+
+test("a setting that still needs IPv6 is named when the last of it would go", () => {
+  for (const unicast of [false, true]) for (const [lines, why] of [
+    [["ipv6 traffic-filter F out"], /eth0.*ipv6 traffic-filter F out/],
+    [["ipv6 ospf 1 area 0"], /eth0.*ipv6 ospf 1 area 0/],
+    [["exit", "ipv6 route 2001:db8:9::/64 eth0 fe80::1", "interface eth0"], /eth0.*ipv6 route 2001:db8:9::\/64 eth0 fe80::1/]]) {
+    const b = net(), s = createSession(b, "A", {mode: "config"});
+    if (unicast) run(s, "ipv6 unicast-routing");
+    run(s, "ipv6 router ospf 1", "router-id 1.1.1.1", "exit", "interface eth0", "ipv6 enable", ...lines);
+    assert.match(s.exec("no ipv6 enable").output, why);
+    assert.deepEqual(node(b, "A").ipv6Enable, ["eth0"]);
+  }
+});

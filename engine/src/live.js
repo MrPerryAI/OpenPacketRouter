@@ -817,9 +817,10 @@ function preserveSecurePorts(old, next) {
     const n = next.portSec.get(port), shut = next.blocked.has(port) && !old.blocked.has(port);   // shutdown by hand: the port goes down, so what it learned dynamically is forgotten
     if (n) {   // what the port learned stays secured (up to the new limit); a configured or saved address comes from the new settings
       n.dynamic = shut ? new Set() : new Set([...c.dynamic]); n.sticky = new Set([...n.sticky, ...(n.stickyOn ? c.sticky : [])]);
-      n.times = shut ? new Map() : c.times;
+      // times carry over only while aging stays on, and never for a typed address that was removed or is not aging
+      n.times = shut || !c.agingTime ? new Map() : new Map([...c.times].filter(([mac]) => !c.configured.has(mac) || n.configured.has(mac) && c.agingStatic));
       // an address that had aged out stays out until it is heard again
-      n.secure = new Set([...[...n.configured].filter(mac => !c.configured.has(mac) || c.secure.has(mac)), ...n.sticky, ...n.dynamic].slice(0, n.max)); n.violations = c.violations; n.last = c.last;
+      n.secure = new Set([...[...n.configured].filter(mac => !c.configured.has(mac) || c.secure.has(mac) || !n.agingTime || !n.agingStatic), ...n.sticky, ...n.dynamic].slice(0, n.max)); n.violations = c.violations; n.last = c.last;
     }
   }
 }
