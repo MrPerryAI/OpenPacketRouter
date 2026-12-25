@@ -80,3 +80,42 @@ test("Linux and OpenWrt leave a PAgP channel out and say so; no LACP bond is wri
   const uci = uciNotRendered(b.getConfig("SW1"), opts).map(x => x.what).join();
   assert.match(uci, /PAgP/); assert.doesNotMatch(uci, /LACP/);
 });
+
+/** Two switches with two cables between them, and a way to type on each. */
+function pair() {
+  const b = engineBackend({nodes: ["A", "B"].map(name => ({name, kind: "switch", model: "S24"})),
+    links: [23, 24].map(i => ["A", "B"].map(n => n + ":FastEthernet0/" + i))});
+  const on = name => { const s = createSession(b, name, {mode: "priv"}); return (...lines) => lines.map(line => s.exec(line).output).at(-1); };
+  return {b, a: on("A"), z: on("B")};
+}
+const join = mode => ["conf t", "int range fa0/23-24", "channel-group 1 mode " + mode, "end"];
+
+test("a PAgP channel is one port to spanning tree, VLANs and trunks; cables, shutdown and port security act as with LACP", () => {
+  const {b, a, z} = pair();
+  a(...join("desirable")); z(...join("auto"));
+  for (const s of [a, z]) s("conf t", "vlan 10", "exit", "int po1", "switchport mode trunk", "end");
+  assert.match(a("wait 60", "show etherchannel summary"), /Po1\(SU\)\s+PAgP.*23\(P\).*24\(P\)/);
+  assert.match(a("show interfaces trunk"), /Po1.*trunking/);
+  assert.match(a("show spanning-tree"), /Po1/); assert.doesNotMatch(a("show spanning-tree"), /0\/2[34]/);
+  assert.match(a("show vlan brief"), /10/);
+  assert.match(a("conf t", "int fa0/23", "switchport port-security"), /%/);
+  a("end", "conf t", "int fa0/23", "shutdown", "end");
+  assert.match(a("wait 10", "show etherchannel summary"), /Po1\(SU\).*23\(D\).*24\(P\)/);
+  a("conf t", "int fa0/24", "shutdown", "end");
+  assert.match(a("wait 10", "show etherchannel summary"), /Po1\(SD\).*23\(D\).*24\(D\)/);
+  a("conf t", "int range fa0/23-24", "no shutdown", "end");
+  assert.match(a("wait 60", "show etherchannel summary"), /Po1\(SU\).*23\(P\).*24\(P\)/);
+  a("conf t", "int fa0/24", "no channel-group", "end");
+  assert.doesNotMatch(a("show running-config").split("interface FastEthernet0/24")[1].split("!")[0], /channel/);
+  assert.ok(b.spec());
+});
+
+test("changing a channel from LACP to PAgP, one end at a time, ends with a PAgP channel", () => {
+  const {a, z} = pair();
+  a(...join("active")); z(...join("active"));
+  assert.match(a("wait 30", "show etherchannel summary"), /LACP.*23\(P\)/);
+  a("conf t", "int range fa0/23-24", "no channel-group", "channel-group 1 mode desirable", "end");
+  assert.match(a("wait 30", "show etherchannel summary"), /PAgP.*23\(s\).*24\(s\)/);
+  z("conf t", "int range fa0/23-24", "no channel-group", "channel-group 1 mode desirable", "end");
+  assert.match(a("wait 60", "show etherchannel summary"), /Po1\(SU\)\s+PAgP.*23\(P\).*24\(P\)/);
+});
