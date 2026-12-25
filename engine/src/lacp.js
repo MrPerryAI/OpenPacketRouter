@@ -205,7 +205,7 @@ export class Channel {
     this.sw.send(m.name, f);
   }
   /** A LACPDU came in on member `p`. */
-  receivePdu(p, f) { const m = this.byName.get(p); if (this.mode !== "on" && m && m.up) this._rxMachine(m, f.lacpdu); }
+  receivePdu(p, f) { const m = this.byName.get(p); if (this.mode !== "on" && f.type === "lacpdu" && m && m.up) this._rxMachine(m, f.lacpdu); }
   /** Send a frame out the channel: one member, by the transmit hash over the distributing members. */
   transmit(f) {
     const up = this.distributing(); if (!up.length) return false;

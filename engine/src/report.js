@@ -19,7 +19,7 @@ export function describeResult(a, r) {
   if (a.do === "portSecurity") return `port security on ${r.switch}: ` + (r.ports.map(p => `${p.port} ${p.secured.length}/${p.max} secured, ${p.violations} violation(s), ${p.violation}${p.errdisabled ? ", err-disabled" : ""}`).join("; ") || "off");
   if (a.do === "stormControl") return `storm control on ${r.switch}: ` + (r.ports.map(p => `${p.port} broadcast ${p.broadcast ? `${p.broadcast.passed} passed, ${p.broadcast.dropped} dropped` : "unlimited"}`).join("; ") || "off");
   if (a.do === "stp") return `spanning tree on ${r.switch}: root ${r.root}${r.isRoot ? " (this switch)" : ""}, ` + Object.entries(r.ports).map(([n, p]) => `${n} ${p.role}/${p.state}`).join(" ") + (r.topologyChange ? ", topology change in progress" : "");
-  if (a.do === "lacp") return `port-channels on ${r.switch}: ` + (r.channels.map(c => `${c.name} (${c.rate}) ` + c.members.map(m => `${m.port} ${!m.up ? "down" : m.aggregated ? "bundled" : "waiting"}`).join(", ")).join("; ") || "none");
+  if (a.do === "lacp") return `port-channels on ${r.switch}: ` + (r.channels.map(c => `${c.name} (${c.protocol === "pagp" ? "PAgP " + c.mode : c.rate}) ` + c.members.map(m => `${m.port} ${!m.up ? "down" : m.aggregated ? "bundled" : "waiting"}`).join(", ")).join("; ") || "none");
   if (a.do === "dhcpSnooping") return `DHCP snooping on ${r.switch}: trusted ${r.trusted.join(", ") || "none"}; server messages dropped: ` + (Object.entries(r.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none");
   if (a.do === "dropSynAck") return `drop every SYN+ACK on ${r.cable}: armed`;
   if (a.do === "dropOnce") return `drop data segment ${r.dataSegment} on ${r.cable}: armed`;

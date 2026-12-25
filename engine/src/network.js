@@ -30,6 +30,7 @@ import {Pvst, PVST_MODES, PVST_MAC} from "./pvst.js";
 import {L2Guard} from "./l2guard.js";
 import {Dot1x, Supplicant, describeEapol} from "./dot1x.js";
 import {Channel, LACP_MAC} from "./lacp.js";
+import {Pagp, PAGP_MODES} from "./pagp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {hostFirewallPasses} from "./hostwall.js";
 import {Balancer} from "./webservices.js";
@@ -102,7 +103,7 @@ class Heap {
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 /** The CDP settings of a spec node plus what its frames say about the device (cdp.js), or null when CDP is off. */
 const cdpOpts = n => { const c = cdpConfig(n, !!n.model); return c && {...c, hostname: n.hostname ?? n.name, platform: MODELS[n.model]?.title ?? `OpenPacketRouter ${n.kind}`}; };
-export const describe = f => f.type === "ppp" && f.ppp ? `PPP LCP ${f.ppp.code}` : f.type === "pppoed" ? `PPPoE ${f.pppoe.code}` : f.type === "pppoes" && f.ppp ? `PPPoE ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}` : f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
+export const describe = f => f.type === "ppp" && f.ppp ? `PPP LCP ${f.ppp.code}` : f.type === "pppoed" ? `PPPoE ${f.pppoe.code}` : f.type === "pppoes" && f.ppp ? `PPPoE ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}` : f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "pagp" ? "PAgP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
   ? (f.arp.op === "request" ? `ARP who-has ${f.arp.tpa} tell ${f.arp.spa}` : `ARP ${f.arp.spa} is-at ${f.arp.sha}`)
   : `IPv4 ${f.ip.src} → ${f.ip.dst} ttl ${f.ip.ttl} ${f.ip.proto === "icmp" ? icmpName(f.ip.icmp) : f.ip.proto === "tcp" ? `TCP ${f.ip.tcp.sport}→${f.ip.tcp.dport} ${tcpName(f.ip.tcp)}${f.ip.tcp.len ? ` ${f.ip.tcp.len}B` : ""}` : `UDP ${f.ip.udp.sport}→${f.ip.udp.dport}`}`;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
@@ -217,7 +218,7 @@ export class Switch extends Device {
   /** Bundle cabled ports into a port-channel (LACP, lacp.js): call after the cables exist. The channel is a port named `name`. */
   addChannel(name, ports, opts = {}) {
     for (const p of ports) { if (!this.ifaces[p]) throw new Error(`${this.name}: channel ${name}: no port ${p} (cable it first)`); if (this.memberOf.has(p)) throw new Error(`${this.name}: port ${p} is already in a channel`); }
-    const ch = new Channel(this, name, ports, opts); this.channels.set(name, ch); for (const p of ports) this.memberOf.set(p, ch);
+    const ch = new (PAGP_MODES.includes(opts.mode) ? Pagp : Channel)(this, name, ports, opts); this.channels.set(name, ch); for (const p of ports) this.memberOf.set(p, ch);
     // a port-channel with no settings of its own takes them from its members when they all agree, as a new one copies its first port's
     const first = this.vlans?.[ports[0]];
     if (first && !this.vlans[name] && ports.every(p => this.vlans[p] && bundleCompatible(this.vlans[p], first, this.defaultMode))) { this.vlans = {...this.vlans, [name]: first}; this._vc.clear(); }
@@ -354,8 +355,8 @@ export class Switch extends Device {
     if (sc?.broadcast && f.dst === BROADCAST_MAC && !sc.broadcast.admit(this.net, f)) { this.log("storm-control", `${describe(f)}: broadcast over the limit on ${ifname}, dropped`); return; }
     if (f.type === "cdp" && this.cdp) { if (f.vlan === undefined) this.cdp.receive(ifname, f); return; }   // a switch running CDP consumes it; one that does not (`no cdp run`, or a plain bridge) forwards it like any multicast, as a real switch does (cdp.js)
     const ch = this.memberOf.get(ifname);
-    if (ch) { if (f.type === "lacpdu") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; if (f.type === "bpdu" && ch.mode === "on" && this.stp) this._channelGuard(ch, ifname, f); ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
-    else if (f.type === "lacpdu") return;   // slow-protocol frames are never bridged
+    if (ch) { if (f.type === "lacpdu" || f.type === "pagp") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; if (f.type === "bpdu" && ch.mode === "on" && this.stp) this._channelGuard(ch, ifname, f); ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
+    else if (f.type === "lacpdu" || f.type === "pagp") return;   // slow-protocol frames are never bridged
     if (this.blocked.has(ifname)) return;
     if (f.type === "eapol") return this.dot1x?.receive(ifname, f);   // link-local: a switch consumes it or drops it, never forwards it
     if (this.dot1x && !this.dot1x.admit(ifname, f)) { this.log("dot1x", `${describe(f)}: ${ifname} is not authorized, dropped`); return; }
@@ -1135,7 +1136,7 @@ export class Network {
     if (node.mirrorOut?.size) {
       node._mirror(node.mirrorOut, ifname, frame, "sends");
       const channel = node.memberOf.get(ifname);
-      if (channel && frame.type !== "lacpdu") node._mirror(node.mirrorOut, channel.name, frame, "sends");
+      if (channel && frame.type !== "lacpdu" && frame.type !== "pagp") node._mirror(node.mirrorOut, channel.name, frame, "sends");
     }
     if (this.taps) for (const t of this.taps) t(node, ifname, frame, undefined, tx);
     if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)

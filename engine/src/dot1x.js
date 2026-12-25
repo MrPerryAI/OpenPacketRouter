@@ -27,7 +27,7 @@ const TX_PERIOD = 30, RETRIES = 3, QUIET = 60, REAUTH = 3600;
 // START_RETRY: how often to look; START_GRACE: how long to wait for that at most.
 const START_RETRY = 5, START_GRACE = 60;
 /** The switch's own link protocols, which pass an unauthorized port. */
-const LINK_PROTOCOLS = new Set(["cdp", "lldp", "bpdu", "dtp", "lacpdu"]);
+const LINK_PROTOCOLS = new Set(["cdp", "lldp", "bpdu", "dtp", "lacpdu", "pagp"]);
 
 export const eapol = (src, dst, type, eap) => ({src, dst, type: "eapol", size: 60, eapol: {version: 2, type, ...(eap ? {eap} : {})}});
 export const describeEapol = f => `EAPOL ${f.eapol.eap ? `EAP ${[f.eapol.eap.code, f.eapol.eap.method].filter(Boolean).join(" ")}` : f.eapol.type}`;

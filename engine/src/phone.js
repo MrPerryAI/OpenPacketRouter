@@ -23,7 +23,7 @@ import {CS3, EF} from "./telephony.js";
 
 export const PHONE_MODEL = "IP-PHONE";
 export const PHONE_GRACE = 5;   // seconds without a voice VLAN in CDP before the phone asks for an address untagged
-const LINK_LOCAL = new Set(["cdp", "lldp", "dtp", "bpdu", "lacpdu"]);
+const LINK_LOCAL = new Set(["cdp", "lldp", "dtp", "bpdu", "lacpdu", "pagp"]);
 
 class PhoneCdp extends Cdp {
   _ports() { const p = this.node.uplink; return this.node.ifaces[p]?.link ? [p] : []; }

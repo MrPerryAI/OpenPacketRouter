@@ -1265,8 +1265,9 @@ export function validateSpec(spec) {
           const q = `${p}.channels.${cn}`;
           if (!isObj(c) || !Array.isArray(c.ports) || !c.ports.every(x => typeof x === "string")) { err(q, `node "${n.name}": channel ${cn} needs "ports": a list of port names`); continue; }
           if (c.rate !== undefined && !["slow", "fast"].includes(c.rate)) err(`${q}.rate`, `node "${n.name}": channel ${cn}: rate must be "slow" (LACPDU every 30 s) or "fast" (every 1 s)`);
-          if (c.mode !== undefined && !["active", "passive", "on"].includes(c.mode)) err(`${q}.mode`, `node "${n.name}": channel ${cn}: mode is "active" (sends LACPDUs, the default), "on" (no negotiation) or "passive" (answers only; two passive ends never bundle)`);
-          for (const k of Object.keys(c)) if (!["ports", "rate", "mode"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": channel ${cn}: unknown key "${k}" (ignored)`);
+          if (c.mode !== undefined && !["active", "passive", "on", "desirable", "auto"].includes(c.mode)) err(`${q}.mode`, `node "${n.name}": channel ${cn}: mode is "active" (sends LACPDUs, the default), "on" (no negotiation) or "passive" (answers only; two passive ends never bundle), or for PAgP "desirable" or "auto"`);
+          if (c.nonSilent !== undefined && (typeof c.nonSilent !== "boolean" || !["desirable", "auto"].includes(c.mode))) err(`${q}.nonSilent`, `node "${n.name}": channel ${cn}: nonSilent is true or false, for mode desirable or auto`);
+          for (const k of Object.keys(c)) if (!["ports", "rate", "mode", "nonSilent"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": channel ${cn}: unknown key "${k}" (ignored)`);
           if (cabled.has(cn)) err(q, `node "${n.name}": channel name "${cn}" is also a cabled port`);
           for (const x of c.ports) {
             if (!cabled.has(x)) err(`${q}.ports`, `node "${n.name}": channel ${cn}: port ${x} has no cable`);

@@ -26,6 +26,11 @@ export function cdp(m) {
 const DTP_STATUS = {on: 0x81, desirable: 0x03, auto: 0x04, off: 0x02, access: 0x02, trunk: 0x81};
 export const dtp = m => [...snap(0x2004), 1, ...tlv(1, [...chars(m.domain), 0]), ...tlv(2, [DTP_STATUS[m.status] ?? 0x04]), ...tlv(3, [0xa5]), ...tlv(4, mac(m.sender))];
 
+// PAgP: an Info packet with the sender's and the partner's view of the cable, then the device name and port name
+export const pagp = m => [...snap(0x0104), 1, m.flags & 255, ...mac(m.deviceId), m.learn, m.priority, ...be(m.port, 4), ...be(m.groupCap, 4), ...be(m.groupIndex, 4),
+  ...mac(m.partnerId), m.partnerLearn, m.partnerPriority, ...be(m.partnerPort, 4), ...be(m.partnerGroupCap, 4), ...be(m.partnerGroupIndex, 4),
+  ...be(m.partnerCount, 2), 0, 2, ...tlv(1, chars(m.deviceName)), ...tlv(2, chars(m.portName))];
+
 const EAPOL = {EAP: 0, Start: 1, Logoff: 2};
 export function eapol(m) {
   const data = m.eap ? [...encodeEap(m.eap)] : [];
@@ -34,6 +39,7 @@ export function eapol(m) {
 
 // The length of what each function above writes, from what the frame holds.
 export const lacpLength = () => 110;
+export const pagpLength = m => 8 + 46 + 8 + textLength(m.deviceName) + textLength(m.portName);
 export const lldpLength = m => 36 + Math.min(255, textLength(m.portDescr)) + Math.min(255, textLength(m.sysName)) + Math.min(255, textLength(m.sysDescr));
 export const cdpLength = m => 8 + 4 + 8 + 4 * 4 + textLength(m.deviceId) + textLength(m.portId) + textLength(m.version) + textLength(m.platform) +
   (m.address ? 17 : 0) + (m.nativeVlan !== undefined ? 6 : 0) + (m.duplex ? 5 : 0) + (m.voiceVlan !== undefined ? 7 : 0);
