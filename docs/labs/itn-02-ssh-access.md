@@ -74,6 +74,7 @@ You should see: SSH is enabled for R1.library.example.
 ```text
 SSH identity ready
 Version 2, modulus 2048, identity R1.library.example, VTY transport ssh
+Sign-in: 3 password attempts, within 120 seconds
 ```
 
 ```console

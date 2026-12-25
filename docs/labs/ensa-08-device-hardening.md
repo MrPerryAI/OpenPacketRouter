@@ -84,6 +84,7 @@ You should see: SSH is ready on R1.
 ```text
 SSH identity ready
 Version 2, modulus 2048, identity R1.lab.example, VTY transport ssh
+Sign-in: 3 password attempts, within 120 seconds
 ```
 
 ```console
