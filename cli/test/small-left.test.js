@@ -141,3 +141,17 @@ for (const [what, ifaces] of [["listed with no address", {eth0: null}], ["not li
     assert.match(s.exec("do ping 10.0.0.2").output, /100% success/);
   });
 }
+
+// ---- typed secure addresses that have aged out, before anything is saved
+
+test("show running-config drops only as many aged typed secure addresses as a new one needs places", () => {
+  const b = engineBackend({nodes: [{name: "S", kind: "switch"}, {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"]]});
+  const sw = createSession(b, "S", {mode: "config"});
+  run(sw, ["interface p1", "switchport port-security", "switchport port-security maximum 2", "switchport port-security aging time 1", "switchport port-security aging static", "switchport port-security mac-address sticky",
+    "switchport port-security mac-address 02:00:00:00:00:91", "switchport port-security mac-address 02:00:00:00:00:92"]);
+  b.advance(200);
+  createSession(b, "A", {mode: "priv"}).exec("ping 10.0.0.2");   // the address A has takes one of the two places
+  const typed = () => [...config(sw).matchAll(/mac-address (02:00:00:00:00:9\d)/g)].map(m => m[1]);
+  assert.deepEqual(typed(), ["02:00:00:00:00:92"]);
+});

@@ -104,7 +104,7 @@ export function withLearnedSticky(model, live) {
   for (const p of live || []) {
     const c = out.interfaces?.interface?.[p.port]?.[KEY];
     if (c?.sticky && p.sticky?.length) c.stickyAddresses = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
-    if (c && held(c) > c.max) dropAged(c, p);
+    if (c && held(c) > c.max) dropAged(c, p, held(c) - c.max);   // one typed line for each place needed, as saving does
   }
   return out;
 }

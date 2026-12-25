@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `show running-config` no longer drops more aged-out typed secure MAC addresses than newly learned ones need.
 - `encapsulation dot1q` alone on a subinterface of a cabled router port with no address no longer makes later commands report configuration errors.
 - `ipv6 router ospf` with no interface yet is still there after saving and opening the project again.
 - A router subinterface takes `description`, `shutdown`, `ip access-group`, `ip helper-address`, `ip nat` and `ipv6 nd ra suppress` before it has an address. `ipv6 nd ra suppress` there no longer makes later commands fail.
