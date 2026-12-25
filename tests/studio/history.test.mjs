@@ -1,5 +1,6 @@
 // Undo, redo, delete, copy and paste of devices and their settings.
 import test from "node:test";
+import {runPracticeChecks} from "../../cli/src/checks.js";
 import assert from "node:assert/strict";
 
 const storage = new Map();
@@ -214,4 +215,99 @@ test("Undo power off after power on leaves the hostname and move as separate ste
   assert.deepEqual(getState().pos.PC1, {x: 180, y: 150});
   assert.ok(undoLast());
   assert.deepEqual(getState().pos.PC1, original);
+});
+
+test("wide groups paste into an empty project and move together in one undo", () => {
+  const layout = {PC1: {x: -5000, y: 8000}, R1: {x: 3000, y: -700}};
+  load(start, [], "wide", {layout});
+  store.selectAll();
+  copyDevice();
+  load({...start, nodes: [], links: []});
+  assert.ok(pasteDevice());
+  assert.deepEqual(getState().pos, layout);
+  moveNode("PC1", {x: -4990, y: 8000});
+  assert.equal(getState().pos.R1.x, 3010);
+  undoLast();
+  assert.deepEqual(getState().pos, layout);
+});
+
+test("recover null autosave coordinates without accepting broken project files", () => {
+  load({...start, nodes: [], links: []});
+  const contents = store.projectToFile({spec: start, layout: {PC1: {x: 1, y: null}, R1: {x: 2, y: null}}});
+  assert.throws(() => store.fileToProject(contents), /layout/);
+  store.restoreAutosave({contents, label: "Recovered"});
+  for (const name of ["PC1", "R1"]) {
+    const p = getState().pos[name];
+    assert.ok(Number.isFinite(p?.x) && Number.isFinite(p?.y));
+  }
+});
+
+test("cut preserves a named router, only a second paste makes a copy", () => {
+  load({...start, nodes: [{...start.nodes[0], name: "HQ", hostname: "West"}], links: [], checks: [{type: "address", text: "HQ address", device: "HQ", port: "GigabitEthernet0/0", address: "10.0.0.1/24"}]});
+  const before = JSON.parse(store.specJson()).nodes;
+  select("HQ");
+  assert.ok(store.cutDevice());
+  assert.ok(pasteDevice());
+  assert.deepEqual(JSON.parse(store.specJson()).nodes, before);
+  assert.equal(runPracticeChecks(JSON.parse(store.specJson()))[0].status, "done");
+  assert.ok(pasteDevice());
+  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["HQ", "R1"]);
+});
+
+const hq = {...start, nodes: [{...start.nodes[0], name: "HQ"}], links: []};
+
+test("undoing the paste of a cut device and pasting again keeps its name", () => {
+  load(hq, [], "cut");
+  const before = JSON.parse(store.specJson()).nodes;
+  select("HQ");
+  assert.ok(store.cutDevice());
+  assert.ok(pasteDevice());
+  undoLast();
+  assert.deepEqual(getState().spec.nodes, []);
+  assert.ok(pasteDevice());
+  assert.deepEqual(JSON.parse(store.specJson()).nodes, before);   // the same hardware addresses too
+});
+
+test("a cut device keeps its name in a project where its addresses are already in use", () => {
+  load(hq, [], "from");
+  const node = JSON.parse(store.specJson()).nodes[0];
+  select("HQ");
+  assert.ok(store.cutDevice());
+  load({...hq, nodes: [{...node, name: "Other"}]}, [], "to");
+  assert.ok(pasteDevice(), getState().errors.join());
+  assert.deepEqual(getState().spec.nodes.map(n => n.name), ["Other", "HQ"]);
+  const [other, back] = JSON.parse(store.specJson()).nodes;
+  assert.notDeepEqual(back.macs, other.macs);
+});
+
+test("no paste stores a position that is not a number", () => {
+  const at = y => ({layout: {PC1: {x: 0, y}, R1: {x: 90, y}}});
+  load(start, [], "low", at(-1e308));
+  store.selectAll();
+  copyDevice();
+  load(start, [], "high", at(1e308));
+  pasteDevice();
+  for (const p of Object.values(getState().pos)) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), JSON.stringify(p));
+});
+
+test("a cut phone takes a new address only where its own is in use", () => {
+  const phone = {name: "Desk", kind: "host", model: "IP-PHONE", mac: "02:50:00:00:00:10"};
+  load({...start, nodes: [phone], links: []}, [], "from");
+  select("Desk");
+  assert.ok(store.cutDevice());
+  load({...start, nodes: [{...phone, name: "Other"}], links: []}, [], "to");
+  assert.ok(pasteDevice(), getState().errors.join());
+  const [other, back] = JSON.parse(store.specJson()).nodes;
+  assert.equal(back.name, "Desk");
+  assert.notEqual(back.mac, other.mac);
+});
+
+test("opening an autosave with lost positions keeps the devices that still have one", () => {
+  load({...start, nodes: [], links: []});
+  const contents = store.projectToFile({spec: start, layout: {PC1: {x: 111, y: 222}, R1: {x: 2, y: null}}});
+  store.restoreAutosave({contents, label: "Recovered"});
+  if (getState().replacement) answerReplacement(true);
+  assert.deepEqual(getState().pos.PC1, {x: 111, y: 222});
+  const at = getState().pos.R1;
+  assert.ok(Number.isFinite(at.x) && Number.isFinite(at.y) && Math.hypot(at.x - 111, at.y - 222) >= 90);
 });

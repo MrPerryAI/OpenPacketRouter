@@ -6,6 +6,7 @@ import {factoryNode} from "../../engine/src/management.js";
 import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {pinMacs} from "../../engine/src/pinmacs.js";
+import {storedMacs} from "../../engine/src/macs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
@@ -15,7 +16,7 @@ import {canPause, errorWords} from "../../engine/src/pdu.js";
 import {radioLayout, MAP_UNITS_PER_METRE} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
-import {newHomeRouter, applySetup, homeRouterParts, isHomeRouter, snapParts} from "./homeRouter.js";
+import {newHomeRouter, applySetup, homeRouterParts, isHomeRouter, snapParts, homeRouterOfPart} from "./homeRouter.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
@@ -29,10 +30,10 @@ import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], script: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  past: [], future: [], step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
+  past: [], future: [], step: -1, playing: false, speedExp: 0, speed: 1, selected: null, also: [], selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
-  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB",
+  models: {switch: "S2960", router: "R4331", host: "PC", server: "SERVER", hub: "HUB",
     modem: "CABLE-MODEM",
     cloud: "ISP"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
@@ -58,6 +59,7 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 export function set(patch) {
   // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
   if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
+  if ("selected" in patch && !("also" in patch)) patch = {...patch, also: []};   // `also`: the devices selected besides `selected`
   state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec);
   if (!patch.dragging) panelState = state;
   for (const l of [...listeners]) l();
@@ -195,7 +197,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   set({hidden: new Set(hide), capture});
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, script: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
+    pos: snapParts(spec, validLayout(options.layout, spec) ? options.layout : savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   checkpoint = snapshot();
@@ -223,13 +225,29 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validLayout = (layout, spec) => isRecord(layout) && spec.nodes.every(({name}) => Object.hasOwn(layout, name)) &&
   Object.values(layout).every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y));
 
+/** An autosave can hold positions that were lost (stored as null). Those devices get a place; the others stay where they are. */
+function withLostPositions(layout, spec) {
+  const lost = p => p?.x === null || p?.y === null;
+  if (!isRecord(layout) || !Object.values(layout).some(lost)) return layout;
+  const kept = Object.values(layout).filter(p => !lost(p));
+  if (!kept.length) return autoLayout(spec);
+  const left = Math.min(...kept.map(p => p.x)), below = Math.max(...kept.map(p => p.y)) + 100;
+  const at = new Map();   // the parts of a home router share one place
+  return Object.fromEntries(Object.entries(layout).map(([name, p]) => {
+    if (!lost(p)) return [name, p];
+    const home = homeRouterOfPart(spec, name) || name;
+    if (!at.has(home)) at.set(home, {x: left + at.size % 6 * 120, y: below + Math.floor(at.size / 6) * 100});
+    return [name, at.get(home)];
+  }));
+}
+
 export function projectToFile({spec, actions = [], layout = null, id, annotations, capture}) {
   layout ??= autoLayout(spec);
   const drawn = cleanAnnotations(annotations);   // beside `layout`, not in it: versions without notes still open the file
   return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, ...(drawn.length ? {annotations: drawn} : {}), ...(capture && hasCapture(cleanCapture(capture)) ? {capture: cleanCapture(capture)} : {}), id}, null, 2) + "\n";
 }
 
-export function fileToProject(text, {includeId = false} = {}) {
+export function fileToProject(text, {includeId = false, recover = false} = {}) {
   if (typeof text !== "string" || !text.trim()) throw new Error("The project file is empty or unreadable.");
   const input = text.trim();
   let data;
@@ -242,12 +260,13 @@ export function fileToProject(text, {includeId = false} = {}) {
     (data.format === PROJECT_FORMAT || Object.hasOwn(data, "spec") || !Object.hasOwn(data, "nodes"));
   if (bundled && data.format !== PROJECT_FORMAT) throw new Error("Unrecognized project format.");
   if (bundled && data.version !== PROJECT_VERSION) throw new Error("Unsupported project file version.");
-  const {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
+  let {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
   const v = validateSpec(spec);
   if (!v.ok) throw new Error(networkProblem(v.errors[0]));
   if (bundled) {
     const a = validateActions(actions, spec);
     if (!a.ok) throw new Error(actionsProblem(a.errors[0]));
+    if (recover) layout = withLostPositions(layout, spec);
     if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
   }
   const project = {spec, actions, layout};
@@ -408,7 +427,7 @@ export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
 export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
-    const {spec, actions, layout, annotations, capture} = fileToProject(entry.contents);
+    const {spec, actions, layout, annotations, capture} = fileToProject(entry.contents, {recover: true});
     return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, capture, restoredDraft: entry.draft ? entry : null}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
@@ -672,8 +691,14 @@ export const liveBus = () => live.bus;
 
 // ---------------------------------------------------------------- selection, dragging, editing
 
-export function select(name) { commitAnnotations(); set({selected: state.selected === name ? null : name, selCable: null, selNote: null}); }
-export const clearSelection = () => set({selected: null});
+export function select(name) { commitAnnotations(); set({selected: state.selected === name && !state.also.length ? null : name, selCable: null, selNote: null}); }
+/** The selected devices: none, one, or several (Ctrl+A, Shift+click). */
+export const selection = () => state.selected ? [state.selected, ...state.also] : [];
+const selectMany = ([first = null, ...also]) => { commitAnnotations(); set({selected: first, also, selWall: null, selCable: null, selNote: null}); };
+export const toggleSelected = name => selectMany(selection().includes(name) ? selection().filter(n => n !== name) : [...selection(), name]);
+/** Every device on the map (a home router is one device). */
+export const selectAll = () => selectMany(state.spec.nodes.map(n => n.name).filter(n => !homeRouterOfPart(state.spec, n)));
+export const clearSelection = () => { commitAnnotations(); set({selected: null, selNote: null, selCable: null, selWall: null}); };
 
 // ---------------------------------------------------------------- notes and boxes on the map (annotations.js)
 // A change is shown at once (changeAnnotation) and becomes one undo step, saved with the project, on commitAnnotations:
@@ -855,63 +880,125 @@ export function redoLast() {
     ? redoAnnotations() : travel("future", "past");
 }
 
+/** What copy takes of the named devices: the devices (a home router with its parts), the cables among them and their places. */
+function copied(names) {
+  const spec = backend.exportSpec(), groups = names.map(name => caseOf(name).map(part => spec.nodes.find(n => n.name === part)));
+  if (!names.length || groups.flat().some(n => !n)) return null;
+  const parts = groups.flat().map(n => n.name), inside = ends => ends.every(end => parts.includes(end.split(":")[0]));
+  return structuredClone({groups, links: spec.links.filter(l => inside(l.slice(0, 2))), consoles: (spec.consoles || []).filter(inside),
+    pos: Object.fromEntries(parts.map(n => [n, state.pos[n]]))});
+}
 export function copyDevice() {
-  const name = state.selected;
-  if (!name) return false;
-  const spec = backend.exportSpec(), parts = caseOf(name);
-  const nodes = parts.map(part => spec.nodes.find(n => n.name === part));
-  if (nodes.some(n => !n)) return false;
-  const links = spec.links.filter(l => l.slice(0,2).every(end => parts.includes(end.split(":")[0])));
-  clipboard = structuredClone({nodes, links});
+  const clip = copied(selection());
+  if (clip) clipboard = clip;
+  return !!clip;
+}
+export const pasteDevice = () => !!clipboard && paste(clipboard);
+export function cutDevice() {
+  if (!copyDevice()) return false;
+  clipboard.cut = true;
+  deleteNodes(selection());
   return true;
 }
-export function pasteDevice() {
-  if (!clipboard) return false;
-  const spec = structuredClone(state.spec), {nodes, links} = structuredClone(clipboard);
-  const source = nodes[0];
-  let name = ed.freeName(spec, source.kind, source.model);
-  if (nodes.length > 1) {
-    let i = 1;
-    while (Object.values(homeRouterParts("WRT"+i)).some(part => spec.nodes.some(n => n.name === part))) i++;
-    name = "WRT"+i;
+/** A second copy of the selection; what was copied before stays on the clipboard. */
+export function duplicateDevice() {
+  const clip = copied(selection());
+  return !!clip && paste(clip);
+}
+/** Where several copies go: the same arrangement, moved to the nearest place where none lies on another device (below them all if the canvas is full). */
+function freeShift(places) {
+  if (!Object.keys(state.pos).length || !places.length) return [0, 0];
+  const taken = Object.values(state.pos), clear = ([dx, dy]) => places.every(p => taken.every(q => Math.hypot(p.x + dx - q.x, p.y + dy - q.y) >= 90));
+  const inside = ([dx, dy]) => places.every(p => p.x + dx >= 30 && p.x + dx <= 870 && p.y + dy >= 30 && p.y + dy <= 530);
+  const shifts = [];
+  for (let dx = -810; dx <= 810; dx += 90) for (let dy = -450; dy <= 450; dy += 90) shifts.push([dx, dy]);
+  shifts.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  return shifts.find(s => inside(s) && clear(s)) ?? [0, Math.max(...taken.map(q => q.y)) + 100 - Math.min(...places.map(p => p.y))];
+}
+/** A node and the copies of it that are saved on the device. */
+const versions = n => [n, n.startupConfig?.node, n.configOld?.node].filter(Boolean);
+/** Forget the MAC addresses, so that the device gets new ones. */
+function forgetHardware(saved) {
+  delete saved.mac;
+  delete saved.macs;
+  if (saved.stp) delete saved.stp.mac;
+}
+function paste(clip) {
+  const spec = structuredClone(state.spec), {groups, links, consoles, pos} = structuredClone(clip);
+  const rename = new Map(), names = [];
+  // A device that was cut comes back as it was while its name is free; an address another device holds is replaced.
+  // These go in first, so that no copy below takes one of their names.
+  const moving = clip.cut ? groups.filter(group => group.every(n => !spec.nodes.some(other => other.name === n.name))) : [];
+  const inUse = storedMacs(spec.nodes);
+  for (const group of moving) {
+    if ([...storedMacs(group)].some(mac => inUse.has(mac))) for (const n of group) for (const saved of versions(n)) forgetHardware(saved);
+    spec.nodes.push(...group);
   }
-  const names = nodes.length > 1 ? Object.values(homeRouterParts(name)) : [name];
-  const rename = new Map(nodes.map((n,i) => [n.name,names[i]]));
-  for (const n of nodes) {
-    const was = n.name, host = n.hostname;
-    n.name = rename.get(was);
-    const taken = value => spec.nodes.some(other => other.hostname === value || other.name === value);
-    if (host === was) n.hostname = n.name;
-    else if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
-    // A restart boots the saved configuration, so that carries the copy's names too and none of the original's addresses.
-    for (const own of [n, n.startupConfig?.node, n.configOld?.node]) {
-      if (!own) continue;
-      if (own !== n) {
-        if (host !== undefined && own.hostname === host) own.hostname = n.hostname;
-        if (own.name === was) own.name = n.name;
-      }
-      delete own.mac;
-      delete own.macs;
-      if (own.stp) delete own.stp.mac;
+  for (const nodes of groups) {
+    if (moving.includes(nodes)) {
+      names.push(nodes[0].name);
+      for (const n of nodes) rename.set(n.name, n.name);
+      continue;
     }
-    spec.nodes.push(n);
+    const source = nodes[0];
+    let name = ed.freeName(spec, source.kind, source.model);
+    if (nodes.length > 1) {
+      let i = 1;
+      while (Object.values(homeRouterParts("WRT"+i)).some(part => spec.nodes.some(n => n.name === part))) i++;
+      name = "WRT"+i;
+    }
+    const own = nodes.length > 1 ? Object.values(homeRouterParts(name)) : [name];
+    names.push(name);
+    for (const [i, n] of nodes.entries()) {
+      const was = n.name, host = n.hostname;
+      rename.set(was, own[i]);
+      n.name = own[i];
+      const taken = value => spec.nodes.some(other => other.hostname === value || other.name === value);
+      if (host === was) n.hostname = n.name;
+      else if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
+      // A restart boots the saved configuration, so that carries the copy's names too and none of the original's addresses.
+      for (const saved of versions(n)) {
+        if (saved !== n) {
+          if (host !== undefined && saved.hostname === host) saved.hostname = n.hostname;
+          if (saved.name === was) saved.name = n.name;
+        }
+        forgetHardware(saved);
+      }
+      spec.nodes.push(n);
+    }
   }
   for (const l of links) {
     for (const i of [0,1]) l[i] = l[i].replace(/^[^:]+/, old => rename.get(old));
     spec.links.push(l);
   }
+  if (consoles.length) spec.consoles = [...(spec.consoles || []), ...consoles.map(c => c.map(n => rename.get(n)))];
+  const oldPos = state.pos, from = Object.entries(pos).filter(([, p]) => p);
+  if (names.length > 1) {   // one device goes to the next free spot, as a new one does
+    const [dx, dy] = freeShift(from.map(([, p]) => p));
+    const finite = (value, otherwise) => Number.isFinite(value) ? value : otherwise;
+    set({pos: {...state.pos, ...Object.fromEntries(from.map(([n, p]) => [rename.get(n), {x: finite(p.x + dx, p.x), y: finite(p.y + dy, p.y)}]))}});
+  }
   if (!edit(spec, state.actions, true)) {
+    set({pos: oldPos});
     // A switch without a model has a port only while a cable is in it, so settings for its ports cannot go on a copy.
-    if (state.errors.some(e => /no cable|physical port/.test(e))) showErrors([`${clipboard.nodes[0].name} cannot be copied: it has port settings that need its cables.`]);
+    if (state.errors.some(e => /no cable|physical port/.test(e))) showErrors([clip.groups.length > 1 ? "These devices cannot be copied: some have port settings that need their cables." : `${clip.groups[0][0].name} cannot be copied: it has port settings that need its cables.`]);
     return false;
   }
-  set({selected: name, selCable: null, selNote: null, tool: "select", placementFocus: {name}, ...reset()});
+  set({selected: names[0], also: names.slice(1), selCable: null, selNote: null, tool: "select", placementFocus: {name: names[0], pasted: true}, ...reset()});
   return true;
 }
 
 export function moveNode(name, p, save = true) {
-  const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
-  set({dragging: !save, pos: {...state.pos, [name]: p, ...Object.fromEntries(parts.map(x => [x, p]))}});
+  const origin = state.pos[name], pos = {...state.pos};
+  if (!origin || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const group = selection();
+  for (const device of group.includes(name) ? group : [name]) {
+    const at = pos[device];
+    const next = device === name ? p : {x: at.x + (p.x - origin.x), y: at.y + (p.y - origin.y)};
+    if (!Number.isFinite(next.x) || !Number.isFinite(next.y)) return;
+    for (const part of caseOf(device)) pos[part] = next;
+  }
+  set({dragging: !save, pos});
   live.setLayout(radioLayout(state.pos));
   if (save) saveLayout();
 }
@@ -1063,10 +1150,14 @@ export function escape() {
   return false;
 }
 
-export function deleteNode(name) {
-  if (!node(name)) return;
-  const r = ed.removeNode(state.spec, name, state.actions);
-  applyDelete(r.spec, r.actions, name);
+export const deleteNode = name => deleteNodes([name]);
+/** Delete several devices as one step. */
+export function deleteNodes(names) {
+  const there = names.filter(node);
+  if (!there.length) return;
+  let r = {spec: state.spec, actions: state.actions};
+  for (const name of there) r = ed.removeNode(r.spec, name, r.actions);
+  applyDelete(r.spec, r.actions, there.length > 1 ? `${there.length} devices` : there[0]);
 }
 
 /** A click (or Enter) on a device with the Delete or Cable tool. `anchor` is the device's box on screen: where the picker opens. */
@@ -1670,7 +1761,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, moveNode, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, addAnnotation, selectAnnotation, undoAnnotations, redoAnnotations, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, moveNode, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, selectAll, toggleSelected, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, addAnnotation, selectAnnotation, undoAnnotations, redoAnnotations, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

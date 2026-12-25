@@ -1,7 +1,7 @@
 import {usePhone} from "../phone.js";
 import {HistoryButtons} from "./Editor.jsx";
 import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useMapStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
+import {useMapStore, placeNote, placeDevice, select, selection, clearSelection, moveNode, saveLayout, toggleSelected, deleteLink, deleteConsole, toolClick, selectCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, setViewCorner} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
 import Walls, {WallCard} from "./Walls.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
@@ -172,14 +172,23 @@ const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwit
 
 // ---------------------------------------------------------------- devices
 
-/** Keyboard on a focused device: Enter/Space select, C opens its console, arrows move it (Shift: bigger steps), Escape clears the selection. */
+/** A click or Enter on a device. One that is let go keeps the keyboard focus but is no longer what Delete and Copy take (App.jsx). */
+function chooseDevice(device, name, extend) {
+  (extend ? toggleSelected : select)(name);
+  device.toggleAttribute("data-dropped", !selection().includes(name));
+}
+
+/** Keyboard on a focused device: Enter/Space select (with Shift: add to the selection), C opens its console, arrows move it (Shift: bigger steps),
+ *  Escape clears the selection. With Ctrl, Cmd or Alt a key is a shortcut for the page or the browser (App.jsx copies and pastes). */
 function nodeKey(e, tool, name, p) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const step = e.shiftKey ? 40 : 10, d = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
   if (d) { e.preventDefault(); e.stopPropagation();
-    moveNode(name, {x: Math.max(30, Math.min(870, p.x + d[0])), y: Math.max(30, Math.min(530, p.y + d[1]))}); }
-  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") select(name); else toolClick(name, anchorOf(e.currentTarget)); }
+    // the arrows stop at the edge of the canvas, and do not pull back a device that is already outside it
+    const within = (v, was, low, high) => Math.max(Math.min(low, was), Math.min(Math.max(high, was), v));
+    moveNode(name, {x: within(p.x + d[0], p.x, 30, 870), y: within(p.y + d[1], p.y, 30, 530)}); }
+  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (tool === "select") chooseDevice(e.currentTarget, name, e.shiftKey); else toolClick(name, anchorOf(e.currentTarget)); }
   else if (e.key === "c" || e.key === "C") { e.preventDefault(); openConsole(name); }
-  else if (e.key === "Escape" && tool === "select") clearSelection();
 }
 
 /** The device's box on screen: where the port picker opens. */
@@ -187,7 +196,7 @@ const anchorOf = el => { const r = el.getBoundingClientRect(); return {x: r.left
 
 function startDrag(e, name) {
   if (e.button !== 0 || !e.isPrimary) return;
-  const svg = e.currentTarget.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
+  const device = e.currentTarget, svg = device.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
   const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(vp.getScreenCTM().inverse()); };
   const move = ev => { if (ev.pointerId !== e.pointerId) return; if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
     if (!moved) return; const q = toSvg(ev); moveNode(name, {x: Math.round(q.x), y: Math.round(q.y)}, false); };
@@ -196,7 +205,7 @@ function startDrag(e, name) {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
-    if (moved) saveLayout(); else if (ev.type === "pointerup") select(name);
+    if (moved) saveLayout(); else if (ev.type === "pointerup") chooseDevice(device, name, ev.shiftKey || ev.ctrlKey || ev.metaKey);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -209,12 +218,13 @@ const Device = memo(function Device({tool, n, labelScale, p, selected, pending, 
   const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
   const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
       if (tool === "select") startDrag(e, n.name);
       else toolClick(n.name, anchorOf(e.currentTarget));
     }}
+    onBlur={e => { if (document.activeElement !== e.currentTarget) e.currentTarget.removeAttribute("data-dropped"); }}
     onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, tool, n.name, p)}>
     <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
@@ -385,14 +395,17 @@ export default function NetMap() {
   // Keep a single reference to the last complete layout until pointerup.
   const resting = useRef(null);
   const fixed = S.dragging && resting.current?.spec === S.spec && resting.current.scale === labelScale ? resting.current : null;
-  const G = useGeometry(S, fixed), loadKey = `${S.name}|${S.labValue}`;
+  const G = useGeometry(S, fixed), loadKey = S.project;
   const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed), [G, labelScale, fixed]);
   useLayoutEffect(() => {
     if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags};
   }, [S.dragging, S.spec, labelScale, G, tags]);
+  // A paste reveals the whole group once, without panning to the first device.
+  const lastPlacement = useRef(null), focusingGroup = useRef(false);
+  const pasting = S.placementFocus?.pasted && lastPlacement.current !== S.placementFocus;
   // Fit measures the drawing as it is, and labels grow as the drawing shrinks: measure again until the two agree.
   useLayoutEffect(() => {
-    if (!ok || S.dragging || manualView.current) return;
+    if (!ok || pasting || S.dragging || manualView.current) return;
     const next = fitView(networkRef.current, size);
     if (next.k < tf.k - .005) setTf(next);
   }, [labelScale, tags]);
@@ -439,16 +452,29 @@ export default function NetMap() {
     else if (focusY + 12 > visibleBottom) window.scrollBy(0, focusY + 12 - visibleBottom);
   };
   useLayoutEffect(() => {
+    lastPlacement.current = S.placementFocus;
     if (!S.placementFocus) return;
     const device = svgRef.current?.querySelector(`.node[data-node="${CSS.escape(S.placementFocus.name)}"]`);
     if (device) {
+      focusingGroup.current = pasting;
       device.focus({preventScroll: true});
-      if (!device.matches(":focus-visible")) reveal(device);
+      focusingGroup.current = false;
+      if (S.placementFocus.pasted) {
+        const svg = svgRef.current, map = svg.getBoundingClientRect();
+        const outside = [...svg.querySelectorAll(".node.selected")].some(node => {
+          const b = node.getBoundingClientRect();
+          return b.left < map.left || b.right > map.right || b.top < map.top || b.bottom > map.bottom - inset;
+        });
+        if (outside) {
+          manualView.current = false;
+          setTf(fitView(networkRef.current, size));
+        }
+      } else if (!device.matches(":focus-visible")) reveal(device);
     }
   }, [S.placementFocus]);
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (svgRef.current?.contains(active) && active.matches(".node:focus-visible")) reveal(active);
+    if (!pasting && svgRef.current?.contains(active) && active.matches(".node:focus-visible")) reveal(active);
   }, [S.pos]);
 
   setViewCorner(() => {
@@ -475,7 +501,7 @@ export default function NetMap() {
       if (S.tool === "note" || (S.tool === "place" && S.placing)) {
         const vp = svg.querySelector(".viewport");
         (S.tool === "note" ? placeNote : placeDevice)(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
-      } else { clearCable(); selectAnnotation(null); selectWall(null); }
+      } else { clearSelection(); svg.focus({preventScroll: true}); }
     };
     svg.classList.add("panning");
     window.addEventListener("pointermove", move);
@@ -505,7 +531,7 @@ export default function NetMap() {
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
-      onFocus={e => { if (e.target.matches(".node:focus-visible, .cable-hit:focus-visible, .annotation:focus-visible")) reveal(e.target); }}>
+      onFocus={e => { if (!focusingGroup.current && e.target.matches(".node:focus-visible, .cable-hit:focus-visible, .annotation:focus-visible")) reveal(e.target); }}>
       <defs><pattern id="mapgrid" width={24} height={24} patternUnits="userSpaceOnUse"><circle cx={1} cy={1} r={1} className="grid-dot" /></pattern></defs>
       <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>
         <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
@@ -519,7 +545,7 @@ export default function NetMap() {
           <g className="ports">{G.map((g, i) => g && <g key={i}>{port(g, i, "a")}{port(g, i, "b")}</g>)}</g>
           <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n =>
             <Device labelScale={labelScale} key={n.name} n={n} p={S.pos[n.name]} tool={S.tool}
-              selected={S.selected === n.name} pending={S.pending?.node === n.name} busy={step?.to === n.name}
+              selected={S.selected === n.name || S.also.includes(n.name)} pending={S.pending?.node === n.name} busy={step?.to === n.name}
               dead={!!currentState(S)?.[n.name]?.unpowered} />)}</g>
         </g>
         <PacketLayer S={S} G={G} />

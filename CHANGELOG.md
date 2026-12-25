@@ -18,6 +18,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - `no ip address` and `no ipv6 address` on a subinterface are refused while a setting needs that address, and the message names the commands to type first. The running configuration can then always be pasted back.
 
 - `configure` on its own enters configuration mode, and a Layer 3 switch port accepts `switchport trunk encapsulation dot1q`.
+- New routers use the R4331. You can enter `interface g0/0/0`.
+- New switches use the S2960. Auto connects routers to its copper ports G0/1 and G0/2.
+- In Studio, Ctrl or Cmd with C, X, V, D and A copy, cut, paste, duplicate and select all devices; Ctrl+C on a device no longer opens its console.
+- Studio selects several devices at once (Shift+click, Shift+Enter or select all), to copy or delete them together.
+- `configure` on its own enters configuration mode, and a switch trunk port accepts `switchport trunk encapsulation dot1q`.
 - `show crypto key mypubkey rsa`, `show controllers serial 0/1/0` and `no encapsulation dot1q` are accepted. A subinterface with no encapsulation carries no traffic until it gets a VLAN again, so two swapped VLANs can be fixed.
 - `ip arp inspection validate src-mac dst-mac ip` drops ARP packets whose addresses disagree on untrusted ports, and `show ip arp inspection` counts them.
 - `ip ssh time-out` and `ip ssh authentication-retries` limit an SSH sign-in, and `show ip ssh` shows both limits. A sign-in that takes more than 120 seconds (or the time set) is now closed.
