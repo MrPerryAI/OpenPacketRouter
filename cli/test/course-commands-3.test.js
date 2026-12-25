@@ -124,3 +124,30 @@ test("SSH limits are kept in the configuration, shown, pasted back, saved and re
   ok(r2, "no ip ssh time-out", "no ip ssh authentication-retries 3");
   assert.doesNotMatch(r2("do show run"), /ip ssh (time|auth)/);
 });
+
+test("ip arp inspection validate: configuration, forms, paste-back, save and the statistics", () => {
+  const b = engineBackend({format: "openpacketrouter.spec/1", name: "dai", nodes: [{name: "SW", kind: "switch"},
+    {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.11/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.12/24"}}],
+    links: [["PC1:eth0", "SW:p1"], ["PC2:eth0", "SW:p2"]]});
+  const r = open(b, "SW");
+  ok(r, "configure terminal", "ip dhcp snooping", "ip arp inspection vlan 1", "ip arp inspection validate src-mac dst-mac ip");
+  assert.match(r("do show run"), /\nip arp inspection validate src-mac dst-mac ip\n/);
+  assert.deepEqual(b.spec().nodes[0].dhcpSnooping.arpInspection.validate, ["src-mac", "dst-mac", "ip"]);
+  assert.match(r("do show ip arp inspection"), /Also checked \(ip arp inspection validate\): src-mac, dst-mac, ip\nVLAN\s+Source MAC drops\s+Destination MAC drops\s+IP address drops\n1\s+0\s+0\s+0/);
+  // each line replaces the last, in any order
+  ok(r, "ip arp inspection validate ip src-mac");
+  assert.match(r("do show run"), /\nip arp inspection validate src-mac ip\n/);
+  ok(r, "ip arp ins val dst");
+  assert.match(r("do show run"), /\nip arp inspection validate dst-mac\n/);
+  assert.match(r("ip arp inspection validate ?"), /dst-mac[^]*ip[^]*src-mac/);
+  ok(r, "ip arp inspection validate src-mac ip", "no ip arp inspection validate ip");
+  assert.match(r("do show run"), /\nip arp inspection validate src-mac\n/);
+  const pasted = r("do show run");
+  ok(r, "end", "write");
+  assert.match(open(engineBackend(structuredClone(b.spec())), "SW")("show run"), /ip arp inspection validate src-mac\n/);
+  ok(r, "configure terminal", ...pasted.split("\n").filter(l => l && l !== "end" && !l.startsWith("!")), "end");
+  assert.equal(r("show run"), pasted);
+  ok(r, "configure terminal", "no ip arp inspection validate");
+  assert.doesNotMatch(r("do show run"), /validate/);
+  assert.doesNotMatch(r("do show ip arp inspection"), /Also checked/);
+});

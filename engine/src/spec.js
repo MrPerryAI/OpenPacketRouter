@@ -1139,7 +1139,8 @@ export function validateSpec(spec) {
               vlanList(a.vlans, `${q}.arpInspection.vlans`);
               if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(switchPort))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
               if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
-              for (const k of Object.keys(a)) if (!["vlans", "trusted", "limit", "acls", "filters"].includes(k)) warn(`${q}.arpInspection.${k}`, `node "${n.name}": dhcpSnooping.arpInspection: unknown key "${k}" (ignored)`);
+              if (a.validate !== undefined && !(Array.isArray(a.validate) && a.validate.every(x => ["src-mac", "dst-mac", "ip"].includes(x)))) err(`${q}.arpInspection.validate`, `node "${n.name}": dhcpSnooping.arpInspection.validate lists "src-mac", "dst-mac" or "ip"`);
+              for (const k of Object.keys(a)) if (!["vlans", "trusted", "limit", "validate", "acls", "filters"].includes(k)) warn(`${q}.arpInspection.${k}`, `node "${n.name}": dhcpSnooping.arpInspection: unknown key "${k}" (ignored)`);
               // static ARP ACLs (l2guard.js): acls {NAME: [{action, ip, mac}]} and the per-VLAN filters {"10": {acl, static}}
               const macOk = s => s === "any" || (typeof s === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(s));
               if (a.acls !== undefined) {

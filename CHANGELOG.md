@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `ip arp inspection validate src-mac dst-mac ip` drops ARP packets whose addresses disagree on untrusted ports, and `show ip arp inspection` counts them.
 - `ip ssh time-out` and `ip ssh authentication-retries` limit an SSH sign-in, and `show ip ssh` shows both limits. A sign-in that takes more than 120 seconds (or the time set) is now closed.
 - VRRP can be typed as `vrrp 1 ip A.B.C.D`, and `show vrrp brief` lists one line per group. `no vrrp 1 ip`, `priority` and `interval` take a setting away.
 - `show running-config interface NAME` (`show run int g0/0/0`) prints one interface, also a VLAN interface, port-channel, subinterface or loopback.

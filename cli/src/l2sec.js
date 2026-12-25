@@ -17,6 +17,7 @@ import {formatVlanList} from "./types.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const NO_GUARD = "IP source guard is not available on a port-channel or its member ports";
+const ARP_CHECKS = ["src-mac", "dst-mac", "ip"];
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
@@ -124,6 +125,12 @@ export const L2SEC_HANDLERS = {
     const sv = M.services(ctx.model); need(sv.arpInspectionVlans?.length, "ARP inspection is not on for any VLAN");
     const left = setList(sv.arpInspectionVlans, [], vlans); if (left.length) sv.arpInspectionVlans = left; else delete sv.arpInspectionVlans;
   },
+  // each `validate` line replaces the last one; `no` takes away the named checks, or all of them
+  "dai.validate": (ctx, checks) => { M.services(ctx.model).arpInspectionValidate = ARP_CHECKS.filter(c => checks.includes(c)); return pendingGuard(ctx); },
+  "dai.no-validate": (ctx, checks) => {
+    const sv = M.services(ctx.model), left = checks.length ? (sv.arpInspectionValidate || []).filter(c => !checks.includes(c)) : [];
+    if (left.length) sv.arpInspectionValidate = left; else delete sv.arpInspectionValidate;
+  },
   "dai.trust": ctx => { unbundled(ctx)["openpacketrouter:arp-inspection-trust"] = true; return pendingGuard(ctx); },
   "dai.no-trust": ctx => { delete curIface(ctx)["openpacketrouter:arp-inspection-trust"]; },
   "dai.limit": (ctx, [n]) => { unbundled(ctx)["openpacketrouter:arp-inspection-limit"] = n; return pendingGuard(ctx); },
@@ -193,6 +200,7 @@ export function l2secGlobalLines(model) {
   if (sv.dhcpSnoopingNoOption82 && !(sv.dhcpSnoopingAllowUntrusted && !sv.dhcpSnooping)) out.push("no ip dhcp snooping information option");
   if (sv.dhcpSnoopingAllowUntrusted) out.push("ip dhcp snooping information option allow-untrusted");
   if (sv.arpInspectionVlans?.length) out.push(`ip arp inspection vlan ${formatVlanList(sv.arpInspectionVlans)}`);
+  if (sv.arpInspectionValidate) out.push(`ip arp inspection validate ${sv.arpInspectionValidate.join(" ")}`);
   // the lists are defined before the filters that name them, so replaying the text in order works
   for (const [name, rules] of Object.entries(sv.arpAccessLists || {})) out.push(`arp access-list ${name}`, ...rules.map(r => ` ${arpRuleText(r)}`));
   const byAcl = new Map();   // one line per (list, static) with every VLAN it covers
@@ -213,14 +221,15 @@ export function snoopingSpec(model, ports, ifs) {
   const sv = M.services(model), trusted = ports.filter(p => ifs[p]?.["openpacketrouter:dhcp-snooping-trust"]);
   // settings typed before `ip dhcp snooping` are kept, marked as not in force
   if (!sv.dhcpSnooping && !(trusted.length || sv.dhcpSnoopingVlans?.length || sv.dhcpSnoopingNoOption82 || sv.dhcpSnoopingAllowUntrusted
-    || sv.arpInspectionVlans?.length || ports.some(p => SNOOP_KEYS.some(k => ifs[p]?.[k] !== undefined)))) return null;
+    || sv.arpInspectionVlans?.length || sv.arpInspectionValidate || ports.some(p => SNOOP_KEYS.some(k => ifs[p]?.[k] !== undefined)))) return null;
   const out = {...(sv.dhcpSnooping ? {} : {off: true}), trusted};
   if (sv.dhcpSnoopingVlans?.length) out.vlans = [...sv.dhcpSnoopingVlans];
   const rate = k => Object.fromEntries(ports.filter(p => ifs[p]?.[k] !== undefined).map(p => [p, ifs[p][k]]));
   if (Object.keys(rate("openpacketrouter:dhcp-snooping-limit")).length) out.rateLimit = rate("openpacketrouter:dhcp-snooping-limit");
   const daiTrusted = ports.filter(p => ifs[p]?.["openpacketrouter:arp-inspection-trust"]), daiLimit = rate("openpacketrouter:arp-inspection-limit");
-  if (sv.arpInspectionVlans?.length || daiTrusted.length || Object.keys(daiLimit).length || sv.arpAccessLists || sv.arpFilters)
+  if (sv.arpInspectionVlans?.length || daiTrusted.length || Object.keys(daiLimit).length || sv.arpInspectionValidate || sv.arpAccessLists || sv.arpFilters)
     out.arpInspection = {vlans: [...(sv.arpInspectionVlans || [])], ...(daiTrusted.length ? {trusted: daiTrusted} : {}), ...(Object.keys(daiLimit).length ? {limit: daiLimit} : {}),
+      ...(sv.arpInspectionValidate ? {validate: [...sv.arpInspectionValidate]} : {}),
       ...(sv.arpAccessLists ? {acls: Object.fromEntries(Object.entries(sv.arpAccessLists).map(([n, r]) => [n, r.map(x => ({...x}))]))} : {}),
       ...(sv.arpFilters ? {filters: Object.fromEntries(Object.entries(sv.arpFilters).map(([v, f]) => [v, {...f}]))} : {})};
   const ipsg = ports.filter(p => ifs[p]?.["openpacketrouter:ip-verify-source"]); if (ipsg.length) out.ipSourceGuard = ipsg;
@@ -240,6 +249,7 @@ export function snoopingModel(model, ds) {
     if (ds.arpInspection.vlans?.length) sv.arpInspectionVlans = [...ds.arpInspection.vlans];
     for (const p of ds.arpInspection.trusted || []) M.iface(model, p)["openpacketrouter:arp-inspection-trust"] = true;
     for (const [p, n] of Object.entries(ds.arpInspection.limit || {})) M.iface(model, p)["openpacketrouter:arp-inspection-limit"] = n;
+    if (ds.arpInspection.validate?.length) sv.arpInspectionValidate = [...ds.arpInspection.validate];
     if (ds.arpInspection.acls) sv.arpAccessLists = Object.fromEntries(Object.entries(ds.arpInspection.acls).map(([n, r]) => [n, r.map(x => ({...x}))]));
     if (ds.arpInspection.filters) sv.arpFilters = Object.fromEntries(Object.entries(ds.arpInspection.filters).map(([v, f]) => [v, {...f}]));
   }
@@ -261,6 +271,8 @@ Object.assign(L2SEC_SHOWS, {
     return {json: {enabled: true, ...d}, text: [`Dynamic ARP inspection is on for VLAN ${formatVlanList(d.vlans)}. An ARP packet from an untrusted port is forwarded only if its sender MAC and IP match a snooping binding on that port${filters.length ? ", or a permit entry of the ARP access list its VLAN uses" : ""}.`,
       `Rate limit on untrusted ports: ${d.defaultLimit} packets per second unless set; over it the port is err-disabled (arp-inspection).`,
       ...(filters.length ? ["", "ARP access lists in use:", ...filters] : []), "", table(["VLAN", "Forwarded", "Dropped"], rows),
+      ...(d.validate ? ["", `Also checked (ip arp inspection validate): ${d.validate.join(", ")}`,
+        table(["VLAN", "Source MAC drops", "Destination MAC drops", "IP address drops"], d.vlans.map(v => [v, d.counters[v].srcMacDrops, d.counters[v].dstMacDrops, d.counters[v].ipDrops]))] : []),
       ...(filters.length ? ["", "Decided by:", table(["VLAN", "Binding permits", "Binding drops", "ACL permits", "ACL drops"], by)] : [])].join("\n")};
   },
   "show.arp-access-list": (ctx, args) => {

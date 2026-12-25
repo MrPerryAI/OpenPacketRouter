@@ -6,7 +6,7 @@
 //
 // Spec (all inside `dhcpSnooping`, which turns the whole group on):
 //   dhcpSnooping: {trusted: [ports], vlans?: [ids], rateLimit?: {port: packetsPerSecond},
-//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps},
+//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps}, validate?: ["src-mac"|"dst-mac"|"ip"],
 //                                   acls?: {NAME: [{action: "permit"|"deny", ip: "A.B.C.D"|"any", mac: "aa:bb:cc:dd:ee:ff"|"any"}]},
 //                                   filters?: {"10": {acl: NAME, static?: true}}},
 //                  ipSourceGuard?: [ports], option82?: bool, option82AllowUntrusted?: bool}
@@ -33,6 +33,9 @@
 //    `static` the ACL is the only check (bindings are not consulted) and anything it does not permit is dropped (implicit deny). The rate limit still applies first.
 //    A filter may name a list that is not defined (it was deleted): the list then matches nothing, so the bindings decide, or with `static` every ARP
 //    packet on an untrusted port is dropped. (Cisco's guides do not spell out the undefined-list case: this follows the owner's decision.)
+//  - Validation (`ip arp inspection validate`), on untrusted ports of inspected VLANs, before any list or binding: "src-mac" the Ethernet source must be
+//    the ARP sender MAC (requests and replies), "dst-mac" the Ethernet destination of a reply must be its target MAC, "ip" the sender address (and a
+//    reply's target address) must not be 0.0.0.0, 255.255.255.255 or multicast. With "ip" a DHCP client's ARP probe (sender 0.0.0.0) is dropped too.
 //  - IP Source Guard: on a listed port (not trusted, in a snooped VLAN) an IPv4 packet is forwarded only if its source address is bound to that port.
 //    A DHCP client's own messages (source 0.0.0.0, UDP port 68) always pass, so a client can still get an address. Dropped packets are counted.
 
@@ -46,7 +49,7 @@ export class L2Guard {
     this.vlans = cfg.vlans ? new Set(cfg.vlans) : null;                       // null: every VLAN
     this.rateLimit = cfg.rateLimit || {};
     this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {},
-      acls: cfg.arpInspection.acls || {}, filters: new Map(Object.entries(cfg.arpInspection.filters || {}).map(([v, f]) => [+v, f]))} : null;
+      validate: new Set(cfg.arpInspection.validate || []), acls: cfg.arpInspection.acls || {}, filters: new Map(Object.entries(cfg.arpInspection.filters || {}).map(([v, f]) => [+v, f]))} : null;
     this.ipsg = new Set(cfg.ipSourceGuard || []);
     // Option 82 handling is "modelled" once the spec says anything about it. A spec with neither key (every older spec and the Linux-validated snooping
     // scenario) never touches option 82: insertion off, and nothing dropped (the same as allow-untrusted). Once modelled, the two settings are independent:
@@ -130,6 +133,12 @@ export class L2Guard {
       this.sw.errdisable(port, "arp-inspection"); st.dropped++; return true;
     }
     const a = f.arp, filter = this.dai.filters.get(vid);
+    const wrong = this._invalid(f);
+    if (wrong) {
+      st.dropped++; st[wrong[0]] = (st[wrong[0]] || 0) + 1;
+      this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${wrong[1]}, dropped`);
+      return true;
+    }
     if (a.spa === "0.0.0.0" && a.op === "request") return false;   // an ARP probe claims no address (a DHCP client checking its new one)
     if (filter) {   // a static ARP ACL on this VLAN (teaching model: documented behaviour)
       const hit = (this.dai.acls[filter.acl] || []).find(r => (r.ip === "any" || r.ip === a.spa) && (r.mac === "any" || r.mac === a.sha));
@@ -146,6 +155,15 @@ export class L2Guard {
     this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${b ? (b.port !== port ? `bound to port ${b.port}` : `bound to ${b.ip}`) : "no binding"}, dropped`);
     return true;
   }
+  /** `ip arp inspection validate` (teaching model: documented behaviour): [counter, reason] for an ARP packet that fails one of the named checks. */
+  _invalid(f) {
+    const a = f.arp, on = this.dai.validate, reply = a.op === "reply";
+    if (on.has("src-mac") && f.src !== a.sha) return ["srcMacDrops", `the frame's source MAC ${f.src} is not the sender MAC`];
+    if (on.has("dst-mac") && reply && f.dst !== a.tha) return ["dstMacDrops", `the frame's destination MAC ${f.dst} is not the target MAC ${a.tha}`];
+    const bad = ip => ip === "0.0.0.0" || ip === "255.255.255.255" || (+ip.split(".")[0] >= 224 && +ip.split(".")[0] <= 239);
+    if (on.has("ip") && (bad(a.spa) || (reply && bad(a.tpa)))) return ["ipDrops", `${bad(a.spa) ? `sender address ${a.spa}` : `target address ${a.tpa}`} cannot be a host's address`];
+    return null;
+  }
   _source(port, f, vid) {
     const src = f.ip.src, udp = f.ip.proto === "udp" ? f.ip.udp : null;
     if (src === "0.0.0.0" && udp?.sport === 68) return false;                  // a DHCP client asking for an address
@@ -160,7 +178,9 @@ export class L2Guard {
       bindings: this.bindings(), vlans: this.vlans ? [...this.vlans].sort((a, b) => a - b) : null, rateLimit: {...this.rateLimit},
       arpInspection: this.dai && {vlans: [...this.dai.vlans].sort((a, b) => a - b), trusted: [...this.dai.trusted].sort(), limit: {...this.dai.limit}, defaultLimit: DEFAULT_ARP_LIMIT,
         acls: JSON.parse(JSON.stringify(this.dai.acls)), filters: Object.fromEntries([...this.dai.filters].sort((a, b) => a[0] - b[0]).map(([v, f]) => [v, {acl: f.acl, static: !!f.static}])),
-        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0, ...this.stats.arp.get(v)}]))},
+        ...(this.dai.validate.size ? {validate: [...this.dai.validate]} : {}),
+        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0,
+          ...(this.dai.validate.size ? {srcMacDrops: 0, dstMacDrops: 0, ipDrops: 0} : {}), ...this.stats.arp.get(v)}]))},
       ipSourceGuard: [...this.ipsg].sort().map(p => ({port: p, dropped: this.stats.ipsg.get(p) || 0})),
       rateDropped: this.stats.dhcp.rateDropped,
       option82: {insertion: this.opt82, allowUntrusted: this.allowUntrusted, ...this.opt82Stats},

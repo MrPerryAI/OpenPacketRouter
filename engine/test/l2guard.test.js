@@ -239,3 +239,33 @@ test("a filter that names a missing ARP list matches nothing: bindings decide, w
   assert.equal(ping(strict, "PC1", "10.0.0.1", {timeout: 4}).ok, false, "static with no list: everything is dropped");
   assert.ok(mac);
 });
+
+test("dynamic ARP inspection validate: src-mac, dst-mac and ip drop ARP that disagrees with itself, and count why", () => {
+  const net = boot({arpInspection: {vlans: [1], trusted: ["p1"], validate: ["src-mac", "dst-mac", "ip"]}}, 3600);
+  assert.equal(ping(net, "PC1", "10.0.0.1").ok, true, "ordinary ARP passes all three");
+  const sw = net.node("SW"), mac = net.node("PC1").ifaces.eth0.mac, ip = get(net).bindings.find(x => x.port === "p2").ip;
+  const other = "02:00:00:00:00:99", srv = net.node("SRV").ifaces.eth0.mac;
+  const before = get(net).arpInspection.counters[1];
+  const arp = (src, dst, body) => sw.receive("p2", {src, dst, type: "arp", arp: {op: "request", sha: mac, spa: ip, tha: "00:00:00:00:00:00", tpa: "10.0.0.1", ...body}});
+  arp(other, "ff:ff:ff:ff:ff:ff", {});                                                          // source MAC is not the sender MAC
+  arp(mac, srv, {op: "reply", tha: other});                                                      // reply: destination MAC is not the target MAC
+  arp(mac, srv, {op: "reply", tha: srv, tpa: "224.0.0.1"});                                      // reply: multicast target address
+  arp(mac, "ff:ff:ff:ff:ff:ff", {spa: "0.0.0.0"});                                               // sender address 0.0.0.0
+  const after = get(net).arpInspection.counters[1];
+  const more = k => after[k] - before[k];   // the clients' own address probes (sender 0.0.0.0) are in the count already
+  assert.deepEqual([more("srcMacDrops"), more("dstMacDrops"), more("ipDrops")], [1, 1, 2]);
+  assert.equal(after.dropped - before.dropped, 4);
+  arp(mac, "ff:ff:ff:ff:ff:ff", {tpa: "224.0.0.1"});   // a request's target address is not checked
+  assert.equal(get(net).arpInspection.counters[1].ipDrops, after.ipDrops);
+});
+
+test("dynamic ARP inspection validate: only the named checks, only on untrusted ports, and the spec is checked", () => {
+  const net = boot({arpInspection: {vlans: [1], trusted: ["p1"], validate: ["dst-mac"]}}, 3600), sw = net.node("SW");
+  const mac = net.node("PC1").ifaces.eth0.mac, ip = get(net).bindings.find(x => x.port === "p2").ip, count = () => get(net).arpInspection.counters[1];
+  const forged = port => sw.receive(port, {src: "02:00:00:00:00:99", dst: "ff:ff:ff:ff:ff:ff", type: "arp", arp: {op: "request", sha: mac, spa: ip, tha: "00:00:00:00:00:00", tpa: "10.0.0.1"}});
+  const dropped = count().dropped;
+  forged("p2"); forged("p1");
+  assert.equal(count().dropped, dropped); assert.equal(count().srcMacDrops, 0);
+  assert.equal(validateSpec(spec({arpInspection: {vlans: [1], validate: ["src-mac"]}})).errors.length, 0);
+  assert.match(JSON.stringify(validateSpec(spec({arpInspection: {vlans: [1], validate: ["mac"]}})).errors), /validate/);
+});
