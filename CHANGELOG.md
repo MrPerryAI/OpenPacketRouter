@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- VRRP can be typed as `vrrp 1 ip A.B.C.D`, and `show vrrp brief` lists one line per group. `no vrrp 1 ip`, `priority` and `interval` take a setting away.
 - `show running-config interface NAME` (`show run int g0/0/0`) prints one interface, also a VLAN interface, port-channel, subinterface or loopback.
 - In Studio, a test packet sent in a lab no longer brings up the hint about actions that run automatically.
 - `traceroute` to an IPv6 address takes `source IFNAME`. To a link-local address on a router with several links, it now says to add it.

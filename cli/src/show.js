@@ -251,7 +251,12 @@ export const SHOWS = {
         virtualMac: !!g.virtualMac, state: l ? l.state : "not running", master: l?.masterIp ?? null};
     });
     return {json: rows, text: rows.length ? table(["Interface", "Group", "State", "Master", "Virtual address", "Priority", "Interval", "Preempt"],
-      rows.map(r => [r.interface, r.group, r.state, r.master ?? "-", r.address ?? "(none yet)", r.priority, `${r.interval} s`, r.preempt ? "yes" : "no"])) : "No VRRP groups (use \"vrrp GROUP address ADDRESS\" on an interface)"};
+      rows.map(r => [r.interface, r.group, r.state, r.master ?? "-", r.address ?? "(none yet)", r.priority, `${r.interval} s`, r.preempt ? "yes" : "no"])) : "No VRRP groups (use \"vrrp GROUP ip ADDRESS\" on an interface)"};
+  },
+  "show.vrrp-brief": ctx => {
+    const {json, text} = SHOWS["show.vrrp"](ctx);
+    return {json, text: json.length ? table(["Interface", "Grp", "Pri", "Preempt", "State", "Master", "Virtual IP"],
+      json.map(r => [r.interface, r.group, r.priority, r.preempt ? "yes" : "no", r.state, r.master ?? "-", r.address ?? "-"])) : text};
   },
   "show.standby": ctx => {
     const rows = hsrpRows(ctx);

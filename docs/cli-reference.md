@@ -761,7 +761,16 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 | `vrrp GROUP virtual-mac` | interface | routers, switches | Shared gateway address with other routers. With `virtual-mac`: Answer ARP for the address with the group's own MAC 00:00:5e:00:01:GROUP instead of the interface's MAC. |
 | `no vrrp GROUP virtual-mac` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `virtual-mac`: Use the interface's own MAC again (the default). |
 | `no vrrp GROUP` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
+| `vrrp GROUP ip ADDRESS` | interface | routers, switches | Shared gateway address with other routers. With `ip`: The virtual address hosts use as their gateway. |
+| `no vrrp GROUP ip` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `ip`: Remove the virtual address. |
+| `no vrrp GROUP ip ADDRESS` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `ip`: Remove the virtual address |
+| `no vrrp GROUP address` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `address`: Remove the virtual address. |
+| `no vrrp GROUP address ADDRESS` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `address`: Remove the virtual address |
+| `no vrrp GROUP priority` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `priority`: Back to 100. |
+| `no vrrp GROUP priority PRIORITY` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `priority`: Back to 100 |
+| `no vrrp GROUP interval` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `interval`: Back to 1 second. |
 | `show vrrp` | user, privileged | routers, switches | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
+| `show vrrp brief` | user, privileged | routers, switches | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. With `brief`: One line per group. |
 
 ### Hsrp
 

@@ -40,3 +40,34 @@ test("show running-config interface on switches: VLAN interfaces, port-channels 
   ok(l, "configure terminal", "interface vlan 20", "ip address 10.0.20.1 255.255.255.0", "end");
   assert.match(l("show run int vlan 20"), /^interface vlan20\n ip address 10\.0\.20\.1/);
 });
+
+const pair = () => engineBackend({format: "openpacketrouter.spec/1", name: "vrrp", nodes: [
+  {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/24"}}, {name: "S1", kind: "switch"}],
+  links: [["R1:eth0", "S1:p1"], ["R2:eth0", "S1:p2"]]});
+
+test("vrrp GROUP ip, priority and preempt work as the course types them", () => {
+  const b = pair(), r1 = open(b, "R1"), r2 = open(b, "R2");
+  ok(r1, "configure terminal", "interface eth0", "vrrp 1 ip 10.0.0.254", "vrrp 1 priority 150", "vrrp 1 preempt", "end");
+  ok(r2, "configure terminal", "interface eth0", "vrr 1 ip 10.0.0.254", "end", "write");
+  assert.deepEqual(b.spec().nodes[0].vrrp, [{iface: "eth0", vrid: 1, ip: "10.0.0.254", priority: 150}]);
+  assert.match(r1("show run int eth0"), /\n vrrp 1 address 10\.0\.0\.254\n vrrp 1 priority 150\n/);
+  b.advance?.(10);
+  const brief = r2("show vrrp brief");
+  assert.match(brief, /^Interface\s+Grp\s+Pri\s+Preempt\s+State\s+Master\s+Virtual IP\n/);
+  assert.match(brief, /eth0\s+1\s+100\s+yes\s+backup\s+10\.0\.0\.1\s+10\.0\.0\.254/);
+  assert.equal(r2("sh vrrp br"), brief);
+  assert.deepEqual(JSON.parse(r2("show vrrp brief | json")), JSON.parse(r2("show vrrp | json")));
+  assert.match(open(b, "R1")("show vrrp ?"), /brief/);
+});
+
+test("vrrp: no forms, settings typed before the address, and abbreviations", () => {
+  const b = pair(), r = open(b, "R1");
+  ok(r, "configure terminal", "interface eth0", "vrrp 1 ip 10.0.0.254", "vrrp 1 priority 150", "vrrp 1 i 2", "no vrrp 1 priority", "no vrrp 1 interval");
+  assert.deepEqual(b.spec().nodes[0].vrrp, [{iface: "eth0", vrid: 1, ip: "10.0.0.254"}]);
+  assert.match(r("no vrrp 1 ip 10.0.0.9"), /% /);
+  ok(r, "no vrrp 1 ip 10.0.0.254");
+  assert.equal(b.spec().nodes[0].vrrp, undefined);
+  ok(r, "vrrp 1 ip 10.0.0.254", "no vrrp 1 ip");
+  assert.equal(b.spec().nodes[0].vrrp, undefined);
+  assert.match(r("vrrp 1 ?"), /\bip\b[^]*priority/);
+});

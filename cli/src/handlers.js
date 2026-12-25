@@ -848,6 +848,14 @@ export const HANDLERS = {
 
   // ---- VRRP (kept under services.vrrp, a list shaped like the spec's vrrp groups; "interface" is the spec's iface)
   "vrrp.address": (ctx, [id, ip]) => { vrrpGroup(ctx, id, true).ip = ip; },
+  "vrrp.no-address": (ctx, [id, ip]) => {
+    const g = vrrpGroup(ctx, id);
+    need(ip === undefined || g.ip === ip, g.ip ? `The virtual address of group ${id} is ${g.ip}` : `Group ${id} has no virtual address`);
+    delete g.ip;
+    if (Object.keys(g).every(key => key === "iface" || key === "vrid")) HANDLERS["vrrp.remove"](ctx, [id]);   // nothing left to keep
+  },
+  "vrrp.no-priority": (ctx, [id]) => { delete vrrpGroup(ctx, id).priority; },
+  "vrrp.no-interval": (ctx, [id]) => { delete vrrpGroup(ctx, id).interval; },
   "vrrp.priority": (ctx, [id, n]) => { vrrpGroup(ctx, id, true).priority = +n; },
   "vrrp.interval": (ctx, [id, n]) => { need(+n > 0, "The interval must be more than 0 seconds"); vrrpGroup(ctx, id, true).interval = +n; },
   "vrrp.preempt": (ctx, [id]) => { delete vrrpGroup(ctx, id, true).preempt; },
