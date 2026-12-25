@@ -1751,6 +1751,39 @@ try {
   }
   await captureWindow("host-command-prompt.png");
   await host.getByRole("button",{name:"Close PC1"}).click();
+  // ftp and nslookup in the Command Prompt: the window shows the prompt the computer is really at, and comes back when they end.
+  {
+    const open = async () => { const w = await openDevice("PC1"); await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Command Prompt"}).click(); return w; };
+    let w = await open();
+    const field = w.locator(".dw-terminal:visible input"), shown = () => w.locator(".dw-terminal:visible pre").innerText(),
+      title = () => w.locator(".dw-terminal:visible header").innerText(), at = () => w.locator(".dw-terminal:visible form b").innerText(),
+      run = async line => { await field.fill(line); await field.press("Enter"); };
+    await run("nslookup");
+    check(/Command Prompt/.test(await title()) && !/Remote session/.test(await title()) && (await at()).trim() === ">", "Desktop: nslookup asks at its own prompt in the Command Prompt", (await title()).replace(/\s+/g, " "));
+    const back = w.getByRole("button", {name: "Back to Command Prompt"});
+    const look = await back.evaluate(el => { const s = getComputedStyle(el); return {ink: s.color, fill: s.backgroundColor}; });
+    check(/rgba\(0, 0, 0, 0\)|transparent/.test(look.fill), "Desktop: the Back button's words show on the dark header", JSON.stringify(look));
+    await page.getByRole("button", {name: "Close PC1"}).click();
+    w = await open();
+    check((await at()).trim() === ">", "Desktop: a window closed at nslookup's prompt opens at that prompt again", await at());
+    await paste(field, "ftp 10.0.0.1\nann\nSekr3t77\n");
+    const kept = await page.evaluate(() => JSON.stringify(window.studio.S.actions) + document.body.innerText);
+    check(!kept.includes("Sekr3t77") && /rest of the paste was not run/.test(await shown()), "Desktop: a sign-in pasted at nslookup's prompt is not run", (await shown()).slice(-160));
+    await run("quit");
+    check((await at()).trim() === "PC1>" && /Default server|No DNS server|no name server/i.test(await shown()), "Desktop: quit returns to the Command Prompt, with what was said still there", await at());
+    await w.getByRole("tab", {name: "CLI"}).click();
+    await w.locator('input[aria-label="CLI command"]:visible').fill("enable"); await w.locator('input[aria-label="CLI command"]:visible').press("Enter");
+    await w.locator('input[aria-label="CLI command"]:visible').fill("configure terminal"); await w.locator('input[aria-label="CLI command"]:visible').press("Enter");
+    await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Command Prompt"}).click();
+    await run("ftp 10.0.0.1");
+    check((await at()).trim() === "PC1>" && /ftp 10\.0\.0\.1\s*\n%/.test(await shown()) && !/Invalid input/.test(await shown()), "Desktop: a failed ftp is answered in the Command Prompt, even after the CLI tab was left in configuration", (await shown()).slice(-160));
+    check(!/configure terminal[\s\S]*configure terminal/.test(await shown()) && !/> quit[\s\S]*PC1>enable/.test(await shown()), "Desktop: what is typed in the CLI tab stays out of the Command Prompt", (await shown()).slice(-300));
+    await run("ipconfig");
+    await field.press("ArrowUp"); await field.press("ArrowUp");
+    check(await field.inputValue() === "ftp 10.0.0.1", "Desktop: Up recalls the ftp line", await field.inputValue());
+    await field.fill("");
+    await page.getByRole("button", {name: "Close PC1"}).click();
+  }
   await page.goto(BASE + "?lab=vlans");
   await page.waitForFunction(() => document.body.dataset.ready === "1");
   const swWindow = await openDevice("SW1");

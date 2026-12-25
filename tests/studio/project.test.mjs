@@ -96,13 +96,37 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   prompted("ipconfig\nftp files.test\nann\ndemo\nquit");
   assert.deepEqual(answeredThere, ["ipconfig"]);
   assert.match(c.log, /230 Signed in/);
+  const private_ = () => c.log + c.cli.history + specJson() + JSON.stringify(getState().actions);
+  // One letter is enough for the parser, in the console too.
+  paste("f 10.0.0.99\nshortUser\nshortInput");
+  assert.doesNotMatch(private_(), /shortUser|shortInput/);
+  // A prompt left open is what the Command Prompt shows; ftp typed there opens nothing, so what was pasted behind it is not looked up.
+  store.takePromptLog("A");
+  assert.equal(store.atClientPrompt("A"), false);
+  store.consoleEnter("nslookup", "A");
+  assert.equal(store.atClientPrompt("A"), true);
+  paste("ftp files.test\nhiddenUser\nhiddenInput");
+  assert.doesNotMatch(private_(), /hiddenUser|hiddenInput/);
+  store.consoleEnter("quit", "A");
+  assert.equal(store.atClientPrompt("A"), false);
+  // The Command Prompt is the ordinary prompt, wherever the CLI tab was left, and keeps what was said for it.
+  for (const line of ["enable", "configure terminal"]) store.consoleEnter(line, "A");
+  prompted("ftp files.test\nann\ndemo\nquit");
+  assert.equal(c.cli.mode, "user");
+  const said = store.takePromptLog("A");
+  assert.match(said, /^A>ftp files\.test\n220[\s\S]*230 Signed in[\s\S]*221/);
+  assert.equal(store.takePromptLog("A"), "");
   paste("ftp files.test\nann");
   store.switchPower("A"); store.switchPower("A");
   c.cli.prompt();
   assert.ok(c.cli.hiddenInput && c.cli.authenticating, "help and completion stay disabled for the interrupted entry");
   store.consoleEnter("restartInput", "A");
   assert.doesNotMatch(c.log + c.cli.history + JSON.stringify(getState().actions), /restartInput/);
-  paste("nslookup\nfiles.test\nexit\nftp files.test\nann\nwrongPass\nann\ndemo\nget a.txt");
+  // A wrong password stops the paste, so what follows it is neither shown as a user name nor run.
+  paste("nslookup\nfiles.test\nexit\nftp files.test\nann\nwrongPass\nafterWrong\nipconfig");
+  assert.equal(c.cli.prompt(), "Username: ");
+  assert.doesNotMatch(c.log + c.cli.history + JSON.stringify(getState().actions), /afterWrong/);
+  paste("ann\ndemo\nget a.txt");
   assert.match(c.log, /sample/);
   assert.doesNotMatch(c.log + c.cli.history.join(" "), /wrongPass|demo/);
   assert.doesNotMatch(specJson() + JSON.stringify(getState().actions), /wrongPass/);

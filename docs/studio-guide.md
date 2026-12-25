@@ -77,7 +77,8 @@ each thing an account may do (read, write, delete, rename, list); clearing one m
 `ftp rights USER read,list`, and `ftp HOST passive USER PASSWORD delete NAME` or `rename NAME NEWNAME`.
 
 To stay connected, type `ftp HOST` on a PC, laptop or server. Enter your user name and password on separate lines. The console hides the password, but FTP sends it as readable text, so a packet capture shows it. To leave before you are signed in, press Ctrl+C or type `quit` at `Username:`.
-If the connection cannot be made, anything you pasted after the `ftp` line is not run, so a pasted password is not taken for a command.
+If the connection cannot be made or the password is wrong, anything you pasted behind it is not run, so a pasted password is not taken for a command.
+In the **Command Prompt** on the **Desktop** tab, `ftp` and `nslookup` show their own prompts there; when you quit, you are back at the Command Prompt.
 At `ftp>`, try `dir` or `ls`, then `get NAME`, `put NAME`, `rename OLD NEW` or `delete NAME`. Use `?` or `help` for a reminder.
 The client opens a passive data connection for each list or transfer. Check `netstat` on the server for the control connection on port 21.
 Use `quit` or `bye` to close it.

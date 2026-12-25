@@ -7,7 +7,7 @@ import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {pinMacs} from "../../engine/src/pinmacs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
-import {startsClient} from "../../cli/src/pc-words.js";
+import {startsClient} from "../../cli/src/client-lines.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
@@ -1455,7 +1455,24 @@ export function consoleClient(name, line) {
   if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
   if (c.cli.closed) consoleEnter("", name);
   while (c.more) showPage(c);
+  c.cli.toUserPrompt();
+  c.promptFrom = c.log.length;
   return {result: consoleEnter(line, name)};
+}
+/** Is this device's console at ftp's or nslookup's own prompt? Its Command Prompt shows that prompt for as long as it is. */
+export function atClientPrompt(name) {
+  const c = state.sessions.get(name);
+  if (!c) return false;
+  c.cli.prompt();   // notices a restart
+  return c.cli.atClientPrompt;
+}
+/** What the console has said since the Command Prompt began to show it, so far (`promptLog`) or to keep once it is over (`takePromptLog`). */
+export const promptLog = name => { const c = state.sessions.get(name); return c?.promptFrom === undefined ? "" : c.log.slice(c.promptFrom); };
+export function markPromptLog(name) { const c = state.sessions.get(name); if (c) c.promptFrom ??= c.log.length; }
+export function takePromptLog(name) {
+  const text = promptLog(name), c = state.sessions.get(name);
+  if (c) delete c.promptFrom;
+  return text;
 }
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
 export function consoleAbort(name = state.console) {

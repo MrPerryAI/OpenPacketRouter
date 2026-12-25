@@ -4,7 +4,7 @@ import {PC_HELP, PC_WORDS, pcLine} from "../../../../cli/src/pc-words.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {consoleAbort, pasteCommands, consoleClient, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
+import {consoleAbort, pasteCommands, consoleClient, atClientPrompt, promptLog, markPromptLog, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -31,23 +31,30 @@ export function remoteLine(text) {
 }
 
 export function Terminal({n, cli: cliProp = false, label}) {
-  const [value, setValue] = useState(""), [history, setHistory] = useState(""), [remote, setRemote] = useState(false), cli = cliProp || remote;
-  const c = cli ? windowConsole(n.name) : null, output = c ? c.log : history, out = useRef(null);
+  useStore();
+  const [value, setValue] = useState(""), [history, setHistory] = useState(""), [remote, setRemote] = useState(false), device = cliProp || remote;
+  // At ftp's or nslookup's prompt the Command Prompt shows the console that holds it; the rest of the time it answers for itself.
+  const client = !device && atClientPrompt(n.name), cli = device || client, typed = useRef({lines: [], at: 0});
+  const c = cli ? windowConsole(n.name) : null, output = device ? c.log : history + promptLog(n.name), out = useRef(null);
+  useEffect(() => {
+    if (device) return;
+    if (client) return markPromptLog(n.name);
+    const said = takePromptLog(n.name);
+    if (said) setHistory(old => old + said + "\n");
+  });
   const hint = useId();
   const canComplete = c && !c.cli.busy && !c.cli.authenticating && !c.cli.closed && !c.lookupTimer && !c.more;
   const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const localCommand = line => {
-    let handed = consoleClient(n.name, line);
-    const login = !handed && remoteLine(line);
+    const handed = consoleClient(n.name, line);
+    if (handed) return handed;   // ftp or nslookup: the view follows the prompt the console is then at
+    const login = remoteLine(line);
     if (login) {
       windowConsole(n.name);
       consoleEnter(login, n.name);
-      handed = {};
-    }
-    if (handed) {
       setRemote(true);
-      return handed;
+      return {};
     }
     const reply = promptCommand(n.name, line);
     setHistory(old => old + n.name + "> " + line + "\n" + reply + "\n\n");
@@ -55,14 +62,24 @@ export function Terminal({n, cli: cliProp = false, label}) {
   };
   const issue = () => {
     if (cli) consoleEnter(value, n.name);
-    else localCommand(value);
+    else {
+      if (value.trim()) typed.current.lines.push(value);
+      typed.current.at = typed.current.lines.length;
+      localCommand(value);
+    }
     setValue("");
   };
-  return <div className="dw-terminal"><header>{label || (cli ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{remote && <button type="button" onClick={() => { if (c.cli.toolActive) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
-    <pre ref={out}>{cli ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
-    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+  return <div className="dw-terminal"><header>{label || (device ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{(remote || client) && <button type="button" onClick={() => { if (c.cli.toolActive) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
+    <pre ref={out}>{device ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
+    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={device ? "CLI command" : "Prompt command"} aria-describedby={device ? hint : undefined} aria-keyshortcuts={device ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (c?.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
         e.preventDefault(); setValue(""); consoleAbort(n.name); return;
+      }
+      if (!cli && ["ArrowUp", "ArrowDown"].includes(e.key)) {   // the lines typed at this Command Prompt
+        e.preventDefault();
+        const t = typed.current;
+        t.at = Math.max(0, Math.min(t.lines.length, t.at + (e.key === "ArrowUp" ? -1 : 1)));
+        setValue(t.lines[t.at] ?? "");
       }
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
       if (canComplete && ((e.key === " " && e.ctrlKey) || (e.key === "Tab" && !e.ctrlKey && value.trim())) && !e.altKey && !e.metaKey && !e.shiftKey) {
@@ -79,7 +96,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
         setValue("");
       }
     }} />
-      {cli && <button type="button" className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>}
+      {device && <button type="button" className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>}
     </form></div>;
 }
 
