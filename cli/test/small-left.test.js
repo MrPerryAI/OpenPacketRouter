@@ -126,3 +126,18 @@ for (const [what, lines] of [["alone", []], ["with a router ID", ["router-id 1.1
     assert.doesNotMatch(config(again), /router ospf/);
   });
 }
+
+// ---- only `encapsulation` on a subinterface of a port that has no entry yet
+
+for (const [what, ifaces] of [["listed with no address", {eth0: null}], ["not listed", undefined]]) {
+  test(`encapsulation alone on a subinterface of a cabled port ${what} leaves the network running`, () => {
+    const b = engineBackend({nodes: [{name: "R", kind: "router", ...(ifaces ? {ifaces} : {})}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["R:eth0", "B:eth0"]]});
+    const s = createSession(b, "R", {mode: "config"});
+    run(s, ["interface eth0.5", "encapsulation dot1q 5"]);
+    for (const x of [s, createSession(reopen(b), "R", {mode: "config"})]) {
+      for (const line of ["do ping 10.0.0.2", "do show ip route", "do show ip interface brief"]) assert.doesNotMatch(x.exec(line).output, /^%/m, line);
+    }
+    run(s, ["interface eth0", "ip address 10.0.0.1 255.255.255.0", "no shutdown"]);
+    assert.match(s.exec("do ping 10.0.0.2").output, /100% success/);
+  });
+}

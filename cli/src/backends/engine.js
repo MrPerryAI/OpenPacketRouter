@@ -722,6 +722,12 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),
       ...Object.keys(n.firewall?.zones || {})];
     for (const p of named) if (/^[^.]+\.\d+$/.test(p) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;
+    // A cabled port needs something in the project to stand for it: where nothing does, its subinterface is listed with no address.
+    const listed = [...[n.ifaces, n.ifaces6, n.linkLocal6, n.ra, n.dhcp6].flatMap(x => Object.keys(x || {})), ...(n.ipv6Enable || []), ...(n.slaac || [])];
+    for (const p of Object.keys(ifs)) {
+      const parent = p.match(/^([^.]+)\.\d+$/)?.[1];
+      if (parent && !listed.some(x => x === parent || x.startsWith(`${parent}.`)) && linkIndex(spec, device, parent) >= 0) (n.ifaces ||= {})[p] = null;
+    }
   }
   wanToSpec(ifs, n);
   if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
