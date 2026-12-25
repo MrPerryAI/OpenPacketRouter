@@ -135,6 +135,9 @@ export const isLagName = n => /^Po\d+$/.test(n);
 /** The member ports and port-channels of PAgP channels: Linux and OpenWrt cannot make these, so their exports leave all of them out. */
 export const pagpPorts = m => new Set(Object.entries(interfaces(m)).filter(([, i]) => ["desirable", "auto"].includes(i["openpacketrouter:channel-mode"]))
   .flatMap(([p, i]) => [p, lagOf(i)].filter(Boolean)));
+/** What those exports do not make, and so must not name: the PAgP channels and members, and a port-channel with no member. */
+export const unmadePorts = m => new Set([...pagpPorts(m),
+  ...Object.keys(interfaces(m)).filter(n => isLagName(n) && !Object.values(interfaces(m)).some(i => lagOf(i) === n))]);
 export const lacpInterval = (m, name, make = true) => {
   const all = ((m.lacp ||= {interfaces: {interface: {}}}).interfaces.interface);
   if (!all[name]) { if (!make) return null; all[name] = {name, config: {name}}; }

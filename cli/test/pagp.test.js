@@ -131,3 +131,20 @@ test("the exports name nothing they do not make, never bridge PAgP member ports,
   for (const list of [linuxNotRendered(b.getConfig("SW1"), opts), uciNotRendered(b.getConfig("SW1"), opts)])
     assert.match(list.find(x => x.what === "PAgP port-channels").via, /member ports/);
 });
+
+test("the Linux and OpenWrt exports name no PAgP or empty port-channel, and no member, on any line", () => {
+  const switches = () => engineBackend({nodes: [{name: "S", kind: "switch", vlans: {p1: {access: 1}}}, {name: "T", kind: "switch", vlans: {}}, {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["S:p3", "T:p3"], ["S:p4", "T:p4"], ["A:eth0", "S:p1"], ["B:eth0", "S:p5"]]});
+  const b = switches(), s = createSession(b, "S", {mode: "config"});
+  const run = (...lines) => { for (const l of lines) assert.doesNotMatch(s.exec(l).output, /%/, l); };
+  run("spanning-tree mode pvst", "lldp run", "ipv6 unicast-routing", "interface p3", "channel-group 1 mode desirable", "no lldp transmit", "exit",
+    "interface p4", "channel-group 1 mode desirable", "exit", "interface Po1", "spanning-tree guard loop", "exit", "interface port-channel 2", "exit",
+    "interface vlan 1", "ipv6 address 2001:db8::1/64", "exit",
+    "mac address-table static 02:00:00:00:00:95 vlan 1 interface Po1", "mac address-table static 02:00:00:00:00:96 vlan 1 interface Po2",
+    "mac address-table static 02:00:00:00:00:97 vlan 1 interface p1",
+    "monitor session 1 source interface Po1", "monitor session 1 source interface p3", "monitor session 1 source interface p1", "monitor session 1 destination interface p5");
+  const options = {kind: "switch", ports: b.ports("S")};
+  const outputs = [linuxCommands(b.getConfig("S"), options), linuxCommands(b.getConfig("S"), {...options, labParity: true}), uciCommands(b.getConfig("S"), options)];
+  for (const out of outputs) assert.deepEqual([out].flat().join("\n").split("\n").filter(l => /\b(Po\d+|p3|p4)\b/.test(l)), []);
+  assert.ok(outputs[0].some(l => l.startsWith("bridge fdb replace 02:00:00:00:00:97 dev p1 ")));
+});

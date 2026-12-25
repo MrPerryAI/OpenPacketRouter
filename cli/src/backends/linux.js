@@ -23,10 +23,11 @@ const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default"
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
   const out = [];
-  const ifs = M.interfaces(model);
-  // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop)
-  const pagp = M.pagpPorts(model);
-  ports = ports.filter(p => !pagp.has(p));
+  // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop), as is an
+  // empty port-channel. No line below may name one of them.
+  const unmade = M.unmadePorts(model);
+  const ifs = Object.fromEntries(Object.entries(M.interfaces(model)).filter(([p]) => !unmade.has(p)));
+  ports = ports.filter(p => !unmade.has(p));
   const loops = ports.filter(p => /^Loopback\d+$/.test(p));
   for (const p of loops) out.push(`ip link add ${p} type dummy`);
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
@@ -109,8 +110,8 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
     }
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
-    for (const s of Object.values(M.monitor(model, false))) if (s.destination) for (const [p, d] of Object.entries(s.sources)) {
-      if (pagp.has(p) && M.isLagName(p)) continue;
+    for (const s of Object.values(M.monitor(model, false))) if (s.destination && !unmade.has(s.destination)) for (const [p, d] of Object.entries(s.sources)) {
+      if (unmade.has(p)) continue;
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }
       for (const h of {rx: ["ingress"], tx: ["egress"], both: ["ingress", "egress"]}[d])
         out.push(`tc filter add dev ${p} ${h} matchall action mirred egress mirror dev ${s.destination}`);
@@ -134,7 +135,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     renderLinkLocals(out, model, labParity);
     renderAdvertisements(out, model);
     // fixed MAC table entries: `sticky` keeps a frame on another port from moving one, as on the device
-    for (const e of M.fdb(model)["openpacketrouter:static"] || []) out.push(`bridge fdb replace ${e.mac} dev ${e.port} master static sticky${vlanAware ? ` vlan ${e.vlan}` : ""}`);
+    for (const e of M.fdb(model)["openpacketrouter:static"] || []) if (!unmade.has(e.port)) out.push(`bridge fdb replace ${e.mac} dev ${e.port} master static sticky${vlanAware ? ` vlan ${e.vlan}` : ""}`);
     return out;
   }
 
