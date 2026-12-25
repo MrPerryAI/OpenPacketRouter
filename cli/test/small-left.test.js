@@ -58,3 +58,21 @@ test("an address still brings up a VLAN 1 that was only described", () => {
   assert.match(vlanRow(s), /^vlan1 +10\.0\.0\.5\/24 +manual +up +up/);
   assert.doesNotMatch(config(s), /shutdown/);
 });
+
+// ---- ping and traceroute from a PC that got its IPv6 address by itself
+
+for (const [how, router, pc] of [
+  ["SLAAC", [], "ipv6 address autoconfig"],
+  ["DHCPv6", ["ipv6 dhcp pool P", "address prefix 2001:db8:1::/64", "exit", "interface eth0", "ipv6 dhcp server P", "ipv6 nd managed-config-flag", "no ipv6 nd autonomous"], "ipv6 dhcp client"],
+]) {
+  test(`ping and traceroute take source PORT on a PC with a ${how} address`, () => {
+    const b = engineBackend({nodes: [{name: "R", kind: "router"}, {name: "A", kind: "host"}], links: [["R:eth0", "A:eth0"]]});
+    const r = createSession(b, "R", {mode: "config"});
+    run(r, ["ipv6 unicast-routing", "interface eth0", "ipv6 address 2001:db8:1::1/64", "exit", ...router]);
+    run(createSession(b, "A", {mode: "config"}), ["interface eth0", pc]);
+    b.advance(30);
+    const a = createSession(b, "A", {mode: "priv"});
+    assert.match(a.exec("ping 2001:db8:1::1 source eth0").output, /100% success/);
+    assert.match(a.exec("traceroute 2001:db8:1::1 source eth0").output, /Destination 2001:db8:1::1 reached\./);
+  });
+}

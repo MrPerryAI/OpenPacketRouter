@@ -416,6 +416,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {out: `Copied ${result.bytes} bytes.`, changed: result.changed ? "spec" : null};
   }
 
+  /** The IPv6 address a port sends from: the configured one, else one it got by itself (router advertisements or DHCPv6). */
+  const address6 = name => addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip
+    ?? (backend.state(s.device).addresses6 || []).find(a => a.interface === name)?.addresses.find(a => a.state === "preferred")?.address.split("/")[0];
+
   const SESSION = {
     "session.flash-save": ([path], config) => {
       const name = (path ?? "").replace(/^flash:\/?/i, "");
@@ -605,8 +609,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         if (ip.includes(":")) {
           if (!opt.source.includes(":")) {
             const name = models.resolvePortName(backend.ports(s.device), opt.source);
-            const iface = backend.getConfig(s.device).interfaces.interface[name];
-            const address = iface && addressesOf6(iface)[0]?.ip;
+            const address = address6(name);
             if (!address) return {out: "% Choose an interface with an IPv6 address"};
             opt.source = address;
           }
@@ -671,7 +674,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         if (!name) return {out: `% No interface ${from} on ${s.device}`};
         if (/^fe[89ab]/i.test(ip) && ip.includes(":")) iface = name;   // a link-local address is reached through an interface: the source names the link
         else if (ip.includes(":")) {
-          source = addressesOf6(backend.getConfig(s.device).interfaces.interface[name] || {})[0]?.ip;
+          source = address6(name);
           if (!source) return {out: "% Choose an interface with an IPv6 address"};
         } else {
           source = (backend.state(s.device).interfaces || []).find(i => i.name === name)?.address?.split("/")[0];
