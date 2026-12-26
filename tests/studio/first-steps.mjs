@@ -256,6 +256,19 @@ async function run({browser, BASE, serve, size, check}) {
   const cable = await page.evaluate(() => JSON.stringify(window.studio.S.spec.links));
   check(cable === '[["R1:GigabitEthernet0/0/0","SW1:GigabitEthernet0/1"]]', "a new router cables to a new switch: G0/0/0 to G0/1", cable);
   await press("Escape");
+  // a click on a cable places the device too: the map fits itself, so a cable can lie where the student clicks
+  const middle = await page.locator("#map .cable-hit").first().evaluate(e => {
+    const p = e.getPointAtLength(e.getTotalLength() / 2).matrixTransform(e.getScreenCTM()), m = document.querySelector("#map").getBoundingClientRect();
+    return {x: p.x - m.x, y: p.y - m.y, under: document.elementFromPoint(p.x, p.y)?.getAttribute("class")};
+  });
+  check(middle.under === "cable-hit", "the middle of the cable takes the click", middle.under);
+  await page.click('[data-add="host"]'); await page.click("#map", {position: middle});
+  check(await names() === "PC1,R1,SW1" && await links() === 1, "a click on a cable places the device", await names());
+  await press("Control+z");
+  await press("Escape");
+  await page.evaluate(() => window.studio.setTool("note")); await page.click("#map", {position: middle});
+  check(await page.evaluate(() => window.studio.S.annotations.length) === 1, "a click on a cable places a note");
+  await press("Escape"); await page.evaluate(() => window.studio.undoAnnotations());
   await add("router", 620, 100);
   await page.click('[data-cable="auto"]'); await click("SW1"); await click("R2");
   const second = await page.evaluate(() => JSON.stringify(window.studio.S.spec.links[1]));
