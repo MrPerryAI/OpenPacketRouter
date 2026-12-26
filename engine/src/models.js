@@ -63,6 +63,7 @@ export const MODELS = {
     ],
   },
   R4: {
+    serialIPv6: true,
     kind: "router", title: "R4 edge router", autoMdix: true,
     about: "Four Gigabit copper ports and two serial WAN ports. A router with room for several LANs and two WAN lines.",
     groups: [

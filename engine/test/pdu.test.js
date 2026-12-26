@@ -68,3 +68,17 @@ for (const enc of ["hdlc", "ppp"]) test("a paused IPv6 ping tracks both directio
   assert.ok(h.done);
   assert.deepEqual(frames.filter(h.matches).map(f => [f.type, f.ip6.icmp.type]), [[enc, 128], [enc, 129]]);
 });
+
+for (const enc of ["hdlc", "ppp"]) test("an IPv6 frame sent on " + enc + " is noted like an IPv4 one", () => {
+  const port = "Serial0/0/0";
+  const net = Network.fromSpec({version: 1, nodes: [1, 2].map(i => ({
+    name: "R" + i, kind: "router", model: "R1941", ifaces6: {[port]: "2001:db8::" + i + "/64"},
+    encapsulation: {[port]: enc}, ...(i === 1 ? {clockRate: {[port]: 64000}} : {})
+  })), links: [["R1:" + port, "R2:" + port, 1, {cable: "serial", dce: "R1:" + port}]]});
+  net.run(5);
+  const h = startPdu(net, {do: "ping", src: "R1", dst: "2001:db8::2"}, () => {});
+  net.run(8);
+  assert.ok(h.done);
+  const notes = net.trace.filter(e => e.event === enc).map(e => e.detail);
+  assert.ok(notes.includes(`${enc.toUpperCase()} frame out ${port}: IPv6 2001:db8::1 → 2001:db8::2 ICMPv6 type 128`), JSON.stringify(notes.slice(0, 5)));
+});

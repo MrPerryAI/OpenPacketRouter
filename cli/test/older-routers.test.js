@@ -126,7 +126,7 @@ for (const [model, enc] of [["R1941", "hdlc"], ["R2911", "ppp"]]) test(model + "
   assert.doesNotMatch(run("show running-config"), /ipv6 route/);
 });
 
-for (const model of ["R2", "R4331", "R4321"]) test(model + " accepts global IPv6 on serial", () => {
+for (const model of ["R2", "R4", "R4331", "R4321"]) test(model + " accepts global IPv6 on serial", () => {
   const {run} = one(model);
   ok(run, ["conf t", "int s0/1/0", "ipv6 address 2001:db8::1/64", "end"]);
   assert.match(run("show run"), /2001:db8::1\/64/);
@@ -191,7 +191,8 @@ test("serial OSPFv3 forms a direct adjacency and beats a floating route", () => 
     "int loopback 1", "ipv6 address 2001:db8:" + i + "::1/64", "ipv6 ospf 1 area 0", "end"]);
   b.advance(65);
   run("enable");
-  assert.match(run("show ipv6 ospf neighbor"), /FULL\/  -/);
+  // the same columns and words as show ip ospf neighbor: state Full, no role on a point-to-point line
+  assert.match(run("show ipv6 ospf neighbor"), /2\.2\.2\.2 +Full +- +Serial0\/0\/0/);
   const db = b.network().node("R1").ospf6.database();
   assert.ok(!db.some(l => l.type === "network"));
   assert.equal(db.filter(l => l.type === "router" && l.links[0]?.type === 1).length, 2);
@@ -203,4 +204,25 @@ test("serial OSPFv3 forms a direct adjacency and beats a floating route", () => 
   ok(run, ["conf t", "no ipv6 router ospf 1", "end"]);
   assert.equal(distance(), 200);
   assert.match(run("show ipv6 route"), /S +2001:db8:2::1\/128/);
+});
+
+test("adding a loopback does not change the serial link-local address of a router without Ethernet", () => {
+  const b = blank("R1941"), run = session(b);
+  ok(run, ["enable", "conf t", "int g0/0", "media serial", "int g0/1", "media serial", "int s0/0/0", "ipv6 address 2001:db8::1/64"]);
+  const before = b.network().node("R1").v6.linkLocal("Serial0/0/0");
+  ok(run, ["int loopback 0", "ipv6 address 2001:db8:8::1/128", "end"]);
+  assert.equal(b.network().node("R1").v6.linkLocal("Serial0/0/0"), before);
+});
+
+test("an Ethernet port changed to media serial lists no advertisements, as none are sent", () => {
+  const {b, run} = one("R1941");
+  ok(run, ["conf t", "ipv6 unicast-routing", "int g0/0", "media serial", "ipv6 address 2001:db8::1/64", "no shut", "end"]);
+  assert.ok(!b.network().node("R1").v6.ra["GigabitEthernet0/0"]);
+  assert.doesNotMatch(run("show ipv6 interface g0/0"), /every 600s/);
+});
+
+test("an IPv6 address on a dialer leaves the console working", () => {
+  const {run} = one("R2");
+  ok(run, ["conf t", "int dialer 1", "ipv6 enable", "ipv6 address 2001:db8::9/64", "end"]);
+  assert.match(run("show running-config"), /ipv6 address 2001:db8::9\/64/);
 });

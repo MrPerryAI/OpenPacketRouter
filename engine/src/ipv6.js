@@ -153,9 +153,9 @@ export class Ip6 {
   eui64(iface) {
     // A serial line has no MAC. Borrow the router's first Ethernet identifier.
     const port = this.node.ifaces[iface];
-    const mac = port.serial ? Object.values(this.node.ifaces).find(i => i.mac)?.mac : port.mac;
-    if (!mac && port.serial) {
-      // With no Ethernet port, derive a stable local identifier from the saved node name.
+    const mac = port.serial ? Object.values(this.node.ifaces).find(i => i.mac && !i.loopback)?.mac : port.mac;
+    if (!mac) {
+      // With no Ethernet port (or on a dialer, which has no MAC either), derive a stable local identifier from the saved node name.
       let id = 0xcbf29ce484222325n;
       for (const c of this.node.name) id = BigInt.asUintN(64, (id ^ BigInt(c.codePointAt(0))) * 0x100000001b3n);
       return id & 0xfcffffffffffffffn;

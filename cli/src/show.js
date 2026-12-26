@@ -853,7 +853,7 @@ export const SHOWS = {
   "show.ospf6-neighbor": ctx => {
     if (M.services(ctx.model).ospf6 && !ctx.state().ospf6?.routerId) return {json: null, text: ospf6Help(ctx)};
     const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
-    return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Interface"], o.neighbors.map(n => [n.routerId, n.role === "-" ? n.state.toUpperCase() + "/" : n.state, n.role, n.iface])) : "No OSPFv3 neighbors yet"};
+    return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Interface"], o.neighbors.map(n => [n.routerId, n.state, n.role, n.iface])) : "No OSPFv3 neighbors yet"};
   },
   "show.ospf6-interface": ctx => {
     const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
