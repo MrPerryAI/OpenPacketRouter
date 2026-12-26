@@ -140,6 +140,7 @@ export class Stp {
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${state}`);
     p.state = state;
     if (state === DISABLED) this.sw.flushPort(p.name);    // Linux deletes a port's learned entries only when the port goes down
+    if (state === FORWARDING) this.sw.portForwarding?.(p.name);
     this.sw.syncSvis?.();
   }
 

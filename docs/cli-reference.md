@@ -1495,7 +1495,7 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 
 ### Igmp
 
-Multicast and IGMP snooping. A switch floods multicast until snooping is turned on (ip igmp snooping). With snooping on and a querier in the VLAN, a group's traffic goes only to the ports that joined it and to the port that leads to the querier; without a querier it is still flooded. PCs and servers join, leave and send with the multicast commands. IGMP version 2 only; multicast is not routed between VLANs.
+Multicast and IGMP snooping. A switch floods multicast until snooping is turned on (ip igmp snooping). With snooping on and a querier in the VLAN, a group's traffic goes only to the ports that joined it and to the port that leads to the querier; without a querier it is still flooded. PCs and servers join, leave and send with the multicast commands. IGMP version 2 only; multicast is not routed between VLANs. Unlike IOS, the querier is set for the whole switch (there is no `ip igmp snooping vlan N querier`, because it runs in every VLAN with snooping) and needs no IP address, so with several queriers the lowest MAC address wins.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|

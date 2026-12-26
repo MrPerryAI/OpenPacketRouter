@@ -176,3 +176,21 @@ test("igmp: turning snooping on and off does not restart the switch", () => {
   l.on("A", `multicast send ${G} count 2`);
   assert.match(l.on("B", "show multicast"), /239\.1\.1\.1\s+eth0\s+4/);
 });
+
+test("igmp: VLANs turned off are written as ranges", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "no ip igmp snooping vlan 1-4094");
+  assert.match(running(l, "S"), /^no ip igmp snooping vlan 1-4094$/m);
+  config(l, "S", "ip igmp snooping vlan 5,7-4094");
+  assert.match(running(l, "S"), /^no ip igmp snooping vlan 1-4,6$/m);
+  pasteBack(l, "S");
+});
+
+test("igmp: a trunk between switches does not list every VLAN", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "interface p4", "switchport mode trunk");
+  config(l, "Q", "ip igmp snooping", "ip igmp snooping querier", "interface p1", "switchport mode trunk");
+  l.on("A", "wait 40");
+  const out = l.on("S", "show ip igmp snooping");
+  assert.equal(out.split("\n").length, 2, out.slice(0, 500));
+});

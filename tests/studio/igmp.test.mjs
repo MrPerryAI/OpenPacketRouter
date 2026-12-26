@@ -29,3 +29,19 @@ test("a switch with IGMP snooping is listed among the behaviour compared with Li
   assert.ok(names({igmp: {querier: true}}).includes("IGMP snooping"));
   assert.ok(!names({}).includes("IGMP snooping"));
 });
+
+test("the Actions list says who joins, leaves and sends", async () => {
+  const {actionLabel} = await import("../../studio/src/sim.js");
+  const G = "239.1.1.1";
+  assert.equal(actionLabel({do: "igmpJoin", src: "B", group: G}), "B joins 239.1.1.1");
+  assert.equal(actionLabel({do: "igmpLeave", src: "B", group: G}), "B leaves 239.1.1.1");
+  assert.equal(actionLabel({do: "multicast", src: "A", group: G, port: 9000, count: 3}), "A sends 3 to 239.1.1.1");
+  assert.equal(actionLabel({do: "multicast", src: "A", group: G, port: 9000}), "A sends 1 to 239.1.1.1");
+  assert.equal(actionLabel({do: "igmpSnooping", switch: "S"}), "IGMP snooping table of S");
+  assert.equal(actionLabel({do: "ping", src: "A", dst: "10.0.0.2"}), "ping A → 10.0.0.2");
+});
+
+test("a switch asking the querier to ask is not called a leave from group 0.0.0.0", () => {
+  const f = igmp("leave", "0.0.0.0", "224.0.0.2");
+  assert.equal(describeFrame(f), "IGMP request: a switch asks the querier to ask who is listening: 10.0.0.2 → 224.0.0.2");
+});

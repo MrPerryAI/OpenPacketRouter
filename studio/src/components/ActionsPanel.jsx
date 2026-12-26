@@ -1,4 +1,5 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
+import {actionLabel} from "../sim.js";
 import {memo, useEffect, useRef, useState} from "react";
 import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt, actionNumber,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
@@ -97,18 +98,16 @@ function EventControl({S}) {
   </details>;
 }
 
-/** One line for an action of the script. */
-const label = a => a.do === "aaa" ? `sign-in check on ${a.src}` : a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;
 const secs = t => +Number(t).toFixed(2);
 
 // Completed summaries already describe the outcome. Give in-flight actions the same wording in both lists.
 export function actionSummary(a) {
-  if (a.pending) return `${label(a.action)} · In progress`;
+  if (a.pending) return `${actionLabel(a.action)} · In progress`;
   if ((a.action.do === "ping" || a.action.do === "tcp") && a.result?.error === "timeout") {
-    return `${label(a.action)} · Timed out`;
+    return `${actionLabel(a.action)} · Timed out`;
   }
   if (a.action.do === "ping" && a.result?.ok && a.result.from && a.result.rtt_ms !== undefined) {
-    return `${label(a.action)} · Reply from ${a.result.from} in ${a.result.rtt_ms} ms`;
+    return `${actionLabel(a.action)} · Reply from ${a.result.from} in ${a.result.rtt_ms} ms`;
   }
   return a.summary;
 }
@@ -122,7 +121,7 @@ function StartTimes({S}) {
   return <details id="startBox" className="lossbox authoring"><summary>Start times</summary>
     <p className="hint">Leave blank to start after the previous action. The first action waits for the network to settle ({secs(S.sim?.scriptStart || 0)} s).</p>
     <ol className="starts">{S.actions.map((a, k) => <li key={k}>
-      <label>{k + 1}. {label(a)} <input id={`at${k}`} type="number" min="0" step="any" placeholder="After the previous action" value={draft[k] ?? (a.at ?? "")} aria-label={`Start time of action ${k + 1} (s)`}
+      <label>{k + 1}. {actionLabel(a)} <input id={`at${k}`} type="number" min="0" step="any" placeholder="After the previous action" value={draft[k] ?? (a.at ?? "")} aria-label={`Start time of action ${k + 1} (s)`}
         onChange={e => setDraft(d => ({...d, [k]: e.target.value}))} onBlur={() => commit(k)} onKeyDown={e => { if (e.key === "Enter") commit(k); }} /></label>
       {ran.has(actionId(a)) && <small>Applies when you reopen the lab.</small>}
     </li>)}</ol>

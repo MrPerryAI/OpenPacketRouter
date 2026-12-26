@@ -25,7 +25,8 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-CASES = ["igmp", "two", "noquerier", "query", "vlans"]
+CASES = ["igmp", "two", "noquerier", "query", "vlans", "stp"]
+TABLES_ONLY = {"stp"}   # spanning tree: BPDUs leave on their own timers, so only the snooping tables are compared, not the frames
 SETTLE = 0.5   # seconds the kernel gets after a join, leave or send: the engine stops when nothing but the bridges' own timers is left, so
                # the window must be long enough for a host's answer and short enough to end before a timer a second away (the query after a leave)
 TUNABLES = {"queryInterval": ("mcast_query_interval", 100), "queryResponseInterval": ("mcast_query_response_interval", 100), "membershipInterval": ("mcast_membership_interval", 100),
@@ -57,6 +58,7 @@ class IgmpNet(l3.KernelNet):
             l3.sh("ip", "-n", ns, "link", "set", "br0", "down")   # configure while down, so the startup queries use the settings (the bridge starts its querier when it comes up)
             br = lambda *kv: l3.sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", *map(str, kv))
             words = [] if not g else ["mcast_querier", 1 if g.get("querier") else 0] + [x for key, (attr, scale) in TUNABLES.items() if key in g for x in (attr, int(round(g[key] * scale)))]
+            if n.get("stp"): br("stp_state", 1, "forward_delay", int(round(n["stp"].get("forwardDelay", 15) * 100)))
             br("mcast_snooping", 1 if g else 0)
             if vids:
                 br("vlan_filtering", 1, *(["mcast_vlan_snooping", 1] if g else []))
@@ -205,11 +207,13 @@ def main():
             if i == 0: continue   # start-up: see the module comment
             same = comparable(a, e["result"]) == comparable(a, k["result"])
             keys = sorted(set(e["frames"]) | set(k["frames"]))
+            if name in TABLES_ONLY: keys = []
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             ok = same and not fd
             what = {"wait": lambda: f'wait {a["seconds"]} s', "igmpJoin": lambda: f'{a["src"]} joins {a["group"]}', "igmpLeave": lambda: f'{a["src"]} leaves {a["group"]}',
+                    "link": lambda: f'{a["end"]} {"up" if a["up"] else "down"}',
                     "multicast": lambda: f'{a["src"]} sends {a.get("count", 1)} to {a["group"]}', "igmpSnooping": lambda: f'{a["switch"]} groups and router ports'}[a["do"]]()
-            res = "; ".join(f'VLAN {v["vlan"]}: {json.dumps(v["groups"])} routers {",".join(v["routers"])}' for v in snooped(e["result"])) if a["do"] == "igmpSnooping" else f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
+            res = "; ".join(f'VLAN {v["vlan"]}: {json.dumps(v["groups"])} routers {",".join(v["routers"])}' for v in snooped(e["result"])) if a["do"] == "igmpSnooping" else "frames not compared" if name in TABLES_ONLY else f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
             rows.append((name, f"{i}. {what}", res, "✓" if ok else "✗"))
             if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_bridges": k["result"].get("bridges"), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
     md = ["| Case | Step | Result (engine = Linux) | Match |", "|---|---|---|---|"] + [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]

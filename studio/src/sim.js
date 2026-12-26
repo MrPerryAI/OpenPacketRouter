@@ -205,6 +205,7 @@ export function describeFrame(f) {
   }
   if (p.proto === "esp") return `ESP ${p.src} → ${p.dst}, SPI ${spiText(p.esp.spi)}, sequence ${p.esp.seq}, encrypted, TTL ${p.ttl}${tag}`;
   if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(onWire(p.udp.payload.ike))}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
+  if (p.proto === "igmp" && p.igmp.type === "leave" && p.igmp.group === "0.0.0.0") return `IGMP request: a switch asks the querier to ask who is listening: ${p.src} → ${p.dst}`;
   if (p.proto === "igmp") { const m = p.igmp, what = m.type === "query" ? m.group === "0.0.0.0" ? "query: who is in any group?" : `query: who is still in ${m.group}?` : m.type === "report" ? `report: member of ${m.group}` : `leave: ${m.group}`;
     return `IGMP ${what}: ${p.src} → ${p.dst}${tag}`; }
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
@@ -484,3 +485,8 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   const routes = {}; for (const n of net.nodes.values()) routes[n.name] = routingTable(n);
   return {actions: out, steps, truncated, routes, final: snapshotDevices(net)};
 }
+
+/** One line for an action of the script. */
+export const actionLabel = a => a.do === "aaa" ? `sign-in check on ${a.src}` : a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}`
+  : a.do === "igmpJoin" ? `${a.src} joins ${a.group}` : a.do === "igmpLeave" ? `${a.src} leaves ${a.group}` : a.do === "multicast" ? `${a.src} sends ${a.count ?? 1} to ${a.group}`
+  : a.do === "igmpSnooping" ? `IGMP snooping table of ${a.switch}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;

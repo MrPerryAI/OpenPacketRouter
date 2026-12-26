@@ -32,7 +32,7 @@
   "ensa-17-loopbacks": ["EDGE"],
   "home-wireless-router": [],
   "hsrp-gateway": ["R1", "R1", "R1", "R2"],
-  "igmp-snooping": ["S", "S", "S", "S", "B"],
+  "igmp-snooping": ["S", "S", "S", "B"],
   "intervlan-roas": ["R", "R", "A"],
   "ipv6-autoconfig": ["R", "A", "A", "A", "A", "A", "A", "A"],
   "ipv6-basics": ["R", "R", "C"],

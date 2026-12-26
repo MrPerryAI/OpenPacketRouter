@@ -364,7 +364,7 @@ export default function Services({n}) {
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {section === "Traffic" && <Traffic n={n} run={run}/>}
       {section === "Monitoring" && <Monitoring n={n} run={run}/>}
-      {section === "Multicast" && <Multicast n={n} run={run}/>}
+      {section === "Multicast" && <Multicast n={n} run={run} setError={setError}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;
 }

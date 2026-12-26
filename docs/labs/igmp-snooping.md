@@ -11,31 +11,31 @@ Double-click a device and open **CLI**, or use a run button where one is shown. 
 On **S**:
 
 ```console
-S> enable
 S> show ip igmp snooping
 S> show ip igmp snooping groups
 S> show ip igmp snooping mrouter
-S> show running-config
 ```
 
-- `enable`: Privileged mode.
 - `show ip igmp snooping`: Whether snooping is on and whether there is a querier.
 - `show ip igmp snooping groups`: The ports that joined each group.
 - `show ip igmp snooping mrouter`: The port that leads to the querier.
-- `show running-config`: The `ip igmp snooping` lines.
 
-On **B**, type `multicast join 239.1.1.1`. On **A**, send three datagrams with `multicast send 239.1.1.1 count 3`. Then `show multicast` on B counts what arrived.
+The `ip igmp snooping` lines are in the running configuration, which needs privileged mode: type `enable`, then `sh run`.
+
+On **B**, type `multicast join 239.1.1.1`. On **A**, send three datagrams with `multicast send 239.1.1.1 count 3`. Then `show multicast` on B counts what arrived: the count goes up by 3 (B may already show datagrams from the lab's own actions). Type `multicast leave 239.1.1.1` on B to leave the group.
+
+To see which ports a datagram goes to, switch to **Simulation** before you send it.
 
 ## What to expect
 
 - Before anyone joins, A's datagrams go only to `pq`.
-- After B joins, they go to `pb` and `pq`; C hears nothing.
+- After B joins, they go to `pb` and `pq`; C gets nothing.
 - When B leaves, the leave is flooded, Q asks about the group, and a second later `pb` is dropped from the group.
 
 ## Change something
 
 - On C, type `multicast join 239.1.1.1`, send from A again and watch both `pb` and `pc` get it.
-- On S, type `no ip igmp snooping` in configuration mode and send from A: every port gets the datagrams again.
+- On S, type `enable`, `configure terminal` and `no ip igmp snooping`, then send from A: in **Simulation** every port gets the datagrams again.
 
 ## Run it from a terminal
 

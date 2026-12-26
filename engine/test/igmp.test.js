@@ -209,3 +209,83 @@ test("igmp: a port-channel is one port in the tables, and data crosses it on one
   assert.equal(d["S:p2>C:eth0"], undefined);
   assert.equal((d["Q:x1>S:x1"] ?? 0) + (d["Q:x2>S:x2"] ?? 0), 1);
 });
+
+// --- which VLANs are snooped (review 83) ---
+const trunkPair = (s = {}, q = {}) => ({version: 1, nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2"),
+  {name: "S", kind: "switch", igmp: {}, vlans: {t: {mode: "trunk"}}, ...s}, {name: "Q", kind: "switch", igmp: {querier: true}, vlans: {t: {mode: "trunk"}}, ...q}],
+  links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"], ["S:t", "Q:t"]]});
+const listed = (net, name) => net.node(name).igmp.describe().vlans.map(v => v.vlan);
+const counted = net => { const c = {n: 0}; net.taps.add((node, port, f) => { if (f.ip?.igmp) c.n++; }); return c; };
+
+test("igmp: an open trunk does not make snooping or the querier run in every VLAN", () => {
+  const net = Network.fromSpec(trunkPair()), c = counted(net);
+  at(net, 300);
+  assert.deepEqual(listed(net, "S"), [1]);
+  assert.deepEqual(listed(net, "Q"), [1]);
+  assert.ok(c.n < 30, `${c.n} IGMP frames in 300 s`);
+});
+
+test("igmp: VLANs that exist on the switch are snooped, and one a frame arrives in joins them", () => {
+  const s = trunkPair({vlans: {t: {mode: "trunk"}, p1: {access: 10}, p2: {access: 1, voice: 40}}}, {vlans: {t: {mode: "trunk", native: 20}, p9: {trunk: [21, 22]}}});
+  s.nodes[3].vlanIds = [50]; s.nodes[3].vlanNames = {60: "lab"};
+  const net = Network.fromSpec(s); at(net, 1);
+  net.node("A").sendGroup("eth0", G, {port: 9000}); at(net, 1);
+  assert.deepEqual(listed(net, "S"), [1, 10, 21, 22, 40, 50, 60]);   // the querier's questions arrive in 21, 22, 50 and 60
+  assert.deepEqual(listed(net, "Q"), [1, 10, 20, 21, 22, 50, 60]);   // 10: a frame from A has arrived in it
+});
+
+test("igmp: a long list of allowed VLANs is not a list of VLANs that exist", () => {
+  const most = Array.from({length: 4093}, (_, i) => i + 2);
+  const net = Network.fromSpec(trunkPair({vlans: {t: {mode: "trunk", trunk: most}}}, {vlans: {t: {mode: "trunk", trunk: most}}}));
+  at(net, 1);
+  assert.ok(listed(net, "Q").length < 3, String(listed(net, "Q").length));
+});
+
+// --- spanning tree (review 83) ---
+const tree = (mode, extra = {}) => ({mode, ...extra});
+for (const mode of ["stp", "rstp", "pvst", "rapid-pvst"]) {
+  test(`igmp: with ${mode}, a member is found again as soon as its port forwards`, () => {
+    const net = Network.fromSpec({nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2", {services: {multicast: [G]}}),
+      {name: "S", kind: "switch", stp: tree(mode, {priority: 4096}), igmp: {querier: true}}], links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"]]});
+    at(net, 100);
+    assert.deepEqual(vlan(net.node("S").igmp.describe()).groups, {[G]: ["p2"]});
+    net.setLink("B:eth0", false); at(net, 2); net.setLink("B:eth0", true); at(net, 40);
+    assert.deepEqual(vlan(net.node("S").igmp.describe()).groups, {[G]: ["p2"]});
+  });
+}
+test("igmp: with spanning tree, a member on another switch is found when its port forwards", () => {
+  const net = Network.fromSpec({nodes: [host("B", "10.0.0.2", {services: {multicast: [G]}}),
+    {name: "Q", kind: "switch", stp: tree("stp", {priority: 4096}), igmp: {querier: true}}, {name: "S", kind: "switch", stp: tree("stp"), igmp: {}}],
+    links: [["B:eth0", "S:p2"], ["S:t", "Q:t"]]});
+  at(net, 100);
+  net.setLink("B:eth0", false); at(net, 2); net.setLink("B:eth0", true); at(net, 40);
+  assert.deepEqual(vlan(net.node("S").igmp.describe()).groups, {[G]: ["p2"]});
+});
+
+/** Seconds after cutting the S1-S3 cable until a datagram from behind S2 reaches the member behind S3 again. */
+function ringOutage(mode, querier, snooping = true) {
+  const sw = n => ({name: n, kind: "switch", stp: tree(mode, {priority: n === "S1" ? 4096 : n === "S2" ? 8192 : 32768}), ...(snooping ? {igmp: n === querier ? {querier: true} : {}} : {})});
+  const net = Network.fromSpec({nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2", {services: {multicast: [G]}}), sw("S1"), sw("S2"), sw("S3")],
+    links: [["A:eth0", "S2:pa"], ["B:eth0", "S3:pb"], ["S1:a", "S2:a"], ["S2:b", "S3:b"], ["S3:c", "S1:c"]]});
+  const got = () => net.node("B").groupReceived?.[G] ?? 0, send = () => { const n = got(); net.node("A").sendGroup("eth0", G, {port: 9000}); at(net, 1); return got() > n; };
+  at(net, 120); assert.ok(send(), "before the cut");
+  net.setLink("S1:c", false);
+  for (let t = 1; t <= 300; t++) if (send()) return t;
+  return Infinity;
+}
+for (const mode of ["stp", "rstp", "rapid-pvst"]) for (const querier of ["S1", "S3"]) {
+  test(`igmp: ${mode} ring, querier on ${querier}: multicast returns within seconds of the new path`, () => {
+    const without = ringOutage(mode, querier, false), with_ = ringOutage(mode, querier);
+    assert.ok(with_ <= without + 8, `${with_} s with snooping, ${without} s without`);
+  });
+}
+
+test("igmp: a port that joins a port-channel leaves the table", () => {
+  const before = {nodes: [host("B", "10.0.0.2", {services: {multicast: [G]}}), {name: "S", kind: "switch", igmp: {querier: true}}, {name: "T", kind: "switch"}],
+    links: [["B:eth0", "S:p2"], ["S:x1", "T:x1"]]};
+  const net = Network.fromSpec(before); at(net, 20);
+  assert.deepEqual(vlan(net.node("S").igmp.describe()).groups, {[G]: ["p2"]});
+  const after = structuredClone(before); after.nodes[1].channels = {Po1: {ports: ["p2"], mode: "on"}};
+  assert.ok(applySpec(net, after).ok); at(net, 2);
+  assert.ok(!(vlan(net.node("S").igmp.describe()).groups[G] ?? []).includes("p2"), JSON.stringify(net.node("S").igmp.describe()));
+});

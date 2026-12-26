@@ -1,0 +1,45 @@
+[
+ {
+  "do": "wait",
+  "seconds": 20
+ },
+ {
+  "do": "igmpJoin",
+  "src": "B",
+  "group": "239.1.1.1"
+ },
+ {
+  "do": "wait",
+  "seconds": 1
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ },
+ {
+  "do": "link",
+  "end": "S:pb",
+  "up": false
+ },
+ {
+  "do": "wait",
+  "seconds": 2
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ },
+ {
+  "do": "link",
+  "end": "S:pb",
+  "up": true
+ },
+ {
+  "do": "wait",
+  "seconds": 20
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ }
+]

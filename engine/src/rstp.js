@@ -394,6 +394,7 @@ export class Rstp {
     if (s === p.state) return;
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${s} (${p.role})`); p.state = s;
     if (s === DISABLED) this.sw.flushPort(p.name);
+    if (s === FORWARDING) this.sw.portForwarding?.(p.name, p.operEdge);
     this.sw.syncSvis?.();
   }
 

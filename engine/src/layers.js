@@ -73,6 +73,7 @@ function l4Lines(i, side) {
   if (i.l4 === "igmp") {   // IGMP rides directly in IP: there is no port number
     const m = p.igmp;
     if (m.type === "query") return [`IGMP ${m.group === "0.0.0.0" ? "general query: which groups is anyone here in?" : `query: is anyone here still in ${m.group}?`}`];
+    if (m.type === "leave" && m.group === "0.0.0.0") return ["IGMP request: a switch asks the querier to ask which groups are in use (spanning tree opened a port)."];
     return [m.type === "report" ? `IGMP report: ${p.src} is a member of ${m.group}.` : `IGMP leave: ${p.src} no longer wants ${m.group}.`];
   }
   if (i.l4 === "gre") {

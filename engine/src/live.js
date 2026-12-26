@@ -15,7 +15,7 @@ import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
-import {Network, IpNode, l3Units} from "./network.js";
+import {Network, IpNode, l3Units, vlanHintsOf} from "./network.js";
 import {syncGroups} from "./igmp.js";
 import {switchedOff} from "./poe.js";
 import {modelOf} from "./models.js";
@@ -453,7 +453,9 @@ function patchIgmp(device, plan, now, changed) {
       device.igmp.sw = device;
       if (device.net.started) device.igmp.start();
     }
-  } else if (changed("vlans") || changed("vlanDb") || changed("channels")) device.igmp?.sync();
+  }
+  if (changed("vlanIds") || changed("vlanNames")) device.vlanHints = vlanHintsOf(now);
+  if (["vlans", "vlanDb", "vlanIds", "vlanNames", "channels"].some(changed)) device.igmp?.sync();
 }
 
 function patchDot1x(device, plan) {
@@ -783,6 +785,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
 
 /** What a restart in this model would lose but the device would not. */
 function carry(old, next, oldConfig) {
+  if (old.seenVlans && next.seenVlans) next.seenVlans = old.seenVlans;   // VLANs frames have arrived in (IGMP snooping covers them)
   const keepArp = (from, to) => {
     if (!from?.arp || !to?.arp) return;
     for (const [ip, e] of from.arp) {

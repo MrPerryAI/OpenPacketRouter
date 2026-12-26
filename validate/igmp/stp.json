@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "name": "stp",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.1/24"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.2/24"
+   }
+  },
+  {
+   "name": "S",
+   "kind": "switch",
+   "stp": {
+    "forwardDelay": 4
+   },
+   "igmp": {
+    "queryInterval": 3600,
+    "queryResponseInterval": 1,
+    "membershipInterval": 3600,
+    "querierInterval": 3600,
+    "lastMemberInterval": 1,
+    "lastMemberCount": 1,
+    "startupQueryCount": 2,
+    "startupQueryInterval": 8,
+    "querier": true
+   }
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "S:pa"
+  ],
+  [
+   "B:eth0",
+   "S:pb"
+  ]
+ ]
+}

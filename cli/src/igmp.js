@@ -56,7 +56,7 @@ export const IGMP_HANDLERS = {
 
 export function igmpSwitchLines(g) {
   if (!g) return [];
-  const out = [...(g.off ? [] : ["ip igmp snooping"]), ...(g.vlansOff?.length ? [`no ip igmp snooping vlan ${g.vlansOff.join(",")}`] : []),
+  const out = [...(g.off ? [] : ["ip igmp snooping"]), ...(g.vlansOff?.length ? [`no ip igmp snooping vlan ${ranges(g.vlansOff).join(",")}`] : []),
     ...(g.querier ? ["ip igmp snooping querier"] : []),
     ...Object.entries(SPELLING).filter(([key]) => g[key] !== undefined).map(([key, words]) => `ip igmp snooping ${words} ${Math.round(g[key] * scale(key))}`)];
   return out.length ? [...out, "!"] : [];

@@ -1,6 +1,7 @@
 // The monitoring server, the steady traffic generator and the multicast groups of a PC or server: the settings are CLI commands; what is shown comes from the
 // running network.
-import {useState} from "react";
+import {groupProblem} from "../../../../engine/src/igmp.js";
+import {useState, useRef} from "react";
 import {servicesOf, monitoringState, useStore} from "../../store.js";
 
 const rate = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)} Mbit/s` : n >= 1000 ? `${(n / 1000).toFixed(1)} kbit/s` : `${n} bit/s`;
@@ -92,19 +93,21 @@ export function Traffic({n, run}) {
   </>;
 }
 
-export function Multicast({n, run}) {
+export function Multicast({n, run, setError}) {
+  const address = useRef(null);
   useStore(S => S.clock?.t);
   const groups = servicesOf(n.name).multicast || [], {received} = monitoringState(n.name);
   const [join, setJoin] = useState(""), [to, setTo] = useState(""), [count, setCount] = useState("3");
-  const add = e => { e.preventDefault(); if (run(`multicast join ${join.trim()}`)) setJoin(""); };
-  const send = e => { e.preventDefault(); run(`multicast send ${to.trim()} count ${count}`); };
+  const refused = group => { const why = groupProblem(group); if (why) setError(`${why}.`); return !!why; };   // the command line would only say it does not know the word
+  const add = e => { e.preventDefault(); const group = join.trim(); if (!refused(group) && run(`multicast join ${group}`)) setJoin(""); };
+  const send = e => { e.preventDefault(); const group = to.trim(); if (!refused(group)) run(`multicast send ${group} count ${count}`); };
   return <>
     <form className="dw-form row" onSubmit={add}>
-      <label>Group address<input value={join} onChange={e => setJoin(e.target.value)} placeholder="239.1.1.1" required/></label>
+      <label>Group address<input ref={address} value={join} onChange={e => setJoin(e.target.value)} placeholder="239.1.1.1" required/></label>
       <button type="submit">Join group</button>
     </form>
     {groups.length ? <table className="dw-table" aria-label="Groups this computer is in"><thead><tr><th>Group</th><th>Datagrams received</th><th/></tr></thead>
-      <tbody>{groups.map(g => <tr key={g}><td>{g}</td><td>{received?.[g] ?? 0}</td><td><button type="button" onClick={() => run(`no multicast join ${g}`)}>Leave</button></td></tr>)}</tbody></table>
+      <tbody>{groups.map(g => <tr key={g}><td>{g}</td><td>{received?.[g] ?? 0}</td><td><button type="button" onClick={() => { run(`no multicast join ${g}`); address.current.focus(); }}>Leave</button></td></tr>)}</tbody></table>
       : <p className="dw-note">Not in any group.</p>}
     <h4 className="dw-sub">Send to a group</h4>
     <form className="dw-form row" onSubmit={send}>

@@ -21,6 +21,7 @@
 //     switch compares IP addresses; a querier here has none).
 // Not modeled: IGMPv3, fast leave, static router and group entries, IPv6 MLD, routing of multicast.
 // Times are seconds, like the kernel's tunables divided by their unit (`mcast_query_interval` is in centiseconds there).
+import {portConfig, ALL_VLANS} from "./dtp.js";
 
 export const IGMP_ALL_HOSTS = "224.0.0.1", IGMP_ALL_ROUTERS = "224.0.0.2", IGMP_SNOOPERS = "224.0.0.106";
 const octets = ip => typeof ip === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip.split(".").map(Number) : null;
@@ -100,6 +101,8 @@ export function sendMulticast(node, iface, group, {port, count = 1, size = 20, t
   return sent;
 }
 
+const NAMED_MAX = 64;       // a longer allowed list means "nearly all", not VLANs someone created
+const SOLICIT_DELAY = 1;    // seconds
 const settings = (o = {}) => {
   const qi = o.queryInterval ?? 125, qri = o.queryResponseInterval ?? 10;
   return {querier: !!o.querier, off: new Set(o.vlansOff || []), queryInterval: qi, queryResponseInterval: qri,
@@ -118,12 +121,24 @@ export class Snoop {
   /** The bridge's own address: its Layer 3 address, else the lowest of its ports'. */
   get mac() { return this.sw.l3mac || Object.values(this.sw.ifaces).map(i => i.mac).filter(Boolean).sort()[0] || "02:00:00:00:00:00"; }
   on(vid) { return !this.cfg.off.has(vid || 1); }
-  /** The VLANs snooping runs in now: every VLAN a port of this switch carries (0 alone on a VLAN-unaware switch). */
+  /** The VLANs snooping runs in now (0 alone on a VLAN-unaware switch): those that exist for this switch and that a port carries. A trunk
+   *  that allows every VLAN creates none of them: a VLAN exists through a port's access, voice or native VLAN, a short allowed list,
+   *  `vlan N` or a VLAN database, an interface of the switch, or a frame that has arrived in it. */
   vids() {
-    if (!this.sw.vlans) return this.on(0) ? [0] : [];
-    const all = new Set();
-    for (const p of this.sw.bridgePorts()) for (const v of this.sw.vcfg(p).member) all.add(v);
-    return [...all].filter(v => this.on(v)).sort((a, b) => a - b);
+    const sw = this.sw;
+    if (!sw.vlans) return this.on(0) ? [0] : [];
+    const exist = new Set([...sw.seenVlans, ...sw.vlanHints]), carriers = [];
+    for (const i of Object.values(sw.l3?.ifaces || {})) if (i.vid) exist.add(i.vid);
+    for (const v of sw.vlanDb?.list() || []) if (v.status === "active") exist.add(v.id);
+    for (const p of new Set([...sw.bridgePorts(), ...Object.keys(sw.vlans).filter(p => !sw.memberOf.has(p))])) {
+      const c = sw.vcfg(p);
+      if (sw.ifaces[p]) carriers.push(c.member);
+      if (c.access) { for (const v of c.member) exist.add(v); continue; }
+      if (c.pvid !== null) exist.add(c.pvid);
+      const named = portConfig(sw.vlans[p], sw.defaultMode).trunk;
+      if (named && named !== ALL_VLANS && named.length <= NAMED_MAX) for (const v of named) exist.add(v);
+    }
+    return [...exist].filter(v => this.on(v) && sw.vlanActive(v) && carriers.some(m => m.has(v))).sort((a, b) => a - b);
   }
   _vlan(vid) {
     let v = this.vlans.get(vid);
@@ -158,7 +173,11 @@ export class Snoop {
   }
   /** VLANs came or went: a querier starts in a new one, and nothing is kept for one that is gone. */
   sync() {
-    const now = this.vids();
+    const now = this.vids(), ports = new Set(this.sw.bridgePorts());
+    for (const v of this.vlans.values()) {   // a port that joined a port-channel (or was given an address) is no bridge port any more
+      for (const p of v.routers.keys()) if (!ports.has(p)) v.routers.delete(p);
+      for (const m of v.groups.values()) for (const p of m.keys()) if (!ports.has(p)) m.delete(p);
+    }
     for (const [vid, v] of this.vlans) if (!now.includes(vid)) { v.gen++; v.report = null; this.vlans.delete(vid); }
     if (this.started && this.cfg.querier) for (const vid of now) this._vlan(vid);
   }
@@ -183,6 +202,31 @@ export class Snoop {
     this.sync();
     if (!this.started || !this.cfg.querier) return;
     for (const v of this.vlans.values()) if (v.gen && this._ports(v.vid).includes(port) && !(this.now < v.other.until)) this._sendQuery(v, [port], null, this.cfg.queryResponseInterval);
+  }
+
+  /** Spanning tree opened a port, so frames may take a new path. The kernel arms the port's queries again then (br_port_state_selection
+   *  -> br_multicast_enable_port -> br_multicast_port_query_expired), which covers a querier's own port. A change further off is what
+   *  IOS covers: the switch asks the querier to query (an IGMP leave for 0.0.0.0, `ip igmp snooping tcn query solicit`). */
+  treeForwarding(port, edge) {
+    if (this.started && this.cfg.querier) this.portUp(port);
+    if (edge || !this.started || this.asking) return;
+    this.asking = true;
+    this.sw.net._after(SOLICIT_DELAY, () => {   // the ports that open together are answered once, when the far ends are open too
+      this.asking = false;
+      if (!this.started) return;
+      this.sync();
+      for (const vid of this.vids()) {
+        const v = this._vlan(vid);
+        if (this.cfg.querier && !(this.now < v.other.until)) this._ask(v);
+        else this._out(v, this._ports(vid), igmpFrame(this.mac, "0.0.0.0", IGMP_ALL_ROUTERS, {type: "leave", group: "0.0.0.0"}), "spanning tree opened a port: asking the querier to query");
+      }
+    }, true);
+  }
+  /** A general query on every port, once however many switches ask at the same moment. */
+  _ask(v) {
+    if (this.now - (v.asked ?? -Infinity) < SOLICIT_DELAY) return;
+    v.asked = this.now;
+    this._sendQuery(v, this._ports(v.vid), null, this.cfg.queryResponseInterval);
   }
 
   _ports(vid, except = null) {
@@ -256,6 +300,7 @@ export class Snoop {
   }
   _onLeave(v, port, group) {
     const c = this.cfg;
+    if (group === "0.0.0.0") { if (c.querier && !(this.now < v.other.until)) this._ask(v); return; }   // a switch asks for a query (treeForwarding)
     if (isLocalMulticast(group)) return;
     const e = v.groups.get(group); if (!e || this.now < v.other.until) return;   // the other querier handles it
     if (e.has(port)) e.set(port, Math.min(e.get(port), this.now + c.lastMemberCount * c.lastMemberInterval));
