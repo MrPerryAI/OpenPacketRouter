@@ -32,7 +32,14 @@ async function run({browser, BASE, serve, size, check}) {
     if (held) await page.keyboard.up(held);
   };
   const press = key => page.keyboard.press(key);
-  const add = async (kind, x, y) => { await page.click(`[data-add="${kind}"]`); await page.click("#map", {position: {x, y}}); };
+  const add = async (kind, x, y) => {
+    const count = () => page.evaluate(() => window.studio.S.spec.nodes.length), before = await count();
+    await page.click(`[data-add="${kind}"]`); await page.click("#map", {position: {x, y}});
+    if (await count() > before) return;   // seen once on GitHub, 26 Dec: the device was not there; say what took the click
+    const seen = await page.evaluate(([x, y]) => { const m = document.querySelector("#map").getBoundingClientRect(), S = window.studio.S;
+      return JSON.stringify({tool: S.tool, placing: S.placing, selected: S.selected, nodes: S.spec.nodes.map(n => n.name), under: document.elementFromPoint(m.x + x, m.y + y)?.outerHTML.slice(0, 200)}); }, [x, y]);
+    throw new Error(`a click on the map did not add the ${kind}: ${seen}`);
+  };
   for (const selector of ["[data-annotation]", "[data-wall]"]) {
     await page.evaluate(() => {
       window.studio.load({version: 1, nodes: [{name: "A", kind: "host"}, {name: "B", kind: "host"}], links: [], walls: [{x: 1, y: 1, w: 10, h: 10}]});
