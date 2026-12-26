@@ -39,9 +39,9 @@ const connKey = p => { const a = `${p.src}:${p.tcp.sport}`, b = `${p.dst}:${p.tc
 
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
-  if (f.type === "ipv6" && f.ip6.udp?.payload?.dhcp6) return "dhcp6";
-  if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
-  if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
+  if (f.ip6 && f.ip6.udp?.payload?.dhcp6) return "dhcp6";
+  if (f.ip6 && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
+  if (f.ip6) return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "pagp") return "pagp";
@@ -166,6 +166,7 @@ export const dscpName = d => d === 46 ? "DSCP EF (46)" : d === 24 ? "DSCP CS3 (2
 
 /** One line for a frame, in the engine's trace wording. */
 export function describeFrame(f) {
+  if (f.ip6 && (f.type === "hdlc" || f.type === "ppp")) return `${f.type.toUpperCase()} · ${describeFrame({...f, type: "ipv6"})}`;
   if (f.type === "802.11") return f.payload ? `Data · ${describeFrame(f.payload)}` : f.wifi.summary;
   const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}${f.pcp ? `, priority ${f.pcp}` : ""}]` : "";
   if (f.type === "pppoed") return `PPPoE discovery ${f.pppoe.code}${tag}`;
@@ -179,7 +180,7 @@ export function describeFrame(f) {
   if (f.type === "dtp") return `DTP: ${f.dtp.status}, ${f.dtp.type}${tag}`;
   if (f.type === "eapol") return describeEapol(f) + (f.eapol.eap?.identity !== undefined ? ` as ${f.eapol.eap.identity}` : "") + tag;
   if (f.type === "arp") return (f.arp.op === "request" ? `ARP: who has ${f.arp.tpa}? tell ${f.arp.spa}` : `ARP: ${f.arp.spa} is at ${f.arp.sha}`) + tag;
-  if (f.type === "ipv6") {
+  if (f.ip6) {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
     const dhcp6 = p.udp?.payload?.dhcp6;

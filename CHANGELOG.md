@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- IPv6 works over HDLC and PPP serial links. A static IPv6 route can use the serial exit port alone, with an optional distance.
 - Choose R1941 or R2911 beside **+ Router** for activities that use G0/0 and S0/0/0. R2911 also has G0/2.
 - Exports with a subinterface that is left out also leave out its DHCP pool and RIP, RIPng and BGP references to it. The OpenWrt export puts a native VLAN subinterface on the untagged port.
 - `sh v br ?` shows the same help as `show vlan brief ?`.

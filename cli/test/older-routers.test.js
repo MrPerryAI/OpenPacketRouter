@@ -125,3 +125,82 @@ for (const [model, enc] of [["R1941", "hdlc"], ["R2911", "ppp"]]) test(model + "
   ok(run, ["conf t", "no ipv6 route 2001:db8:2::/64 s0/0/0", "end"]);
   assert.doesNotMatch(run("show running-config"), /ipv6 route/);
 });
+
+for (const model of ["R2", "R4331", "R4321"]) test(model + " accepts global IPv6 on serial", () => {
+  const {run} = one(model);
+  ok(run, ["conf t", "int s0/1/0", "ipv6 address 2001:db8::1/64", "end"]);
+  assert.match(run("show run"), /2001:db8::1\/64/);
+});
+
+test("a floating serial exit survives pasting and reopening", () => {
+  const {b, run} = one("R1941"), route = "ipv6 route 2001:db8:2::/64 s0/0/0 200";
+  ok(run, ["conf t", route, "end"]);
+  const saved = run("show run"), paste = one("R1941").run;
+  assert.ok(saved.includes(route.replace("s0", "Serial0")));
+  ok(paste, ["conf t", ...saved.split("\n")]);
+  assert.equal(paste("show run"), saved);
+  ok(run, ["write memory", "reload"]);
+  b.advance(120);
+  ok(run, ["enable"]);
+  assert.equal(run("show run"), saved);
+  const reopened = session(engineBackend(b.exportSpec()));
+  ok(reopened, ["enable"]);
+  assert.equal(reopened("show run"), saved);
+  ok(reopened, ["conf t"]);
+  assert.match(reopened("no " + route.replace(" 200", " 201")), /no matching static route/);
+  ok(reopened, ["no " + route, "end"]);
+  assert.doesNotMatch(reopened("show run"), /ipv6 route/);
+});
+
+test("routers without Ethernet keep separate link-local addresses across reopen", () => {
+  const b = blank("R1941");
+  const addresses = backend => ["R1", "R2"].map(name => backend.network().node(name).v6.linkLocal("Serial0/0/0"));
+  for (const name of ["R1", "R2"]) ok(session(b, name), ["enable", "conf t", "int g0/0", "media serial", "int g0/1", "media serial",
+    "int s0/0/0", "ipv6 address 2001:db8::" + name[1] + "/64", "end", "show run"]);
+  assert.equal(new Set(addresses(b)).size, 2);
+  assert.deepEqual(addresses(engineBackend(b.exportSpec())), addresses(b));
+});
+
+test("serial advertisements require explicit permission", () => {
+  const b = blank("R1941"), run = session(b);
+  ok(run, ["enable", "conf t", "ipv6 unicast-routing", "int s0/0/0", "clock rate 64000", "ipv6 address 2001:db8::1/64", "no shut", "end"]);
+  ok(session(b, "R2"), ["enable", "conf t", "int s0/0/0", "ipv6 address 2001:db8::2/64", "no shut", "end"]);
+  const advertisements = () => {
+    const frames = [];
+    (b.network().taps ??= new Set()).add((n, port, f) => {
+      if (port === "Serial0/0/0" && f.ip6?.icmp?.type === 134) frames.push(n.name);
+    });
+    b.advance(605);
+    return frames;
+  };
+  const active = () => b.network().node("R1").v6.ra["Serial0/0/0"];
+  assert.doesNotMatch(run("show ipv6 interface s0/0/0"), /every 600s/);
+  assert.ok(!active());
+  assert.deepEqual(advertisements(), []);
+  ok(run, ["conf t", "int s0/0/0", "no ipv6 nd ra suppress", "end"]);
+  assert.ok(active());
+  assert.ok(advertisements().includes("R1"));
+  assert.match(run("show run"), /no ipv6 nd ra suppress/);
+});
+
+test("serial OSPFv3 forms a direct adjacency and beats a floating route", () => {
+  const b = blank("R1941"), run = session(b);
+  for (const i of [1, 2]) ok(session(b, "R" + i), ["enable", "conf t", "ipv6 unicast-routing", "ipv6 router ospf 1",
+    "router-id " + [i, i, i, i].join("."), "int s0/0/0", ...(i === 1 ? ["clock rate 64000"] : []),
+    "ipv6 address 2001:db8::" + i + "/64", "no shut", "ipv6 ospf 1 area 0",
+    "int loopback 1", "ipv6 address 2001:db8:" + i + "::1/64", "ipv6 ospf 1 area 0", "end"]);
+  b.advance(65);
+  run("enable");
+  assert.match(run("show ipv6 ospf neighbor"), /FULL\/  -/);
+  const db = b.network().node("R1").ospf6.database();
+  assert.ok(!db.some(l => l.type === "network"));
+  assert.equal(db.filter(l => l.type === "router" && l.links[0]?.type === 1).length, 2);
+  ok(run, ["conf t", "ipv6 route 2001:db8:2::1/128 s0/0/0 200", "end"]);
+  assert.match(run("show ipv6 route"), /O +2001:db8:2::1\/128/);
+  const distance = () => b.network().node("R1").v6.route("2001:db8:2::1").distance;
+  assert.equal(distance(), 110);
+  assert.match(run("ping 2001:db8:2::1"), /100% success/);
+  ok(run, ["conf t", "no ipv6 router ospf 1", "end"]);
+  assert.equal(distance(), 200);
+  assert.match(run("show ipv6 route"), /S +2001:db8:2::1\/128/);
+});

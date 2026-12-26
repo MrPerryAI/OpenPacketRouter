@@ -54,6 +54,7 @@ export const MODELS = {
     ],
   },
   R2: {
+    serialIPv6: true,
     kind: "router", title: "R2 branch router", autoMdix: true,
     about: "Two Gigabit copper ports (LAN and uplink) and two serial WAN ports. The small router of a branch office.",
     groups: [
@@ -174,7 +175,7 @@ const courseRouter = (number, count) => ({
 // Older course activities use the 1941/2911 onboard copper ports and
 // a two-port serial card (HWIC-2T) in slot 0. Model that combination as fixed.
 const olderCourseRouter = (number, count) => ({
-  ...MODELS.R2, serialIPv6: true, title: `R${number} course router`,
+  ...MODELS.R2, title: `R${number} course router`,
   about: `${count} copper Gigabit ports starting at G0/0 and two serial ports starting at S0/0/0.`,
   groups: [
     {...MODELS.R2.groups[0], count},

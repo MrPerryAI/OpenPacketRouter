@@ -125,6 +125,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       const ra = M.raOf(ifc);
       if (ra) {
         if (ra.suppress) out.push(" ipv6 nd ra suppress");
+        else if (ra.suppress === false) out.push(" no ipv6 nd ra suppress");
         if (ra.prefix) out.push(` ipv6 nd prefix ${ra.prefix}`);
         for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
           if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);

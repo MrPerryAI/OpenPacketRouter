@@ -1,13 +1,13 @@
 import {ipToInt} from "./addr.js";
-// OSPFv3 (RFC 5340) on a router, single area, broadcast networks, written from the RFC and validated against FRRouting's ospf6d in
-// Linux namespaces (validate/ospf6/). It follows ospf.js (OSPFv2) wherever the protocol is the same; the differences are the ones
-// the protocol makes:
+// OSPFv3 (RFC 5340) on a router, single area, broadcast and serial networks.
+// The broadcast model is validated against FRRouting's ospf6d in Linux namespaces (validate/ospf6/).
+// Serial links follow the point-to-point model in ospf.js (OSPFv2).
 //
 //   - Packets are IPv6 next header 89, sent from the interface's link-local address. Hellos go to ff02::5 (Ethernet 33:33:00:00:00:05),
-//     the DR and BDR listen on ff02::6 too. Database Description, Link State Request and direct acknowledgments are unicast to the
+//     the DR and BDR listen on ff02::6 too. On serial, all packets go to ff02::5. On Ethernet, DD, LSR and direct ACKs go to the
 //     neighbor's link-local address. Multicast has hop limit 1; ospf6d sends its unicast packets with hop limit 64.
 //   - Neighbors, the DR and the BDR are named by router ID, not by address. A Hello carries the sender's interface ID.
-//   - Four LSA types: router (0x2001, id 0: only links, as transit-network entries naming the DR's interface ID and router ID),
+//   - Four LSA types: router (0x2001, id 0: point-to-point links or transit-network entries naming the DR's interface ID and router ID),
 //     network (0x2002, id = the DR's interface ID: attached routers), link (0x0008, link-local scope, id = the originator's interface
 //     ID: link-local address and the interface's prefixes) and intra-area prefix (0x2009: prefixes, referenced to the router (id 0, the
 //     prefixes of interfaces with no transit link, metric = interface cost) or to a network (id = the DR's interface ID, from the DR,
@@ -19,7 +19,7 @@ import {ipToInt} from "./addr.js";
 // Like ospf6d (and unlike RFC 2328's schedule) a new instance of our own LSA is originated exactly when its contents changed, at
 // once; no MinLSInterval wait. ospf6d's election wait is observed to end after one hello interval (not the dead interval).
 //
-// Not modeled: several areas and ABRs (inter-area prefix LSAs), AS-external LSAs, point-to-point and other network types, instance
+// Not modeled: several areas and ABRs (inter-area prefix LSAs), AS-external LSAs, other network types, instance
 // IDs, authentication trailers, LSA aging out of the database (only the 30 minute refresh of our own LSAs), checksums, multi-packet
 // LSUs, virtual links, ECMP forwarding.
 
@@ -124,7 +124,8 @@ export class Ospf6 {
       hello: o.hello ?? OSPF6_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF6_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF6_DEFAULTS.retransmit,
       passive: !!this.node.ifaces[ifname].loopback || !!o.passive, state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
-    if (i.priority === 0) i.state = "DROther";
+    if (this.node.ifaces[ifname].serial) i.state = "Point-To-Point";
+    else if (i.priority === 0) i.state = "DROther";
     else if (i.passive) i.state = "Waiting";
     else { i.state = "Waiting"; i.tWait = this._after(i.hello, () => { i.tWait = null; this.log("ospf6", `${ifname}: wait timer over, electing the DR`); this._elect(i); }); }
     this.log("ospf6", `${ifname} starts OSPFv3: ${i.state}, interface ID ${i.ifid}, cost ${i.cost}, hello ${i.hello} s, dead ${i.dead} s`);
@@ -155,7 +156,7 @@ export class Ospf6 {
       return this.node.send(i.name, {src: a.mac, dst: dst === OSPF6_ALL_SPF ? OSPF6_ALL_SPF_MAC : OSPF6_ALL_DR_MAC, type: "ipv6", ip6});
     this.v6.out({iface: i.name, nextHop: dst}, ip6, false);
   }
-  _to(i, n) { return n.ll; }
+  _to(i, n) { return i.state === "Point-To-Point" ? OSPF6_ALL_SPF : n.ll; }
 
   // ----- receiving -----
   /** An OSPFv3 packet for this router (multicast ff02::5, ff02::6 when DR/BDR, or unicast to its link-local address). */
@@ -213,7 +214,7 @@ export class Ospf6 {
     if (notify) { i.changed = true; this._lsas(); }
   }
   _resetAdj(n) { n.reqList.clear(); n.rxmt.clear(); n.summary = []; n.tRxmt = this._off(n.tRxmt); n.tDD = this._off(n.tDD); n.lastDD = null; n.lastRecv = null; }
-  _needAdj(i, n) { return i.state === "DR" || i.state === "Backup" || n.rid === i.dr || n.rid === i.bdr; }
+  _needAdj(i, n) { return i.state === "Point-To-Point" || i.state === "DR" || i.state === "Backup" || n.rid === i.dr || n.rid === i.bdr; }
   _adjOk(i, n) {
     if (n.state === "2-Way") { if (this._needAdj(i, n)) this._exStart(i, n); }
     else if (ST[n.state] >= ST.ExStart && !this._needAdj(i, n)) { this.log("ospf6", `${n.rid}: no adjacency needed any more`); this._resetAdj(n); this._setState(n, "2-Way"); }
@@ -221,6 +222,7 @@ export class Ospf6 {
 
   // ----- DR / BDR election (RFC 2328 9.4, with router IDs) -----
   _elect(i) {
+    if (i.state === "Point-To-Point") return;
     if (!i.running) return;
     i.tWait = this._off(i.tWait);
     const oldDr = i.dr, oldBdr = i.bdr, oldState = i.state;
@@ -407,7 +409,7 @@ export class Ospf6 {
       const here = from && from.i === i;
       if (here && (i.dr === from.rid || i.bdr === from.rid)) continue;
       if (here && i.state === "Backup") continue;
-      this._sendLsu(i, i.state === "DR" || i.state === "Backup" ? OSPF6_ALL_SPF : OSPF6_ALL_DR, [lsa]);
+      this._sendLsu(i, i.state === "Point-To-Point" || i.state === "DR" || i.state === "Backup" ? OSPF6_ALL_SPF : OSPF6_ALL_DR, [lsa]);
       if (here) back = true;
     }
     return back;
@@ -427,7 +429,7 @@ export class Ospf6 {
     if (!i.tAck) i.tAck = this._after(ACK_DELAY, () => {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
-      this._send(i, i.state === "DR" || i.state === "Backup" ? OSPF6_ALL_SPF : OSPF6_ALL_DR, {type: "ack", headers: hs}, 16 + 20 * hs.length);
+      this._send(i, i.state === "Point-To-Point" || i.state === "DR" || i.state === "Backup" ? OSPF6_ALL_SPF : OSPF6_ALL_DR, {type: "ack", headers: hs}, 16 + 20 * hs.length);
     });
   }
   _onAck(i, n, a) {
@@ -517,7 +519,15 @@ export class Ospf6 {
   }
   _routerBody() {
     const links = [];
-    for (const i of [...this.ifs.values()].sort((a, b) => a.ifid - b.ifid)) { const t = this._transit(i); if (t) links.push({metric: i.cost, ...t}); }
+    for (const i of [...this.ifs.values()].sort((a, b) => a.ifid - b.ifid)) {
+      if (i.state === "Point-To-Point") {
+        for (const n of i.nbrs.values()) if (n.state === "Full")
+          links.push({type: 1, metric: i.cost, ifid: i.ifid, nIfid: n.ifid, nRid: n.rid});
+      } else {
+        const t = this._transit(i);
+        if (t) links.push({metric: i.cost, ...t});
+      }
+    }
     return {flags: 0, options: OPTIONS, links};
   }
   _networkBody(id) {
@@ -602,6 +612,15 @@ export class Ospf6 {
         if (V.t === "r") {
           const lsa = rl.get(V.adv);
           for (const link of lsa.body.links) {
+            if (link.type === 1) {
+              const peer = rl.get(link.nRid);
+              if (!peer?.body.links.some(x => x.type === 1 && x.nRid === V.adv && x.ifid === link.nIfid && x.nIfid === link.ifid)) continue;
+              const iface = this._ifaceOfId(link.ifid);
+              const gw = V.root && this.ifs.get(iface)?.nbrs.get(link.nRid)?.ll;
+              if (V.root && !gw) continue;
+              consider({t: "r", adv: link.nRid, id: "0.0.0.0"}, link.metric, V.root ? [{iface, gw}] : V.hops);
+              continue;
+            }
             const n = nl.get(`${link.nRid}|${ifidName(link.nIfid)}`);
             if (!n || !n.body.attached.includes(V.adv)) continue;
             // the network must also be what that router's own link points to, and name us back
@@ -612,7 +631,7 @@ export class Ospf6 {
           const n = nl.get(`${V.adv}|${V.id}`);
           for (const r of n.body.attached) {
             const w = rl.get(r); if (!w || r === me) continue;
-            const back = w.body.links.find(x => x.nRid === V.adv && ifidName(x.nIfid) === V.id); if (!back) continue;
+            const back = w.body.links.find(x => x.type !== 1 && x.nRid === V.adv && ifidName(x.nIfid) === V.id); if (!back) continue;
             let hops = V.hops;
             if (V.root || V.hops.every(h => h.gw === null)) {       // the router is on a link we are on: its link-local address is the next hop
               const ll = this.lsdb.get(key(T_LINK, ifidName(back.ifid), r));
@@ -652,7 +671,7 @@ export class Ospf6 {
   neighbors() {
     const out = [];
     for (const i of [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name))) for (const n of [...i.nbrs.values()].sort((a, b) => cmpRid(a.rid, b.rid)))
-      out.push({routerId: n.rid, iface: i.name, state: n.state, role: n.rid === i.dr ? "DR" : n.rid === i.bdr ? "BDR" : "DROther", ifState: i.state === "Backup" ? "BDR" : i.state});
+      out.push({routerId: n.rid, iface: i.name, state: n.state, role: i.state === "Point-To-Point" ? "-" : n.rid === i.dr ? "DR" : n.rid === i.bdr ? "BDR" : "DROther", ifState: i.state === "Backup" ? "BDR" : i.state});
     return out;
   }
   /** Every interface OSPFv3 is enabled on, also those whose cable is out (ospf6d lists them as Down). */
@@ -671,7 +690,7 @@ export class Ospf6 {
     const pf = ps => ps.map(p => ({prefix: `${intToIp6(p.net)}/${p.len}`, ...(p.metric !== undefined ? {metric: p.metric} : {})}));
     return [...this.lsdb.values()].filter(l => !this._isMaxAge(l)).sort((a, b) => a.type - b.type || cmpRid(a.id, b.id) || cmpRid(a.adv, b.adv)).map(l => {
       const base = {type: T[l.type], id: +l.id.split(".")[3], adv: l.adv, seq: l.seq};
-      if (l.type === T_ROUTER) return {...base, links: l.body.links.map(x => ({metric: x.metric, ifid: x.ifid, nIfid: x.nIfid, nRid: x.nRid}))};
+      if (l.type === T_ROUTER) return {...base, links: l.body.links.map(x => ({...x}))};
       if (l.type === T_NETWORK) return {...base, attached: [...l.body.attached]};
       if (l.type === T_LINK) return {...base, iface: l.iface, ll: l.body.ll, prefixes: pf(l.body.prefixes)};
       return {...base, ref: {type: T[l.body.ref.type], id: +l.body.ref.id.split(".")[3], adv: l.body.ref.adv}, prefixes: pf(l.body.prefixes)};

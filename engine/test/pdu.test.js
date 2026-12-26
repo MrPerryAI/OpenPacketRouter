@@ -53,3 +53,18 @@ test("a cancelled paused PDU never reports: its answer or timeout is ignored, an
     assert.equal(got, null, `${dst}: no result after cancel`);
   }
 });
+
+for (const enc of ["hdlc", "ppp"]) test("a paused IPv6 ping tracks both directions on " + enc, () => {
+  const port = "Serial0/0/0";
+  const net = Network.fromSpec({version: 1, nodes: [1, 2].map(i => ({
+    name: "R" + i, kind: "router", model: "R1941", ifaces6: {[port]: "2001:db8::" + i + "/64"},
+    encapsulation: {[port]: enc}, ...(i === 1 ? {clockRate: {[port]: 64000}} : {})
+  })), links: [["R1:" + port, "R2:" + port, 1, {cable: "serial", dce: "R1:" + port}]]});
+  net.run(5);
+  const frames = [];
+  net.taps = new Set([(n, i, f) => frames.push(f)]);
+  const h = startPdu(net, {do: "ping", src: "R1", dst: "2001:db8::2"}, r => assert.ok(r.ok));
+  net.run(8);
+  assert.ok(h.done);
+  assert.deepEqual(frames.filter(h.matches).map(f => [f.type, f.ip6.icmp.type]), [[enc, 128], [enc, 129]]);
+});

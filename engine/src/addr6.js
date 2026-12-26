@@ -46,7 +46,8 @@ export const isLinkLocal6 = ip => (ip6ToInt(ip) >> 118n) === 0x3fan;   // fe80::
 // Keep implicit prefixes out of saved settings. Older projects opt in per port.
 // With `ipv6 unicast-routing` stored, `ipv6 nd prefix` adds to the connected prefix (extraPrefix), and a port with only a link-local address
 // advertises no prefix of its own: hosts learn the gateway. Without the setting, `ipv6 nd prefix` replaces the connected prefix.
-export function advertisement6(address, enabled, settings, linkLocal = false) {
+export function advertisement6(address, enabled, settings, linkLocal = false, serial = false) {
+  if (serial && settings?.suppress !== false) return null;
   if (settings?.suppress || enabled === false || (!enabled && !settings)) return null;   // false: `no ipv6 unicast-routing`; absent: only ports with settings of their own
   let a = address && parseCidr6(address);
   if (a && isLinkLocal6(a.ip)) { a = null; linkLocal = true; }

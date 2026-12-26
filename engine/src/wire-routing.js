@@ -21,7 +21,7 @@ function body2(type, b = {}) {
 const prefix6 = p => v6(p.net).slice(0, 4 * Math.ceil((p.len || 0) / 32));
 function body3(type, b = {}) {
   if (type === 0x2001) return [(b.abr ? 1 : 0) | (b.asbr ? 2 : 0), ...be(b.options, 3),
-    ...(b.links || []).flatMap(l => [2, 0, ...be(l.metric, 2), ...be(l.ifid, 4), ...be(l.nIfid, 4), ...v4(l.nRid)])];
+    ...(b.links || []).flatMap(l => [l.type ?? 2, 0, ...be(l.metric, 2), ...be(l.ifid, 4), ...be(l.nIfid, 4), ...v4(l.nRid)])];
   if (type === 0x2002) return [0, ...be(b.options, 3), ...(b.attached || []).flatMap(v4)];
   if (type === 0x0008) return [(b.priority ?? 1) & 255, ...be(b.options, 3), ...v6(b.ll), ...be((b.prefixes || []).length, 4),
     ...(b.prefixes || []).flatMap(p => [p.len, 0, 0, 0, ...prefix6(p)])];
