@@ -808,6 +808,9 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `show ssh` | user, privileged | all devices | List open SSH connections |
+| `show etherchannel port-channel` | user, privileged | switches | Show information. With `etherchannel`: Port channels. With `port-channel`: List bundles and their member ports. |
+| `show etherchannel load-balance` | user, privileged | switches | Show information. With `etherchannel`: Port channels. With `load-balance`: How a bundle picks a port for each frame. |
 | `show ip dhcp conflict` | user, privileged | routers, switches, hosts, servers | Show status and settings. With `ip`: IPv4 settings; `dhcp`: Address assignment; `conflict`: Addresses in use or declined by clients. |
 | `show running-config` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. |
 | `show running-config openconfig` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. With `openconfig`: The configuration in OpenConfig's JSON form. |
@@ -1095,6 +1098,40 @@ Classic configuration syntax for routing, filtering, switching and interface set
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `port-channel load-balance src-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-mac`: Source MAC address. |
+| `port-channel load-balance dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `dst-mac`: Destination MAC address. |
+| `port-channel load-balance src-dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-dst-mac`: Source and destination MAC addresses. |
+| `port-channel load-balance src-ip` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-ip`: Source IP address. |
+| `port-channel load-balance dst-ip` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `dst-ip`: Destination IP address. |
+| `port-channel load-balance src-dst-ip` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-dst-ip`: Source and destination IP addresses. |
+| `no port-channel load-balance` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame. |
+| `ip route NETWORK MASK IFNAME DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route NETWORK MASK IFNAME name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route PREFIX IFNAME DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route PREFIX IFNAME name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route NETWORK MASK NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Address of the next router. With `name`: Label this route. |
+| `ip route PREFIX NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | IPv4 settings. With `route`: Add a static route. With `name`: Label this route. |
+| `no ip route NETWORK MASK IFNAME DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route NETWORK MASK IFNAME name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route PREFIX IFNAME DISTANCE name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `no ip route PREFIX IFNAME name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `no ip route NETWORK MASK NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `no ip route PREFIX NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `ip route NETWORK MASK IFNAME NEXTHOP name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route NETWORK MASK IFNAME NEXTHOP name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route NETWORK MASK IFNAME NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route NETWORK MASK IFNAME NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `ip route PREFIX IFNAME NEXTHOP name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route PREFIX IFNAME NEXTHOP name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `ip route PREFIX IFNAME NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Send directly to the destination on this interface. With `name`: Label this route. |
+| `no ip route PREFIX IFNAME NEXTHOP DISTANCE name TEXT` | config | routers, switches, hosts, servers | Remove a static route. With `name`: Label this route. |
+| `ip route PREFIX NEXTHOP name TEXT` | config | routers, hosts, servers, switches | IPv4 settings. With `route`: Add a static route. With `name`: Label this route. |
+| `ip route NETWORK MASK NEXTHOP name TEXT` | config | routers, hosts, servers, switches | Address of the next router. With `name`: Label this route. |
+| `no ip route PREFIX NEXTHOP name TEXT` | config | routers, hosts, servers, switches | Remove a static route. With `name`: Label this route. |
+| `no ip route NETWORK MASK NEXTHOP name TEXT` | config | routers, hosts, servers, switches | Remove a static route. With `name`: Label this route. |
+| `default-information originate` | config-ospf6 | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. |
+| `default-information originate always` | config-ospf6 | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
+| `no default-information originate` | config-ospf6 | routers | Stop advertising a default route |
 | `no switchport trunk allowed vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `vlan`: Allow all VLANs again. |
 | `network ADDRESS WILDCARD area AREA` | OSPF routing | routers, switches | Inverse of a contiguous IPv4 network mask |
 | `network ADDRESS` | routing | routers, switches | IPv4 class A, B or C major network |
@@ -1196,6 +1233,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `ssh -l USER IPV6` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
 | `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
 | `copy startup-config running-config` | privileged | all devices | Copy a configuration. With `startup-config`: The saved settings; `running-config`: Load the saved settings as the running ones (replacing them; the device does not restart). |
 | `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings, and a switch keeps its VLANs). |
@@ -1213,6 +1251,10 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `enable secret digest VALUE` | config | all devices | Use the exported representation |
 | `username NAME secret WORD` | config | all devices | Create or change a local account. With `secret`: Set the account credential. |
 | `username NAME secret digest VALUE` | config | all devices | Use the exported representation |
+| `enable algorithm-type scrypt secret WORD` | config | all devices | Choose how the secret is hashed. With `scrypt`: Salted scrypt hash (type 9); `secret`: Protect privileged mode. |
+| `enable secret 9 VALUE` | config | all devices | A scrypt hash from a running configuration |
+| `username NAME algorithm-type scrypt secret WORD` | config | all devices | Choose how the secret is hashed. With `scrypt`: Salted scrypt hash (type 9); `secret`: Set the account password. |
+| `username NAME secret 9 VALUE` | config | all devices | A scrypt hash from a running configuration |
 | `enable password WORD` | config | all devices | Set a credential for privileged mode. With `password`: Protect privileged mode. |
 | `enable password 7 VALUE` | config | all devices | Use the exported representation |
 | `username NAME password WORD` | config | all devices | Create or change a local account. With `password`: Set the account credential. |
@@ -1705,6 +1747,8 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `username NAME privilege LEVEL secret WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential. |
 | `username NAME privilege LEVEL secret 0 WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential; `0`: Enter plain text. |
 | `username NAME privilege LEVEL secret digest DIGEST` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential; `digest`: Use the exported representation. |
+| `username NAME privilege LEVEL algorithm-type scrypt secret WORD` | config | all devices | Choose how the secret is hashed. With `scrypt`: Salted scrypt hash (type 9); `secret`: Set the account password. |
+| `username NAME privilege LEVEL secret 9 DIGEST` | config | all devices | A scrypt hash from a running configuration |
 | `username NAME privilege LEVEL password WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential. |
 | `username NAME privilege LEVEL password 7 VALUE` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential; `7`: Use the exported representation. |
 | `show aaa servers` | user, privileged | routers, switches | Show information. With `aaa`: Authentication, authorization and accounting; `servers`: Configured servers and how they answered. |

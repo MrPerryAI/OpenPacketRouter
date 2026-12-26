@@ -1,0 +1,117 @@
+{
+ "version": 1,
+ "name": "OSPFv3 default route from the edge router",
+ "about": "The chain of ospf6-chain, with R1 holding a static default route on its LAN and `default-information originate`. R2 and R3 learn ::/0 from it. R1's LAN cable is cut, which takes the static route and the advertisement with it, and restored.",
+ "nodes": [
+  {
+   "name": "H1",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:1::10/64"
+   },
+   "gw6": "2001:db8:1::1"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:1::1/64",
+    "eth1": "2001:db8:12::1/64"
+   },
+   "ospf6": {
+    "routerId": "1.1.1.1",
+    "interfaces": {
+     "eth0": {
+      "passive": true,
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     },
+     "eth1": {
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     }
+    },
+    "defaultOriginate": "conditional"
+   },
+   "gw6": "2001:db8:1::10"
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:12::2/64",
+    "eth1": "2001:db8:23::1/64"
+   },
+   "ospf6": {
+    "routerId": "2.2.2.2",
+    "interfaces": {
+     "eth0": {
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     },
+     "eth1": {
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     }
+    }
+   }
+  },
+  {
+   "name": "R3",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:23::2/64",
+    "eth1": "2001:db8:3::1/64"
+   },
+   "ospf6": {
+    "routerId": "3.3.3.3",
+    "interfaces": {
+     "eth0": {
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     },
+     "eth1": {
+      "hello": 2,
+      "dead": 8,
+      "cost": 10
+     }
+    }
+   }
+  },
+  {
+   "name": "H3",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:3::10/64"
+   },
+   "gw6": "2001:db8:3::1"
+  }
+ ],
+ "links": [
+  [
+   "H1:eth0",
+   "R1:eth0",
+   1
+  ],
+  [
+   "R1:eth1",
+   "R2:eth0",
+   1
+  ],
+  [
+   "R2:eth1",
+   "R3:eth0",
+   1
+  ],
+  [
+   "R3:eth1",
+   "H3:eth0",
+   1
+  ]
+ ]
+}

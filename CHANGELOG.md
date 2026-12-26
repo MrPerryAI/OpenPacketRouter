@@ -7,6 +7,15 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- A switch takes an `ip default-gateway` that is outside its subnet. As on a real switch it does not work, and typing the right one replaces it.
+- On a subinterface, `ip ospf cost`, `standby` and `vrrp` settings can be typed before the address, and stay when the address is removed.
+- A PC can `ssh` to an IPv6 address.
+- OSPFv3 has `default-information originate [always]`.
+- Removing an interface setting that was never made, such as `no ip access-group` or `no standby 1 priority`, now says nothing.
+- `ip route` takes `name`.
+- `enable` and `username` take `algorithm-type scrypt secret`, shown as `secret 9` in the running configuration.
+- New: `show ssh`, `show etherchannel port-channel`, `show etherchannel load-balance` and `port-channel load-balance`.
+- `clock rate` on the DTE end of a serial cable is refused and says which end to set.
 - A device or note can be placed where a cable or a wall's edge runs. Such a click was ignored before.
 - A shortened `telnet` or `ssh` at the Command Prompt, such as `tel`, shows the session and hides the password.
 - A router's Services tab makes IPv6 DHCP pools, serves them on an interface with the managed or other flag, and adds DHCPv6 relay, without typing commands. A PC or server can choose DHCPv6 in IP Configuration.

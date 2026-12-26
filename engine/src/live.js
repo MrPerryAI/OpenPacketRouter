@@ -252,6 +252,7 @@ function patchSettings(device, plan, was, now) {
   }
   if (ip.v6 && (changed("routes6") || changed("gw6")))
     ip.v6.routes = [...(target.v6?.routes || []), ...ip.v6.routes.filter(r => r.learned)];
+  if ((changed("routes6") || changed("gw6")) && ip.ospf6?.started) ip.ospf6._lsas();   // a default route may have come or gone
   for (const [key, live, next] of [["acl", ip, target], ["acl6", ip.v6, target.v6]]) {   // (no target.v6: the last interface with IPv6 is gone)
     if (!live || !changed(key)) continue;
     if (live.acl) next?.acl?.carryCounters(live.acl);

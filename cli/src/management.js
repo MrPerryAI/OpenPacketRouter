@@ -4,7 +4,7 @@ import {clone} from "./model.js";
 import {aaaLines, hideKeys} from "./aaa.js";
 import {monitoringLines} from "./monitoring.js";
 
-const {credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
+const {scryptSecret, SCRYPT_SECRET, credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
 export const management = model => model["openpacketrouter:management"] || {};
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const ensure = model => (model["openpacketrouter:management"] ||= {});
@@ -94,8 +94,9 @@ export const MANAGEMENT_HANDLERS = {
     const shortest = ctx.model["openpacketrouter:management"]?.passwordMinLength;
     const current = management(ctx.model);
     const existing = where === "line" ? current[ctx.s.line] : where === "enable" ? current.enable : current.users?.[values[0]];
-    need(encoded || !shortest || raw.length >= shortest || (kind === "password" && existing?.password === raw), `That password is too short: this device needs at least ${shortest} characters`);
-    const value = kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
+    need((encoded && encoded !== "scrypt") || !shortest || raw.length >= shortest || (kind === "password" && existing?.password === raw), `That password is too short: this device needs at least ${shortest} characters`);
+    need(encoded !== "type9" || SCRYPT_SECRET.test(raw), "That is not a scrypt hash");
+    const value = encoded === "scrypt" ? scryptSecret(credentialDigest(raw)) : kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
     if (where === "line") { lineSettings(ctx).password = value; return; }
     const m = ensure(ctx.model);
     if (where === "enable") (m.enable ||= {})[kind] = value;
@@ -162,6 +163,7 @@ export function loggingLines(l) {
 }
 export function managementLines(model, includeClock = false) {
   const m = management(model), out = [];
+  const secret = value => value.startsWith("$9$") ? `secret 9 ${value}` : `secret digest ${value}`;
   const password = value => m.passwordEncryption ? `7 ${obscurePassword(value)}` : value;
   for (const [key, name] of [["banner", "motd"], ["loginBanner", "login"]]) if (m[key] !== undefined) {
     const d = [..."^#%~@|$&+=;:*"].find(c => !m[key].includes(c)) ?? "\x03";
@@ -184,12 +186,12 @@ export function managementLines(model, includeClock = false) {
   if (m.ntpUpdateCalendar) out.push("ntp update-calendar");
   if (m.loginBlock) out.push(`login block-for ${m.loginBlock.seconds} attempts ${m.loginBlock.attempts} within ${m.loginBlock.within}`);
   if (m.passwordEncryption) out.push("service password-encryption");
-  if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
+  if (m.enable?.secret) out.push(`enable ${secret(m.enable.secret)}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);
   for (const [name, user] of Object.entries(m.users || {}))
   {
     const level = m.privileges?.[name] !== undefined ? ` privilege ${m.privileges[name]}` : "";
-    out.push(user.secret ? `username ${name}${level} secret digest ${user.secret}` : `username ${name}${level} password ${password(user.password)}`);
+    out.push(user.secret ? `username ${name}${level} ${secret(user.secret)}` : `username ${name}${level} password ${password(user.password)}`);
   }
   if (out.length) out.push("!");
   return out;

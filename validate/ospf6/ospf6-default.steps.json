@@ -1,0 +1,1 @@
+[{"wait": 15}, {"snapshot": "default learned"}, {"until": 17}, {"linkDown": "R1:eth0"}, {"until": 29}, {"snapshot": "R1 LAN cut: default withdrawn"}, {"linkUp": "R1:eth0"}, {"until": 53}, {"snapshot": "default back"}, {"ping": ["H3", "2001:db8:1::10"]}]

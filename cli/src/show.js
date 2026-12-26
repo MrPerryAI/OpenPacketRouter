@@ -384,8 +384,8 @@ export const SHOWS = {
   },
 
   "show.ssh": ctx => {
-    const rows = ctx.session.connections(ctx.device).filter(r => r.localPort === 22 || r.remotePort === 22);
-    return {json: rows, text: rows.map(r => `${r.localAddress} to ${r.remoteAddress}  ${r.state}`).join("\n") || "No open SSH connections"};
+    const rows = ctx.session.connections(ctx.device).filter(r => r.localPort === 22);
+    return {json: rows, text: rows.length ? ["SSH sessions to this device", ...rows.map(r => `  from ${r.remoteAddress} to ${r.localAddress}`)].join("\n") : "No SSH sessions to this device"};
   },
   "show.ipv6-route": ctx => {
     const rows = ctx.state().routes6;

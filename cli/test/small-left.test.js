@@ -258,7 +258,8 @@ test("Linux explains skipped helpers without starting an empty relay", () => {
   assert.match(linux, /^# .*eth0\.5.*IPv4/m);
 });
 
-for (const command of ["ip ospf cost 9", "standby 1 priority 120", "vrrp 1 priority 120", "ip hello-interval eigrp 1 8", "ip hold-time eigrp 1 24"])
+// (ip ospf cost, standby and vrrp settings are kept before the address: course4.test.js)
+for (const command of ["ip hello-interval eigrp 1 8", "ip hold-time eigrp 1 24"])
   test(`explain missing address before accepting ${command}`, () => {
     const b = router(), s = createSession(b, "R", {mode: "config"});
     run(s, ["interface eth0.5", "encapsulation dot1q 5"]);

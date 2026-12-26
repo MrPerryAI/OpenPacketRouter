@@ -1373,7 +1373,7 @@ export class Network {
       if (info.media === "fiber") dflt = {rate: FIBER_SHAPE.rate, make: ref => shape(net, ref, FIBER_SHAPE)};
       else if (info.media === "serial" && info.serial?.clockRate && !l.reason) dflt = {rate: info.serial.clockRate, make: ref => lineRate(net, ref, {rate: info.serial.clockRate, limit: SERIAL_QUEUE})};
       l.speed = opts && opts.shape ? parseRate(opts.shape.rate) : dflt ? dflt.rate : null;
-      if (info.serial) for (const [e, ref] of [[l.a, a], [l.b, b]]) if (e.serial) { e.serial.dce = info.serial.dce === ref; e.serial.line = l.reason ? "down" : "up"; }
+      if (info.serial) for (const [e, ref] of [[l.a, a], [l.b, b]]) if (e.serial) { e.serial.dce = info.serial.dce === ref; e.serial.dte = info.serial.dte === ref; e.serial.line = l.reason ? "down" : "up"; }
       if (opts && opts.shape) shape(net, a, opts.shape);                      // egress of the first end (link.js)
       else if (dflt && !(opts && opts.loss)) dflt.make(a);
       if (opts && opts.shapeBack) shape(net, b, opts.shapeBack);              // egress of the second end

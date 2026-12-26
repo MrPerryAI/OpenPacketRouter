@@ -21,10 +21,8 @@ function pastes(b) {
   }
 }
 
+// Only EIGRP timers still hold the address: standby, vrrp and OSPF cost settings stay without one (course4.test.js).
 const SETTINGS = [
-  ["standby 1 priority 110", "no standby 1 priority"],
-  ["vrrp 2 priority 110", "no vrrp 2 priority"],
-  ["ip ospf cost 5", "no ip ospf cost"],
   ["ip hello-interval eigrp 1 7", "no ip hello-interval eigrp 1"],
   ["ip hold-time eigrp 1 21", "no ip hold-time eigrp 1"],
 ];
@@ -50,8 +48,12 @@ test("ip ospf cost on an IPv6-only subinterface is kept, reopened and pasted bac
   pastes(b);
   ok(r, "no ip address");
   assert.match(block(r, "eth0.10"), /ip ospf cost 5/);
-  for (const line of ["no ipv6 address", "no ipv6 address 2001:db8:10::1/64"]) assert.match(r(line), /no ip ospf cost/, line);
-  assert.match(block(r, "eth0.10"), /ipv6 address 2001:db8:10::1/);
+  for (const line of ["no ipv6 address", "no ipv6 address 2001:db8:10::1/64"]) {   // the cost stays without any address, and pastes back
+    ok(r, "ipv6 address 2001:db8:10::1/64", line);
+    assert.doesNotMatch(block(r, "eth0.10"), /ipv6 address/);
+    assert.match(block(r, "eth0.10"), /ip ospf cost 5/);
+    pastes(b);
+  }
   ok(r, "ip address 10.0.10.1 255.255.255.0", "no ipv6 address", "ip ospf cost 6", "ipv6 address 2001:db8:10::1/64", "no ip address");
   pastes(b);
   ok(r, "no ip ospf cost", "no ipv6 address");

@@ -12,12 +12,15 @@ const sess = (lab, dev, mode = "priv") => { const b = engineBackend(load(lab)); 
 
 test("config commands set media, clock rate, encapsulation and mdix in the spec; running-config prints them", () => {
   const {b, s} = sess("serial-wan", "R2", "config");
-  for (const c of ["interface s0/0/0", "encapsulation ppp", "no encapsulation", "clock rate 128000", "exit", "mdix auto"]) assert.ok(!s.exec(c).output.startsWith("%"), c);
+  for (const c of ["interface s0/0/0", "encapsulation ppp", "no encapsulation", "exit", "mdix auto"]) assert.ok(!s.exec(c).output.startsWith("%"), c);
   const n = b.spec().nodes.find(x => x.name === "R2");
-  assert.equal(n.autoMdix, true); assert.deepEqual(n.clockRate, {"s0/0/0": 128000}); assert.equal(n.encapsulation, undefined);
+  assert.equal(n.autoMdix, true); assert.equal(n.clockRate, undefined); assert.equal(n.encapsulation, undefined);
   s.exec("interface s0/0/0"); s.exec("encapsulation ppp"); s.exec("end");
   const text = createSession(b, "R2", {mode: "priv"}).exec("show running-config").output;
-  assert.match(text, /^mdix auto$/m); assert.match(text, / media serial\n clock rate 128000\n encapsulation ppp/);
+  assert.match(text, /^mdix auto$/m); assert.match(text, / media serial\n encapsulation ppp/);
+  const dce = sess("serial-wan", "R1", "config");
+  for (const c of ["interface s0/0/0", "clock rate 128000"]) assert.ok(!dce.s.exec(c).output.startsWith("%"), c);
+  assert.match(createSession(dce.b, "R1", {mode: "priv"}).exec("show running-config").output, / media serial\n clock rate 128000\n/);
   assert.match(createSession(b, "R2", {mode: "config"}).exec("no mdix auto").output, /^$/);
 });
 
@@ -67,5 +70,5 @@ test("renderers say they cannot render the cable settings", () => {
 test("the DTE explains which end supplies the clock", () => {
   const {s} = sess("serial-wan", "R2", "config");
   s.exec("interface s0/0/0");
-  assert.match(s.exec("clock rate 128000").output, /DTE.*DCE/);
+  assert.match(s.exec("clock rate 128000").output, /^% .*DTE.*DCE/);
 });

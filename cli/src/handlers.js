@@ -30,24 +30,16 @@ const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-inter
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
 /** The `ip ospf ...` forms are kept before `router ospf` too, as on real routers. */
 const isSubinterface = i => /^[^.]+\.\d+$/.test(i.config.name);
-function requireSubinterfaceAddress(ctx, orIpv6 = false) {
+function requireSubinterfaceAddress(ctx) {
   const i = curIface(ctx);
-  need(!isSubinterface(i) || M.addressesOf(i).length || M.dhcpClientOf(i) || (orIpv6 && M.addressesOf6(i).length),
-    `Give this subinterface an IPv4 ${orIpv6 ? "or IPv6 " : ""}address first.`);
+  need(!isSubinterface(i) || M.addressesOf(i).length || M.dhcpClientOf(i), "Give this subinterface an IPv4 address first.");
 }
-/** Before a subinterface loses its last address of one family: the settings that could not be typed (or pasted) without it are not left behind. */
-function keepNeededAddress(ctx, family) {
+/** EIGRP's interface timers cannot be typed on a subinterface without an address, so they keep the last one (they could not be pasted back). */
+function keepNeededAddress(ctx) {
   const i = curIface(ctx), name = i.config.name;
-  const v4 = M.addressesOf(i).length > 0 || M.dhcpClientOf(i), v6 = M.addressesOf6(i).length > 0;
-  if (!isSubinterface(i) || !(family === 4 ? v4 : v6)) return;
-  const undo = [], services = M.services(ctx.model), other = family === 4 ? v6 : v4;
-  if (family === 4) {
-    for (const [word, list, id] of [["standby", services.hsrp, "group"], ["vrrp", services.vrrp, "vrid"]])
-      for (const g of list || []) if (g.iface === name && g.priority !== undefined) undo.push(`no ${word} ${g[id]} priority`);
-    const eigrp = i["openpacketrouter:eigrp"];
-    if (services.eigrp?.mode !== "named") for (const [key, word] of [["hello", "hello-interval"], ["hold", "hold-time"]]) if (eigrp?.[key] !== undefined) undo.push(`no ip ${word} eigrp ${eigrp.asn}`);
-  }
-  if (!other && M.ospfInterfaces(ctx.model)[name]?.config.metric !== undefined) undo.push("no ip ospf cost");
+  if (!isSubinterface(i) || !M.addressesOf(i).length) return;
+  const services = M.services(ctx.model), eigrp = i["openpacketrouter:eigrp"], undo = [];
+  if (services.eigrp?.mode !== "named") for (const [key, word] of [["hello", "hello-interval"], ["hold", "hold-time"]]) if (eigrp?.[key] !== undefined) undo.push(`no ip ${word} eigrp ${eigrp.asn}`);
   need(!undo.length, `${name} has settings that need this address. Remove them first: ${undo.join(", ")}`);
 }
 const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
@@ -55,8 +47,7 @@ const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has
 const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
 const ospfUnset = entry => (ctx, args, leaf) => {
   const e = entry(ctx), config = TIMERS.has(leaf) ? e.timers.config : e.config;
-  if (leaf === "metric" && config.metric === undefined) return;
-  if (leaf === "metric" && args.length) need(config.metric === +args[0], config.metric === undefined ? "No cost is set" : `The configured cost is ${config.metric}`);
+  if (leaf === "metric" && args.length && config.metric !== undefined) need(config.metric === +args[0], `The configured cost is ${config.metric}`);
   delete config[leaf];
   if (!M.ospf(ctx.model) && Object.keys(e.config).length === 1 && !Object.keys(e.timers.config).length) M.forgetOspfInterface(ctx.model, curIface(ctx).config.name);
 };
@@ -99,7 +90,10 @@ const vrrpGroup = (ctx, id, make = false) => {
   need(g, `VRRP group ${id} is not set up on ${ifn}`);
   return g;
 };
+/** `no standby ...` and `no vrrp ...` for a group this interface does not have say nothing. */
+const hasGroup = (ctx, list, key, id) => (M.services(ctx.model)[list] || []).some(x => x.iface === curIface(ctx).config.name && x[key] === +id);
 function clearVrrp(ctx, id, key, make = false) {
+  if (!make && !hasGroup(ctx, "vrrp", "vrid", id)) return;
   const g = vrrpGroup(ctx, id, make);
   delete g[key];
   if (Object.keys(g).every(k => k === "iface" || k === "vrid")) HANDLERS["vrrp.remove"](ctx, [id]);
@@ -120,7 +114,7 @@ function natStatic(ctx, e) {
 }
 function natUnstatic(ctx, e) {
   const n = M.services(ctx.model).nat, i = n && n.static ? n.static.findIndex(x => natSame(x, e)) : -1;
-  if (i < 0) return;
+  need(i >= 0, "No such fixed mapping");
   n.static.splice(i, 1); if (!n.static.length) delete n.static; if (!Object.keys(n).length) delete M.services(ctx.model).nat;
 }
 const pool = ctx => { need(ctx.s.pool, "No DHCP pool selected"); return M.services(ctx.model)["dhcp-server"].pools[ctx.s.pool]; };
@@ -203,7 +197,6 @@ function dropStrandedGateway(ctx) {
 function removeAddresses6(ctx) {
   const v6 = M.ipv6(curIface(ctx), false);
   if (!v6) return;
-  keepNeededAddress(ctx, 6);
   v6.addresses.address = {};
   delete v6.config?.["openpacketrouter:link-local"];
 }
@@ -350,7 +343,6 @@ export const HANDLERS = {
   },
   "classic.nat-no-overload": (ctx, [acl, iface]) => {
     const rule = M.services(ctx.model).nat?.overload;
-    if (!rule) return;
     need(rule?.acl === acl && rule.interface === iface, "No matching interface overload rule");
     HANDLERS["nat.no-overload"](ctx);
   },
@@ -634,7 +626,7 @@ export const HANDLERS = {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
     if (!v4) return;   // nothing to remove
-    keepNeededAddress(ctx, 4);
+    keepNeededAddress(ctx);
     v4.addresses.address = {}; v4.config["dhcp-client"] = false;
   },
 
@@ -659,7 +651,6 @@ export const HANDLERS = {
     const args = named ? values.slice(0, -1) : values;
     const {ip, p, rest: [ifn, via]} = cidrOf(args);
     const prefix = `${networkOf(ip, p)}/${p}`, all = M.statics(ctx.model), r = all[prefix], h = r?.["next-hops"]["next-hop"][via];
-    if (!h) return;
     need(h && h.config.interface === ifn, `There is no static route to ${prefix} via ${via} out ${ifn}`);
     delete r["next-hops"]["next-hop"][via];
     if (!Object.keys(r["next-hops"]["next-hop"]).length) delete all[prefix];
@@ -668,12 +659,14 @@ export const HANDLERS = {
     const args = named ? values.slice(0, -1) : values;
     const {ip, p, rest: [via, distance]} = cidrOf(args);
     const prefix = `${networkOf(ip, p)}/${p}`, all = M.statics(ctx.model), r = all[prefix];
-    if (!r || (via && !r["next-hops"]["next-hop"][via])) return;
     need(r && (!via || (r["next-hops"]["next-hop"][via] && (!distance || (r["next-hops"]["next-hop"][via].config.distance ?? 1) === distance))), `There is no static route to ${prefix}${via ? ` via ${via}` : ""}`);
     if (via) delete r["next-hops"]["next-hop"][via]; else delete all[prefix];
     if (all[prefix] && !Object.keys(all[prefix]["next-hops"]["next-hop"]).length) delete all[prefix];
   },
-  "static.default": (ctx, [via]) => HANDLERS["static.add"](ctx, ["0.0.0.0/0", via]),
+  "static.default": (ctx, [via]) => {   // except on a router, a new default gateway takes the old one's place
+    if (ctx.kind !== "router") delete M.statics(ctx.model)["0.0.0.0/0"];
+    HANDLERS["static.add"](ctx, ["0.0.0.0/0", via]);
+  },
   "static.no-default": ctx => { delete M.statics(ctx.model)["0.0.0.0/0"]; },
 
   // ---- spanning tree (openconfig-spanning-tree)
@@ -784,9 +777,9 @@ export const HANDLERS = {
   // ---- cables (a teaching model, engine/src/cable.js): media of a port, clock rate and encapsulation of a serial port, mdix for the device
   "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
-  "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps;
-    const serial = ctx.state().interfaces?.find(i => i.name === ctx.s.iface)?.serial;
-    if (serial && !serial.dce) return {out: "This DTE end saves the rate but ignores it. Set the clock on the DCE end."}; },
+  "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first");
+    need(!ctx.state().interfaces?.find(i => i.name === ctx.s.iface)?.serial?.dte, "This is the DTE end of the cable. Set the clock rate on the DCE end.");
+    curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
   "line.arp-timeout": (ctx, [seconds]) => { curIface(ctx)["openpacketrouter:arp-timeout"] = +seconds; },
   "line.no-arp-timeout": ctx => { delete curIface(ctx)["openpacketrouter:arp-timeout"]; },
   "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; },
@@ -886,7 +879,7 @@ export const HANDLERS = {
   },
   "relay.remove": (ctx, [ip]) => {
     const name = curIface(ctx).config.name, all = M.relayInterfaces(ctx.model);
-    need(all[name], "This interface relays nothing");
+    if (!all[name]) return;
     if (ip) all[name].config["helper-address"] = all[name].config["helper-address"].filter(x => x !== ip);
     if (!ip || !all[name].config["helper-address"].length) delete all[name];
   },
@@ -938,6 +931,7 @@ export const HANDLERS = {
   // ---- VRRP (kept under services.vrrp, a list shaped like the spec's vrrp groups; "interface" is the spec's iface)
   "vrrp.address": (ctx, [id, ip]) => { vrrpGroup(ctx, id, true).ip = ip; },
   "vrrp.no-address": (ctx, [id, ip]) => {
+    if (!hasGroup(ctx, "vrrp", "vrid", id)) return;
     const g = vrrpGroup(ctx, id);
     need(ip === undefined || g.ip === ip, g.ip ? `The virtual address of group ${id} is ${g.ip}` : `Group ${id} has no virtual address`);
     clearVrrp(ctx, id, "ip");
@@ -958,23 +952,23 @@ export const HANDLERS = {
     (sv.hsrpVersion ||= {})[ifn] = +v;
   },
   "hsrp.no-version": ctx => { const sv = M.services(ctx.model), ifn = curIface(ctx).config.name; need(!(sv.hsrp || []).some(g => g.iface === ifn && g.group > 255), `Groups above 255 exist on ${ifn}: remove them before going back to version 1`); if (sv.hsrpVersion) { delete sv.hsrpVersion[ifn]; if (!Object.keys(sv.hsrpVersion).length) delete sv.hsrpVersion; } },
-  "hsrp.no-priority": (ctx, [id]) => { delete hsrpGroup(ctx, id).priority; },
-  "hsrp.no-name": (ctx, [id]) => { delete hsrpGroup(ctx, id).name; },
+  "hsrp.no-priority": (ctx, [id]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; delete hsrpGroup(ctx, id).priority; },
+  "hsrp.no-name": (ctx, [id]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; delete hsrpGroup(ctx, id).name; },
   "hsrp.address": (ctx, [id, ip]) => { hsrpGroup(ctx, id, true).ip = ip; },
-  "hsrp.no-address": (ctx, [id]) => { const g = hsrpGroup(ctx, id); const l = M.services(ctx.model).hsrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).hsrp; },
+  "hsrp.no-address": (ctx, [id]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; const g = hsrpGroup(ctx, id); const l = M.services(ctx.model).hsrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).hsrp; },
   "hsrp.priority": (ctx, [id, n]) => { hsrpGroup(ctx, id, true).priority = +n; },
   "hsrp.preempt": (ctx, [id]) => { hsrpGroup(ctx, id, true).preempt = true; },
   "hsrp.preempt-delay": (ctx, [id, n]) => { const g = hsrpGroup(ctx, id, true); g.preempt = true; if (+n) g.preemptDelay = +n; else delete g.preemptDelay; },
-  "hsrp.no-preempt": (ctx, [id]) => { const g = hsrpGroup(ctx, id); delete g.preempt; delete g.preemptDelay; },
+  "hsrp.no-preempt": (ctx, [id]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; const g = hsrpGroup(ctx, id); delete g.preempt; delete g.preemptDelay; },
   "hsrp.timers": (ctx, [id, hello, hold]) => { need(+hold > +hello, "The hold time must be longer than the hello time"); const g = hsrpGroup(ctx, id, true); g.hello = +hello; g.hold = +hold; },
-  "hsrp.no-timers": (ctx, [id]) => { const g = hsrpGroup(ctx, id); delete g.hello; delete g.hold; },
+  "hsrp.no-timers": (ctx, [id]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; const g = hsrpGroup(ctx, id); delete g.hello; delete g.hold; },
   "hsrp.track": (ctx, [id, ifn, dec]) => {
     const g = hsrpGroup(ctx, id, true), name = curIface(ctx).config.name;
     need(ifn !== name, "An interface cannot track itself");
     const t = (g.track ||= []).find(x => x.iface === ifn);
     if (t) { if (dec !== undefined) t.decrement = +dec; else delete t.decrement; } else g.track.push({iface: ifn, ...(dec !== undefined ? {decrement: +dec} : {})});
   },
-  "hsrp.no-track": (ctx, [id, ifn]) => { const g = hsrpGroup(ctx, id); g.track = (g.track || []).filter(x => x.iface !== ifn); if (!g.track.length) delete g.track; },
+  "hsrp.no-track": (ctx, [id, ifn]) => { if (!hasGroup(ctx, "hsrp", "group", id)) return; const g = hsrpGroup(ctx, id); g.track = (g.track || []).filter(x => x.iface !== ifn); if (!g.track.length) delete g.track; },
   "hsrp.name": (ctx, [id, name]) => { hsrpGroup(ctx, id, true).name = name; },
   // ---- LLDP (kept under services.lldp, shaped like the spec's lldp block)
   "lldp.transmit": ctx => { delete curIface(ctx)["lldp-transmit"]; },
@@ -1102,7 +1096,7 @@ export const HANDLERS = {
 
   // ---- RIPv2 (kept under services.rip, shaped like the spec's rip block)
   "rip.enter": ctx => { const s = M.services(ctx.model); s.rip ||= {networks: []}; ctx.s.router = "rip"; },
-  "rip.remove": ctx => { const s = M.services(ctx.model); need(s.rip, "RIP is not running"); delete s.rip; },
+  "rip.remove": ctx => { const s = M.services(ctx.model); delete s.rip; },
   "rip.version": (ctx, args, version) => { const r = rip(ctx); if (version === "1") r.version = 1; else delete r.version; },
   "rip.network": (ctx, [n]) => { const r = rip(ctx); if (!r.networks.includes(n)) r.networks.push(n); },
   "rip.no-network": (ctx, [n]) => { const r = rip(ctx); need(r.networks.includes(n), `RIP does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
@@ -1134,7 +1128,8 @@ export const HANDLERS = {
   },
   "acl6.unbind": (ctx, [name], direction) => {
     const iface = curIface(ctx), bind = iface["openpacketrouter:acl6"];
-    need(bind?.[direction] === name, `${name} is not applied in that direction`);
+    if (!bind?.[direction]) return;
+    need(bind[direction] === name, `${name} is not applied in that direction`);
     delete bind[direction];
     if (!Object.keys(bind).length) delete iface["openpacketrouter:acl6"];
   },
@@ -1179,7 +1174,7 @@ export const HANDLERS = {
     ctx.s.acl = name;
   },
   "acl.remove": (ctx, [name], type) => {
-    const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
+    const a = M.services(ctx.model).acl; if (!a?.lists[name]) return;
     if (type) need(isStandardList(a, name) === (type === "standard"), `${name} is not a ${type} list`);
     // An interface that still names the list keeps the name and permits everything until a list of that name exists again.
     delete a.lists[name];
@@ -1211,9 +1206,9 @@ export const HANDLERS = {
     if (!Object.keys(s.nat.timeouts).length) delete s.nat.timeouts;
     if (!Object.keys(s.nat).length) delete s.nat;
   },
-  "nat.no-side": (ctx, args, side) => { const i = curIface(ctx);  if (!side || i["openpacketrouter:nat"] === side) delete i["openpacketrouter:nat"]; },
+  "nat.no-side": (ctx, args, side) => { const i = curIface(ctx); need(i["openpacketrouter:nat"], "This interface is neither inside nor outside"); if (!side || i["openpacketrouter:nat"] === side) delete i["openpacketrouter:nat"]; },
   "nat.overload": (ctx, [prefix]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = prefix ? {src: prefix} : true; },
-  "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; if (!n?.overload) return; delete n.overload; if (!Object.keys(n).length) delete M.services(ctx.model).nat; },
+  "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; if (!Object.keys(n).length) delete M.services(ctx.model).nat; },
   // dynamic NAT with pools (services.nat.pools {NAME: {start, end, prefix}}, services.nat.dynamic [{acl, pool, overload?}], engine/src/nat.js)
   "nat.pool": (ctx, [name, start, end, value], form) => {
     const prefix = form === "mask" ? maskToPrefix(value) : +value;
@@ -1240,7 +1235,7 @@ export const HANDLERS = {
   },
   "nat.no-dynamic": (ctx, [acl, pool], form) => {
     const nat = M.services(ctx.model).nat, list = nat?.dynamic || [], at = list.findIndex(d => d.acl === acl && d.pool === pool && !!d.overload === (form === "overload"));
-    if (at < 0) return;
+    need(at >= 0, "No rule like that");
     list.splice(at, 1); if (!list.length) delete nat.dynamic;
     if (!Object.keys(nat).length) delete M.services(ctx.model).nat;
   },

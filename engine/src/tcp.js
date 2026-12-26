@@ -31,6 +31,7 @@ import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
 import {tlsClient, tlsServer} from "./tls.js";
+import {normIp6} from "./addr6.js";
 
 const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
 const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
@@ -543,7 +544,6 @@ function managementServer(conn, request, line) {
   };
 }
 
-import {normIp6} from "./addr6.js";
 export function managementAction(net, a) {
   if (a.dst.includes(":")) a = {...a, dst: normIp6(a.dst)};
   if (a.readyAt > net.time) net.run(a.readyAt);

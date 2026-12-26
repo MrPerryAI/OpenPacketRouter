@@ -47,7 +47,7 @@ export const UNDO_HANDLERS = {
   // The factory label of a kind: a router is "Router", a switch is "Switch"; a host or server has no factory label, it shows its device name.
   "undo.hostname": ctx => { ctx.model.system.config.hostname = ctx.kind === "router" ? "Router" : ctx.kind === "switch" ? "Switch" : ctx.device; },
   "undo.enable": ({model}, args, kind) => {
-    const e = mgmt(model)?.enable; need(e?.[kind], `There is no enable ${kind} to remove`);
+    const e = mgmt(model)?.enable; if (!e?.[kind]) return;
     delete e[kind]; if (!Object.keys(e).length) delete mgmt(model).enable;
   },
   "undo.user": ({model}, [name]) => {

@@ -21,6 +21,14 @@ const centis = s => String(Math.round(s * 100));
 const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default" : r.prefix) +
   (isIp(r.nextHop) ? " via " : " dev ") + r.nextHop + (r.interface !== undefined ? " dev " + r.interface : "") + (r.distance !== undefined ? " metric " + r.distance : "");
 
+/** A default gateway on none of the device's subnets: the device takes it and it does nothing, and Linux refuses such a route. */
+export function strayGateway(model, kind, r) {
+  if (kind === "router" || r.prefix !== "0.0.0.0/0" || !isIp(r.nextHop) || r.interface !== undefined) return false;
+  const addresses = Object.values(M.interfaces(model)).flatMap(i => M.addressesOf(i));
+  return addresses.length > 0 && !addresses.some(a => networkOf(a.ip, a.prefixLength) === networkOf(r.nextHop, a.prefixLength));
+}
+export const strayNote = r => `# the default gateway ${r.nextHop} is not on any subnet of this device: the route is left out.`;
+
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
   const out = [];
@@ -71,6 +79,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push("ip link set br0 up");
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
+    if (model.channelBalance) out.push(`# port-channel load-balance ${model.channelBalance} is left out: the bonds below pick a port by both MAC addresses.`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
     const bonds = [...new Set(ports.map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
     for (const b of bonds) {
@@ -131,7 +140,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (labParity) out.push(...parity(p));
       if (labParity && (M.addressesOf6(ifc || {}).length || M.hasLinkLocal6(ifc || {}))) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
     }
-    out.push(...M.staticList(model).map(staticRoute));
+    out.push(...M.staticList(model).map(r => strayGateway(model, kind, r) ? strayNote(r) : staticRoute(r)));
     renderLldp(out,M.services(model),ifs);
     const routes6 = svis.length || ports.some(p => ifs[p]?.["openpacketrouter:routed"]);
     if (v6 && routes6) out.push("sysctl -w net.ipv6.conf.all.forwarding=" + forwarding6);
@@ -162,7 +171,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
   }
-  out.push(...M.staticList(model).map(staticRoute));
+  out.push(...M.staticList(model).map(r => strayGateway(model, kind, r) ? strayNote(r) : staticRoute(r)));
   // Linux assigns an omitted IPv6 metric 1024. Keep the primary ahead of a floating route.
   const routes6 = M.staticList6(model);
   const ranked = new Set(routes6.filter(r => r.distance).map(r => r.prefix));

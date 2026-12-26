@@ -3,6 +3,7 @@
 
 import {vlanStatus} from "../vlans.js";
 import {isIp} from "../types.js";
+import {strayGateway, strayNote} from "./linux.js";
 import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
@@ -33,7 +34,7 @@ function dhcpPools(model, ports) {
   return out;
 }
 
-export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = {}) {
+export function uciCommands(model, {kind, ports = Object.keys(M.interfaces(model))} = {}) {
   const loopback = Object.keys(M.interfaces(model)).find(p => /^Loopback\d+$/.test(p));
   if (loopback) throw new Error(`The OpenWrt export cannot carry loopback interfaces (${loopback}). Remove them to export this device, or use the Linux or FRRouting export.`);
   const out = [];
@@ -74,6 +75,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     if (ifc.config.enabled === false) out.push(`set network.${sec(p)}.disabled='1'`);
   }
   M.staticList(model).forEach((r, i) => {
+    if (strayGateway(model, kind, r)) return out.push(strayNote(r));
     const [net, len] = r.prefix.split("/");
     out.push(`set network.route${i}=route`, `set network.route${i}.target='${net}'`, `set network.route${i}.netmask='${mask(+len)}'`, isIp(r.nextHop) ? `set network.route${i}.gateway='${r.nextHop}'` : `set network.route${i}.interface='${sec(r.nextHop)}'`);
     if (r.distance !== undefined) out.push(`set network.route${i}.metric='${r.distance}'`);

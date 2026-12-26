@@ -115,6 +115,7 @@ export class Ospf6 {
   }
   linkChange(ifname, up) {
     if (up && this.waiting && this.net.started) this.start();
+    if (this.started && this.defaultOriginate && !this.enabled(ifname)) this._lsas();   // the default route may come or go with a port that runs no OSPFv3
     if (!this.started || !this.enabled(ifname)) return;
     if (up) { if (!this.ifs.has(ifname)) { this.log("ospf6", `${ifname} is up: OSPFv3 starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
     const i = this.ifs.get(ifname); if (!i) return;
@@ -499,7 +500,8 @@ export class Ospf6 {
   _lsas() { if (!this.started) return; if (this.lsaPass) return; this.lsaPass = this._after(0, () => { this.lsaPass = null; this._originateAll(); }); }
   _defaultBody() {
     if (!this.defaultOriginate) return null;
-    if (this.defaultOriginate !== "always" && !this.v6.routes.some(r => r.prefix === 0 && (r.iface || this.v6.route(r.via)?.iface))) return null;
+    const usable = r => { const out = r.iface ?? this.v6.route(r.via)?.iface; return !!out && this._linkUp(out); };
+    if (this.defaultOriginate !== "always" && !this.v6.routes.some(r => r.prefix === 0 && usable(r))) return null;
     return {metric: 1, type2: true};
   }
   _originateAll() {

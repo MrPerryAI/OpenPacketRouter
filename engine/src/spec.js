@@ -754,7 +754,7 @@ function checkEigrp(n, p, err) {
 function checkOspf6(n, p, err) {
   const o = n.ospf6, names = [...new Set([...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(linkLocalsOf(n) || {})])];   // a link-local address is enough
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
-  for (const k of Object.keys(o)) if (!["routerId", "processId", "defaultOriginate", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
+  for (const k of Object.keys(o)) if (!["routerId", "processId", "defaultOriginate", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, defaultOriginate, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
   if (o.routerId != null && !isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 routerId is like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
   if (!isObj(o.interfaces) || !Object.keys(o.interfaces).length) return err(`${p}.ospf6.interfaces`, `node "${n.name}": ospf6.interfaces maps IPv6 interface names to {passive, priority, cost, hello, dead, retransmit}`);

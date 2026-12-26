@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3")); sys.path.insert(0, str(ROOT /
 import run_kernel_l3 as l3  # noqa: E402
 import run_kernel_ipv6 as v6  # noqa: E402
 
-SPECS = ["ospf6-chain"]
+SPECS = ["ospf6-chain", "ospf6-default"]
 FRR = "/usr/lib/frr"
 TYPES = {1: "hello", 2: "dbdesc", 3: "lsreq", 4: "lsupd", 5: "lsack"}
 
@@ -90,7 +90,10 @@ class Ospf6Net(v6.Net6):
                      f" ipv6 ospf6 cost {c.get('cost', 10)}", f" ipv6 ospf6 priority {c.get('priority', 1)}", f" ipv6 ospf6 retransmit-interval {c.get('retransmit', 5)}"]
             if c.get("passive"): conf += [" ipv6 ospf6 passive"]
             conf += ["!"]
-        conf += ["router ospf6", f" ospf6 router-id {o['routerId']}", "!"]
+        default = o.get("defaultOriginate")
+        conf += ["router ospf6", f" ospf6 router-id {o['routerId']}"]
+        if default: conf += [" default-information originate" + (" always" if default == "always" else "")]
+        conf += ["!"]
         Path(f"{d}/ospf6d.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
         shutil.chown(d, "frr", "frr")
@@ -235,7 +238,7 @@ def parse_database(t):
         if "Area Scoped" in l or "AS Scoped" in l: scope = None; continue
         m = re.match(r"^Age:\s+(\d+) Type: (\S+)", l)
         if m:
-            cur = {"age": int(m[1]), "type": {"Router": "router", "Network": "network", "Link": "link", "Intra-Prefix": "intra-area-prefix"}.get(m[2], m[2]), "scope": scope}
+            cur = {"age": int(m[1]), "type": {"Router": "router", "Network": "network", "Link": "link", "Intra-Prefix": "intra-area-prefix", "AS-External": "as-external"}.get(m[2], m[2]), "scope": scope}
             out.append(cur); continue
         if cur is None: continue
         m = re.match(r"^Link State ID: (\S+)", l)
@@ -259,6 +262,11 @@ def parse_database(t):
             if m: cur["ll"] = ipaddress.IPv6Address(m[1]).compressed; cur["iface"] = scope; continue
             m = re.match(r"\s+Prefix: (\S+)", l)
             if m: cur.setdefault("prefixes", []).append({"prefix": str(ipaddress.IPv6Network(m[1]))})
+        elif cur["type"] == "as-external":
+            m = re.match(r"\s+Metric:\s+(\d+)", l)
+            if m: cur["metric"] = int(m[1])
+            m = re.match(r"\s+Prefix: (\S+)", l)
+            if m: cur["prefix"] = str(ipaddress.IPv6Network(m[1]))
         elif cur["type"] == "intra-area-prefix":
             m = re.match(r"\s+Reference: (Router|Network) Id: (\S+) Adv: (\S+)", l)
             if m: cur["ref"] = {"type": m[1].lower(), "id": num(m[2]), "adv": m[3]}; continue
@@ -300,6 +308,7 @@ def canon_db(db, idmap, ll, rid2name):
         if l["type"] == "router":
             c["id"] = l["id"]; c["links"] = sorted(({"metric": x["metric"], "ifid": nm(a, x["ifid"]), "neighbor": nm(x["nRid"], x["nIfid"]), "nRid": x["nRid"]} for x in l["links"]), key=json.dumps)
         elif l["type"] == "network": c["id"] = nm(a, l["id"]); c["attached"] = sorted(l["attached"])
+        elif l["type"] == "as-external": c["prefix"] = l.get("prefix"); c["metric"] = l.get("metric")   # (link state IDs are a counter)
         elif l["type"] == "link": c["id"] = nm(a, l["id"]); c["ll"] = ll.get(l["ll"], l["ll"]); c["prefixes"] = sorted(p["prefix"] for p in l["prefixes"])
         else:
             r = l["ref"]; c["id"] = l["id"] if r["type"] == "router" else nm(a, l["id"])

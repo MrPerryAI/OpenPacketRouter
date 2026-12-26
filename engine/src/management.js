@@ -1,4 +1,5 @@
 import {setDeviceClock} from "./device-clock.js";
+import {scrypt} from "./vendor/scrypt.js";
 // Shared configuration and authentication primitives for the simulator's management plane.
 import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
@@ -60,12 +61,27 @@ export function credentialDigest(text) {
   return Array.from(hash, n => n.toString(16).padStart(8, "0")).join("");
 }
 
+const ITOA64 = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const crypt64 = bytes => {
+  let bits = 0, count = 0, out = "";
+  for (const byte of bytes) { bits = ((bits << 8) | byte) & 0xffffff; count += 8; while (count >= 6) { count -= 6; out += ITOA64[(bits >> count) & 63]; } }
+  return count ? out + ITOA64[(bits << (6 - count)) & 63] : out;
+};
+export const SCRYPT_SECRET = /^\$9\$[./0-9A-Za-z]{14}\$[./0-9A-Za-z]{43}$/;
+/** `$9$salt$hash` for a password's SHA-256 digest; a random salt when none is given. */
+export function scryptSecret(digest, salt = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(14)), b => ITOA64[b & 63]).join("")) {
+  return `$9$${salt}$${crypt64(scrypt(digest, salt, {N: 16384, r: 1, p: 1, dkLen: 32}))}`;
+}
+
 export function lineCredential(management, line, username) {
   if (line?.login === "local") return Object.hasOwn(management.users || {}, username) ? management.users[username] : null;
   return line?.login === "password" && line.password ? {password: line.password} : null;
 }
 export function matchesCredential(credential, digest) {
-  return !!credential && (credential.secret ?? credentialDigest(credential.password)) === digest;
+  if (!credential) return false;
+  const secret = credential.secret;
+  if (secret?.startsWith("$9$")) return scryptSecret(digest, secret.split("$")[2]) === secret;
+  return (secret ?? credentialDigest(credential.password)) === digest;
 }
 
 export const hostnameOf = node => node.hostname ?? node.name;
@@ -92,7 +108,7 @@ export function remoteLine(node, protocol, packet) {
   const line = remoteLineOpen(node, protocol);
   if (!line) return null;
   if (node.management?.loginBlock && node.loginBlockedUntil > node.net.time) return null;
-  if (line.accessClass) {
+  if (line.accessClass && !packet.src.includes(":")) {   // an access-class list is IPv4: it does not filter IPv6 sessions
     const match = node.managementAcl?.checkList(line.accessClass, packet);
     if (match?.log) node.logAclMatch(match, packet);
     if (!match?.permit) return null;
@@ -273,7 +289,7 @@ function objectProblems(value, checks, prefix = "") {
 }
 const message = v => typeof v === "string" && !!v && !v.includes("\r");
 export function managementProblems(value, name) {
-  const credential = data => !objectProblems(data, {password, secret: digest}).length && Object.keys(data).length > 0;
+  const credential = data => !objectProblems(data, {password, secret: v => digest(v) || SCRYPT_SECRET.test(v)}).length && Object.keys(data).length > 0;
   const line = {password, login: v => ["local", "password"].includes(v), authList: word, execList: word,
     execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
   const out = objectProblems(value, {

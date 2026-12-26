@@ -1,46 +1,260 @@
-// Running configurations that paste back, and what the exports leave out.
+// Course command lines, fourth round (gaps-4): accepted, acted on, shown, saved and pasted back.
 import test from "node:test";
 import assert from "node:assert/strict";
+import {scryptSync} from "node:crypto";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
 import {uciCommands} from "../src/backends/openwrt.js";
-import {frrConfig} from "../src/backends/frr.js";
+import {runPracticeChecks} from "../src/checks.js";
+import {credentialDigest} from "../../engine/src/management.js";
 
 const net = () => engineBackend({format: "openpacketrouter.spec/1", name: "subs", nodes: [{name: "R1", kind: "router"}, {name: "S1", kind: "switch"}], links: [["R1:eth0", "S1:p1"]]});
-const session = (b, mode = "priv") => { const s = createSession(b, "R1", {mode}); return line => s.exec(line).output; };
+const session = (b, mode = "priv", device = "R1") => { const s = createSession(b, device, {mode}); return line => s.exec(line).output; };
 const ok = (run, ...lines) => { for (const line of lines) { const out = run(line); assert.ok(!/^\s*(\^\n)?% /m.test(out), `${line} -> ${out}`); } };
-const block = (r, name) => r("do show running-config").split(`interface ${name}\n`)[1].split("\n!")[0];
-/** Paste the running configuration's interface blocks and routing into a fresh router: everything is accepted and reads back the same. */
-function pastes(b) {
-  const text = createSession(b, "R1", {mode: "priv"}).exec("show running-config").output;
+const config = (b, device = "R1") => createSession(b, device, {mode: "priv"}).exec("show running-config").output;
+const reopen = b => engineBackend(structuredClone(b.spec()));
+const block = (b, name) => config(b).split(`interface ${name}\n`)[1].split("\n!")[0];
+/** The running configuration, typed into a fresh device and reopened from the file, is accepted and reads back the same. */
+function pastes(b, device = "R1", make = net) {
+  const text = config(b, device);
   const lines = text.split("\n").filter(l => l && !/^(!|end$|Building|Current)/.test(l));
-  for (const backend of [net(), engineBackend(structuredClone(b.spec()))]) {
-    ok(session(backend, "config"), ...lines.map(l => l.trim()));
-    assert.equal(createSession(backend, "R1", {mode: "priv"}).exec("show running-config").output, text);
-  }
+  const fresh = make(), typed = session(fresh, "config", device);
+  ok(typed, ...lines.map(l => l.trim()));
+  assert.equal(config(fresh, device), text);
+  assert.equal(config(reopen(b), device), text);
 }
-for (const line of ["ip route 0.0.0.0 0.0.0.0 10.0.0.2 name Backup", "ipv6 router ospf 1;default-information originate always",
-  "interface eth0.10;encapsulation dot1q 10;ip ospf cost 50;standby 1 priority 150;standby 1 timers 2 7;standby 1 preempt;vrrp 2 priority 120",
-  "enable algorithm-type scrypt secret sample", "username test algorithm-type scrypt secret sample"]) test(line.split(" secret")[0], () => {
-  const b = net(), r = session(b,"config");
-  ok(r,...line.split(";"));
-  const text = r("do show running-config");
-  if (line.includes("scrypt")) assert.doesNotMatch(JSON.stringify(b.spec()), /sample/);
-  else assert.ok(text.includes(line.split(";").at(-1)),text);
-  assert.equal(session(engineBackend(structuredClone(b.spec())))("show running-config"),text);
+
+// ----- 1. ip default-gateway outside the subnet -----
+const lan = () => engineBackend({format: "openpacketrouter.spec/1", name: "gw", nodes: [
+  {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.0.1.1/24"}}, {name: "S", kind: "switch"}, {name: "H", kind: "host", ifaces: {eth0: "10.0.1.10/24"}, gw: "10.0.1.1"}],
+  links: [["R:eth0", "S:p1"], ["R:eth1", "H:eth0"]]});
+
+test("a wrong default gateway is taken and does not work; typing the right one replaces it", () => {
+  const b = lan(), s = session(b, "config", "S");
+  ok(s, "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit", "ip default-gateway 192.0.2.1");
+  assert.match(config(b, "S"), /192\.0\.2\.1/);
+  assert.match(config(reopen(b), "S"), /192\.0\.2\.1/);
+  b.advance?.(40);
+  assert.doesNotMatch(session(b, "priv", "S")("ping 10.0.1.10"), /100% success/);
+  pastes(b, "S", lan);
+  ok(s, "ip default-gateway 10.0.0.1");
+  assert.doesNotMatch(config(b, "S"), /192\.0\.2\.1/);
+  assert.match(session(b, "priv", "S")("ping 10.0.1.10"), /100% success/);
+  const linux = linuxCommands(b.getConfig("S"), {kind: "switch", ports: b.ports("S")}).join("\n");
+  assert.match(linux, /10\.0\.0\.1/);
+});
+
+test("the exports name an off-subnet gateway instead of a command Linux would refuse", () => {
+  const b = lan(), s = session(b, "config", "S");
+  ok(s, "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "exit", "ip default-gateway 192.0.2.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  for (const text of [linuxCommands(b.getConfig("S"), options).join("\n"), uciCommands(b.getConfig("S"), options).join("\n")]) {
+    assert.doesNotMatch(text, /^ip route add default via 192\.0\.2\.1/m);
+    assert.match(text, /^# .*192\.0\.2\.1.*not on/m);
+  }
+});
+
+// ----- 2. subinterface settings before the address -----
+const SUB = ["interface eth0.10", "encapsulation dot1q 10"];
+for (const [name, lines, want] of [
+  ["ip ospf cost", ["ip ospf cost 50"], /ip ospf cost 50/],
+  ["standby priority", ["standby 1 priority 150"], /standby 1 priority 150/],
+  ["standby preempt", ["standby 1 preempt"], /standby 1 preempt/],
+  ["standby timers", ["standby 1 timers 2 7"], /standby 1 timers 2 7/],
+  ["vrrp priority", ["vrrp 2 priority 120"], /vrrp 2 priority 120/],
+  ["vrrp preempt off", ["no vrrp 2 preempt"], /no vrrp 2 preempt/],
+  ["vrrp interval", ["vrrp 2 interval 3"], /vrrp 2 interval 3/],
+]) test(`${name} is kept on a subinterface that has no address yet`, () => {
+  const b = net();
+  ok(session(b, "config"), ...SUB, ...lines);
+  assert.match(block(b, "eth0.10"), want);
+  assert.match(block(reopen(b), "eth0.10"), want);
   pastes(b);
 });
-for (const line of ["show ssh","show etherchannel port-channel","configure terminal;port-channel load-balance src-mac","configure terminal;interface vlan 1;ip address 10.0.0.1 255.255.255.0;exit;ip default-gateway 192.0.2.1"]) test(line,()=>{
- const s=createSession(net(),"S1",{mode:"priv"});
- ok(l=>s.exec(l).output,...line.split(";"));
+
+test("settings typed before the address act once it is there", () => {
+  const b = net(), r = session(b, "config");
+  ok(r, ...SUB, "ip ospf cost 50", "standby 1 priority 150", "vrrp 2 priority 120",
+    "ip address 10.0.10.1 255.255.255.0", "standby 1 ip 10.0.10.254", "vrrp 2 ip 10.0.10.253", "exit", "router ospf 1", "network 10.0.10.0 0.0.0.255 area 0", "end");
+  b.advance(30);
+  const show = session(b);
+  assert.match(show("show standby"), /150/);
+  assert.match(show("show vrrp"), /120/);
+  assert.match(show("show ip ospf interface eth0.10"), /broadcast\s+50\b/);
+  pastes(b);
 });
-test("quiet removal",()=>ok(session(net(),"config"),"no ip route 10.0.0.0 255.0.0.0 192.0.2.1","interface eth0","no ip ospf cost","no ip access-group 1 in"));
-test("SSH reaches the IPv6 login prompt",()=>{
- const b=engineBackend({format:"openpacketrouter.spec/1",name:"ssh",nodes:[{name:"PC",kind:"host",ifaces6:{eth0:"2001:db8::2/64"}},{name:"R1",kind:"router",ifaces6:{eth0:"2001:db8::1/64"}}],links:[["PC:eth0","R1:eth0"]]});
- ok(session(b,"config"),"hostname Edge","ip domain-name example.test","username test secret sample","crypto key generate rsa modulus 1024","line vty 0 4","login local","transport input ssh");
- const s=createSession(b,"PC");
- assert.equal(s.exec("ssh -l test 2001:db8::1").output,"");
- s.exec("sample");
- assert.match(s.exec("show ssh").output,/2001:db8/);
+
+test("removing a subinterface address keeps its settings, and the result pastes back", () => {
+  const b = net(), r = session(b, "config");
+  ok(r, ...SUB, "ip address 10.0.10.1 255.255.255.0", "standby 1 ip 10.0.10.254", "standby 1 priority 110", "vrrp 2 priority 110", "ip ospf cost 5", "no ip address");
+  for (const want of [/standby 1 priority 110/, /vrrp 2 priority 110/, /ip ospf cost 5/]) assert.match(block(b, "eth0.10"), want);
+  assert.doesNotMatch(block(b, "eth0.10"), /ip address/);
+  pastes(b);
+});
+
+// ----- 3. SSH over IPv6 -----
+const six = () => engineBackend({format: "openpacketrouter.spec/1", name: "ssh", nodes: [{name: "PC", kind: "host", ifaces6: {eth0: "2001:db8::2/64"}}, {name: "R1", kind: "router", ifaces6: {eth0: "2001:db8::1/64"}}], links: [["PC:eth0", "R1:eth0"]]});
+const sshd = (b, ...more) => ok(session(b, "config"), "hostname Edge", "ip domain-name example.test", "username test secret sample", "crypto key generate rsa modulus 1024", "line vty 0 4", "login local", "transport input ssh", ...more);
+
+test("a PC signs in by SSH to an IPv6 address, and show ssh lists the session on the server only", () => {
+  const b = six(); sshd(b);
+  const s = createSession(b, "PC");
+  assert.match(s.exec("show ssh").output, /No SSH/);
+  assert.doesNotMatch(s.exec("ssh -l test 2001:DB8::1").output, /^%/);
+  assert.doesNotMatch(s.exec("sample").output, /^%/);
+  assert.match(s.prompt(), /Edge/);
+  assert.match(s.exec("show ssh").output, /2001:db8::2/);
+});
+
+test("show ssh does not list the sessions a device itself opened", () => {
+  const b = six(); sshd(b);
+  const s = createSession(b, "PC");
+  s.exec("ssh -l test 2001:db8::1"); s.exec("sample");
+  assert.match(createSession(b, "PC").exec("show ssh").output, /No SSH/);
+});
+
+test("an IPv4 access-class does not filter an IPv6 SSH session", () => {
+  const b = six(); sshd(b, "exit", "access-list 5 deny any", "line vty 0 4", "access-class 5 in");
+  const s = createSession(b, "PC");
+  assert.doesNotMatch(s.exec("ssh -l test 2001:db8::1").output, /^%/);
+});
+
+// ----- 4. OSPFv3 default-information originate -----
+const two = () => engineBackend({format: "openpacketrouter.spec/1", name: "o6", nodes: [{name: "R1", kind: "router"}, {name: "R2", kind: "router"}], links: [["R1:eth0", "R2:eth0"]]});
+function ospf6Pair() {
+  const b = two();
+  for (const [n, i] of [["R1", 1], ["R2", 2]]) ok(session(b, "config", n), "ipv6 unicast-routing", "ipv6 router ospf 1", `router-id ${i}.${i}.${i}.${i}`, "exit",
+    "interface eth0", `ipv6 address 2001:db8:12::${i}/64`, "ipv6 ospf 1 area 0", "exit");
+  b.advance(60);
+  return b;
+}
+const learned = b => { b.advance(20); return /^O\s+::\/0 via .*\[metric 1\]/m.test(session(b, "priv", "R2")("show ipv6 route")); };
+
+test("OSPFv3 default-information originate follows the router's own default route", () => {
+  const b = ospf6Pair(), r = session(b, "config");
+  ok(r, "ipv6 router ospf 1", "default-information originate", "exit");
+  assert.equal(learned(b), false);
+  ok(r, "ipv6 route ::/0 eth0 2001:db8:12::2");
+  assert.equal(learned(b), true);
+  ok(r, "no ipv6 route ::/0 eth0 2001:db8:12::2");
+  assert.equal(learned(b), false);
+  ok(r, "ipv6 router ospf 1", "default-information originate always");
+  assert.equal(learned(b), true);
+  assert.match(config(b), /^ default-information originate always$/m);
+  assert.match(config(reopen(b)), /^ default-information originate always$/m);
+  ok(r, "no default-information originate");
+  assert.equal(learned(b), false);
+});
+
+// ----- 5. quiet "no" -----
+test("no of an interface setting that was never made says nothing", () => {
+  const r = session(net(), "config");
+  for (const line of ["no ip default-gateway", "no access-list 5", "no ip access-list standard NONE", "no enable secret", "no enable password", "no router rip"]) assert.equal(r(line), "", line);
+  ok(r, "interface eth0");
+  for (const line of ["no ip ospf cost", "no ip ospf cost 7", "no ip access-group 1 in", "no standby 1 priority", "no standby 1 preempt", "no standby 1 timers", "no standby 1 ip",
+    "no vrrp 1 priority", "no vrrp 1 ip", "no ip helper-address 10.0.0.1", "no ipv6 traffic-filter NONE in"]) assert.equal(r(line), "", line);
+});
+
+test("removing a route or a translation that does not exist still says so", () => {
+  const r = session(net(), "config");
+  for (const line of ["no ip route 10.0.0.0 255.0.0.0 192.0.2.1", "no ip nat inside source static 10.0.0.1 203.0.113.1", "no ip nat inside source list 1 interface eth0 overload"])
+    assert.match(r(line), /^%/m, line);
+});
+
+// ----- 6. ip route ... name -----
+test("a route name is shown in the running configuration, pasted back and removed with the route", () => {
+  const b = net(), r = session(b, "config");
+  ok(r, "interface eth0", "ip address 10.0.0.1 255.255.255.0", "exit", "ip route 10.9.0.0 255.255.0.0 10.0.0.3 5 name Lab", "ip route 0.0.0.0 0.0.0.0 10.0.0.2 name Backup");
+  assert.match(config(b), /^ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.0\.2 name Backup$/m);
+  assert.match(config(b), /^ip route 10\.9\.0\.0 255\.255\.0\.0 10\.0\.0\.3 5 name Lab$/m);
+  pastes(b);
+  assert.match(linuxCommands(b.getConfig("R1"), {kind: "router", ports: b.ports("R1")}).join("\n"), /ip route add default via 10\.0\.0\.2/);
+  ok(r, "no ip route 0.0.0.0 0.0.0.0 10.0.0.2 name Backup", "no ip route 10.9.0.0 255.255.0.0 10.0.0.3");
+  assert.doesNotMatch(config(b), /^ip route/m);
+});
+
+// ----- 7. algorithm-type scrypt -----
+const HASH = /\$9\$([./0-9A-Za-z]{14})\$([./0-9A-Za-z]{43})/;
+const ITOA = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const crypt64 = bytes => { let bits = 0, n = 0, out = ""; for (const x of bytes) { bits = ((bits << 8) | x) & 0xffffff; n += 8; while (n >= 6) { n -= 6; out += ITOA[(bits >> n) & 63]; } } return n ? out + ITOA[(bits << (6 - n)) & 63] : out; };
+
+for (const [name, typed, shown] of [
+  ["enable secret", "enable algorithm-type scrypt secret Sample-pass1", /^enable secret 9 \$9\$/m],
+  ["username", "username amy algorithm-type scrypt secret Sample-pass1", /^username amy secret 9 \$9\$/m],
+  ["username with a level", "username amy privilege 15 algorithm-type scrypt secret Sample-pass1", /^username amy privilege 15 secret 9 \$9\$/m],
+]) test(`${name} with scrypt keeps only a salted scrypt hash`, () => {
+  const b = net();
+  ok(session(b, "config"), typed);
+  assert.match(config(b), shown);
+  assert.doesNotMatch(JSON.stringify(b.spec()), /Sample-pass1/);
+  assert.ok(!JSON.stringify(b.spec()).includes(credentialDigest("Sample-pass1")), "no unsalted digest beside it");
+  const [, salt, hash] = HASH.exec(config(b));
+  assert.equal(hash, crypt64(scryptSync(credentialDigest("Sample-pass1"), salt, 32, {N: 16384, r: 1, p: 1})));
+  pastes(b);
+});
+
+test("a scrypt secret opens enable mode, the console and SSH; a wrong password does not", () => {
+  const b = six();
+  ok(session(b, "config"), "hostname Edge", "ip domain-name example.test", "enable algorithm-type scrypt secret Enable-pass1", "username test algorithm-type scrypt secret Sample-pass1",
+    "crypto key generate rsa modulus 1024", "line vty 0 4", "login local", "transport input ssh", "exit", "line console 0", "login local");
+  const s = createSession(b, "PC");
+  s.exec("ssh -l test 2001:db8::1");
+  assert.match(s.exec("wrong").output, /did not match/);
+  assert.doesNotMatch(s.exec("Sample-pass1").output, /^%/);
+  assert.match(s.prompt(), /Edge>/);
+  s.exec("enable");
+  assert.match(s.exec("nope").output, /did not match/);
+  s.exec("Enable-pass1");
+  assert.match(s.prompt(), /Edge#/);
+  const c = createSession(b, "R1", {console: true});
+  c.exec(""); if (!/[Uu]sername/.test(c.prompt())) c.exec("");
+  c.exec("test"); c.exec("Sample-pass1");
+  assert.match(c.prompt(), /Edge>/);
+});
+
+test("lab checks accept a scrypt account for a line that asks for that password", () => {
+  const b = net();
+  ok(session(b, "config"), "interface eth0", "ip address 10.0.0.1 255.255.255.0", "exit", "username amy privilege 15 algorithm-type scrypt secret Sample-pass1");
+  const results = runPracticeChecks({...b.spec(), checks: ["Sample-pass1", "Other-pass1"].map(p => ({type: "config", text: p, device: "R1", line: `username amy privilege 15 secret ${p}`, exact: true}))});
+  assert.deepEqual(results.map(r => r.status === "done"), [true, false]);
+});
+
+// ----- 8. show ssh, EtherChannel -----
+const pair = () => engineBackend({format: "openpacketrouter.spec/1", name: "po", nodes: [{name: "S1", kind: "switch"}, {name: "S2", kind: "switch"}], links: [["S1:p1", "S2:p1"], ["S1:p2", "S2:p2"]]});
+
+test("port-channel load-balance is shown, saved, pasted back, removed, and named in the Linux export", () => {
+  const b = pair();
+  for (const n of ["S1", "S2"]) ok(session(b, "config", n), "interface range p1 - 2", "channel-group 1 mode active");
+  const s = session(b, "config", "S1"), show = session(b, "priv", "S1");
+  assert.match(show("show etherchannel load-balance"), /src-dst-mac/);
+  ok(s, "port-channel load-balance src-ip");
+  assert.match(show("show etherchannel load-balance"), /src-ip/);
+  assert.match(config(b, "S1"), /^port-channel load-balance src-ip$/m);
+  assert.match(config(reopen(b), "S1"), /^port-channel load-balance src-ip$/m);
+  assert.equal(b.network().node("S1").channels.get("Po1").balance, "src-ip");
+  assert.match(linuxCommands(b.getConfig("S1"), {kind: "switch", ports: b.ports("S1")}).join("\n"), /^# .*load-balance src-ip/m);
+  ok(s, "no port-channel load-balance");
+  assert.doesNotMatch(config(b, "S1"), /load-balance/);
+  assert.equal(b.network().node("S1").channels.get("Po1").balance, undefined);
+});
+
+test("show etherchannel port-channel lists each bundle and its ports", () => {
+  const b = pair();
+  for (const n of ["S1", "S2"]) ok(session(b, "config", n), "interface range p1 - 2", "channel-group 1 mode active");
+  b.advance(40);
+  const out = session(b, "priv", "S1")("show etherchannel port-channel");
+  assert.match(out, /Po1/); assert.match(out, /Protocol:? LACP/); assert.match(out, /p1\s+active\s+bundled/); assert.match(out, /p2\s+active\s+bundled/);
+});
+
+// ----- 9. clock rate on the DTE end -----
+test("clock rate on the DTE end is refused and not kept", () => {
+  const b = engineBackend({format: "openpacketrouter.spec/1", name: "s", nodes: [{name: "A", kind: "router", media: {eth0: "serial"}, ifaces: {eth0: null}, clockRate: {eth0: 64000}}, {name: "B", kind: "router", media: {eth0: "serial"}, ifaces: {eth0: null}}],
+    links: [["A:eth0", "B:eth0", 1, {cable: "serial", dce: "A:eth0"}]]});
+  const r = session(b, "config", "B");
+  ok(r, "interface eth0");
+  assert.match(r("clock rate 128000"), /^% .*DTE.*DCE/);
+  assert.doesNotMatch(config(b, "B"), /clock rate/);
+  assert.equal(r("no clock rate"), "");
+  ok(session(b, "config", "A"), "interface eth0", "clock rate 128000");
 });

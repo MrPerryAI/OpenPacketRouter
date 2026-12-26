@@ -534,14 +534,17 @@ const TESTS = {
     const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase().split(" ")
       .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ")
       .replace(/^interface (?:po|port-channel) ?(?=\d+$)/, "interface port-channel");
-    let section = "";
-    const lines = runningConfig(b.getConfig(k.device), {kind, ports, forChecks: true}).split("\n").map(line => {
-      if (!/^\s/.test(line)) section = squash(line);
-      return {line, text: squash(line), section};
-    });
     // Compare credentials in the selected block without folding the case of names or passwords.
     const credential = k.exact && /^(ftp user |mail user |(?:radius|tacacs) (?:user|client) |key |dot1x supplicant |username )/.test(k.line);
     const expected = credential && k.line.replace(/^(username \S+ privilege \d+ secret )([^ ]+)$/, (_, head, value) => head + "digest " + wire.credentialDigest(value));
+    let section = "";
+    const lines = runningConfig(b.getConfig(k.device), {kind, ports, forChecks: true}).split("\n").map(line => {
+      if (!/^\s/.test(line)) section = squash(line);
+      // A scrypt account has a salted hash: a line asking for its password is matched by trying that password.
+      const asked = credential && /^(username \S+ privilege \d+ secret )([^ ]+)$/.exec(k.line);
+      if (asked && line.startsWith(asked[1] + "9 ") && wire.matchesCredential({secret: line.slice(asked[1].length + 2)}, wire.credentialDigest(asked[2]))) line = expected;
+      return {line, text: squash(line), section};
+    });
     let want = squash(k.line)
       .replace(/^spanning-tree bpdu-guard$/, "spanning-tree bpduguard enable")
       .replace(/^spanning-tree root-guard$/, "spanning-tree guard root")

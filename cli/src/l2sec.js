@@ -50,6 +50,19 @@ export const L2SEC_SHOWS = {
     return {json, text: ["Flags (port-channel): S Layer 2, U in use, D down", "Flags (member): P bundled, w waiting to be bundled, s suspended (link up, not bundled, carries nothing), D down",
       `Port-channels in use: ${json.filter(c => c.inUse).length} of ${ch.length}`, "", table(["Group", "Port-channel", "Protocol", "Mode", "Rate", "Ports"], rows)].join("\n")};
   },
+  "show.etherchannel-ports": ctx => {
+    const channels = L2SEC_SHOWS["show.etherchannel"](ctx).json;
+    if (!channels.length) return L2SEC_SHOWS["show.etherchannel"](ctx);
+    const state = {P: "bundled", w: "waiting", s: "suspended", D: "down"};
+    const text = channels.map(c => [`Port-channel ${c.name} (${c.inUse ? "in use" : "down"})`,
+      c.members.length ? `Protocol: ${c.mode === "on" ? "none" : c.protocol === "pagp" ? "PAgP" : "LACP"}` : "No ports have joined it",
+      ...(c.members.length ? [table(["Port", "Mode", "State"], c.members.map(m => [short(m.port), c.mode ?? "active", state[m.flag]]))] : [])].join("\n")).join("\n\n");
+    return {json: channels, text};
+  },
+  "show.etherchannel-balance": ctx => {
+    const method = ctx.model.channelBalance ?? "src-dst-mac";
+    return {json: {method}, text: `A bundle picks the port for each frame by: ${method}${ctx.model.channelBalance ? "" : " (default)"}`};
+  },
   "show.pagp-neighbor": ctx => {
     const ch = (ctx.state().lacp || []).filter(c => c.protocol === "pagp");
     if (!ch.length) return {json: [], text: "No PAgP port-channels on this switch"};

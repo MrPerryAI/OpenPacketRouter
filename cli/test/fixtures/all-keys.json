@@ -3,12 +3,12 @@
  "name": "every node key",
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
-  {"name": "Standby", "kind": "router", "ifaces": {"eth0.5": null}, "subifVlan": {"eth0.5": 15}, "pendingHsrp": [{"iface": "eth0.5", "group": 1, "preempt": true, "version": 2}]},
+  {"name": "Standby", "kind": "router", "gw": "192.0.2.1", "routeNames": [["0.0.0.0/0", "192.0.2.1", "Backup"]], "ifaces": {"eth0.5": null}, "subifVlan": {"eth0.5": 15}, "pendingVrrp": [{"iface": "eth0.5", "vrid": 2, "preempt": false, "interval": 3}], "pendingHsrp": [{"iface": "eth0.5", "group": 1, "preempt": true, "version": 2}]},
   {"name": "Pendingrouter", "kind": "router", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}, "pendingOspf6": {"processId": 2, "routerId": "2.2.2.2"}},
-  {"name": "AutoSW", "kind": "switch", "vlans": {}, "ifaces": {"vlan1": "192.0.2.5/24"}, "slaac": ["vlan1"], "pendingHsrp": [{"iface": "vlan1", "group": 2, "version": 2, "preempt": true}]},
+  {"name": "AutoSW", "kind": "switch", "vlans": {}, "ifaces": {"vlan1": "192.0.2.5/24"}, "slaac": ["vlan1"], "channelBalance": "src-ip", "pendingVrrp": [{"iface": "vlan1", "vrid": 3, "priority": 120}], "routeNames": [["0.0.0.0/0", "192.0.2.1", "Backup"]], "gw": "192.0.2.1", "pendingHsrp": [{"iface": "vlan1", "group": 2, "version": 2, "preempt": true}]},
   {"name": "Pendingswitch", "kind": "switch", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}},
-  {"name": "Pendinghost", "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "host", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
-  {"name": "Pendingserver", "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "server", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
+  {"name": "Pendinghost", "gw": "192.0.2.1", "routeNames": [["0.0.0.0/0", "192.0.2.1", "Backup"]], "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "host", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
+  {"name": "Pendingserver", "gw": "192.0.2.1", "routeNames": [["0.0.0.0/0", "192.0.2.1", "Backup"]], "pcFiles": {"listing.txt": "No files (end a command with > NAME to keep its output in one)"}, "kind": "server", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}]},
 
     {"name": "Lamp1", "kind": "host", "model": "IOT-LAMP", "ifaces": {"FastEthernet0": "10.26.0.21/24"}, "iot": {"broker": "10.26.0.10", "username": "lamp", "password": "bulb42", "topic": "hall/lamp"}},
     {"name": "Panel1", "kind": "host", "model": "IOT-HMI", "ifaces": {"FastEthernet0": "10.26.0.31/24"}, "iot": {"plc": "10.26.0.30"}},

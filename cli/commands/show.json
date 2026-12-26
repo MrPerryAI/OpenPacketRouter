@@ -3,7 +3,8 @@
   "about": "Show commands. Use | json or filter output with | include, | exclude, | begin and | section.",
   "commands": [
     {"modes": ["user", "priv"], "syntax": "show ssh", "handler": "show.ssh", "help": {"ssh": "List open SSH connections"}},
-    {"modes": ["user", "priv"], "syntax": "show etherchannel port-channel", "kinds": ["switch"], "handler": "show.etherchannel", "help": {"port-channel": "List bundles and their member ports"}},
+    {"modes": ["user", "priv"], "syntax": "show etherchannel port-channel", "kinds": ["switch"], "handler": "show.etherchannel-ports", "help": {"port-channel": "List bundles and their member ports"}},
+    {"modes": ["user", "priv"], "syntax": "show etherchannel load-balance", "kinds": ["switch"], "handler": "show.etherchannel-balance", "help": {"load-balance": "How a bundle picks a port for each frame"}},
     {"modes": ["user", "priv"], "kinds": ["router", "switch", "host", "server"], "syntax": "show ip dhcp conflict", "handler": "show.dhcp-conflict", "args": {}, "help": {"show": "Show status and settings", "ip": "IPv4 settings", "dhcp": "Address assignment", "conflict": "Addresses in use or declined by clients"}, "layer3": true},
     {"modes": ["priv"], "syntax": "show running-config", "handler": "show.running-config",
      "help": {"show": "Show status and settings", "running-config": "The configuration, as commands that rebuild it"}},
