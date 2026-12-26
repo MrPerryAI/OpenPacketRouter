@@ -9,7 +9,8 @@ sends multicast datagrams, time passes. A switch with VLANs in the spec (the `vl
 vlan_filtering and mcast_vlan_snooping, its settings set per VLAN (`bridge vlan global set`; needs Linux 5.15 and a matching iproute2). The kernel's tunables are pinned to the values the spec gives (centiseconds: mcast_query_interval,
 mcast_query_response_interval, mcast_membership_interval, mcast_querier_interval, mcast_last_member_interval, mcast_last_member_count,
 mcast_startup_query_count, mcast_startup_query_interval), and the hosts to IGMPv2 with a 1 ms unsolicited report interval
-(force_igmp_version=2, igmpv2_unsolicited_report_interval=1).
+(force_igmp_version=2, igmpv2_unsolicited_report_interval=1). The querier does not report 224.0.0.106 itself
+(igmp_link_local_mcast_reports=0): it would race with S for the one answer.
 
 Compared: the frames sent on every cable direction in every action, and S's multicast database (group -> member ports) and router ports, per VLAN, at each
 `igmpSnooping` step, exactly. The first action of every case (a wait while the bridges start up and the querier is found) is not compared: the
@@ -48,6 +49,9 @@ class IgmpNet(l3.KernelNet):
                     for k, v in (("force_igmp_version", 2), ("igmpv2_unsolicited_report_interval", 1)):
                         l3.sysctl(ns, f"net.ipv4.conf.all.{k}", v); l3.sysctl(ns, f"net.ipv4.conf.{ifn}.{k}", v)
                 continue
+            # S and Q both answer a general query for 224.0.0.106 after a random delay, and the first report cancels the other. Q's own stack
+            # stays out of it, so that S always answers, as in the engine.
+            if (n.get("igmp") or {}).get("querier"): l3.sysctl(ns, "net.ipv4.igmp_link_local_mcast_reports", 0)
             if RENDER: continue
             g = n.get("igmp"); vids = self.vids(n)
             l3.sh("ip", "-n", ns, "link", "set", "br0", "down")   # configure while down, so the startup queries use the settings (the bridge starts its querier when it comes up)
