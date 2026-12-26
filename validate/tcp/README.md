@@ -31,7 +31,16 @@ Namespaces and veth pairs as in `validate/l3`. A node with `services.tcp = {"7":
 
 `{"do": "dropOnce", "cable": "C:eth0", "dataSegment": 2}` loses the Nth TCP segment *with payload* that leaves that cable end, once, after it crossed the cable (the cable's frame counter and the sender's capture show it; the far end never receives it). ARP, SYN, bare ACKs and FINs do not count; a retransmission is a later segment and passes. In Linux it is an nftables rule in the netdev family on the **far end's** device, hook `ingress`: `meta protocol ip ip protocol tcp ip length > 52 numgen inc mod 1000 == N-1 drop;`. `ip length > 52` matches a segment with payload (20 bytes IP + 32 bytes TCP with timestamps, as a bare ACK is exactly 52); `numgen inc` is evaluated only for packets that matched everything before it, so it counts payload segments only. It is not an output-hook rule on the sender: Linux treats an output-hook drop as a local send error, stops sending and retries by timer, which is not a network loss.
 
-For `tcp-fastrx` only, Linux is pinned to `tcp_sack=0` and `tcp_recovery=0` (RACK). Reason: with SACK and RACK Linux decides what is lost from SACK blocks and from timing, not by counting duplicate ACKs; the engine models the classic duplicate-ACK rule (RFC 5681) with NewReno partial ACKs, which is what Linux does without those two. The other cases keep the defaults (SACK changes the SYN size and the shaper math of `tcp-loss`).
+For `tcp-fastrx` and `tcp-cwndcut`, Linux is pinned to `tcp_sack=0` and `tcp_recovery=0` (RACK). Reason: with SACK and RACK Linux decides what is lost from SACK blocks and from timing, not by counting duplicate ACKs; the engine models the classic duplicate-ACK rule (RFC 5681) with NewReno partial ACKs, which is what Linux does without those two. The other cases keep the defaults (SACK changes the SYN size and the shaper math of `tcp-loss`).
+
+## Congestion window
+
+Both uploads use Linux Reno with idle restart disabled and 20 ms delay each way. A gap over 10 ms starts a new flight. Compare the flight sizes, each direction of the wire trace (including the separate FIN acknowledgment) and all cable counts exactly.
+
+- `tcp-cwnd` sends 70 full segments in flights of 10, 20 and 40.
+- `tcp-cwndcut` loses segment 35. After 34 acknowledgments the window is 44. Three duplicate acknowledgments trigger a resend and set the threshold to 22. A second write one second later tests congestion avoidance. Compare the final window and threshold with Linux TCP_INFO.
+
+Only these cases use a route with `quickack 1`, large buffers, one CPU, disabled segmentation and receive offloads, and a reader that sleeps until close. This keeps Linux from combining acknowledgments during a burst. Ordinary simulated discard already acknowledges each segment. Linux's variable delayed ACK pattern is outside this comparison.
 
 ## Compared, per action
 

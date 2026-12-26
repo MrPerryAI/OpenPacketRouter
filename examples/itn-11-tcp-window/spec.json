@@ -1,0 +1,52 @@
+{
+ "version": 1,
+ "name": "Watch TCP slow down after a loss",
+ "about": "Count the segments in each burst of an upload. Repeat it with one segment missing.",
+ "nodes": [
+  {
+   "name": "PC",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "SERVER",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "PC:FastEthernet0",
+   "SERVER:GigabitEthernet0",
+   20
+  ]
+ ],
+ "checks": [
+  {
+   "type": "config",
+   "task": 1,
+   "text": "PC uses the sender address",
+   "device": "PC",
+   "line": "ip address 192.0.2.20 255.255.255.0",
+   "exact": true,
+   "hint": "Check the address and mask on PC."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "text": "PC can reach SERVER",
+   "from": "PC",
+   "to": "192.0.2.10",
+   "hint": "Check both addresses and masks."
+  },
+  {
+   "type": "connect",
+   "task": 3,
+   "text": "SERVER accepts uploads on port 9",
+   "from": "PC",
+   "to": "192.0.2.10",
+   "port": 9,
+   "hint": "Start the discard service."
+  }
+ ]
+}

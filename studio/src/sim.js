@@ -1,3 +1,4 @@
+import {congestionInfo} from "../../engine/src/tcp.js";
 import {isPlainBox} from "../../engine/src/models.js";
 import {isTls, tlsSummary} from "../../engine/src/tls.js";
 import {describe} from "../../engine/src/network.js";
@@ -308,7 +309,7 @@ function ipTables(n) {
   if (n.thing) d.iot = n.thing.status();
   if (n.broker) d.mqtt = n.broker.status();
   if (n.isPhone) d.phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
-  if (n.tcpConns && n.tcpConns.size) d.tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
+  if (n.tcpConns && n.tcpConns.size) d.tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0, ...congestionInfo(c)}));
   if (n.nat) d.nat = n.nat.translations();
   if (n.firewall) d.firewall = {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()};
   if (n.aclHits) d.aclHits = {...n.aclHits};

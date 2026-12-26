@@ -1460,8 +1460,8 @@ export function validateSpec(spec) {
       }
       if (isObj(n.services) && n.services.tcp !== undefined) {
         const t = n.services.tcp;
-        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "https", "slow", "dialog"].includes(kind)))
-          err(`${p}.services.tcp`, `node "${n.name}": tcp maps a port to "echo", "discard", "slow", "dialog", "http" or "https" (like {"80": "http"})`);
+        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "quickack", "http", "https", "slow", "dialog"].includes(kind)))
+          err(`${p}.services.tcp`, `On ${n.name}, give each TCP service a port number and choose echo, discard, quickack, slow, dialog, HTTP or HTTPS.`);
       }
       if (isObj(n.services) && n.services.http !== undefined && !(isObj(n.services.http) && Object.entries(n.services.http).every(([path, body]) => path.startsWith("/") && typeof body === "string")))
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);

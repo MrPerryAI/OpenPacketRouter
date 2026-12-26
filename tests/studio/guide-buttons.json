@@ -45,6 +45,7 @@
   "itn-08-ping-and-traceroute": [],
   "itn-09-dns-and-dhcp-client": [],
   "itn-10-file-transfer-and-email": [],
+  "itn-11-tcp-window": [],
   "l3-switch": ["SW1", "SW1", "A"],
   "lacp-channel": ["SW1"],
   "link-loss": ["A", "A"],

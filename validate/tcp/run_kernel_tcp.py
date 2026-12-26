@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack"]
+WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut"]
+SPECS.extend(WINDOW_CASES)
 
 
 class TcpNet(l3.KernelNet):
@@ -39,7 +41,19 @@ class TcpNet(l3.KernelNet):
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
                     l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
                           "rate", str(sh["rate"]), "burst", str(sh["burst"]), "limit", str(sh["limit"]))
-        if spec["name"] == "TCP fast retransmit":
+        if spec["name"] in ("TCP congestion window", "TCP window cut on loss"):
+            for a, b, delay_ms in spec["links"]:
+                if delay_ms:
+                    for ref in (a, b):
+                        node, ifn = ref.split(":")
+                        l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{delay_ms}ms")
+            # Linux's default CUBIC grows by wall-clock time; the engine models Reno (RFC 5681), so pin it
+            for ns in self.ns.values():
+                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control; echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle")   # no window restart after the idle gap between writes (the engine has none)
+                # GRO would merge the segments of a burst into one before TCP sees them, so Linux would acknowledge fewer
+                # segments than the engine's one-ACK-per-segment model; pin it off like the other receive offloads
+                l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off tso off gso off 2>/dev/null; done; true")
+        if spec["name"] in ("TCP fast retransmit", "TCP window cut on loss"):
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
@@ -51,6 +65,13 @@ class TcpNet(l3.KernelNet):
                 l3.nsx(ns, "sh", "-c", 'for f in /proc/sys/net/ipv4/neigh/*/delay_first_probe_time; do echo 600 > "$f"; done')
         for n in spec["nodes"]:
             ports = (n.get("services") or {}).get("tcp")
+            if ports and "quickack" in ports.values():
+                # A quickack service: the kernel acknowledges every segment at once when the route to the peer carries `quickack 1`
+                # (tcp_in_quickack_mode checks RTAX_QUICKACK; the TCP_QUICKACK socket option only lasts until the next ACK and does not do this)
+                ifn = next(iter(n["ifaces"]))
+                for o in spec["nodes"]:
+                    for oip in ((o.get("ifaces") or {}).values() if o is not n else []):
+                        l3.nsx(self.ns[n["name"]], "ip", "route", "replace", oip.split("/")[0] + "/32", "dev", ifn, "quickack", "1")
             if ports:
                 env = {**os.environ, "OPR_KINDS": json.dumps(ports), "OPR_PAGES": json.dumps((n.get("services") or {}).get("http") or {})}
                 self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], sys.executable, str(HERE / "tcp_server.py"), *ports.keys()], env=env))
@@ -76,9 +97,15 @@ class TcpNet(l3.KernelNet):
             return super().act(a)
         node = next(n for n in self.spec["nodes"] if n["name"] == a["src"])
         ifn = next(iter(node["ifaces"]))
+        env = os.environ.copy()
+        if "http" in a: env["OPR_HTTP_PATH"] = a["http"]
+        if "dialog" in a: env["OPR_DIALOG"] = json.dumps(a["dialog"])
+        if a.get("flights"): env["OPR_FLIGHTS"] = "1"
+        if a.get("size2"): env.update(OPR_SIZE2=str(a["size2"]), OPR_GAP=str(a.get("gap", 0.5)))
+        if a.get("cwnd"): env["OPR_CWND"] = "1"
         p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "tcp_probe.py"), ifn, a["dst"], str(a["port"]),
                             str(a.get("size", 100)), str(a.get("timeout", 5)), "1" if a.get("discard") else "0", str(a.get("pause", 0))],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_DIALOG": json.dumps(a["dialog"])} if "dialog" in a else {})})
+                           capture_output=True, text=True, timeout=60, env=env)
         return json.loads(p.stdout)
 
 
@@ -97,13 +124,21 @@ def kernel_run(name):
 
 def inner():
     l3.sh("mount", "-t", "tmpfs", "none", "/run")
-    print(json.dumps({name: kernel_run(name) for name in SPECS}))
+    results = {}
+    for name in SPECS:
+        if name not in WINDOW_CASES: results[name] = kernel_run(name)
+    # One CPU for every process of the kernel side. veth delivers a burst of segments in the sender's softirq; if the receiving
+    # application runs on another CPU at that moment it owns the socket, the segments queue in the backlog and are coalesced, and the
+    # receiver sends fewer ACKs than `quickack 1` asks for (measured: 27 ACKs for 70 segments unpinned, 74 pinned).
+    if hasattr(os, "sched_setaffinity"): os.sched_setaffinity(0, {sorted(os.sched_getaffinity(0))[0]})
+    for name in WINDOW_CASES: results[name] = kernel_run(name)
+    print(json.dumps(results))
 
 
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-dialog"}
+PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-cwnd", "tcp-cwndcut", "tcp-dialog"}
 
 
 def comparable(r, name=None):
@@ -163,7 +198,14 @@ def main():
         pin = ["env", "OPR_DELAY_FIRST_PROBE=600"] if name == "tcp-synack" else []   # as TcpNet does on the Linux side
         eng = json.loads(l3.sh(*pin, "node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
         for e, k in zip(eng, kern[name], strict=True):
-            a = e["action"]; delta = fin_ack_delta(comparable(e["result"], name), comparable(k["result"], name)); same = delta is not None
+            a = e["action"]
+            left, right = comparable(e["result"], name), comparable(k["result"], name)
+            # The quickack receiver always ACKs the FIN separately.
+            if name in WINDOW_CASES:
+                delta, same = None, left == right
+            else:
+                delta = fin_ack_delta(left, right)
+                same = delta is not None
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             if delta and any(delta.values()):

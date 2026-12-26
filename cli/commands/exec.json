@@ -48,6 +48,8 @@
      "help": {"tracert": "Same as traceroute: list the routers on the way to an address", "ADDRESS": "IPv6 destination address"}},
     {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipv6config", "handler": "show.ipv6config",
      "help": {"ipv6config": "Show this computer's IPv6 addresses and gateway"}},
+    {"modes": ["user", "priv"], "syntax": "show tcp brief", "handler": "show.netstat",
+     "help": {"tcp": "Open TCP connections", "brief": "Show addresses, connection states and send limits for long transfers"}},
     {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "netstat", "handler": "show.netstat",
      "help": {"netstat": "Show this computer's open connections"}},
     {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "netstat -a", "handler": "show.netstat:all",

@@ -7,7 +7,7 @@ import json, os, select, socket, struct, sys, threading, time
 
 iface, dst, port, size, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5])
 discard, pause = (sys.argv[6] == "1", float(sys.argv[7])) if len(sys.argv) > 7 else (False, 0)
-wire, times, wins, stop = [], [], [], threading.Event()
+wire, times, ftimes, wins, stop = [], [], [], [], threading.Event()
 t0 = time.time()
 
 
@@ -27,13 +27,14 @@ def sniff(s):
         if d[12:14] != b"\x08\x00" or d[23] != 6: continue
         ihl = (d[14] & 15) * 4; total = struct.unpack("!H", d[16:18])[0]; t = 14 + ihl
         plen = total - ihl - (d[t + 12] >> 4) * 4
-        wire.append(("out " if pkttype == 4 else "in ") + flag_name(d[t + 13], plen) + (f" {plen}" if plen else "")); times.append(round(time.time() - t0, 2)); wins.append(struct.unpack("!H", d[t + 14:t + 16])[0])
+        wire.append(("out " if pkttype == 4 else "in ") + flag_name(d[t + 13], plen) + (f" {plen}" if plen else "")); times.append(round(time.time() - t0, 2)); ftimes.append(time.time()); wins.append(struct.unpack("!H", d[t + 14:t + 16])[0])
 
 
 s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)); s.bind((iface, 0))
 th = threading.Thread(target=sniff, args=(s,), daemon=True); th.start(); time.sleep(0.1)
 c = socket.socket(); c.settimeout(timeout)
 try:
+    if os.environ.get("OPR_FLIGHTS"): c.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4194304)   # the whole write is queued at once, as the engine does
     c.connect((dst, port)); got = b""
     path = os.environ.get("OPR_HTTP_PATH")
     dialog = os.environ.get("OPR_DIALOG")
@@ -60,6 +61,8 @@ try:
         time.sleep(0.8); stop.set(); th.join(); out["wire"] = wire; out["times_s"] = times; out["win"] = []
         print(json.dumps(out)); sys.exit(0)
     c.sendall(f"GET {path} HTTP/1.0\r\nHost: {dst}\r\n\r\n".encode() if path else b"x" * size)
+    size2 = int(os.environ.get("OPR_SIZE2", "0"))
+    if size2: time.sleep(float(os.environ.get("OPR_GAP", "0.5"))); c.sendall(b"x" * size2); size += size2     # a second write on the same connection
     if discard: time.sleep(pause)
     while path and True:             # HTTP: read until the server closes
         d = c.recv(65535)
@@ -73,6 +76,7 @@ try:
         ti = c.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 192)
         unacked, total_retrans = struct.unpack_from("I", ti, 8 + 4 * 4)[0], struct.unpack_from("I", ti, 8 + 23 * 4)[0]
         c.close(); out = {"ok": True, "from": dst, "bytes": size, "retransmits": total_retrans}
+        if os.environ.get("OPR_CWND"): out["cwnd"], out["ssthresh"] = struct.unpack_from("I", ti, 80)[0], struct.unpack_from("I", ti, 76)[0]   # tcpi_snd_cwnd, tcpi_snd_ssthresh
         if pause > 0: out["unacked"] = unacked   # right after the write the ACKs race the read: not comparable at pause 0
     elif path:
         c.close(); head, _, body = got.partition(b"\r\n\r\n"); out = {"ok": True, "from": dst, "status": int(head.split(b" ")[1]), "bytes": len(body)}
@@ -83,5 +87,13 @@ except (socket.timeout, TimeoutError):
     c.close(); out = {"ok": False, "error": "timeout"}   # give the connection up, as the engine does: no more SYNs while the sniffer lingers
 except OSError as e: out = {"ok": False, "error": f"os error {e.errno}"}
 time.sleep(0.8); stop.set(); th.join()
+if os.environ.get("OPR_FLIGHTS"):    # data segments leaving the client, grouped into flights: a gap over 10 ms starts a new one (engine FLIGHT_GAP)
+    fl, last = [], None
+    for w, x in zip(wire, ftimes):
+        if not w.startswith("out ") or len(w.split()) < 3: continue
+        if last is not None and x - last <= 0.01: fl[-1] += 1
+        else: fl.append(1)
+        last = x
+    out["flights"] = fl
 out["wire"] = wire; out["times_s"] = times; out["win"] = [w for w, x in zip(wins, wire) if x.startswith("in ")]   # timing is informational, not compared
 print(json.dumps(out))
