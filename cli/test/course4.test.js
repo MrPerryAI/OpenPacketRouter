@@ -279,7 +279,7 @@ test("clock rate on the DTE end is refused and not kept", () => {
 
 // ----- review 82 -----
 const l3 = () => engineBackend({format: "openpacketrouter.spec/1", name: "l3", nodes: [
-  {name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: [["R:eth0", "S:GigabitEthernet0/1"]]});
+  {name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: [["R:eth0", "S:GigabitEthernet1/0/1"]]});
 const vlan1 = (b, ...more) => ok(session(b, "config", "S"), "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit", "ip routing", ...more);
 
 test("ip default-gateway on a routing switch leaves the ip route lines alone", () => {
@@ -335,6 +335,23 @@ test("a gateway and a default route typed while routing is off survive reopening
     ok(session(x, "config", "S"), "ip routing");
     assert.deepEqual(config(x, "S").match(/^ip (route 0|default).*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
     ok(session(reopen(x), "config", "S"), "vlan 31", "exit");
+  }
+});
+
+test("a routing switch keeps an ip route whose next hop is out of reach, does not use it, and still takes commands after reopening", () => {
+  for (const model of ["L3-24", undefined]) for (const prefix of ["0.0.0.0 0.0.0.0", "172.16.0.0 255.255.0.0"]) {
+    const spec = l3().spec(); if (!model) { delete spec.nodes[0].model; spec.links = [["R:eth0", "S:p1"]]; }
+    const b = engineBackend(spec);
+    vlan1(b, `ip route ${prefix} 192.0.2.1`, `ip route ${prefix} 10.0.0.1`);
+    const again = reopen(b);
+    for (const x of [b, again]) {
+      ok(session(x, "config", "S"), "vlan 30", "exit", "interface vlan 1", "description office", "exit");
+      x.advance?.(5);
+      const table = createSession(x, "S", {mode: "priv"}).exec("show ip route").output;
+      assert.match(table, /via 10\.0\.0\.1/); assert.doesNotMatch(table, /192\.0\.2\.1/);
+      assert.equal(config(x, "S").match(/^ip route .*$/mg).length, 2);
+    }
+    ok(session(again, "config", "S"), `no ip route ${prefix} 192.0.2.1`);
   }
 });
 

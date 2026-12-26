@@ -1384,8 +1384,8 @@ export function validateSpec(spec) {
         if (!isIp(r[1])) {
           if (typeof r[1] !== "string" || !isPort(r[1])) err(rp, "An exit route needs one of the node's interfaces");
         } else if (nets.length && !reachable(r[1]) && !callerAddress(n, r[1])) {
-          // a router keeps such a route and installs it once another route, or an address, reaches the next hop
-          (n.kind === "router" || (n.kind === "switch" && n.ipRouting) ? warn : err)(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
+          // a router or switch keeps such a route and installs it once another route, or an address, reaches the next hop
+          (n.kind === "router" || n.kind === "switch" ? warn : err)(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
         }
       });
     }
