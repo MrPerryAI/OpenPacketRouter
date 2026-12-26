@@ -196,9 +196,10 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (!ranges.length) return;
       for (const [lo, hi] of ranges)
         args.push(`--dhcp-range=set:${tag},${lo},${hi},${mask(p)},${p.lease ?? first.lease ?? 3600}`);
-      // Empty options suppress dnsmasq's own gateway and DNS defaults.
-      for (const [code, value] of [[3, p["default-router"]], [6, p["dns-server"]], [15, p.domain]])
-        args.push(`--dhcp-option=tag:${tag},${code}${value ? "," + value : ""}`);
+      // An empty router option stops dnsmasq offering itself as the gateway. With --port=0 it offers no DNS server or domain of its own.
+      args.push(`--dhcp-option=tag:${tag},3${p["default-router"] ? "," + p["default-router"] : ""}`);
+      if (p["dns-server"]) args.push(`--dhcp-option=tag:${tag},6,${p["dns-server"]}`);
+      if (p.domain) args.push(`--dhcp-option=tag:${tag},15,${p.domain}`);
     });
     if (args.length) out.push(["dnsmasq --port=0 --no-resolv --no-hosts", ...bindings, ...args].join(" "));
   }

@@ -182,6 +182,23 @@ function addTcp(ctx, port, program) {
 }
 
 /** Every typed IPv6 address of the interface, the hand-set link-local one too. */
+/** A computer may lose the address that reaches its IPv6 gateway: the gateway goes with it, and the answer says so. A link-local gateway stays. */
+function dropStrandedGateway(ctx) {
+  if (!["host", "server"].includes(ctx.kind)) return;
+  const routes = M.statics(ctx.model), hops = routes["::/0"]?.["next-hops"]["next-hop"];
+  const remaining = Object.values(M.interfaces(ctx.model)).flatMap(M.addressesOf6), gone = [];
+  const reaches = (a, gateway) => (ip6ToInt(a.ip) & addr6.maskOf6(a.prefixLength)) === (ip6ToInt(gateway) & addr6.maskOf6(a.prefixLength));
+  for (const [key, {config}] of Object.entries(hops || {})) {
+    const gateway = config["next-hop"];
+    if (config.interface || config.distance || isLinkLocal6(gateway) || remaining.some(a => reaches(a, gateway))) continue;
+    delete hops[key];
+    gone.push(gateway);
+  }
+  if (!gone.length) return;
+  if (!Object.keys(hops).length) delete routes["::/0"];
+  return {out: `The IPv6 default gateway ${gone.join(", ")} was removed too: no address here is on its network.`};
+}
+
 function removeAddresses6(ctx) {
   const v6 = M.ipv6(curIface(ctx), false);
   if (!v6) return;
@@ -439,7 +456,8 @@ export const HANDLERS = {
   "course.no-address6": (ctx, [prefix]) => {
     const [ip, length] = prefix.split("/");
     need(M.addressesOf6(curIface(ctx)).some(a => ip6ToInt(a.ip) === ip6ToInt(ip) && a.prefixLength === +length), `${curIface(ctx).config.name} does not have the address ${prefix}`);
-    return removeAddresses6(ctx);
+    removeAddresses6(ctx);
+    return dropStrandedGateway(ctx);
   },
   "interface.no-shutdown": ctx => {
     const ifc = curIface(ctx), id = ctx.kind === "switch" && M.lagOf(ifc);
@@ -478,19 +496,10 @@ export const HANDLERS = {
   },
   "ipv6.address.remove": ctx => {   // `no ipv6 address` alone: every IPv6 address, autoconfiguration too
     removeAddresses6(ctx);
-    if (["host", "server"].includes(ctx.kind)) {
-      const routes = M.statics(ctx.model), hops = routes["::/0"]?.["next-hops"]["next-hop"];
-      const remaining = Object.values(M.interfaces(ctx.model)).flatMap(M.addressesOf6);
-      for (const [key, {config}] of Object.entries(hops || {})) {
-        const gateway = config["next-hop"];
-        if (config.interface || config.distance || isLinkLocal6(gateway)) continue;
-        if (!remaining.some(a => (ip6ToInt(a.ip) & addr6.maskOf6(a.prefixLength)) === (ip6ToInt(gateway) & addr6.maskOf6(a.prefixLength)))) delete hops[key];
-      }
-      if (hops && !Object.keys(hops).length) delete routes["::/0"];
-    }
     delete M.ipv6(curIface(ctx), false)?.config?.autoconfig;
     const iface = curIface(ctx);
     if (["host", "server"].includes(ctx.kind) && iface["openpacketrouter:dhcp6"]?.mode === "client") delete iface["openpacketrouter:dhcp6"];
+    return dropStrandedGateway(ctx);
   },
   "ipv6.enable": ctx => {
     const v6 = M.ipv6(curIface(ctx));

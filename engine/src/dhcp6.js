@@ -27,6 +27,14 @@ export class Dhcp6 {
     });
   }
 
+  /** The client's port went down: the lease, the resolver and its timers go. The next advertisement starts over. */
+  forget(iface) {
+    const client = this.clients.get(iface);
+    if (!client) return;
+    client.xid = client.expiry = undefined;
+    this.clients.delete(iface);
+  }
+
   onAdvertisement(iface, ra) {
     if (this.config[iface]?.mode !== "client" || this.clients.has(iface)) return;
     if (!ra.managed && !ra.other) return;

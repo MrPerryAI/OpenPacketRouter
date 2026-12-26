@@ -212,6 +212,15 @@ test("unfinished standby settings survive reopening a subinterface", () => {
   assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
 });
 
+test("a DHCP pool without a DNS server or domain exports neither, and only an empty router option", () => {
+  const b = lab(null);
+  at(b, "R", "interface eth0", "ip address 10.1.0.1 255.255.255.0", "exit", "ip dhcp pool P1", "network 10.1.0.0 255.255.255.0", "dns-server 10.1.0.2", "lease 600", "exit",
+    "ip dhcp pool P2", "network 10.2.0.0 255.255.255.0");
+  const args = linuxCommands(b.getConfig("R"), {kind: "router"}).join(" ").split(" ");
+  assert.deepEqual(args.filter(a => a.startsWith("--dhcp-option=tag:pool2")), ["--dhcp-option=tag:pool2,3"]);
+  assert.ok(args.includes("--dhcp-range=set:pool2,10.2.0.1,10.2.0.254,255.255.255.0,600"));   // the lease follows the first pool, as in the engine
+});
+
 test("each local and relayed DHCP range carries its own options", () => {
   const b = lab(null);
   at(b, "R", "interface eth0", "ip address 10.1.0.1 255.255.255.0");
@@ -231,21 +240,49 @@ for (const [name, port] of [["R", "eth0"], ["S", "vlan 1"]]) test("unfinished st
   assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
 });
 
-test("clearing PC IPv6 removes a stranded global gateway", () => {
-  const b = engineBackend({version: 1, nodes: [{kind: "host", name: "A", ifaces6: {eth0: "2001:db8::2/64"}, gw6: "2001:db8::1"}], links: []});
-  at(b, "A", "interface eth0", "no ipv6 address");
+for (const kind of ["host", "server"]) for (const line of ["no ipv6 address", "no ipv6 address 2001:db8::2/64"]) test(`${line} on a ${kind} takes the stranded global gateway with it and says so`, () => {
+  const b = engineBackend({version: 1, nodes: [{kind, name: "A", ifaces6: {eth0: "2001:db8::2/64"}, gw6: "2001:db8::1"}], links: []});
+  assert.match(at(b, "A", "interface eth0", line), /default gateway 2001:db8::1 was removed/);
   assert.equal(b.spec().nodes[0].gw6, undefined);
 });
 
-for (const kind of ["host", "router"]) test("shutdown clears learned IPv6 on " + kind, () => {
-  const spec = structuredClone(lab(null, 1).spec());
-  spec.nodes.find(n => n.name === "A0").kind = kind;
-  const b = engineBackend(spec);
-  for (const up of [true, false, true]) {
-    if (up) b.network().settle(90);
-    const v = b.network().nodes.get("A0").v6;
-    assert.equal(v.addrs.some(a => a.slaac), up);
-    assert.equal(v.routes.some(r => r.learned), up);
-    at(b, "A0", "interface eth0", up ? "shutdown" : "no shutdown");
+test("a link-local gateway, and a gateway another port still reaches, stay", () => {
+  for (const [gw6, ifaces6] of [["fe80::1", {eth0: "2001:db8::2/64"}], ["2001:db8:2::1", {eth0: "2001:db8::2/64", eth1: "2001:db8:2::2/64"}]]) {
+    const b = engineBackend({version: 1, nodes: [{kind: "server", name: "A", ifaces6, gw6}], links: []});
+    assert.equal(at(b, "A", "interface eth0", "no ipv6 address"), "");
+    assert.equal(b.spec().nodes[0].gw6, gw6);
   }
+});
+
+// No time for a periodic advertisement to pass: the PC has to ask for one, as Linux does when a link comes up.
+test("a shut PC port drops the learned address and route at once, and asks again after no shutdown", () => {
+  const b = lab(null, 1), v = () => b.network().nodes.get("A0").v6;
+  const has = () => [v().addrs.some(a => a.slaac), v().routes.some(r => r.learned)];
+  b.network().settle(30);
+  assert.deepEqual(has(), [true, true]);
+  at(b, "A0", "interface eth0", "shutdown");
+  assert.deepEqual(has(), [false, false]);
+  b.network().settle(30);
+  assert.deepEqual(has(), [false, false]);
+  assert.deepEqual([engineBackend(structuredClone(b.spec())).network().nodes.get("A0").v6.addrs.filter(a => a.slaac).length], [0]);
+  at(b, "A0", "interface eth0", "no shutdown");
+  b.network().settle(5);
+  assert.deepEqual(has(), [true, true]);
+});
+
+test("a shut PC port drops its DHCPv6 address, and leases it again after no shutdown", () => {
+  const b = engineBackend({version: 1, nodes: [
+    {name: "R", kind: "router", ipv6UnicastRouting: true, ifaces6: {eth0: "2001:db8:1::1/64"}, ra: {eth0: {managed: true}}, dhcp6: {eth0: {mode: "address", start: "2001:db8:1::100", end: "2001:db8:1::1ff", dns: "2001:db8:1::1"}}},
+    {name: "PC", kind: "host", dhcp6: {eth0: {mode: "client"}}},
+  ], links: [["R:eth0", "PC:eth0"]]});
+  const v = () => b.network().nodes.get("PC").v6, has = () => [v().addrs.some(a => a.dhcp6), v().routes.some(r => r.learned), v().dhcp.status()[0].state === "bound"];
+  b.network().settle(30);
+  assert.deepEqual(has(), [true, true, true]);
+  at(b, "PC", "interface eth0", "shutdown");
+  assert.deepEqual(has(), [false, false, false]);
+  b.network().settle(2000);   // past every renewal of the old lease: nothing brings it back
+  assert.deepEqual(has(), [false, false, false]);
+  at(b, "PC", "interface eth0", "no shutdown");
+  b.network().settle(15);
+  assert.deepEqual(has(), [true, true, true]);
 });

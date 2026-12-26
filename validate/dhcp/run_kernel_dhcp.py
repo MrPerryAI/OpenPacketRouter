@@ -43,9 +43,8 @@ class DhcpNet(l3.KernelNet):
                 netmask = q.get("mask", mask if i == 1 else "255.255.255.0")
                 lease = q.get("lease", d.get("lease", 3600))
                 args.append(f"--dhcp-range=set:{tag},{q['range'][0]},{q['range'][1]},{netmask},{lease}")
-                for code, key in [(3, "router"), (6, "dns"), (15, "domain")]:
-                    value = "," + q[key] if q.get(key) else ""
-                    args.append(f"--dhcp-option=tag:{tag},{code}{value}")
+                args.append(f"--dhcp-option=tag:{tag},3" + ("," + q["router"] if q.get("router") else ""))
+                args += [f"--dhcp-option=tag:{tag},{code},{q[key]}" for code, key in [(6, "dns"), (15, "domain")] if q.get(key)]
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], *args], stderr=subprocess.DEVNULL))
         for n in spec["nodes"]:
             r = (n.get("services") or {}).get("dhcpRelay")
