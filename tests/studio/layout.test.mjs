@@ -1,0 +1,163 @@
+// The automatic map layout: a network without saved positions must be readable, also a big one, and labs that look right keep their positions.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {autoLayout, forceLayout, labelRoom} from "../../studio/src/layout.js";
+import {homeRouterOfPart, snapParts} from "../../studio/src/homeRouter.js";
+
+// What a device covers on the map, measured here on its own: the icon, and under it the name (15px bold) and address line (12px mono).
+function rects(n, p) {
+  const [w, h] = n.kind === "switch" ? [27, 10] : n.kind === "router" ? [27, 13] : [27, 20];
+  const ips = Object.values(n.ifaces || {}).filter(v => typeof v === "string");
+  const sub = ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
+  const tw = Math.max((n.hostname || n.name).length * 8.3, sub.length * 7.2) / 2;
+  return [[p.x - w, p.y - h, p.x + w, p.y + h], [p.x - tw, p.y + h, p.x + tw, p.y + h + (sub ? 36 : 20)]];
+}
+const hit = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
+const visible = spec => spec.nodes.filter(n => !homeRouterOfPart(spec, n.name));
+function overlaps(spec, pos) {
+  const shown = visible(spec), r = shown.map(n => rects(n, pos[n.name]));
+  // two devices the network itself places (radios, in metres) stay where it says
+  const given = n => Array.isArray(n.pos) || Number.isFinite(n.x);
+  let count = 0;
+  for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++)
+    if (!(given(shown[i]) && given(shown[j])) && r[i].some(a => r[j].some(b => hit(a, b)))) count++;
+  return count;
+}
+/** Pairs of cables (with no device in common) that cross as straight lines. */
+function crossings(spec, pos) {
+  const links = spec.links.map(l => l.map(e => e.split(":")[0]));
+  const side = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  let count = 0;
+  for (let i = 0; i < links.length; i++) for (let j = i + 1; j < links.length; j++) {
+    if (links[i].some(n => links[j].includes(n))) continue;
+    const [a, b] = links[i].map(n => pos[n]), [c, d] = links[j].map(n => pos[n]);
+    if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) count++;
+  }
+  return count;
+}
+
+function network() {
+  const nodes = [], links = [], used = {};
+  const add = (name, kind, extra = {}) => { nodes.push({name, kind, ...extra}); return name; };
+  const port = n => `${n}:p${used[n] = (used[n] || 0) + 1}`;
+  const join = (a, b) => links.push([port(a), port(b)]);
+  const sw = (name, up) => { add(name, "switch"); if (up) join(up, name); return name; };
+  const router = (name, up) => { add(name, "router", {ifaces: {g0: "192.168.100.1/24", g1: "10.0.0.1/8"}}); if (up) join(up, name); return name; };
+  const pcs = (up, count, prefix) => { for (let i = 1; i <= count; i++) join(up, add(`${prefix}${i}`, "host", {ifaces: {eth0: `192.168.100.${i}/24`}})); };
+  return {spec: {version: 1, name: "t", nodes, links}, add, join, sw, router, pcs};
+}
+const shapes = {
+  "a star of 12": () => { const t = network(); t.sw("S"); t.pcs("S", 12, "PC"); return t.spec; },
+  "a tree of three levels": () => { const t = network(); t.router("R"); t.sw("CORE", "R");
+    for (let d = 1; d <= 3; d++) { t.sw(`D${d}`, "CORE"); for (let a = 1; a <= 3; a++) { t.sw(`A${d}${a}`, `D${d}`); t.pcs(`A${d}${a}`, 6, `P${d}${a}-`); } } return t.spec; },
+  "a ring of routers with branches": () => { const t = network(); for (let i = 1; i <= 6; i++) t.router(`R${i}`, i > 1 ? `R${i - 1}` : null); t.join("R6", "R1");
+    for (let i = 1; i <= 6; i++) { t.sw(`S${i}`, `R${i}`); t.pcs(`S${i}`, 5, `P${i}-`); } return t.spec; },
+  "one switch with 48 computers": () => { const t = network(); t.sw("S"); t.pcs("S", 48, "PC"); return t.spec; },
+  "two parts that are not connected": () => { const t = network(); t.router("R1"); t.sw("S1", "R1"); t.pcs("S1", 20, "A");
+    t.sw("S2"); t.pcs("S2", 20, "B"); t.add("alone", "host"); return t.spec; },
+  "212 devices": () => { const t = network(); t.router("R1"); t.sw("CORE", "R1"); for (let i = 1; i <= 10; i++) { t.sw(`S${i}`, "CORE"); t.pcs(`S${i}`, 20, `P${i}x`); } return t.spec; },
+  "500 devices": () => { const t = network(); t.router("R1"); t.sw("CORE", "R1"); for (let i = 1; i <= 20; i++) t.sw(`S${i}`, "CORE");
+    for (let i = 1; i <= 20; i++) t.pcs(`S${i}`, i <= 18 ? 24 : 23, `P${i}x`); return t.spec; },
+  "200 switches in a chain": () => { const t = network(); t.sw("S1"); for (let i = 2; i <= 200; i++) t.sw(`S${i}`, `S${i - 1}`); return t.spec; },
+};
+
+for (const [title, make] of Object.entries(shapes)) test(`no device covers another: ${title}`, () => {
+  const spec = make(), pos = autoLayout(spec);
+  for (const n of spec.nodes) assert.ok(Number.isInteger(pos[n.name]?.x) && Number.isInteger(pos[n.name]?.y), `${n.name} has a position`);
+  assert.equal(overlaps(spec, pos), 0);
+});
+
+test("trees have no crossing cables", () => {
+  for (const title of ["a star of 12", "a tree of three levels", "one switch with 48 computers", "two parts that are not connected", "212 devices"]) {
+    const spec = shapes[title]();
+    assert.equal(crossings(spec, autoLayout(spec)), 0, title);
+  }
+});
+
+test("the map is wider than it is tall", () => {
+  for (const title of ["a tree of three levels", "212 devices", "500 devices"]) {
+    const p = Object.values(autoLayout(shapes[title]()));
+    const w = Math.max(...p.map(q => q.x)) - Math.min(...p.map(q => q.x)), h = Math.max(...p.map(q => q.y)) - Math.min(...p.map(q => q.y));
+    assert.ok(w > h * 1.3 && w < h * 4.5, `${title}: ${w} x ${h}`);
+  }
+});
+
+test("computers sit next to their own switch", () => {
+  const spec = shapes["212 devices"](), pos = autoLayout(spec);
+  for (const [a, b] of spec.links.map(l => l.map(e => e.split(":")[0]))) if (b.startsWith("P")) {
+    const own = Math.hypot(pos[a].x - pos[b].x, pos[a].y - pos[b].y);
+    for (let i = 1; i <= 10; i++) if (`S${i}` !== a) assert.ok(own < Math.hypot(pos[`S${i}`].x - pos[b].x, pos[`S${i}`].y - pos[b].y), `${b} is nearer to S${i} than to ${a}`);
+  }
+});
+
+test("a wireless computer in a big network stays in range of its access point", () => {
+  const t = network(); t.sw("S");
+  for (let i = 1; i <= 8; i++) { t.join("S", t.add(`AP${i}`, "host", {model: "AP", wlan: {ssid: `room${i}`, security: "open"}}));
+    for (let j = 1; j <= 8; j++) t.add(`L${i}-${j}`, "host", {model: "WLAPTOP", wifi: {ssid: `room${i}`}}); }
+  const pos = autoLayout(t.spec);
+  assert.equal(overlaps(t.spec, pos), 0);
+  for (let i = 1; i <= 8; i++) for (let j = 1; j <= 8; j++) assert.ok(Math.hypot(pos[`L${i}-${j}`].x - pos[`AP${i}`].x, pos[`L${i}-${j}`].y - pos[`AP${i}`].y) <= 160, `L${i}-${j} is within the 40 m an access point reaches`);
+});
+
+test("a home router's parts stay under its icon", () => {
+  const t = network(); t.sw("S"); t.pcs("S", 70, "PC"); t.router("HOME", "S"); t.sw("HOME-LAN"); t.join("HOME", "HOME-LAN");
+  t.add("HOME-AP", "host", {model: "AP", wlan: {ssid: "HOME", security: "open"}}); t.join("HOME-LAN", "HOME-AP");
+  for (const n of t.spec.nodes) if (n.name.startsWith("HOME")) n.about = "Home router: part.";
+  const pos = autoLayout(t.spec);
+  assert.equal(overlaps(t.spec, snapParts(t.spec, pos)), 0);
+  assert.deepEqual(pos["HOME-LAN"], pos.HOME);
+  assert.deepEqual(pos["HOME-AP"], pos.HOME);
+});
+
+test("positions the network itself gives are kept", () => {
+  const spec = shapes["212 devices"]();
+  spec.layout = {R1: {x: 10, y: 20}};
+  assert.deepEqual(autoLayout(spec).R1, {x: 40, y: 80});
+});
+
+test("the same network gets the same positions every time", () => {
+  for (const make of Object.values(shapes)) assert.deepEqual(autoLayout(make()), autoLayout(make()));
+});
+
+test("labs and examples that had no covered device keep their positions", () => {
+  const root = new URL("../../examples/", import.meta.url);
+  let kept = 0;
+  for (const id of fs.readdirSync(root)) {
+    const file = new URL(`${id}/spec.json`, root);
+    if (!fs.existsSync(file)) continue;
+    const spec = JSON.parse(fs.readFileSync(file)), before = forceLayout(spec);
+    assert.equal(overlaps(spec, snapParts(spec, autoLayout(spec))), 0, id);
+    if (overlaps(spec, snapParts(spec, before))) continue;
+    assert.deepEqual(autoLayout(spec), before, id);
+    kept++;
+  }
+  assert.ok(kept > 100, `${kept} unchanged`);
+});
+
+test("quick enough for a big network", () => {
+  autoLayout(shapes["212 devices"]());   // warm up
+  for (const [title, limit] of [["212 devices", 200], ["500 devices", 1000]]) {
+    const spec = shapes[title](), start = performance.now();
+    autoLayout(spec);
+    const ms = performance.now() - start;
+    assert.ok(ms < limit, `${title}: ${Math.round(ms)} ms`);
+  }
+});
+
+// Names are drawn larger as the map is drawn smaller; they may grow only as far as there is room.
+test("names grown to the room there is do not cover another device", () => {
+  for (const [title, make] of Object.entries(shapes)) {
+    const spec = make(), pos = autoLayout(spec), s = labelRoom(spec, pos);
+    assert.ok(s >= 1 && s <= 2.8, `${title}: ${s}`);
+    const grown = spec.nodes.map(n => { const [icon, [x0, y0, x1, y1]] = rects(n, pos[n.name]), mid = (x0 + x1) / 2;
+      return [icon, [mid - (x1 - x0) * s / 2, y0, mid + (x1 - x0) * s / 2, y0 + (y1 - y0) * s]]; });
+    for (let i = 0; i < grown.length; i++) for (let j = i + 1; j < grown.length; j++)
+      assert.ok(!grown[i].some(a => grown[j].some(b => hit(a, b))), `${title}: ${spec.nodes[i].name} and ${spec.nodes[j].name} at ${s}`);
+  }
+});
+
+test("with room around them names may grow all the way", () => {
+  const spec = shapes["a star of 12"](), pos = autoLayout(spec);
+  assert.equal(labelRoom(spec, Object.fromEntries(Object.entries(pos).map(([n, p]) => [n, {x: p.x * 10, y: p.y * 10}]))), 2.8);
+});
