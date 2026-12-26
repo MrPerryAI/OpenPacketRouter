@@ -392,18 +392,18 @@ export default function NetMap() {
 
   // Names grow back as the map is drawn smaller. With many devices they would grow into each other, so there they stop where the room ends.
   const crowded = !!S.spec && S.spec.nodes.length > 30;
-  const compact = useMemo(() => compactStations(S.spec), [S.spec]);
   // Reuse the resting scale and cable geometry until pointerup, even when crossing another device.
   const resting = useRef(null);
   const fixed = S.dragging && resting.current?.spec === S.spec ? resting.current : null;
-  const room = useMemo(() => crowded && !fixed ? labelRoom(S.spec, S.pos, compact) : MAX_LABEL_SCALE, [S.spec, S.pos, fixed, compact]);
+  const compact = useMemo(() => fixed?.compact ?? compactStations(S.spec, S.pos), [S.spec, S.pos, fixed]);
+  const room = useMemo(() => crowded && !fixed ? labelRoom(S.spec, S.pos, compact, S.savedPositions) : MAX_LABEL_SCALE, [S.spec, S.pos, fixed, compact, S.savedPositions]);
   const labelScale = fixed?.scale ?? Math.min(room, Math.max(1, 1 / tf.k));
   const near = fixed?.near ?? (crowded && room < 1.5);
   const G = useGeometry(S, fixed), loadKey = S.project;
   const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed, near), [G, labelScale, fixed, near]);
   useLayoutEffect(() => {
-    if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags, near};
-  }, [S.dragging, S.spec, labelScale, G, tags, near]);
+    if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags, near, compact};
+  }, [S.dragging, S.spec, labelScale, G, tags, near, compact]);
   // A paste reveals the whole group once, without panning to the first device.
   const lastPlacement = useRef(null), focusingGroup = useRef(false);
   const justPlaced = useRef(false);

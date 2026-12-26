@@ -199,8 +199,9 @@ export function load(spec, actions = [], name = "", options = {}) {
   const {hide, ...capture} = cleanCapture(options.capture ?? NO_CAPTURE);
   set({hidden: new Set(hide), capture});
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
+  const layout = validLayout(options.layout, spec) ? options.layout : savedLayout(spec);
   set({spec, actions: errs.length ? [] : actions, script: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, validLayout(options.layout, spec) ? options.layout : savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
+    savedPositions: !!layout, pos: snapParts(spec, layout ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   checkpoint = snapshot();

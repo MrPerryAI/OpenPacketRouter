@@ -187,14 +187,14 @@ for (const [count, ring] of [[30, true], [40, true], [40, false]]) test(`switch 
   assert.ok(15 * fit * (count > 30 ? labelRoom(t.spec, pos) : 2.8) >= 11);
 });
 
-for (const [count, minimum] of [[30, 14], [40, 18], [70, 37]]) test(`${count} laptops keep their wireless coverage`, () => {
+for (const [count, minimum] of [[28, 28], [30, 30], [40, 40], [70, 46]]) test(`${count} laptops keep their wireless coverage`, () => {
   const t = network();
   t.join(t.sw("S"), t.add("AP1", "host", {model: "AP", wlan: {ssid: "room"}}));
   for (let i = 1; i <= count; i++) t.add("L1-" + i, "host", {model: "WLAPTOP", wifi: {ssid: "room"}});
   const pos = autoLayout(t.spec);
   const inRange = t.spec.nodes.filter(n => n.wifi && Math.hypot(pos[n.name].x - pos.AP1.x, pos[n.name].y - pos.AP1.y) <= 160);
   assert.ok(inRange.length >= minimum, String(inRange.length));
-  const compact = compactStations(t.spec);
+  const compact = compactStations(t.spec, pos);
   const boxes = t.spec.nodes.map(n => {
     const {x, y} = pos[n.name], scale = compact.has(n.name) ? COMPACT_STATION : 1;
     return rects(n, {x: 0, y: 0}).map(([l, top, r, bottom]) =>
@@ -202,4 +202,50 @@ for (const [count, minimum] of [[30, 14], [40, 18], [70, 37]]) test(`${count} la
   });
   for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++)
     assert.ok(!boxes[i].some(a => boxes[j].some(b => hit(a, b))), `${t.spec.nodes[i].name} covers ${t.spec.nodes[j].name}`);
+});
+
+test("saved spacing keeps the original name scale even across a 95-unit gap", () => {
+  const t = network(), pos = {};
+  for (let i = 0; i < 31; i++) pos[t.add("PC" + i, "host", {ifaces: {eth0: "10.0.0.1/24"}})] =
+    {x: i % 7 * 200, y: Math.floor(i / 7) * 180};
+  pos.PC1 = {x: 95, y: 4};
+  assert.equal(labelRoom(t.spec, pos, new Set(), true), 2.8);
+});
+
+test("only laptops crowded at their own positions shrink", () => {
+  const t = network(), pos = {};
+  t.join(t.sw("S"), t.add("AP", "host", {model: "AP", wlan: {ssid: "room"}}));
+  t.pcs("S", 10, "PC");
+  for (let i = 0; i < 21; i++) {
+    pos[t.add("L" + i, "host", {model: "WLAPTOP", wifi: {ssid: "room"}})] =
+      {x: i % 7 * 130, y: Math.floor(i / 7) * 110};
+    assert.equal(compactStations(t.spec, pos).size, 0);
+  }
+  pos.L1.x = 34;
+  assert.deepEqual(compactStations(t.spec, pos), new Set(["L0", "L1"]));
+});
+
+for (const count of [30, 40]) for (const ring of [true, false]) test(`${count} switches with leaves, ring=${ring}`, () => {
+  const t = network();
+  for (let i = 0; i < count; i++) t.sw("S" + i, i ? "S" + (i - 1) : null);
+  if (ring) t.join("S0", "S" + (count - 1));
+  t.pcs("S4", 2, "PC");
+  t.router("R", "S10");
+  const pos = autoLayout(t.spec), span = key => {
+    const values = Object.values(pos).map(p => p[key]);
+    return Math.max(...values) - Math.min(...values);
+  };
+  assert.equal(overlaps(t.spec, pos), 0);
+  assert.ok(span("x") > span("y"));
+  assert.ok(15 * Math.min(920 / (span("x") + 120), 460 / (span("y") + 120)) * labelRoom(t.spec, pos) >= 11);
+});
+
+test("laptops keep their size in every shipped example, also where two are close", () => {
+  const root = new URL("../../examples/", import.meta.url);
+  for (const dir of fs.readdirSync(root)) {
+    const file = new URL(`${dir}/spec.json`, root);
+    if (!fs.existsSync(file)) continue;
+    const spec = JSON.parse(fs.readFileSync(file));
+    assert.deepEqual([...compactStations(spec, autoLayout(spec))], [], dir);
+  }
 });

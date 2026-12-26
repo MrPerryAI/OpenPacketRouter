@@ -34,7 +34,8 @@ const rects = (box, p) => [[p.x - box.iw, p.y - box.ih, p.x + box.iw, p.y + box.
 
 export const MAX_LABEL_SCALE = 2.8;
 /** How much larger than usual the names may be drawn without introducing new collisions. */
-export function labelRoom(spec, pos, compact = compactStations(spec)) {
+export function labelRoom(spec, pos, compact = compactStations(spec, pos), saved = false) {
+  if (saved) return MAX_LABEL_SCALE;
   const all = drawn(spec).filter(n => pos[n.name]).map(n => {
     const box = deviceBox(n), small = compact.has(n.name);
     if (small) for (const key of Object.keys(box)) box[key] *= COMPACT_STATION;
@@ -133,19 +134,28 @@ function grid(names, columns, boxes) {
 // can share within radio range. Keep map distances in metres unchanged.
 export const COMPACT_STATION = 0.5;
 
-export function compactStations(spec, assigned) {
+const CROWD = 20;   // an access point with more wireless devices than this has them packed close
+
+// Re-evaluate after a move or reload. Only stations in a crowd whose full
+// boxes intersect another device need the smaller drawing.
+export function compactStations(spec, pos) {
   const result = new Set();
-  if (!spec || spec.nodes.length <= 30 || !spec.nodes.some(n => n.wifi)) return result;
-  const stations = assigned ?? neighbours(spec).stations, counts = new Map();
+  if (!spec?.nodes.some(n => n.wifi)) return result;
+  const {stations} = neighbours(spec), counts = new Map();
   for (const ap of stations.values()) counts.set(ap, (counts.get(ap) || 0) + 1);
-  for (const [name, ap] of stations) if (counts.get(ap) > 20) result.add(name);
+  if (![...counts.values()].some(c => c > CROWD)) return result;
+  const boxes = drawn(spec).filter(n => pos[n.name]).map(n => ({n, parts: rects(deviceBox(n), pos[n.name])}));
+  for (const {n, parts} of boxes) {
+    if (counts.get(stations.get(n.name)) > CROWD && boxes.some(other => other.n !== n && parts.some(a => other.parts.some(b => meets(a, b)))))
+      result.add(n.name);
+  }
   return result;
 }
 
 /** Wireless devices around their access point, nearest places first: a radio reaches only so far. None straight above it, where its cable is. */
-function cluster(hub, stations, boxes, compact) {
+function cluster(hub, stations, boxes) {
   const all = stations.map(n => boxes.get(n)), own = boxes.get(hub);
-  const scale = compact.has(stations[0]) ? COMPACT_STATION : 1;
+  const scale = stations.length > CROWD ? COMPACT_STATION : 1;
   const width = Math.max(...all.map(b => b.w));
   const cw = scale === 1 ? Math.max(2 * width, own.w + width) + 6 : Math.ceil(2 * width * scale) + 4;
   const ch = Math.ceil(Math.max(own.top + own.bottom, ...all.map(b => b.top + b.bottom)) * scale) + 4;
@@ -228,7 +238,7 @@ function arrange(roots, tree, context, columns, sides) {
   const blocks = new Map(), routed = new Map();   // per device: its block, and whether a router is in it
   const branch = (n, names) => {
     const radio = wireless(n);
-    const own = radio.length ? cluster(n, radio, boxes, context.compact) : single(n, boxes.get(n));
+    const own = radio.length ? cluster(n, radio, boxes) : single(n, boxes.get(n));
     const wired = names.filter(m => !radio.includes(m)), leaves = wired.filter(ends), items = wired.filter(m => !ends(m)).map(m => blocks.get(m));
     if (leaves.length) items.splice(Math.ceil(items.length / 2), 0, grid(leaves, columns, boxes));
     return {own, items, fan: wired.length};
@@ -245,7 +255,7 @@ function arrange(roots, tree, context, columns, sides) {
   }
   if (roots.length === 1) {
     const root = roots[0], names = kids.get(root), radio = wireless(root);
-    const own = radio.length ? cluster(root, radio, boxes, context.compact) : single(root, boxes.get(root));
+    const own = radio.length ? cluster(root, radio, boxes) : single(root, boxes.get(root));
     const wired = names.filter(m => !radio.includes(m)), leaves = wired.filter(ends);
     const items = wired.filter(m => !ends(m)).map(m => ({block: blocks.get(m), router: routed.get(m)}));
     let up = [], down = [];
@@ -308,8 +318,26 @@ function switchRows(order, boxes, ring) {
 function arrangePart(part, context) {
   const {links, boxes, isRouter, rank} = context;
   if (part.length === 1) return single(part[0], boxes.get(part[0]));
-  if (part.length >= 20 && part.every(n => context.isSwitch(n) && links.get(n).size <= 2)) {
-    return switchRows(backbone(part, links, context.isSwitch), boxes, part.every(n => links.get(n).size === 2));
+  // Count only switch neighbours along the chain. Put short branches
+  // outside the folded rows, near their switch and clear of the return cable.
+  const switches = part.filter(context.isSwitch);
+  const leaves = part.filter(n => !context.isSwitch(n));
+  const degree = n => [...links.get(n)].filter(context.isSwitch).length;
+  if (switches.length >= 20 && switches.every(n => degree(n) <= 2) &&
+      leaves.length <= switches.length / 4 && leaves.every(n => links.get(n).size === 1)) {
+    const out = switchRows(backbone(switches, links, context.isSwitch), boxes, switches.every(n => degree(n) === 2));
+    if (!leaves.length) return out;
+    const step = Math.max(120, ...leaves.map(n => 3 * boxes.get(n).w + GAP));
+    const top = out.t - 110, bottom = out.b + 80;
+    for (const name of leaves) {
+      const [, x, y] = out.at.find(([n]) => links.get(name).has(n));
+      const rowY = y - top < bottom - y ? top : bottom;
+      let at = x;
+      for (let i = 1; out.at.some(([, px, py]) => py === rowY && Math.abs(px - at) < step); i++)
+        at = x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
+      put(out, single(name, boxes.get(name)), at, rowY);
+    }
+    return out;
   }
   const spine = backbone(part, links, isRouter), middle = [middleOf(part, links, rank)];
   let best = null, score = 0;
@@ -329,7 +357,7 @@ function treeLayout(spec, w, h) {
   const nodes = drawn(spec), byName = new Map(nodes.map((n, i) => [n.name, {n, i}]));
   const {links, stations} = neighbours(spec);
   const isRouter = name => byName.get(name).n.kind === "router";
-  const context = {links, stations, compact: compactStations(spec, stations), isRouter, isSwitch: name => byName.get(name).n.kind === "switch", boxes: new Map(nodes.map(n => [n.name, deviceBox(n)])),
+  const context = {links, stations, isRouter, isSwitch: name => byName.get(name).n.kind === "switch", boxes: new Map(nodes.map(n => [n.name, deviceBox(n)])),
     rank: name => (byName.get(name).n.kind === "switch" ? 0 : isRouter(name) ? 1 : 2) * nodes.length + byName.get(name).i};
   const seen = new Set(), parts = [];
   for (const n of nodes) {
