@@ -22,3 +22,10 @@ test("the inspector shows the message inside the IP packet", () => {
   assert.ok(card, cards.map(c => c.title).join());
   assert.deepEqual(Object.fromEntries(card.rows), {"Carried in": "IP protocol 2 (no TCP or UDP)", "Group": "every group", "Answer within": "10 s"});
 });
+
+test("a switch with IGMP snooping is listed among the behaviour compared with Linux", async () => {
+  const {validatedAgainst} = await import("../../studio/src/validated.js");
+  const names = extra => validatedAgainst({nodes: [{name: "S", kind: "switch", ...extra}]}).map(x => x.feature);
+  assert.ok(names({igmp: {querier: true}}).includes("IGMP snooping"));
+  assert.ok(!names({}).includes("IGMP snooping"));
+});
