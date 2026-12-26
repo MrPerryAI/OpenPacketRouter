@@ -67,5 +67,5 @@ export default {
     {device: "SEAT1", command: "show ip route", expect: /^S\s+0\.0\.0\.0\/0.*10\.30\.0\.1/m, says: "The first PC has a default route through the gateway learned by DHCP."},
   ],
   troubleshooting: ["If only the leases are missing, check the pool network and mask against R1 Gi0/0 and verify that both PCs request DHCP."],
-  further: ["Compare the addresses in `show ip dhcp binding` with the addresses shown on the two PCs by `show ip interface brief`."],
+  further: ["Compare the addresses in `show ip dhcp binding` with those shown by `show ip interface brief` on both PCs."],
 };

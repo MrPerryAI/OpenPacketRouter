@@ -175,4 +175,4 @@ errdisable recovery interval 60
 
 ## Go further
 
-- In Studio, temporarily replace OFFICE on Fa0/1 with a switch running rapid PVST+. Check `show interfaces status err-disabled`, then remove the extra switch and observe recovery.
+- In Studio, temporarily replace OFFICE on Fa0/1 with a switch running rapid PVST+. Check `show interfaces status err-disabled` on SW1, then remove the extra switch and observe recovery.

@@ -23,6 +23,10 @@ test("there are at least five labs, each with a README and checking clean", () =
     if (l === "cables-lab") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: wrong cable: PC2:eth0–SW1:p2 needs straight-through/, "the lab ships one wrong cable, on purpose");
     else if (l === "ensa-09-wan-serial-and-ospf") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: line protocol down: no clock rate on the DCE end DISPATCH:Serial0\/1\/0 \(the link loads and stays down\)\n$/, "the start network has no clock rate: setting it is the first task");
     else if (l === "net-18-cables-and-connectors") assert.match(r.stderr, /^warning: spec \$\.links\[2\]: [^\n]*160 m of Cat 6 is over the 100 m limit[^\n]*\nwarning: spec \$\.links\[3\]\[3\]\.cable: [^\n]*900 m of multimode fiber is over the 550 m limit[^\n]*\n$/, "the lab ships two runs that are too long, on purpose");
+    else if (l === "net-33-patch-room") assert.equal(r.stderr,
+      "warning: spec $.links[4][3].cable: CORE:GigabitEthernet1/1/1–EAST:GigabitEthernet0/1: an SC connector does not fit these ports, which take LC (the link loads and stays down)\n" +
+      "warning: spec $.links[5][3].cable: CORE:GigabitEthernet1/1/2–WEST:GigabitEthernet0/1: CORE:GigabitEthernet1/1/2 has an LX transceiver and WEST:GigabitEthernet0/1 an SX one; SX (multimode) and LX (single-mode or multimode) use different wavelengths, so both ends must match (the link loads and stays down)\n",
+      "the two dark links must have exactly the planned faults");
     else assert.equal(r.stderr, "", `${l} has warnings`);
   }
 });

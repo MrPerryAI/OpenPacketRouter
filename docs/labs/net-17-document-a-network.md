@@ -39,7 +39,7 @@ node cli/bin/opr-cli.mjs examples/net-17-document-a-network/spec.json DEVICE
 
 ## Tasks
 
-1. **Make discovery work.** Run `show cdp neighbors` on HQ and BRANCH. Turn CDP on wherever it is off (`cdp run`), check each router's ports with `show ip interface brief` and turn on any port that should be in use.
+1. **Make discovery work.** Run `show cdp neighbors` on HQ and BRANCH. Turn CDP on wherever it is off (`cdp run`). On each router, check the ports with `show ip interface brief` and turn on any port that should be in use.
 2. **Collect the facts.** On HQ and BRANCH, run `show cdp neighbors` and `show cdp neighbors detail`. For each link write down both device names, both ports and the addresses.
 3. **Draw the sites.** Use + Box above the map (on a phone, inside Add device) to draw one box around each site, label it, and give the two sites different colors. Drag a box by its edge or label, and resize it from its bottom right corner.
 4. **Label the links.** Use + Note to write beside each link its two ports and its subnet. Save the project, so the diagram travels with the network.

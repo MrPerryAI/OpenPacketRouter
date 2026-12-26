@@ -847,6 +847,33 @@
    "project": "net-32-http-and-https/net-32-http-and-https.opr"
   },
   {
+   "id": "net-33-patch-room",
+   "name": "Finish one run and repair two dark links",
+   "about": "Read the plugs in a patch room. Separate a bad fit from a pair of modules that cannot talk.",
+   "group": "NET: Matching plugs and ports",
+   "tasks": [
+    "connector-types",
+    "cable-types"
+   ],
+   "spec": "net-33-patch-room/spec.json",
+   "actions": "net-33-patch-room/actions.json",
+   "readme": "net-33-patch-room/README.md",
+   "project": "net-33-patch-room/net-33-patch-room.opr"
+  },
+  {
+   "id": "net-34-service-desk",
+   "name": "Pick the right device for two service tickets",
+   "about": "Trace two failures at a ticket office. Choose where to restore network access and where to share web requests.",
+   "group": "NET: Specialized devices",
+   "tasks": [
+    "specialized-devices"
+   ],
+   "spec": "net-34-service-desk/spec.json",
+   "actions": "net-34-service-desk/actions.json",
+   "readme": "net-34-service-desk/README.md",
+   "project": "net-34-service-desk/net-34-service-desk.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

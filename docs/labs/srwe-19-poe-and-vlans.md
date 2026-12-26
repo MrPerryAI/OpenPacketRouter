@@ -57,9 +57,9 @@ node cli/bin/opr-cli.mjs examples/srwe-19-poe-and-vlans/spec.json DEVICE
 1. **Read the power table.** Before changing anything, run `show power inline` on SW1. Note how many watts the switch has, how many are in use, what each phone and access point draws, and which port was refused. `show logging` records the refusal.
 2. **Make the VLANs.** On SW1 create VLAN 20 (VOICE) and VLAN 30 (WIRELESS). Make Fa0/1 and Fa0/6 access ports with voice VLAN 20, make Fa0/2 to Fa0/5 access ports in VLAN 30, and make Gi0/1 a trunk.
 3. **Route and hand out addresses.** On R1 bring up Gi0/0, create subinterfaces Gi0/0.20 and Gi0/0.30 with the gateway addresses in the plan, exclude .1 through .9 from DHCP in both subnets, and create DHCP pools VOICE and WIRELESS for the two subnets.
-4. **Free power for the meeting room.** Stop SW1 supplying power on the storeroom port, Fa0/4. Wait a few seconds for the switch to detect AP4, then run `show power inline` again. The refused access point should now be powered, and AP3 should be off.
+4. **Free power for the meeting room.** Stop SW1 supplying power on the storeroom port, Fa0/4. Wait a few seconds for the switch to detect AP4, then run `show power inline` on SW1 again. The refused access point should now be powered, and AP3 should be off.
    Hint: Type `power inline ?` in interface configuration mode.
-5. **Protect the front desk phone.** Set aside 7 W for Fa0/6 so that the front desk phone is powered ahead of ports left on automatic. Then check `show power inline` for that port alone.
+5. **Protect the front desk phone.** Set aside 7 W for Fa0/6 so that the front desk phone is powered ahead of ports left on automatic. Then check `show power inline` on SW1 for that port alone.
    Hint: A static port takes a maximum in milliwatts.
 6. **Use the meeting room network.** On AP4 set the SSID Meeting on channel 11 with WPA2 and the passphrase meeting-room-26. On LT1 join it and ask for an address on Wlan0 by DHCP. Ping the wireless gateway from LT1, and run `show phone` on each phone.
 
@@ -168,11 +168,11 @@ You should see: The meeting room laptop reaches its gateway through AP4, which S
 
 ## If a check fails
 
-- `show power inline` says why a port was refused. A refused port is tried again as soon as enough watts are free. While the switch checks the device again, the port can show off with watts already set aside.
+- On SW1, `show power inline` says why a port was refused. A refused port is tried again as soon as enough watts are free. While the switch checks the device again, the port can show off with watts already set aside.
 - A phone with no address usually means the voice VLAN is missing on its port, Gi0/1 is not a trunk, or the DHCP pool does not match the subinterface.
 - If LT1 does not see the network Meeting, check that AP4 has power.
 
 ## Go further
 
 - Set Fa0/4 back with `power inline auto`. Which device is refused now, and why that one?
-- Try `power inline auto max 7000` on an access point port and read the reason in `show power inline`.
+- Try `power inline auto max 7000` on an access point port and read the reason in `show power inline` on SW1.

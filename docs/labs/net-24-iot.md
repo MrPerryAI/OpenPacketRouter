@@ -157,7 +157,7 @@ You should see: The lamp cannot reach the office PC.
 
 - `show wifi` on Lamp1 says whether it found the network and whether the passphrase matched.
 - A device that says it is not authorized has no user name, or one that differs from the broker's.
-- A lamp that stays off: compare the rule's topics with what `show mqtt` lists. Capital letters matter.
+- A lamp that stays off: compare the rule's topics with what `show mqtt` on SRV1 lists. Capital letters matter.
 - No address on a device: check its switch port is in VLAN 30 and that the pool matches Gi0/0.30.
 
 ## Go further

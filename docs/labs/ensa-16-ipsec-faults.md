@@ -56,7 +56,7 @@ node cli/bin/opr-cli.mjs examples/ensa-16-ipsec-faults/spec.json DEVICE
 ## Tasks
 
 1. **Start a conversation.** Ping from HPC to BPC and from BPC to HPC. Then run `show crypto isakmp sa` and `show crypto ipsec sa` on both routers. Does either router start to negotiate? A router starts only when a packet the tunnel should protect leaves through an interface that has the crypto map. Check on each router that this can happen.
-   Hint: Compare `show crypto map` with `show ip route`: by which interface does a packet for the other office leave?
+   Hint: On each router, compare `show crypto map` with `show ip route`: by which interface does a packet for the other office leave?
 2. **Watch HQ's packets leave.** Ping BPC from HPC. On HQ compare `show ip nat translations` and `show access-lists` before and after the ping. Which rules counted that packet? Change what is needed so the tunnel can take it, and leave internet traffic working.
    Hint: Compare the source address the packet leaves with and the addresses the crypto access list names.
 3. **Read the state of phase 1.** Turn on `debug crypto isakmp` on BRANCH with `terminal monitor`, ping again, and read what BRANCH says. Which policy settings must match for the exchange to begin?

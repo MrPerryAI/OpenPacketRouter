@@ -24,7 +24,7 @@ PHONE1# show phone
 ```
 
 - `show cdp neighbors` on SW1 lists PHONE1 with capabilities `H P` (host, phone): the phone sends CDP too.
-- `show phone` says the phone's state, the **voice VLAN** it learned (20), its address (from the voice pool) and which switch port it hears.
+- On PHONE1, `show phone` says the phone's state, the **voice VLAN** it learned (20), its address (from the voice pool) and which switch port it hears.
 - `show interfaces switchport p1` on SW1 shows the access VLAN (10) and the voice VLAN (20).
 - On a router or switch next to SW1, `show cdp neighbors detail` has a `Voice VLAN:` line for a port that has one.
 
