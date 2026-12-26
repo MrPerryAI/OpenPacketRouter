@@ -126,12 +126,12 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
       f.dst === BCAST ? "" : fromKind === "switch" ? "The switch looked this destination up in its MAC table." : "The destination MAC is the next hop's, found with ARP (the cache already had it, or ARP ran just before).",
       f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else out.push(L(2, "Layer 2 · Data link", [`${f.type.toUpperCase()} framing on a point-to-point serial line: no MAC addresses, no ARP.`, f.ppp ? "An LCP echo: this end asks whether the other still answers. After 5 with no reply the line protocol goes down." : ""]));
-  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && fromKind !== "switch") {
+  if ((f.type === "ipv4" || f.type === "hdlc" && f.ip || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && fromKind !== "switch") {
     const p = f.ip;
     out.push(L(3, "Layer 3 · Network", [`IPv4 ${p.src} → ${p.dst}, TTL ${p.ttl}.`, fromKind === "router" ? "The router chose the outgoing interface by longest-prefix match in its routing table." : fromKind === "switch" ? "" : "The host sends directly if the destination is on its subnet, otherwise to its default gateway."]));
     out.push(L(4, "Layer 4 · Transport", l4Lines(i, "out")));
     const app = appLines(i, "out"); if (app.length) out.push(L(7, "Layer 7 · Application", app));
-  } else if (f.type === "ipv6") {
+  } else if (f.ip6) {
     out.push(L(3, "Layer 3 · Network", [`IPv6 ${f.ip6.src} → ${f.ip6.dst}, hop limit ${f.ip6.hl}.`]));
   }
 
@@ -166,7 +166,7 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     if (toKind === "switch") inn.push(L(2, "Layer 2 · Data link", [`The switch learns that ${f.src} is reachable through ${toIf || "this port"}.`, f.dst === BCAST ? "Broadcast: flooded out every other port in the VLAN." : "It looks the destination MAC up: a known port gets the frame alone, an unknown one makes the switch flood it.", "A switch decides here, at layer 2: it never looks at the IP header (unless the frame is for its own address)."]));
     else inn.push(L(2, "Layer 2 · Data link", [`The NIC compares the destination MAC ${f.dst} with its own address${f.dst === BCAST ? ": a broadcast is always accepted" : ""}.`, "Accepted frames go up to the next layer; others are dropped here."]));
   } else inn.push(L(2, "Layer 2 · Data link", [f.ppp ? (f.ppp.code === "Echo-Request" ? "The serial interface answers the echo with a reply." : "The reply arrived, so the line protocol stays up.") : "The serial interface strips the framing and hands the IP packet up."]));
-  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && toKind !== "switch") {
+  if ((f.type === "ipv4" || f.type === "hdlc" && f.ip || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && toKind !== "switch") {
     const p = f.ip;
     const group = /^224\.0\.0\./.test(p.dst);
     inn.push(L(3, "Layer 3 · Network", group ? [`${p.dst} is a link-local multicast group: it is never routed (TTL ${p.ttl}). A ${toKind} that runs a protocol listening to that group hands it up, any other device ignores it.`]

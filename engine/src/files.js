@@ -40,7 +40,7 @@ export function receivedFile(blocks, size) {
 
 export function flashFiles(node) {
   if (node.flash !== undefined) return node.flash;
-  if (node.kind === "router") return {"c2900-universalk9-mz.SPA.151-4.M4.bin": {size: 12 * 1024 * 1024}};
+  if (node.kind === "router") return {[(node.model === "R1941" ? "c1900" : "c2900") + "-universalk9-mz.SPA.151-4.M4.bin"]: {size: 12 * 1024 * 1024}};
   if (node.kind === "switch") return {[node.model === "L3-24" ? "c3560-ipservicesk9-mz.150-2.SE4.bin" : "c2960-lanbasek9-mz.150-2.SE4.bin"]: {size: 12 * 1024 * 1024}};
   return {};
 }

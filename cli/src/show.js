@@ -390,7 +390,7 @@ export const SHOWS = {
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
+      : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix}${r.nextHop ? ` via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}` : ` out ${r.interface}`}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
     if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },

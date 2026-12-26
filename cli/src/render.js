@@ -295,7 +295,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
-  for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.interface ? r.interface + " " : ""}${r.nextHop}${r.distance ? " " + r.distance : ""}`);
+  for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${[r.interface, r.nextHop].filter(Boolean).join(" ")}${r.distance ? " " + r.distance : ""}`);
   if (routes6.length) out.push("!");
 
   const s = M.services(model);

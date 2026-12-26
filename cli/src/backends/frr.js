@@ -59,7 +59,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(M.linkLocal6(ifc) ? [` ipv6 address ${M.linkLocal6(ifc)}/64`] : []), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(og && reference !== 0 && oi?.config.metric === undefined && addrs.length ? [" bandwidth " + Math.min(100000, ifc["openpacketrouter:bandwidth"] ?? (ifc["openpacketrouter:ethernet"]?.speed ?? 1000) * 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
   for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.interface !== undefined ? " " + r.interface : ""}${r.distance !== undefined ? " " + r.distance : ""}`);
-  for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}${r.interface ? " " + r.interface : ""}${r.distance ? " " + r.distance : ""}`);
+  for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${[r.nextHop, r.interface].filter(Boolean).join(" ")}${r.distance ? " " + r.distance : ""}`);
   if (og && og["openpacketrouter:networks"].length) {
     out.push("router ospf");
     if (og.global.config.maximumPaths) out.push(" maximum-paths "+og.global.config.maximumPaths);

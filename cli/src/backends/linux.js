@@ -169,7 +169,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   for (const r of routes6) {
     const dev = r.interface ? " dev " + r.interface : "";
     const metric = ranked.has(r.prefix) ? " metric " + (r.distance ?? 1) : "";
-    out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}${dev}${metric}`);
+    out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix}${r.nextHop ? " via " + r.nextHop : ""}${dev}${metric}`);
   }
 
   pushAcl(out, model);

@@ -16,7 +16,7 @@ import {pppoeTags, pppBody} from "./wire-ppp.js";
 // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
 // Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
 const tagOf = f => f.vlan !== undefined ? 4 : 0;
-const serialBytes = f => f.ppp ? pppBody(f.ppp).length + 6 : frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
+const serialBytes = f => f.ppp ? pppBody(f.ppp).length + 6 : frameBytes({type: f.proto, ip: f.ip, ip6: f.ip6}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
 const SIZES = {
   "802.11": f => f.wifi.bytes.length / 2 + (f.payload ? frameBytes(f.payload) - 14 : 0),
   hdlc: serialBytes, ppp: serialBytes,

@@ -171,9 +171,21 @@ const courseRouter = (number, count) => ({
     MODELS.R2.groups[1],
   ],
 });
+// Older course activities use the 1941/2911 onboard copper ports and
+// a two-port serial card (HWIC-2T) in slot 0. Model that combination as fixed.
+const olderCourseRouter = (number, count) => ({
+  ...MODELS.R2, serialIPv6: true, title: `R${number} course router`,
+  about: `${count} copper Gigabit ports starting at G0/0 and two serial ports starting at S0/0/0.`,
+  groups: [
+    {...MODELS.R2.groups[0], count},
+    {...MODELS.R2.groups[1], prefix: "0/0/"},
+  ],
+});
 Object.assign(MODELS, {
   R4321: courseRouter(4321, 2),
   R4331: courseRouter(4331, 3),
+  R1941: olderCourseRouter(1941, 2),
+  R2911: olderCourseRouter(2911, 3),
   S2960: {...MODELS.S24, title: "S2960 course switch", about: "24 Fast Ethernet ports and two copper Gigabit uplinks.",
     groups: MODELS.S24.groups.map(g => ({...g, media: "copper"}))},
   "S8-PoE": withPoe("S8", 67, "S8-PoE access switch", "Its eight access ports also supply power (802.3af and 802.3at), 67 W in all."),

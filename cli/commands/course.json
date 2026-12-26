@@ -1634,22 +1634,19 @@
    "modes": [
     "config"
    ],
+   "syntax": "no ipv6 route PREFIX IFNAME",
+   "handler": "static6.exit:remove",
+   "kinds": ["router"],
+   "args": {"PREFIX": "ipv6-prefix", "IFNAME": "ifname"},
+   "help": {"no": "Remove a route through a serial port", "IFNAME": "Serial exit on an R1941 or R2911"}
+  },
+  {
+   "modes": ["config"],
    "syntax": "ipv6 route PREFIX IFNAME",
-   "handler": "classic.refuse:v6-exit",
-   "kinds": [
-    "router",
-    "switch"
-   ],
-   "args": {
-    "PREFIX": "ipv6-prefix",
-    "IFNAME": "ifname"
-   },
-   "help": {
-    "ipv6": "ipv6",
-    "route": "route",
-    "PREFIX": "PREFIX",
-    "IFNAME": "IFNAME"
-   }
+   "handler": "static6.exit:add",
+   "kinds": ["router", "switch"],
+   "args": {"PREFIX": "ipv6-prefix", "IFNAME": "ifname"},
+   "help": {"ipv6": "IPv6 settings", "route": "Choose an exit port for an IPv6 static route", "IFNAME": "Serial exit on an R1941 or R2911, or give the next-hop address after the port"}
   },
   {
    "modes": [
