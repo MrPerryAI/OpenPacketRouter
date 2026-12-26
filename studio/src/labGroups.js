@@ -1,7 +1,7 @@
 // The lab picker groups labs by topic. A lab that is not listed here falls under "Other", so a new example folder still shows up.
 export const LAB_GROUPS = [
   ["First steps", ["routed-lan-dns", "dhcp-router", "dhcp-dns-web", "dhcp-two-lans", "dhcp-relay", "cables-lab", "switch-hardware"]],
-  ["Switching and VLANs", ["vlans", "intervlan-roas", "l3-switch", "voice-vlan", "mac-aging", "lacp-channel", "span-mirror"]],
+  ["Switching and VLANs", ["vlans", "intervlan-roas", "l3-switch", "voice-vlan", "mac-aging", "lacp-channel", "span-mirror", "igmp-snooping"]],
   ["Spanning tree", ["loop-no-stp", "loop-with-stp", "stp-topology-change", "rstp-fast-failover", "pvst-load-sharing", "stp-guards", "storm-control"]],
   ["Routing", ["rip-chain", "ripng-chain", "ospf-areas", "ospf-external", "eigrp-failover", "bgp-paths", "eigrp-ospf-border", "count-to-infinity", "serial-wan", "vrrp-gateway", "hsrp-gateway"]],
   ["Wireless", ["wifi-wpa2", "ap-on-vlan", "home-wireless-router", "wlc-join", "wlc-enterprise"]],
