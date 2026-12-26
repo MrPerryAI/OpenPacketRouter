@@ -75,6 +75,13 @@ try {
       [{do: "ping", src: "PC1", dst: "10.1.0.2"}]);
       studio.setMode("sim");
     });
+    const fits = () => p.evaluate(() => { const d = document.querySelector("#simDetail").getBoundingClientRect(); return d.height >= 150 && d.bottom <= innerHeight; });
+    for (let k = 0; k < 10; k++) if (await p.locator("#simTaller").isEnabled()) await p.locator("#simTaller").click();
+    check(await fits(), `1366×${height}: a list made as tall as it goes leaves the step details on the screen`);
+    await p.evaluate(() => scrollTo(0, 400));
+    check(await p.evaluate(() => { const m = document.querySelector("#map").getBoundingClientRect(); return scrollY > 0 && m.top >= 0 && m.bottom <= innerHeight; }), `1366×${height}: the map stays in view while the page scrolls`);
+    await p.evaluate(() => scrollTo(0, 0));
+    while (await p.evaluate(() => document.querySelector(".sim-grip").getAttribute("aria-valuenow") > 250)) await p.locator("#simShorter").click();
     await p.locator("#first").click();
     const count = await p.evaluate(() => studio.S.sim.steps.length);
     check(count >= 8, "Routed ping records ARP and ICMP", count);
@@ -2715,8 +2722,8 @@ try {
   const h2 = await splitH();
   check(h1 > h0 && h2 < h0, "the + and - buttons resize the event list", `${h2} < ${h0} < ${h1}`);
   const grip = page.getByRole("separator", {name: "Height of the event list"});
-  await grip.focus(); await page.keyboard.press("ArrowUp");
-  check(await splitH() > h2 && +await grip.getAttribute("aria-valuenow") === await splitH(), "ArrowUp on the resize separator makes the event list taller and reports its height");
+  await grip.focus(); await page.keyboard.press("ArrowDown");
+  check(await splitH() > h2 && +await grip.getAttribute("aria-valuenow") === await splitH(), "ArrowDown on the separator under the event list makes the event list taller and reports its height");
   await page.evaluate(() => window.studio.setMode("realtime"));
 
   // Contrast, colour independence and messages (WP9)

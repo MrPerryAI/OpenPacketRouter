@@ -216,10 +216,10 @@ function StepDetail({S}) {
   const detail = useRef(null);
   useLayoutEffect(() => { detail.current.scrollTop = 0; }, [S.step, S.sim]);
   const st = S.sim && S.sim.steps[S.step];
-  if (!st) return <div ref={detail} id="simDetail" tabIndex={0} className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
+  if (!st) return <div ref={detail} id="simDetail" role="region" aria-label="Current step" tabIndex={0} className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
   const notes = decisions(S.sim, S.step);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
-  return <div ref={detail} id="simDetail" tabIndex={0} className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
+  return <div ref={detail} id="simDetail" role="region" aria-label="Current step" tabIndex={0} className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
     <div className="sd-head"><h3>Current step</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
       {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect frame</button></div>
@@ -242,21 +242,21 @@ export function SimDock({S}) {
   const resize = delta => setH(cur => { const v = Math.max(MIN, Math.min(MAX, cur + delta)); save(v); return v; });   // buttons and arrow keys: the same resize as the drag
   const drag = e => {
     e.preventDefault(); const y0 = e.clientY, h0 = h; let last = h0;
-    const move = ev => { last = Math.max(MIN, Math.min(MAX, h0 + (y0 - ev.clientY))); setH(last); };
+    const move = ev => { last = Math.max(MIN, Math.min(MAX, h0 + (ev.clientY - y0))); setH(last); };
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); save(last); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
   return <div className="sim-dock" style={{"--sim-h": `${h}px`}}>
+    <div className="sim-split"><EventTable S={S} /></div>
     <div className="sim-resize">
       <div className="sim-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the event list" aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={h} aria-valuetext={`${h} pixels`} tabIndex={0}
         title="Drag, or press the up and down arrow keys, to resize" onPointerDown={drag}
-        onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); resize(STEP); } else if (e.key === "ArrowDown") { e.preventDefault(); resize(-STEP); } else if (e.key === "Home") { e.preventDefault(); resize(MIN - h); } else if (e.key === "End") { e.preventDefault(); resize(MAX - h); } }} />
+        onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); resize(-STEP); } else if (e.key === "ArrowDown") { e.preventDefault(); resize(STEP); } else if (e.key === "Home") { e.preventDefault(); resize(MIN - h); } else if (e.key === "End") { e.preventDefault(); resize(MAX - h); } }} />
       <span className="seg-group" role="group" aria-label="Resize the event list">
         <button type="button" id="simShorter" aria-label="Make the event list shorter" title="Make the event list shorter" disabled={h <= MIN} onClick={() => resize(-STEP)}>−</button>
         <button type="button" id="simTaller" aria-label="Make the event list taller" title="Make the event list taller" disabled={h >= MAX} onClick={() => resize(STEP)}>+</button>
       </span>
     </div>
-    <div className="sim-split"><EventTable S={S} /></div>
     <StepDetail S={S} />
   </div>;
 }

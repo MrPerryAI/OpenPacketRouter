@@ -848,12 +848,13 @@ function recordEdit() {
   }
   checkpoint = next;
 }
+const fits = (action, spec) => validateActions([action], spec).ok && ed.portsExist(action, spec);
 /** The actions after going back to `target`: those made since stay, and those an edit removed (a deleted or renamed device's) come back. */
 function actionsFor(target) {
-  const removed = target.actions.filter(a => !state.actions.includes(a) && !validateActions([a], state.spec).ok);
+  const removed = target.actions.filter(a => !state.actions.includes(a) && !fits(a, state.spec));
   if (!removed.length) return state.actions;
   return [...target.actions.filter(a => state.actions.includes(a) || removed.includes(a)),
-    ...state.actions.filter(a => !target.actions.includes(a) && validateActions([a], target.spec).ok)];
+    ...state.actions.filter(a => !target.actions.includes(a) && fits(a, target.spec))];
 }
 
 function travel(from, to, target = state[from].at(-1)) {
@@ -1008,7 +1009,7 @@ export function moveNode(name, p, save = true) {
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
-  const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
+  const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
   showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);

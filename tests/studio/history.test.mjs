@@ -334,3 +334,24 @@ test("a cable event goes with its device, and follows a new name", () => {
   assert.deepEqual(removeNode(spec, "A", actions).actions, actions.slice(1));
   assert.deepEqual(renameNode(spec, "A", "Z", actions).actions.map(a => a.end), ["Z:eth0", "AB:eth0", undefined]);
 });
+
+test("undo and redo keep a cable event with its device", () => {
+  load(start, [], "history");
+  const event = {do: "link", end: "PC1:FastEthernet0", up: false, at: 60};
+  const ends = () => getState().actions.map(a => a.end).join();
+  appendAction(event);
+  assert.equal(ends(), "PC1:FastEthernet0");
+  deleteNode("PC1");
+  assert.equal(ends(), "");
+  undoLast();
+  assert.equal(ends(), "PC1:FastEthernet0");
+  redoLast();
+  assert.equal(ends(), "");
+  undoLast();
+  assert.ok(store.editField(getState().spec.nodes.find(n => n.name === "PC1"), "name", "Desk"));
+  assert.equal(ends(), "Desk:FastEthernet0");
+  undoLast();
+  assert.equal(ends(), "PC1:FastEthernet0");
+  redoLast();
+  assert.equal(ends(), "Desk:FastEthernet0");
+});

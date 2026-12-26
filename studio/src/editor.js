@@ -180,6 +180,8 @@ export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1
 
 /** Cable events name a port ("PC1:eth0") in these keys; every other key that points at a device holds just its name. */
 const PORT_KEYS = ["end", "cable"];
+/** Are the devices of an action's cable ends in this network? */
+export const portsExist = (action, spec) => PORT_KEYS.every(k => typeof action[k] !== "string" || spec.nodes.some(n => action[k].startsWith(n.name + ":")));
 /** Remove a device, its cables, and the actions that mention it (returned as `actions`). */
 export function removeNode(spec, name, actions = []) {
   const s = clone(spec), gone = isHomeRouter(spec, name) ? Object.values(homeRouterParts(name)) : [name];   // a home router takes its switch and radio with it
