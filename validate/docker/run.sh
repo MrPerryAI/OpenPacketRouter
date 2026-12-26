@@ -38,6 +38,7 @@
 #   validate/docker/run.sh aging      # just the MAC-aging check (kernel bridge ageing_time)
 #   validate/docker/run.sh tcn        # just the spanning-tree topology-change check (TCN BPDUs, aging)
 #   validate/docker/run.sh lacp       # just the link-aggregation check (kernel bond, mode 802.3ad)
+#   validate/docker/run.sh igmp       # just the IGMP snooping check (kernel bridges with multicast snooping and a querier)
 #   validate/docker/run.sh full       # every check in CLAUDE.md except the browser smoke test
 #   validate/docker/run.sh -- CMD...  # any command, as root, in /repo (e.g. python3 validate/l2/run_kernel_l2.py)
 set -euo pipefail
@@ -70,6 +71,7 @@ eigrp='python3 validate/eigrp/run_kernel_eigrp.py'
 tcn='python3 validate/tcn/run_kernel_tcn.py'
 acl='python3 validate/acl/run_kernel_acl.py'
 lacp='python3 validate/lacp/run_kernel_lacp.py'
+igmp='python3 validate/igmp/run_kernel_igmp.py'
 nat='python3 validate/nat/run_kernel_nat.py'
 firewall='python3 validate/firewall/run_kernel_firewall.py'
 span='python3 validate/span/run_kernel_span.py'
@@ -83,7 +85,7 @@ acl6='python3 validate/ipv6/run_routing6.py ipv6-switch-acl'
 dhcp6='python3 validate/ipv6/run_routing6.py ipv6-dhcp'
 ospf6='python3 validate/ospf6/run_kernel_ospf6.py'
 frrstatic='python3 validate/frr-static/run_frr_static.py'
-full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$dns"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$mqtt"'; '"$modbus"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$pppoe"'; '"$gre"'; '"$ipsec"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
+full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$dns"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$mqtt"'; '"$modbus"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$igmp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$pppoe"'; '"$gre"'; '"$ipsec"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
 
 case "${1:-all}" in
   l3)    cmd="$l3" ;;
@@ -111,6 +113,7 @@ case "${1:-all}" in
   tcn)   cmd="$tcn" ;;
   acl)   cmd="$acl" ;;
   lacp)  cmd="$lacp" ;;
+  igmp)  cmd="$igmp" ;;
   nat)   cmd="$nat" ;;
   firewall) cmd="$firewall" ;;
   span)  cmd="$span" ;;
@@ -124,14 +127,14 @@ case "${1:-all}" in
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $dns; $tcp; $tftp; $ftp; $mqtt; $modbus; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $pppoe; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $dns; $tcp; $tftp; $ftp; $mqtt; $modbus; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $igmp; $nat; $firewall; $span; $hub; $pppoe; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|dns|tcp|ftp|mqtt|modbus|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|pppoe|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|dns|tcp|ftp|mqtt|modbus|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|igmp|nat|firewall|span|hub|pppoe|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.
 # --rm: nothing persists; every run starts clean. PYTHONDONTWRITEBYTECODE keeps root-owned
 # __pycache__ files out of the bind-mounted checkout.
-exec docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -e GITHUB_ACTIONS -e OSPF_RENDER -e RIP_RENDER -e RIPNG_RENDER -e VRRP_RENDER -e IPV6_RENDER -e BGP_RENDER -e EIGRP_RENDER \
+exec docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -e GITHUB_ACTIONS -e OSPF_RENDER -e RIP_RENDER -e RIPNG_RENDER -e VRRP_RENDER -e IGMP_RENDER -e IPV6_RENDER -e BGP_RENDER -e EIGRP_RENDER \
   -v "$ROOT":/repo -w /repo "$IMAGE" bash -c "$cmd"
