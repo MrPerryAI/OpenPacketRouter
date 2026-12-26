@@ -36,7 +36,7 @@ export function startPdu(net, a, onDone) {
   if (why) finish({ok: false, error: why});
   else if (a.do === "ping") {
     r = ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df, iface: a.iface, later: finish});
-    if (r.pending) h.matches = f => { const i = f.type === "ipv6" ? f.ip6 && f.ip6.icmp : f.type === "ipv4" ? f.ip && innerPacket(f.ip).icmp : null; return !!i && (i.id === r.id || (!!i.orig && i.orig.id === r.id)); };
+    if (r.pending) h.matches = f => { const i = f.ip6 ? f.ip6.icmp : f.type === "ipv4" ? f.ip && innerPacket(f.ip).icmp : null; return !!i && (i.id === r.id || (!!i.orig && i.orig.id === r.id)); };
     else finish(r);
   } else if (a.do === "udp") {
     r = udpRequest(net, a.src, a.dst, a.port, {probe: true}, {later: finish});   // the same datagram the blocking `udp` action sends

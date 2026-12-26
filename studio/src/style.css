@@ -1026,9 +1026,10 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 /* Keep the frame list above its independently scrollable explanation next to the map. */
 .sim-detail { overflow-wrap: anywhere; }
 @media screen and (min-width: 1001px) {
+  /* A list made very tall still leaves room for the details below it. */
+  .sim-split { height: min(var(--sim-h), 100vh - 234px); }
   .sim-detail { height: clamp(160px, 100vh - var(--sim-h) - 160px, 380px); }
   body[data-mode="sim"] #map { height: clamp(215px, var(--map-room, 48vh) - 34px, 48vh); }
-  body[data-mode="sim"] .map-wrap { position: relative; }
   /* The controls fit below the map. Reserving sticky-bar space scrolls the page on focus. */
   html:has(body[data-mode="sim"]) { scroll-padding-bottom: 0; }
   body[data-mode="sim"] .play-dock { position: relative; box-shadow: none; }

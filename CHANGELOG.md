@@ -22,6 +22,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - Router subinterfaces keep standby settings across saves even before you enter the virtual address.
 - On PCs, laptops and servers, `ftp HOST` keeps a connection open for file transfers and hides the password as you type.
 - On the same devices, `nslookup` opens a prompt for repeated lookups and lets you change the DNS server or record type.
+- IPv6 works over HDLC and PPP serial links on the router models with serial ports, and OSPFv3 treats them as point-to-point. A static IPv6 route can use the serial exit port alone, with an optional distance.
 - Choose R1941 or R2911 beside **+ Router** for activities that use G0/0 and S0/0/0. R2911 also has G0/2.
 - In Simulation, you can watch a packet on the map and read its event and device details together as you step forward or back.
 - Exports with a subinterface that is left out also leave out its DHCP pool and RIP, RIPng and BGP references to it. The OpenWrt export puts a native VLAN subinterface on the untagged port.

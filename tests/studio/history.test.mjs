@@ -400,3 +400,24 @@ test("selecting a device clears the wall highlight and vice versa", () => {
   store.selectCable({kind: "link", i: 0});
   assert.equal(getState().selWall, null);
 });
+
+test("undo and redo keep a cable event with its device", () => {
+  load(start, [], "history");
+  const event = {do: "link", end: "PC1:FastEthernet0", up: false, at: 60};
+  const ends = () => getState().actions.map(a => a.end).join();
+  appendAction(event);
+  assert.equal(ends(), "PC1:FastEthernet0");
+  deleteNode("PC1");
+  assert.equal(ends(), "");
+  undoLast();
+  assert.equal(ends(), "PC1:FastEthernet0");
+  redoLast();
+  assert.equal(ends(), "");
+  undoLast();
+  assert.ok(store.editField(getState().spec.nodes.find(n => n.name === "PC1"), "name", "Desk"));
+  assert.equal(ends(), "Desk:FastEthernet0");
+  undoLast();
+  assert.equal(ends(), "PC1:FastEthernet0");
+  redoLast();
+  assert.equal(ends(), "Desk:FastEthernet0");
+});

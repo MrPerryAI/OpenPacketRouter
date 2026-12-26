@@ -643,6 +643,7 @@ export class IpNode extends Device {
       const enc = i.serial.encap;
       const header = enc === "ppp" ? {address: "0xff", control: "0x03", protocol: "0x0057"}
         : {address: f.ip6.dst.startsWith("ff") ? "0x8f" : "0x0f", control: "0x00", protocol: "0x86dd"};
+      this.log(enc, `${enc.toUpperCase()} frame out ${i.name}: ${describe(f)}`);
       return super.send(i.name, {type: enc, proto: "ipv6", header, ip6: f.ip6});
     }
     if (f.type !== "ipv4") return;

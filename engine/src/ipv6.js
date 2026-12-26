@@ -44,7 +44,7 @@ export class Ip6 {
     this.ipv6UnicastRouting = ipv6UnicastRouting;
     this.ra = {};
     for (const port of new Set([...Object.keys(ifaces6), ...Object.keys(linkLocal6 || {})])) {
-      const r = advertisement6(ifaces6[port], ipv6UnicastRouting, ra?.[port], Object.hasOwn(linkLocal6 || {}, port));
+      const r = advertisement6(ifaces6[port], ipv6UnicastRouting, ra?.[port], Object.hasOwn(linkLocal6 || {}, port), !!node.ifaces[port]?.serial);
       if (r) this.ra[port] = r;
     }
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6, dhcp6Pools) : null;
@@ -161,7 +161,13 @@ export class Ip6 {
   eui64(iface) {
     // A serial line has no MAC. Borrow the router's first Ethernet identifier.
     const port = this.node.ifaces[iface];
-    const mac = port.serial ? Object.values(this.node.ifaces).find(i => i.mac).mac : port.mac;
+    const mac = port.serial ? Object.values(this.node.ifaces).find(i => i.mac && !i.loopback)?.mac : port.mac;
+    if (!mac) {
+      // With no Ethernet port (or on a dialer, which has no MAC either), derive a stable local identifier from the saved node name.
+      let id = 0xcbf29ce484222325n;
+      for (const c of this.node.name) id = BigInt.asUintN(64, (id ^ BigInt(c.codePointAt(0))) * 0x100000001b3n);
+      return id & 0xfcffffffffffffffn;
+    }
     const m = mac.split(":").map(x => parseInt(x, 16));
     const g = [((m[0] ^ 2) << 8) | m[1], (m[2] << 8) | 0xff, (0xfe << 8) | m[3], (m[4] << 8) | m[5]];
     return g.reduce((a, x) => (a << 16n) | BigInt(x), 0n);

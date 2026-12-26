@@ -2296,6 +2296,8 @@ Command forms that course activities type: further spellings, show commands and 
 | `ping` | privileged | routers, switches | Send echo requests |
 | `ping` | user, privileged | hosts, servers | Send echo requests |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
+| `no ipv6 route PREFIX IFNAME DISTANCE` | config | routers | Remove an IPv6 static route |
+| `ipv6 route PREFIX IFNAME DISTANCE` | config | routers | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME` | config | routers | Remove an IPv6 static route |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
