@@ -56,7 +56,7 @@ function onKey(e, a) {
     if (getState().tool === "delete") remove(a.id);
     else { selectAnnotation(a.id); set({noteFocus: {id: a.id}}); }
   } else if (e.key === "Delete" || e.key === "Backspace") {
-    if (getState().selected) return;   // let the map delete the highlighted devices
+    if (getState().selected && getState().tool !== "delete") return;   // let the map delete the highlighted devices
     remove(a.id);
   }
   else if (e.key === "Escape") selectAnnotation(null);

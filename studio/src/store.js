@@ -1117,7 +1117,7 @@ function applyDelete(spec, actions, label) {
   const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
   if (edit(spec, actions, true)) {
     const lost = undoDelete.actions.length - state.actions.length;
-    const notice = lost ? ` Removed ${lost} planned ${lost === 1 ? "step" : "steps"} too. Undo restores everything.` : "";
+    const notice = lost ? ` Removed ${lost} ${lost === 1 ? "action" : "actions"} too. Undo restores everything.` : "";
     set({undoDelete, deleteMsg: `${label} deleted.${notice}`});
   }
 }
@@ -1543,15 +1543,25 @@ export function consoleEnter(line, name = state.console) {
   touch();
   return r;
 }
+/** Bring a console back to the computer's own prompt, from wherever it was left. */
+function ownPrompt(c, name) {
+  if (c.cli.closed) consoleEnter("", name);
+  while (c.more) showPage(c);
+  const left = c.cli.toUserPrompt();
+  if (left) c.log += left + "\n";
+}
+/** A remote login typed at the Command Prompt starts from the PC itself, not from a device the console is still signed in to. */
+export function consoleRemote(name, line) {
+  const c = windowConsole(name);
+  if (!c.cli.busy) ownPrompt(c, name);
+  return consoleEnter(line, name);
+}
 /** A PC's Command Prompt hands a line that starts ftp or nslookup to the device's console, which holds their prompts. Null for any other line. */
 export function consoleClient(name, line) {
   if (!startsClient(line)) return null;
   const c = windowConsole(name);
   if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
-  if (c.cli.closed) consoleEnter("", name);
-  while (c.more) showPage(c);
-  const left = c.cli.toUserPrompt();
-  if (left) c.log += left + "\n";
+  ownPrompt(c, name);
   c.promptFrom = c.log.length;
   return {result: consoleEnter(line, name)};
 }

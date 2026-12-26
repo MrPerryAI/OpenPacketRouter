@@ -2,6 +2,7 @@
 import test from "node:test";
 import {runPracticeChecks} from "../../cli/src/checks.js";
 import assert from "node:assert/strict";
+import {removeNode, renameNode} from "../../studio/src/editor.js";
 
 const storage = new Map();
 globalThis.localStorage = new Proxy({getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k)}, {
@@ -319,10 +320,17 @@ test("cut and delete explain lost steps only when steps were removed", () => {
     select("PC1");
     if (cut) store.cutDevice();
     else deleteNode("PC1");
-    assert.match(getState().deleteMsg, /step.*Undo/);
+    assert.match(getState().deleteMsg, /Removed 1 action too.*Undo/);
     undoLast();
     assert.equal(getState().actions.length, 1);
     deleteNode("R1");
-    assert.doesNotMatch(getState().deleteMsg, /step/);
+    assert.doesNotMatch(getState().deleteMsg, /action/);
   }
+});
+
+test("a cable event goes with its device, and follows a new name", () => {
+  const spec = {version: 1, nodes: [{name: "A", kind: "host"}, {name: "AB", kind: "host"}], links: [["A:eth0", "AB:eth0"]]};
+  const actions = [{do: "link", end: "A:eth0", up: false}, {do: "link", end: "AB:eth0", up: false}, {do: "ping", src: "AB", dst: "10.0.0.1"}];
+  assert.deepEqual(removeNode(spec, "A", actions).actions, actions.slice(1));
+  assert.deepEqual(renameNode(spec, "A", "Z", actions).actions.map(a => a.end), ["Z:eth0", "AB:eth0", undefined]);
 });

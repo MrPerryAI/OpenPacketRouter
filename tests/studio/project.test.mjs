@@ -164,3 +164,19 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   store.consoleEnter("ls", "A");
   assert.equal(c.cli.prompt(), "A>");
 });
+
+test("telnet typed at the Command Prompt starts from the PC, also when its console is still signed in to a router", async () => {
+  const store = await import("../../studio/src/store.js");
+  load({version: 1, nodes: [{name: "PC", kind: "host", ifaces: {eth0: "10.0.0.1/24"}},
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.2/24"}}], links: [["PC:eth0", "R:eth0"]]}, [], "", {keepHash: true});
+  assert.equal(configureDevice("R", ["line vty 0 4", "password cisco", "login", "transport input telnet"]).error, "");
+  store.consoleRemote("PC", "telnet 10.0.0.2");
+  store.consoleEnter("cisco", "PC");
+  const c = getState().sessions.get("PC");
+  assert.equal(c.cli.device, "R");
+  const from = c.log.length;
+  store.consoleRemote("PC", "telnet 10.0.0.2");
+  assert.match(c.log.slice(from), /^Returned from R\.\nPC>telnet 10\.0\.0\.2/);
+  assert.equal(c.cli.prompt(), "Password: ");
+  store.consoleAbort("PC");
+});

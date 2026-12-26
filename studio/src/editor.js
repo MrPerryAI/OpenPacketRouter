@@ -178,13 +178,15 @@ export function removeConsole(spec, i) { const s = clone(spec); s.consoles.splic
 
 export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1); return s; }
 
+/** Cable events name a port ("PC1:eth0") in these keys; every other key that points at a device holds just its name. */
+const PORT_KEYS = ["end", "cable"];
 /** Remove a device, its cables, and the actions that mention it (returned as `actions`). */
 export function removeNode(spec, name, actions = []) {
   const s = clone(spec), gone = isHomeRouter(spec, name) ? Object.values(homeRouterParts(name)) : [name];   // a home router takes its switch and radio with it
   s.nodes = s.nodes.filter(n => !gone.includes(n.name));
   s.links = s.links.filter(l => !l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
   if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
-  return {spec: s, actions: actions.filter(a => !Object.values(a).includes(name))};
+  return {spec: s, actions: actions.filter(a => !gone.some(g => Object.entries(a).some(([k, v]) => v === g || PORT_KEYS.includes(k) && String(v).startsWith(g + ":"))))};
 }
 
 export function renameNode(spec, old, name, actions = []) {
@@ -203,7 +205,8 @@ export function renameNode(spec, old, name, actions = []) {
   s.links = s.links.map(l => l.map((x, i) => i < 2 && x.startsWith(old + ":") ? name + x.slice(old.length) : i === 3 && x && x.dce && x.dce.startsWith(old + ":") ? {...x, dce: name + x.dce.slice(old.length)} : x));
   if (s.consoles) s.consoles = s.consoles.map(c => c.map(x => x === old ? name : x));
   if (Array.isArray(s.checks)) for (const c of s.checks) renamedInCheck(c, old, name);   // practice checks follow the device
-  return {spec: s, actions: actions.map(a => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v === old ? name : v])))};
+  return {spec: s, actions: actions.map(a => Object.fromEntries(Object.entries(a).map(([k, v]) =>
+    [k, v === old ? name : PORT_KEYS.includes(k) && String(v).startsWith(old + ":") ? name + v.slice(old.length) : v])))};
 }
 
 /** Set or clear an interface's address while keeping ports that still need a spec entry. */

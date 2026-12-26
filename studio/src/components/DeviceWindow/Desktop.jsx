@@ -5,7 +5,7 @@ import {mayHoldFtpPassword} from "../../../../cli/src/client-lines.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {consoleAbort, pasteCommands, consoleClient, atClientPrompt, promptLog, markPromptLog, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
+import {consoleAbort, pasteCommands, consoleClient, consoleRemote, atClientPrompt, promptLog, markPromptLog, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -54,8 +54,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
     if (handed) return handed;   // ftp or nslookup: the view follows the prompt the console is then at
     const login = remoteLine(line);
     if (login) {
-      windowConsole(n.name);
-      consoleEnter(login, n.name);
+      consoleRemote(n.name, login);
       setRemote(true);
       return {};
     }
