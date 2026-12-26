@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network} from "../src/index.js";
-import {tcpAction, growCwnd} from "../src/tcp.js";
+import {tcpAction, tcpConnect, tcpWrite, growCwnd} from "../src/tcp.js";
 
 function lan() {
   const net = new Network(); net.addSwitch("SW");
@@ -69,10 +69,34 @@ test("a long echo through port translation delivers every byte", () => {
   assert.equal(r.wire.filter(w => w.endsWith(" 1448")).length, 140);
 });
 
-test("a timeout restarts at one segment", () => {
-  const net = lan(); dropData(net, 70);
-  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 101360, discard: true, pause: 1, cwnd: true});
-  assert.equal(r.retransmits, 1);
-  assert.equal(r.ssthresh, 2);
-  assert.equal(r.cwnd, 2); // one more segment for the ACK of the resend
+// The numbers below are what Linux 6.12 did in validate/tcp (tcp-cwndcut, tcp-cwndrto): bursts, window and threshold.
+const delayed = () => Network.fromSpec(JSON.parse(readFileSync(new URL("../../validate/tcp/tcp-cwndcut.json", import.meta.url))));
+const twoWrites = {src: "C", dst: "10.0.0.2", port: 9, size: 101360, size2: 144600, gap: 1, discard: true, pause: 1, cwnd: true, flights: true};
+
+test("after a loss and a pause the sender starts at ten and returns to the threshold with the first acknowledgment", () => {
+  const net = delayed(); dropData(net, 35);
+  const r = tcpAction(net, twoWrites);
+  assert.deepEqual(r.flights, [10, 20, 40, 1, 10, 22, 23, 24, 21]);
+  assert.deepEqual([r.cwnd, r.ssthresh, r.retransmits], [26, 22, 1]);
+});
+
+test("a timeout halves the window for the threshold and starts again at one segment", () => {
+  const net = delayed(); dropData(net, 70);
+  const r = tcpAction(net, twoWrites);
+  assert.deepEqual(r.flights, [10, 20, 40, 1, 2, 4, 8, 16, 32, 38]);
+  assert.deepEqual([r.cwnd, r.ssthresh, r.retransmits], [40, 39, 1]);
+});
+
+test("losing the resend too does not cut the threshold a second time", () => {
+  const net = delayed(); dropData(net, 35); dropData(net, 71);   // 71st data segment on the cable: the resend
+  const r = tcpAction(net, {...twoWrites, size2: 0, pause: 3});
+  assert.equal(r.ssthresh, 22);
+  assert.equal(r.unacked, 0);
+});
+
+test("a window that small writes never fill does not grow", () => {
+  const net = lan(), conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
+  net.run(0.5);
+  for (let i = 0; i < 30; i++) { tcpWrite(conn, 20); net.run(net.time + 0.1); }
+  assert.equal(conn.cwnd, 10);
 });

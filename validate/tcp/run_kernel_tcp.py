@@ -18,8 +18,9 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack"]
-WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut"]
+WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut", "tcp-cwndrto"]
 SPECS.extend(WINDOW_CASES)
+WINDOW_NAMES = ("TCP congestion window", "TCP window cut on loss", "TCP window after a timeout")
 
 
 class TcpNet(l3.KernelNet):
@@ -41,7 +42,7 @@ class TcpNet(l3.KernelNet):
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
                     l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
                           "rate", str(sh["rate"]), "burst", str(sh["burst"]), "limit", str(sh["limit"]))
-        if spec["name"] in ("TCP congestion window", "TCP window cut on loss"):
+        if spec["name"] in WINDOW_NAMES:
             for a, b, delay_ms in spec["links"]:
                 if delay_ms:
                     for ref in (a, b):
@@ -49,11 +50,11 @@ class TcpNet(l3.KernelNet):
                         l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{delay_ms}ms")
             # Linux's default CUBIC grows by wall-clock time; the engine models Reno (RFC 5681), so pin it
             for ns in self.ns.values():
-                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control; echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle")   # no window restart after the idle gap between writes (the engine has none)
+                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control")
                 # GRO would merge the segments of a burst into one before TCP sees them, so Linux would acknowledge fewer
                 # segments than the engine's one-ACK-per-segment model; pin it off like the other receive offloads
                 l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off tso off gso off 2>/dev/null; done; true")
-        if spec["name"] in ("TCP fast retransmit", "TCP window cut on loss"):
+        if spec["name"] in ("TCP fast retransmit", *WINDOW_NAMES[1:]):
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
@@ -86,11 +87,12 @@ class TcpNet(l3.KernelNet):
             return {"cable": a["cable"], "armed": True}
         if a["do"] == "dropOnce":
             # Lose the Nth payload-carrying TCP segment after it crossed the cable: an nft ingress rule on the far end's device.
-            # `ip length > 52` is a segment with payload (20 IP + 32 TCP with timestamps); numgen counts only packets that matched
+            # `ip length > 52` is a segment with payload (20 IP + 32 TCP with timestamps). A SYN is 60 bytes long because of its
+            # options, so it is left out by its flag. numgen counts only packets that matched
             # everything before it, so the retransmission (a later count) passes.
             node, ifn = a["cable"].split(":"); peer_node, peer_if = self.ifmap[(node, ifn)].split(":")
             rule = (f'table netdev dropOnce {{ chain c {{ type filter hook ingress device "{peer_if}" priority 0; policy accept; '
-                    f'meta protocol ip ip protocol tcp ip length > 52 numgen inc mod 1000 == {a["dataSegment"] - 1} drop; }}; }}')
+                    f'meta protocol ip ip protocol tcp tcp flags & syn == 0 ip length > 52 numgen inc mod 1000 == {a["dataSegment"] - 1} drop; }}; }}')
             subprocess.run(["ip", "netns", "exec", self.ns[peer_node], "nft", "-f", "-"], input=rule, text=True, check=True)
             return {"cable": a["cable"], "dataSegment": a["dataSegment"], "armed": True}
         if a["do"] != "tcp":
@@ -138,7 +140,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-cwnd", "tcp-cwndcut", "tcp-dialog"}
+PER_DIRECTION = {"tcp-cwndrto", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-cwnd", "tcp-cwndcut", "tcp-dialog"}
 
 
 def comparable(r, name=None):

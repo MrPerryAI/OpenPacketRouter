@@ -1587,7 +1587,7 @@ export function engineBackend(init, opts = {}) {
     /** A PC's or server's open connections and listening ports on the running network (`netstat`). */
     sockets(device) {
       const n = network()?.node(device);
-      return n ? socketsMod.sockets(n) : {connections: [], tcp: [], udp: []};
+      return n ? socketsMod.sockets(n.l3 || n) : {connections: [], tcp: [], udp: []};
     },
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
     cabled: device => (spec().links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${device}:`))),

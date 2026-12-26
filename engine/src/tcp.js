@@ -22,7 +22,8 @@
 //   - Reno starts at ten segments and grows per ACK until the slow-start threshold, then once per window.
 //     Three duplicate ACKs trigger fast retransmit and halve the window at recovery. A timeout restarts at one.
 //     The peer's advertised byte window also limits sending. Ordinary discard acknowledges each segment.
-// Not modeled: SACK, proportional rate reduction or idle restart.
+//     A window the sender does not fill does not grow, and after a pause longer than the timeout a write starts at ten again.
+// Not modeled: SACK or proportional rate reduction. The timeout is a fixed 200 ms, so a pause is measured against that.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
@@ -35,7 +36,7 @@ import {tlsClient, tlsServer} from "./tls.js";
 import {normIp6} from "./addr6.js";
 
 const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
-const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
+const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; if (len) conn.lastData = conn.node.net.time; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
@@ -66,18 +67,36 @@ const advWindow = conn => { const free = Math.min(conn.rcap - conn.rbuf, SLOW_WN
 /** Queue `total` bytes and send what the peer's advertised window allows. */
 export function sendData(conn, total, payload) {
   if (!total) return;
+  if (!conn.pend && !conn.unacked?.length) restartAfterIdle(conn);
   (conn.writes ||= []).push({remaining: total, offset: 0, payload});
   conn.pend = (conn.pend || 0) + total;
   pump(conn);
 }
+/** Linux tcp_slow_start_after_idle: the window halves for every timeout of silence, down to the initial ten segments. */
+function restartAfterIdle(conn) {
+  let idle = conn.lastData === undefined ? 0 : conn.node.net.time - conn.lastData;
+  if (idle <= RTO || conn.cwnd === undefined) return;
+  if (conn.ssthresh !== undefined && !conn.held) conn.ssthresh = Math.max(conn.ssthresh, (conn.cwnd >> 1) + (conn.cwnd >> 2));
+  const floor = Math.min(IW, conn.cwnd);
+  while ((idle -= RTO) > 0 && conn.cwnd > floor) conn.cwnd >>= 1;
+  conn.cwnd = Math.max(conn.cwnd, floor);
+}
+/** Linux tcp_cwnd_validate: remember whether the window, and not the application or the receiver, was what held the last send back. */
+function noteWindowUse(conn, limited) {
+  const out = conn.unacked.length;
+  if (conn.una >= (conn.usedTo ?? 0) || limited || (!conn.limited && out > conn.maxOut)) { conn.limited = limited; conn.maxOut = out; conn.usedTo = conn.snd; }
+}
+/** Linux tcp_is_cwnd_limited: a window the sender does not use does not grow. */
+const windowUsed = conn => conn.limited || (conn.cwnd < (conn.ssthresh ?? Infinity) && conn.cwnd < 2 * (conn.maxOut ?? 0));
 function pump(conn) {
-  conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length;
+  conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length, from = conn.snd;
+  let full = false;
   while (conn.pend > 0) {
     const write = conn.writes[0];
     const n = Math.min(MSS, write.remaining);
     if (conn.pwnd !== undefined && conn.snd - conn.una + n > conn.pwnd) break;   // the window is full: wait for an update
     // Measure both limits in bytes. Several short replies can share one MSS of credit.
-    if (conn.snd - conn.una + n > (conn.cwnd ??= IW) * MSS) break;
+    if (conn.snd - conn.una + n > (conn.cwnd ??= IW) * MSS) { full = true; break; }
     conn.sentSegments = (conn.sentSegments || 0) + 1;
     conn.pend -= n;
     // Linux sets PSH on the last segment of a write and, while the peer's largest window is known, whenever more than half of
@@ -94,6 +113,8 @@ function pump(conn) {
     if (conn.stream && conn.node.net.time - conn.lrcv < ATO) conn.pingpong = true;   // data sent right after data was received
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
+  full ||= conn.unacked.length >= conn.cwnd;
+  if (full || conn.snd > from) noteWindowUse(conn, full);
   if (conn.finQueued && !conn.finSent && !conn.pend) {        // close(): the FIN goes out behind the last data and is retransmitted like data
     conn.finSent = true; seg(conn, "FA"); conn.unacked.push({seq: conn.snd, len: 0, end: conn.snd + 1, flags: "FA"}); conn.snd += 1;
   }
@@ -120,12 +141,16 @@ function armRto(conn, rto) {
     const h = conn.unacked[0];
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${rto} s: retransmitting ${h.len} bytes`);
     conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true;
-    conn.ssthresh = Math.max(2, Math.floor(conn.unacked.length / 2));
+    // Linux tcp_enter_loss: one cut per loss, so not again during fast recovery or when the resend is lost too.
+    if (conn.recover === undefined && !conn.timeouts) conn.ssthresh = halfWindow(conn);
+    conn.timeouts = (conn.timeouts || 0) + 1;
+    conn.recover = undefined; conn.held = false; conn.dup = 0;
     conn.cwnd = 1; conn.cwndCnt = 0;
     conn.lostTo = conn.snd;   // Linux marks everything in flight lost on a timeout and resends it in slow start as ACKs arrive
     seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
   });
 }
+const halfWindow = conn => Math.max(2, Math.floor((conn.cwnd ?? IW) / 2));   // Linux tcp_reno_ssthresh
 /** Reno growth (Linux tcp_slow_start and tcp_reno_cong_avoid): one segment per segment acknowledged up to ssthresh; beyond it
  *  (congestion avoidance) one segment per cwnd segments acknowledged, i.e. one per round trip. */
 export function growCwnd(conn, acked) {
@@ -141,10 +166,10 @@ function onAck(conn, ack, win, pure) {
   // Fast retransmit (Linux without SACK): the third duplicate ACK (same ack number, no data, no window change) resends the oldest
   // unacknowledged segment before the timer fires; while that recovery lasts, an ACK that advances but stops short of the highest
   // sequence sent is a partial ACK and resends the next hole at once (NewReno).
-  if (pure && conn.unacked && conn.unacked.length && conn.una !== undefined && ack === conn.una && (win === undefined || win === conn.pwnd) && conn.recover === undefined) {
+  if (pure && conn.unacked && conn.unacked.length && conn.una !== undefined && ack === conn.una && (win === undefined || win === conn.pwnd) && conn.recover === undefined && conn.lostTo === undefined) {
     conn.dup = (conn.dup || 0) + 1;
     if (conn.dup === 3) {
-      conn.ssthresh = Math.max(2, Math.floor(conn.cwnd / 2));
+      conn.ssthresh = halfWindow(conn);
       conn.cwndCnt = 0;
       const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
       conn.node.log("tcp", `three duplicate ACKs for ${ack}: fast retransmit of seq ${h.seq}`);
@@ -158,12 +183,15 @@ function onAck(conn, ack, win, pure) {
     while (conn.unacked.length && conn.unacked[0].end <= ack) conn.unacked.shift();
     if (conn.unacked.length !== n) {
       const acked = n - conn.unacked.length - (conn.finSent && ack >= conn.snd ? 1 : 0);
-      if (conn.recover === undefined) growCwnd(conn, acked);
+      conn.timeouts = 0;
+      if (conn.held) { conn.held = false; conn.cwnd = conn.ssthresh; }
+      if (conn.recover === undefined && windowUsed(conn)) growCwnd(conn, acked);
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
         if (ack >= conn.recover) {
-          conn.recover = undefined; conn.cwnd = Math.min(conn.cwnd, conn.ssthresh);
-          growCwnd(conn, acked);
+          // Linux without SACK stays in recovery until something newer than the loss is acknowledged, and only then sets the window.
+          conn.held = ack === conn.recover; conn.recover = undefined; conn.cwnd = conn.ssthresh;
+          if (!conn.held && windowUsed(conn)) growCwnd(conn, acked);
         }
         else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
       }
