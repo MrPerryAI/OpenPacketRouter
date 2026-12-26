@@ -24,7 +24,8 @@ const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default"
 /** A next hop on none of the device's subnets, and behind no other route: the device keeps it and it does nothing, and Linux refuses such a route. */
 export function strayGateway(model, kind, r) {
   if (kind === "router" || !isIp(r.nextHop) || r.interface !== undefined) return false;
-  const addresses = Object.values(M.interfaces(model)).flatMap(i => M.addressesOf(i));
+  const interfaces = Object.values(M.interfaces(model)), addresses = interfaces.flatMap(i => M.addressesOf(i));
+  if (interfaces.some(i => M.dhcpClientOf(i))) return false;   // it may be on the subnet the DHCP server gives
   const covers = (ip, length) => networkOf(ip, length) === networkOf(r.nextHop, length);
   return addresses.length > 0 && !addresses.some(a => covers(a.ip, a.prefixLength)) &&
     !M.staticList(model).some(x => x.prefix !== "0.0.0.0/0" && x.prefix !== r.prefix && covers(x.prefix.split("/")[0], +x.prefix.split("/")[1]));

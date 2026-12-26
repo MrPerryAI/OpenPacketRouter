@@ -445,6 +445,13 @@ test("the exports leave out any route of a switch whose next hop is on no subnet
   for (const text of [linux, uci]) assert.match(text, /^# the next hop 192\.0\.2\.1 of 172\.16\.0\.0\/16 is not on any subnet/m);
 });
 
+test("a switch with an address from DHCP keeps its routes in the exports: the subnet is not known yet", () => {
+  const b = l3();
+  ok(session(b, "config", "S"), "interface vlan 1", "ip address dhcp", "no shutdown", "exit", "vlan 20", "exit", "interface vlan 20", "ip address 10.0.20.1 255.255.255.0", "exit", "ip route 172.16.0.0 255.255.0.0 10.0.0.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  for (const make of [linuxCommands, uciCommands]) assert.doesNotMatch(make(b.getConfig("S"), options).join("\n"), /is not on any subnet/);
+});
+
 test("a recursive default route on a routing switch is exported, not called a stray gateway", () => {
   const b = l3();
   vlan1(b, "ip route 172.16.0.0 255.255.0.0 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 172.16.0.1");
