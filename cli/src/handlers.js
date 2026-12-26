@@ -43,6 +43,13 @@ function keepNeededAddress(ctx) {
   need(!undo.length, `${name} has settings that need this address. Remove them first: ${undo.join(", ")}`);
 }
 /** A switch that routes: its `ip route` lines are its own, and `ip default-gateway` does not replace them. */
+/** On a routing switch the `ip route` default lines decide: the hop of an `ip default-gateway` goes as soon as there is one. */
+const dropUnusedGateway = ctx => {
+  const hops = M.statics(ctx.model)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}, all = Object.entries(hops), typed = all.filter(([, h]) => !h.config.gateway);
+  if (!routingSwitch(ctx) || !typed.length || typed.length === all.length) return undefined;
+  for (const [via, h] of all) if (h.config.gateway) delete hops[via];
+  return {out: "Routing is on here, so the ip route lines decide: ip default-gateway was removed."};
+};
 const routingSwitch = ctx => ctx.kind === "switch" && M.services(ctx.model).ipRouting !== false && !models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
 const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
 const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
@@ -350,7 +357,7 @@ export const HANDLERS = {
   },
   "classic.routing": (ctx, args, mode) => {
     const svc = M.services(ctx.model);
-    if (mode !== "off") { delete svc.ipRouting; return; }
+    if (mode !== "off") { delete svc.ipRouting; return dropUnusedGateway(ctx); }
     svc.ipRouting = false;
     // the routing protocols go with it, as on real switches
     if (M.ospf(ctx.model) || svc.rip || svc.eigrp) {
@@ -640,6 +647,7 @@ export const HANDLERS = {
     const prefix = `${networkOf(ip, p)}/${p}`;
     const r = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
     r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(named ? {label: values.at(-1)} : {}), ...(distance !== undefined ? {distance} : {})}};
+    return dropUnusedGateway(ctx);
   },
   "static.add-full": (ctx, values, named) => {
     const args = named ? values.slice(0, -1) : values;   // ip route NET MASK IFNAME NEXTHOP [DISTANCE]: a next hop and the interface it is reached through
@@ -648,6 +656,7 @@ export const HANDLERS = {
     const prefix = `${networkOf(ip, p)}/${p}`;
     const r = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
     r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(named ? {label: values.at(-1)} : {}), interface: ifn, ...(distance !== undefined ? {distance} : {})}};
+    return dropUnusedGateway(ctx);
   },
   "static.remove-full": (ctx, values, named) => {
     const args = named ? values.slice(0, -1) : values;

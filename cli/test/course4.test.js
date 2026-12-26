@@ -310,6 +310,34 @@ test("on a routing switch with no ip route line, a gateway typed again replaces 
   assert.doesNotMatch(config(b, "S"), /^ip route/m);
 });
 
+test("on a routing switch, an ip route default ends the use of an earlier ip default-gateway", () => {
+  for (const [gateway, distance] of [["192.0.2.1", ""], ["10.0.0.99", " 200"]]) {
+    const b = l3();
+    vlan1(b, `ip default-gateway ${gateway}`);
+    const out = session(b, "config", "S")(`ip route 0.0.0.0 0.0.0.0 10.0.0.1${distance}`);
+    assert.match(out, /default-gateway.*removed/i);
+    const again = reopen(b);
+    for (const x of [b, again]) assert.deepEqual(config(x, "S").match(/^ip (route 0|default).*$/mg), [`ip route 0.0.0.0 0.0.0.0 10.0.0.1${distance}`]);
+    ok(session(again, "config", "S"), "vlan 30", "exit", "interface vlan 1", "description office", "exit");
+  }
+  const b = l3();   // a route to somewhere else leaves the gateway alone
+  vlan1(b, "ip default-gateway 10.0.0.7");
+  assert.equal(session(b, "config", "S")("ip route 172.16.0.0 255.255.0.0 10.0.0.1"), "");
+  assert.match(config(b, "S"), /10\.0\.0\.7/);
+});
+
+test("a gateway and a default route typed while routing is off survive reopening, and ip routing keeps the route", () => {
+  const b = l3();
+  vlan1(b, "no ip routing", "ip default-gateway 192.0.2.1", "ip route 0.0.0.0 0.0.0.0 10.0.0.1");
+  const again = reopen(b);
+  ok(session(again, "config", "S"), "vlan 30", "exit");
+  for (const x of [b, again]) {
+    ok(session(x, "config", "S"), "ip routing");
+    assert.deepEqual(config(x, "S").match(/^ip (route 0|default).*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
+    ok(session(reopen(x), "config", "S"), "vlan 31", "exit");
+  }
+});
+
 /** Apply typed lines to the network that is already running, the way Studio and opr-cli do. */
 function live(b, device, lines) {
   const before = structuredClone(b.spec()), net = Network.fromSpec(before);

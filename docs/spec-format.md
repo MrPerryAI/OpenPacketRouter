@@ -124,7 +124,7 @@ YAML too.
 | `pendingHsrp` | Router and Layer 3 switch interface standby settings before a virtual address is assigned. A version-only entry keeps the interface and version 2. These entries do not run elections. |
 | `pendingVrrp` | Router and Layer 3 switch interfaces: VRRP settings typed before the group has a virtual address, like `vrrp` without `ip`. These do not run elections. |
 | `routeNames` | `ip route ... name`: a list of `["prefix", "next hop", "name"]`. A label only; it changes nothing on the wire. |
-| `defaultGateway` | Switches: the next hop of the default route that came from `ip default-gateway`. On a routing switch, `ip default-gateway` replaces that route only, never one typed with `ip route`. |
+| `defaultGateway` | Switches: the next hop of the default route that came from `ip default-gateway`. On a routing switch, `ip default-gateway` replaces that route only, never one typed with `ip route`; a default route typed with `ip route` removes it. |
 | `pendingPools` | Unfinished IPv4 DHCP pools. Each entry keeps its zero-based `index`, `name` and `settings` until the pool has an address range. |
 | `pcFiles` | On PCs and servers, maps each file name to its text: what was saved with `> filename` or in Studio's Text Editor. |
 | `ospfInterfaces` | (routers, Layer 3 switches) `ip ospf` interface settings on a router that runs no OSPF yet: `{"eth0": {"cost": 10}}`, the same keys as `ospf.interfaces`. Kept for when `router ospf` is configured; nothing uses them until then. |

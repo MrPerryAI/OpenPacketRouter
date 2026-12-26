@@ -580,7 +580,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (relayToSpec(m) && !Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for");
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
+    if (gateway) n.gw = gateway.config["next-hop"];   // never into routes: it may be outside every subnet
     for (const r of M.staticList(m)) {
+      if (gateway && r.prefix === "0.0.0.0/0" && r.nextHop === n.gw) continue;
       if (r.prefix === "0.0.0.0/0" && r.distance === undefined && r.interface === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
       else srt.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
