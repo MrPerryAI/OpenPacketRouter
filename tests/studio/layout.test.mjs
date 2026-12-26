@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {autoLayout, forceLayout, labelRoom} from "../../studio/src/layout.js";
+import {autoLayout, forceLayout, labelRoom, compactStations, COMPACT_STATION} from "../../studio/src/layout.js";
 import {homeRouterOfPart, snapParts} from "../../studio/src/homeRouter.js";
 
 // What a device covers on the map, measured here on its own: the icon, and under it the name (15px bold) and address line (12px mono).
@@ -160,4 +160,46 @@ test("names grown to the room there is do not cover another device", () => {
 test("with room around them names may grow all the way", () => {
   const spec = shapes["a star of 12"](), pos = autoLayout(spec);
   assert.equal(labelRoom(spec, Object.fromEntries(Object.entries(pos).map(([n, p]) => [n, {x: p.x * 10, y: p.y * 10}]))), 2.8);
+});
+
+test("one touching pair leaves the other names alone", () => {
+  const t = network(), pos = {};
+  for (let i = 0; i < 31; i++) pos[t.add("PC" + i, "host")] = {x: i % 7 * 200, y: Math.floor(i / 7) * 180};
+  const before = labelRoom(t.spec, pos);
+  pos.PC1 = {x: 10, y: 5};
+  assert.equal(labelRoom(t.spec, pos), before);
+  pos.PC1 = {x: 50, y: 0};   // only the icons meet
+  assert.equal(labelRoom(t.spec, pos), before);
+});
+
+for (const [count, ring] of [[30, true], [40, true], [40, false]]) test(`switch ${ring ? "ring" : "chain"} of ${count} fills the map`, () => {
+  const t = network();
+  for (let i = 0; i < count; i++) t.sw("S" + i, i ? "S" + (i - 1) : null);
+  if (ring) t.join("S0", "S" + (count - 1));
+  const pos = autoLayout(t.spec), span = key => {
+    const values = Object.values(pos).map(p => p[key]);
+    return Math.max(...values) - Math.min(...values);
+  };
+  assert.equal(overlaps(t.spec, pos), 0);
+  assert.equal(crossings(t.spec, pos), 0);
+  assert.ok(span("x") > span("y"));
+  const fit = Math.min(920 / (span("x") + 120), 460 / (span("y") + 120));
+  assert.ok(15 * fit * (count > 30 ? labelRoom(t.spec, pos) : 2.8) >= 11);
+});
+
+for (const [count, minimum] of [[30, 14], [40, 18], [70, 37]]) test(`${count} laptops keep their wireless coverage`, () => {
+  const t = network();
+  t.join(t.sw("S"), t.add("AP1", "host", {model: "AP", wlan: {ssid: "room"}}));
+  for (let i = 1; i <= count; i++) t.add("L1-" + i, "host", {model: "WLAPTOP", wifi: {ssid: "room"}});
+  const pos = autoLayout(t.spec);
+  const inRange = t.spec.nodes.filter(n => n.wifi && Math.hypot(pos[n.name].x - pos.AP1.x, pos[n.name].y - pos.AP1.y) <= 160);
+  assert.ok(inRange.length >= minimum, String(inRange.length));
+  const compact = compactStations(t.spec);
+  const boxes = t.spec.nodes.map(n => {
+    const {x, y} = pos[n.name], scale = compact.has(n.name) ? COMPACT_STATION : 1;
+    return rects(n, {x: 0, y: 0}).map(([l, top, r, bottom]) =>
+      [x + l * scale, y + top * scale, x + r * scale, y + bottom * scale]);
+  });
+  for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++)
+    assert.ok(!boxes[i].some(a => boxes[j].some(b => hit(a, b))), `${t.spec.nodes[i].name} covers ${t.spec.nodes[j].name}`);
 });
