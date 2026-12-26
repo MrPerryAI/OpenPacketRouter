@@ -180,3 +180,14 @@ test("telnet typed at the Command Prompt starts from the PC, also when its conso
   assert.equal(c.cli.prompt(), "Password: ");
   store.consoleAbort("PC");
 });
+
+test("Command Prompt keeps first replies and skips other console lines", async () => {
+  const store = await import("../../studio/src/store.js");
+  setMode("sim");
+  load(spec, [], "", {keepHash: true});
+  store.consoleClient("A", "nslookup");
+  store.promptEnter("exit", "A");
+  store.consoleEnter("ipconfig", "A");
+  assert.match(store.promptLog("A"), /nslookup/);
+  assert.doesNotMatch(store.promptLog("A"), /ipconfig/);
+});

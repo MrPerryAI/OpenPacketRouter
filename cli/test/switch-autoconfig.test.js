@@ -195,7 +195,7 @@ test("remote DHCP range does not restrict listening to the local LAN", () => {
   const b = lab(null);
   at(b, "R", "interface eth0", "ip address 10.0.0.1 255.255.255.0", "exit", "ip dhcp pool A", "network 10.0.0.0 255.255.255.0", "exit", "ip dhcp pool B", "network 10.1.0.0 255.255.0.0");
   const line = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R")}).find(x => x.includes("--dhcp-range"));
-  assert.match(line, /--dhcp-range=10\.1\.[^ ]+,255\.255\.0\.0,/);
+  assert.match(line, /--dhcp-range=set:pool2,10\.1\.[^ ]+,255\.255\.0\.0,/);
   assert.doesNotMatch(line, /--interface/);
 });
 
@@ -210,4 +210,42 @@ test("unfinished standby settings survive reopening a subinterface", () => {
   assert.match(show(b), /standby 1 track eth0 decrement 20/);
   assert.match(show(b), /standby 1 timers/);
   assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
+});
+
+test("each local and relayed DHCP range carries its own options", () => {
+  const b = lab(null);
+  at(b, "R", "interface eth0", "ip address 10.1.0.1 255.255.255.0");
+  for (const i of [1, 2]) at(b, "R", "ip dhcp pool P" + i, `range 10.${i}.0.10 10.${i}.0.20`, `default-router 10.${i}.0.1`, `dns-server 10.${i}.0.2`, `domain-name p${i}.test`, "lease " + i * 600);
+  const args = linuxCommands(b.getConfig("R"), {kind: "router"}).join(" ").split(" ");
+  for (const i of [1, 2]) {
+    assert.ok(args.includes(`--dhcp-range=set:pool${i},10.${i}.0.10,10.${i}.0.20,255.255.255.0,${i * 600}`));
+    for (const option of [`3,10.${i}.0.1`, `6,10.${i}.0.2`, `15,p${i}.test`]) assert.ok(args.includes(`--dhcp-option=tag:pool${i},${option}`));
+  }
+});
+
+for (const [name, port] of [["R", "eth0"], ["S", "vlan 1"]]) test("unfinished standby on " + port, () => {
+  const b = lab("L3-24");
+  at(b, name, "interface " + port, "standby version 2", "standby 1 preempt");
+  const show = x => at(x, name, "do show running-config");
+  assert.match(show(b), /standby 1 preempt/);
+  assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
+});
+
+test("clearing PC IPv6 removes a stranded global gateway", () => {
+  const b = engineBackend({version: 1, nodes: [{kind: "host", name: "A", ifaces6: {eth0: "2001:db8::2/64"}, gw6: "2001:db8::1"}], links: []});
+  at(b, "A", "interface eth0", "no ipv6 address");
+  assert.equal(b.spec().nodes[0].gw6, undefined);
+});
+
+for (const kind of ["host", "router"]) test("shutdown clears learned IPv6 on " + kind, () => {
+  const spec = structuredClone(lab(null, 1).spec());
+  spec.nodes.find(n => n.name === "A0").kind = kind;
+  const b = engineBackend(spec);
+  for (const up of [true, false, true]) {
+    if (up) b.network().settle(90);
+    const v = b.network().nodes.get("A0").v6;
+    assert.equal(v.addrs.some(a => a.slaac), up);
+    assert.equal(v.routes.some(r => r.learned), up);
+    at(b, "A0", "interface eth0", up ? "shutdown" : "no shutdown");
+  }
 });

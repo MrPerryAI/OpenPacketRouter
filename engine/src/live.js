@@ -629,7 +629,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       if (!patch) { changed.add(name); continue; }
       for (const x of patch.names) {
         if ((patch.iface(x)?.parent || patch.iface(x)?.loopback) && patch.now.has(x) !== !!patch.iface(x).adminDown) { subs.push([patch.device, x]); readdressed.add(name); }
-        if (patch.now.has(x) && patch.iface(x)?.svi) patch.device.l3.v6?.forgetLearned(x);
+        if (patch.now.has(x)) (patch.device.l3 || patch.device).v6?.forgetLearned(x);
         if (!patch.bundle(x)) { if (patch.iface(x)) patch.iface(x).adminDown = patch.now.has(x); }
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);

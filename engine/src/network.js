@@ -586,7 +586,7 @@ export class IpNode extends Device {
   start() { for (const i of Object.values(this.ifaces)) if (i.serial) serialKeepalive(this, i); this.pppoe?.start(); if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); this.broker?.start(); this.thing?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     if (up && this.v6?.ipv6UnicastRouting && this.v6.ra[ifname]) this.v6.announce(ifname);
-    if (up && this.bridge && this.v6?.slaac.includes(ifname)) this.v6.bringUp(ifname);   // a switch's VLAN interface asks for an advertisement when it comes up
+    if (up && this.v6?.slaac.includes(ifname)) this.v6.bringUp(ifname);
     this.supplicant?.linkChange(ifname, up);
     if (!this.ifaces[ifname]?.ppp) this.pppoe?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and

@@ -57,6 +57,16 @@ async function run({browser, BASE, serve, size, check}) {
       check(await page.locator(selector).count() === 0 && await names() === "A,B", "delete a note alone");
       await press("Control+z");
     }
+    await click("B");
+    const target = page.locator(selector === "[data-wall]" ? ".wall-hit" : selector).first();
+    const point = await target.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + (el.matches(".wall-hit") ? 0 : r.height / 2)];
+    });
+    await page.mouse.click(...point);
+    await press("Delete");
+    check(await names() === "A,B" && await page.locator(selector).count() === 0, "delete only the last clicked " + selector);
+    await press("Control+z");
     await page.locator(selector).first().focus();
     await press("Control+a");
     check(await marked() === "A,B", "select both from " + selector);

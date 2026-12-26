@@ -404,14 +404,13 @@ function saveServices(m, n, ifs) {
     if (s.telephony) n.telephony = clone(s.telephony);
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
-    // Keep unfinished subinterface groups out of the running HSRP protocol.
-    const sub = name => n.kind === "router" && /^[^.]+\.\d+$/.test(name);
-    for (const g of s.hsrp || []) if (!g.ip && sub(g.iface) && Object.keys(g).some(k => !["iface", "group", "version"].includes(k))) {
+    // Unfinished groups do not take part in elections.
+    for (const g of s.hsrp || []) if (!g.ip && Object.keys(g).some(k => !["iface", "group", "version"].includes(k))) {
       const {version, ...settings} = clone(g);
       (n.pendingHsrp ||= []).push({...settings, ...(s.hsrpVersion?.[g.iface] === 2 ? {version: 2} : {})});
     }
     for (const [iface, version] of Object.entries(s.hsrpVersion || {})) {
-      if (version === 2 && sub(iface) && ![...(n.hsrp || []), ...(n.pendingHsrp || [])].some(g => g.iface === iface))
+      if (version === 2 && ![...(n.hsrp || []), ...(n.pendingHsrp || [])].some(g => g.iface === iface))
         (n.pendingHsrp ||= []).push({iface, version});
     }
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
@@ -733,6 +732,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["bandwidth", "openpacketrouter:bandwidth"], ["arpTimeout", "openpacketrouter:arp-timeout"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
+  }
+  for (const {iface} of n.pendingHsrp || []) {
+    if (!n.ifaces6?.[iface] && !n.linkLocal6?.[iface] && !n.ipv6Enable?.includes(iface) && !n.slaac?.includes(iface))
+      (n.ifaces ||= {})[iface] ??= null;
   }
   // A subinterface with no address of either kind that a setting names is listed with none, so that the setting has somewhere to go.
   if (n.kind !== "switch") {

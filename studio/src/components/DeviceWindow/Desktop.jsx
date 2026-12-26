@@ -5,7 +5,7 @@ import {mayHoldFtpPassword} from "../../../../cli/src/client-lines.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {consoleAbort, pasteCommands, consoleClient, consoleRemote, atClientPrompt, promptLog, markPromptLog, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
+import {consoleAbort, pasteCommands, consoleClient, consoleRemote, atClientPrompt, promptLog, promptEnter, promptTurn, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -36,16 +36,17 @@ export function Terminal({n, cli: cliProp = false, label}) {
   const [value, setValue] = useState(""), [history, setHistory] = useState(""), [remote, setRemote] = useState(false), device = cliProp || remote;
   // At ftp's or nslookup's prompt the Command Prompt shows the console that holds it; the rest of the time it answers for itself.
   const client = !device && atClientPrompt(n.name), cli = device || client, typed = useRef({lines: [], at: 0});
-  const c = cli ? windowConsole(n.name) : null, output = device ? c.log : history + promptLog(n.name), out = useRef(null);
+  const c = cli ? windowConsole(n.name) : null, output = cliProp ? c.log : history + promptLog(n.name), out = useRef(null);
   useEffect(() => {
-    if (device) return;
-    if (client) return markPromptLog(n.name);
+    if (device || client) return;
     const said = takePromptLog(n.name);
     if (said) setHistory(old => old + said + "\n");
   });
   const hint = useId();
   const canComplete = c && !c.cli.busy && !c.cli.authenticating && !c.cli.closed && !c.lookupTimer && !c.more;
-  const complete = () => setValue(consoleComplete(value, n.name));
+  const enter = cliProp ? consoleEnter : promptEnter;
+  const turn = run => cliProp ? run() : promptTurn(n.name, run);
+  const complete = () => setValue(turn(() => consoleComplete(value, n.name)));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const localCommand = line => {
     if (line.trim() && !mayHoldFtpPassword(line)) typed.current.lines.push(line);
@@ -63,7 +64,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
     return null;
   };
   const issue = () => {
-    if (cli) consoleEnter(value, n.name);
+    if (cli) enter(value, n.name);
     else {
       localCommand(value);
     }
@@ -71,7 +72,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
   };
   return <div className="dw-terminal"><header>{label || (device ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{(remote || client) && <button type="button" onClick={() => { if (c.cli.atClientPrompt) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
     <pre ref={out}>{device ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
-    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={device ? "CLI command" : "Prompt command"} aria-describedby={device ? hint : undefined} aria-keyshortcuts={device ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand, !cliProp)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={device ? "CLI command" : "Prompt command"} aria-describedby={device ? hint : undefined} aria-keyshortcuts={device ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (c?.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
         e.preventDefault(); setValue(""); consoleAbort(n.name); return;
       }
@@ -87,13 +88,13 @@ export function Terminal({n, cli: cliProp = false, label}) {
         e.preventDefault();
         if (e.key !== "Tab" || c.cli.complete(value).options.length === 1) complete();
       }
-      if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }
+      if (e.key === "?") { e.preventDefault(); turn(() => consoleHelp(value, n.name)); }
       if (["ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1, n.name)); }
       if (e.ctrlKey && e.key === "z") {   // Ctrl-Z: run a complete pending command first, then leave configuration mode (an empty line just leaves)
         e.preventDefault();
-        if (value.trim()) consoleEnter(value, n.name);
+        if (value.trim()) enter(value, n.name);
         const now = windowConsole(n.name).cli;
-        if (!now.closed && !now.authenticating && now.mode.startsWith("config")) consoleEnter("end", n.name);
+        if (!now.closed && !now.authenticating && now.mode.startsWith("config")) enter("end", n.name);
         setValue("");
       }
     }} />

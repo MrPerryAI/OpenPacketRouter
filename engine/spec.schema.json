@@ -400,6 +400,7 @@
           "ospfInterfaces": {"$ref": "#/$defs/ipNode/properties/ospfInterfaces"},
           "rip": {"$ref": "#/$defs/rip"},
           "eigrp": {"$ref": "#/$defs/eigrp"},
+          "pendingHsrp": {"$ref": "#/$defs/pendingHsrp"},
           "hsrp": {"$ref": "#/$defs/hsrp"},
           "vrrp": {"$ref": "#/$defs/vrrp"},
           "bandwidth": {"$ref": "#/$defs/bandwidth"},

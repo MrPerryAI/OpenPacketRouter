@@ -851,6 +851,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const to = operation === "rename" ? more : undefined, file = operation === "rename" || more === undefined ? undefined : JSON.parse(decodeURIComponent(more));
       const r = s.tool?.client ? s.tool.client.send({operation, name, to}) : backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file, to});
       if (s.tool && r?.error === "Invalid FTP request") return {out: "% Use a file name with letters, numbers, dots, dashes or underscores."};
+      if (r?.dataFailed) {
+        const reason = r.error === "Connection timed out" ? "Connection timed out while opening the FTP data connection" :
+          r.error === "unreachable" || r.error === "no route" ? "The server is unreachable for the FTP data connection" : "FTP could not open the data connection";
+        return {out: `% ${reason}. You are still signed in.`};
+      }
       if (r?.lost) { leaveTool(); return {out: ftpError(r.error)}; }
       if (!r?.ok) return {out: `% ${r?.error ? pduMod.errorWords(r.error) : "FTP is unavailable in this session"}`};
       const out = operation === "ls" ? r.names.join("\n") || "No files" : operation === "delete" ? `Deleted ${name}` : operation === "rename" ? `Renamed ${name} to ${to}` :

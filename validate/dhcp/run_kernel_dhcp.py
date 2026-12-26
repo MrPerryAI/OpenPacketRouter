@@ -36,11 +36,16 @@ class DhcpNet(l3.KernelNet):
             ifn = next(k for k, v in n["ifaces"].items() if v != "dhcp")
             mask = l3.sh("python3", "-c", f"import ipaddress;print(ipaddress.ip_interface('{n['ifaces'][ifn]}').netmask)").strip()
             args = ["dnsmasq", "--keep-in-foreground", "--port=0", "--no-resolv", "--no-hosts", "--no-ping", "--user=root",
-                    f"--interface={ifn}", "--bind-interfaces", f"--dhcp-range={d['range'][0]},{d['range'][1]},{mask},{d.get('lease', 3600)}",
+                    f"--interface={ifn}", "--bind-interfaces",
                     f"--dhcp-leasefile={self.tmp}/{n['name']}.leases", f"--pid-file={self.tmp}/{n['name']}.pid"]
-            args.append(f"--dhcp-option=3,{d['router']}" if d.get("router") else "--dhcp-option=3")
-            for q in d.get("pools", []):   # subnets behind a relay (giaddr)
-                args.append(f"--dhcp-range={q['range'][0]},{q['range'][1]},{q.get('mask', '255.255.255.0')},{d.get('lease', 3600)}")
+            for i, q in enumerate([d, *d.get("pools", [])], 1):
+                tag = f"pool{i}"
+                netmask = q.get("mask", mask if i == 1 else "255.255.255.0")
+                lease = q.get("lease", d.get("lease", 3600))
+                args.append(f"--dhcp-range=set:{tag},{q['range'][0]},{q['range'][1]},{netmask},{lease}")
+                for code, key in [(3, "router"), (6, "dns"), (15, "domain")]:
+                    value = "," + q[key] if q.get(key) else ""
+                    args.append(f"--dhcp-option=tag:{tag},{code}{value}")
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], *args], stderr=subprocess.DEVNULL))
         for n in spec["nodes"]:
             r = (n.get("services") or {}).get("dhcpRelay")

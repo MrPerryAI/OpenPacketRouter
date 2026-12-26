@@ -190,14 +190,17 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     const ports = pools.map(p => local(p)?.[0]);
     const bindings = ports.every(Boolean) ? [...new Set(ports)].map(name => `--interface=${name}`) : [];
     const mask = p => p.netmask || prefixMask(local(p)?.[1].prefixLength ?? 24);
-    const ranges = pools.flatMap(p => dhcpRanges(p.range, s.dhcpExcluded)
-      .map(([lo, hi]) => `--dhcp-range=${lo},${hi},${mask(p)},${p.lease ?? 3600}`));
-    if (ranges.length) {
-      const args = ["dnsmasq --port=0 --no-resolv --no-hosts", ...bindings, ...ranges];
-      args.push(first["default-router"] ? `--dhcp-option=3,${first["default-router"]}` : "--dhcp-option=3");
-      if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
-      out.push(args.join(" "));
-    }
+    const args = [];
+    pools.forEach((p, i) => {
+      const tag = `pool${i + 1}`, ranges = dhcpRanges(p.range, s.dhcpExcluded);
+      if (!ranges.length) return;
+      for (const [lo, hi] of ranges)
+        args.push(`--dhcp-range=set:${tag},${lo},${hi},${mask(p)},${p.lease ?? first.lease ?? 3600}`);
+      // Empty options suppress dnsmasq's own gateway and DNS defaults.
+      for (const [code, value] of [[3, p["default-router"]], [6, p["dns-server"]], [15, p.domain]])
+        args.push(`--dhcp-option=tag:${tag},${code}${value ? "," + value : ""}`);
+    });
+    if (args.length) out.push(["dnsmasq --port=0 --no-resolv --no-hosts", ...bindings, ...args].join(" "));
   }
   const relay = Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
   if (relay.length) {

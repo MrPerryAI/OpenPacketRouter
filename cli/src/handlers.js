@@ -478,6 +478,16 @@ export const HANDLERS = {
   },
   "ipv6.address.remove": ctx => {   // `no ipv6 address` alone: every IPv6 address, autoconfiguration too
     removeAddresses6(ctx);
+    if (["host", "server"].includes(ctx.kind)) {
+      const routes = M.statics(ctx.model), hops = routes["::/0"]?.["next-hops"]["next-hop"];
+      const remaining = Object.values(M.interfaces(ctx.model)).flatMap(M.addressesOf6);
+      for (const [key, {config}] of Object.entries(hops || {})) {
+        const gateway = config["next-hop"];
+        if (config.interface || config.distance || isLinkLocal6(gateway)) continue;
+        if (!remaining.some(a => (ip6ToInt(a.ip) & addr6.maskOf6(a.prefixLength)) === (ip6ToInt(gateway) & addr6.maskOf6(a.prefixLength)))) delete hops[key];
+      }
+      if (hops && !Object.keys(hops).length) delete routes["::/0"];
+    }
     delete M.ipv6(curIface(ctx), false)?.config?.autoconfig;
     const iface = curIface(ctx);
     if (["host", "server"].includes(ctx.kind) && iface["openpacketrouter:dhcp6"]?.mode === "client") delete iface["openpacketrouter:dhcp6"];

@@ -75,7 +75,7 @@ for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf"])
 registerNodeKeys("router", ["pendingOspf6", "pendingHsrp"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
-registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
+registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "pendingHsrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
@@ -657,7 +657,7 @@ function checkHsrp(n, p, err, pending = false) {
     if (!isObj(g)) return err(q, `node "${n.name}": an hsrp group is an object`);
     for (const k of Object.keys(g)) if (!HSRP_KEYS.includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown hsrp key "${k}" (${HSRP_KEYS.join(", ")})`);
     if (pending) {
-      if (!/^[^.]+\.\d+$/.test(g.iface) || !(names.includes(g.iface) || n.ifaces6?.[g.iface] || n.ipv6Enable?.includes(g.iface) || n.linkLocal6?.[g.iface])) err(q, "Choose an existing subinterface");
+      if (typeof g.iface !== "string" || !(names.includes(g.iface) || n.ifaces6?.[g.iface] || n.ipv6Enable?.includes(g.iface) || n.linkLocal6?.[g.iface] || n.slaac?.includes(g.iface))) err(q, "Choose an existing interface");
       if (g.ip !== undefined) err(q, "An unfinished standby group cannot have a virtual address");
       if (g.group === undefined && g.version === 2 && Object.keys(g).length === 2) return;
     } else if (!names.includes(g.iface)) err(`${q}.iface`, `node "${n.name}": hsrp iface must be one of its interfaces (${names.join(", ")})`);

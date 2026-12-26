@@ -16,6 +16,7 @@ function Wall({w, i, selected}) {
     e.preventDefault();
     if (getState().tool === "delete") return removeWall(i);
     selectWall(i);
+    e.currentTarget.closest("[data-wall]").focus({preventScroll: true});
     const svg = e.currentTarget.ownerSVGElement, vp = svg.querySelector(".viewport");
     const at = ev => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse());
     const from = at(e);

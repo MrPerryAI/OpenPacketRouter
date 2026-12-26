@@ -84,7 +84,7 @@ test("DHCP exclusions can precede DHCP pool configuration", () => {
   const service = b.spec().nodes[0].services;
   assert.deepEqual(service.dhcp.range, ["10.0.1.1", "10.0.1.254"]);
   assert.deepEqual(service.dhcpExcluded, [["10.0.1.1", "10.0.1.9"], ["10.0.1.255", "10.0.1.255"]]);
-  assert.ok(linuxCommands(b.getConfig("R"), {kind: "router"}).some(line => line.includes("--dhcp-range=10.0.1.10,10.0.1.254")));
+  assert.ok(linuxCommands(b.getConfig("R"), {kind: "router"}).some(line => line.includes("--dhcp-range=set:pool1,10.0.1.10,10.0.1.254")));
   assert.match(s.exec("ip dhcp excluded-address 10.0.1.30 10.0.1.10").output, /at or above/);
   assert.match(roundTrip(b, "R"), /ip dhcp excluded-address 10.0.1.1 10.0.1.9/);
   apply(s, "no ip dhcp excluded-address 10.0.1.255");

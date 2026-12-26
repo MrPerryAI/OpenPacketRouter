@@ -60,6 +60,7 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 export function set(patch) {
   // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
   if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
+  if (patch.selected || patch.selNote) patch = {...patch, selWall: null};
   if ("selected" in patch && !("also" in patch)) patch = {...patch, also: []};   // `also`: the devices selected besides `selected`
   state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec);
   if (!patch.dragging) panelState = state;
@@ -1005,6 +1006,10 @@ export function moveNode(name, p, save = true) {
 }
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
+// Keep frame numbers stable when a device disappears. Undo restores the same action objects.
+const removedActions = new WeakSet();
+export const listedActions = S => S.sim?.actions.filter(r => !removedActions.has(r.action)) || [];
+
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
@@ -1016,6 +1021,9 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
   for (const n of old?.nodes ?? []) if (!spec.nodes.some(m => m.name === n.name)) backend.forget(n.name);
+  const remaining = new Set(kept);
+  for (const a of state.actions) if (!remaining.has(a)) removedActions.add(a);
+  for (const a of kept) removedActions.delete(a);
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   rememberLayout();
@@ -1554,7 +1562,7 @@ function ownPrompt(c, name) {
 export function consoleRemote(name, line) {
   const c = windowConsole(name);
   if (!c.cli.busy) ownPrompt(c, name);
-  return consoleEnter(line, name);
+  return promptEnter(line, name);
 }
 /** A PC's Command Prompt hands a line that starts ftp or nslookup to the device's console, which holds their prompts. Null for any other line. */
 export function consoleClient(name, line) {
@@ -1562,8 +1570,7 @@ export function consoleClient(name, line) {
   const c = windowConsole(name);
   if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
   ownPrompt(c, name);
-  c.promptFrom = c.log.length;
-  return {result: consoleEnter(line, name)};
+  return {result: promptEnter(line, name)};
 }
 /** Is this device's console at ftp's or nslookup's own prompt? Its Command Prompt shows that prompt for as long as it is. */
 export function atClientPrompt(name) {
@@ -1572,12 +1579,22 @@ export function atClientPrompt(name) {
   c.cli.prompt();   // notices a restart
   return c.cli.atClientPrompt;
 }
-/** What the console has said since the Command Prompt began to show it, so far (`promptLog`) or to keep once it is over (`takePromptLog`). */
-export const promptLog = name => { const c = state.sessions.get(name); return c?.promptFrom === undefined ? "" : c.log.slice(c.promptFrom); };
-export function markPromptLog(name) { const c = state.sessions.get(name); if (c) c.promptFrom ??= c.log.length; }
+// Save only the output of turns submitted from the Command Prompt. The shared
+// console can also receive lines while the Desktop tab is hidden.
+export function promptTurn(name, run) {
+  const c = state.sessions.get(name), start = c?.log.length;
+  const result = run();
+  if (c && c.log.length > start) {
+    c.promptText = (c.promptText || "") + c.log.slice(start);
+    touch();
+  }
+  return result;
+}
+export const promptEnter = (line, name) => promptTurn(name, () => consoleEnter(line, name));
+export const promptLog = name => state.sessions.get(name)?.promptText || "";
 export function takePromptLog(name) {
   const text = promptLog(name), c = state.sessions.get(name);
-  if (c) delete c.promptFrom;
+  if (c) delete c.promptText;
   return text;
 }
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
@@ -1874,7 +1891,7 @@ function turnOn(name) {
 }
 
 // Single-line paste keeps normal selection editing. A block submits its last line too.
-export function pasteCommands(event, clear, name = state.console, local = null) {
+export function pasteCommands(event, clear, name = state.console, local = null, fromPrompt = !!local) {
   const text = event.clipboardData.getData("text/plain");
   if (!/[\r\n]/.test(text)) return;
   event.preventDefault();
@@ -1905,10 +1922,11 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
       if (local) {   // a Command Prompt: null when it answered the line itself, else what the console made of it
         const handed = local(line);
         if (handed) { local = null; session = state.sessions.get(name); result = handed.result; }
-      } else result = consoleEnter(line, name);
+      } else result = (fromPrompt ? promptEnter : consoleEnter)(line, name);
       // What was pasted behind a sign-in that did not happen may hold the password: none of it runs.
       if (lines.length && result?.signInFailed !== undefined) {
-        consoleNote(name, "The rest of the paste was not run.");
+        const note = () => consoleNote(name, "The rest of the paste was not run.");
+        if (fromPrompt) promptTurn(name, note); else note();
         touch();
         return;
       }

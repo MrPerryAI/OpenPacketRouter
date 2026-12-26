@@ -1,6 +1,6 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt,
+import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {lostText} from "../pdu.js";
@@ -129,13 +129,14 @@ function StartTimes({S}) {
 }
 
 export function Actions() {
-  const S = useStore(), sim = S.sim, st = sim && sim.steps[S.step];
+  const S = useStore(), sim = S.sim, listed = listedActions(S), st = sim && sim.steps[S.step];
   return <section>
     <h2>Actions</h2>
     {showActionsHint(S) && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
-    {(!sim || (!sim.actions.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
+    {(!sim || (!listed.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
     <ol id="actions" className="actions" role="list">
-      {sim?.actions.map((a, k) => {
+      {listed.map(a => {
+        const k = a.k;
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
         const wait = startupWait(S, a);
         const current = st?.action === k;

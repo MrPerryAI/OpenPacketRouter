@@ -343,3 +343,17 @@ test("batch input skips up to two lines after a failed ftp, then goes on", () =>
   assert.doesNotMatch(last.stdout, /rest of the paste/);
 });
 
+
+test("blocked FTP data connection explains the failure and keeps the prompt", () => {
+  const b = engineBackend({version: 1, nodes: [
+    {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.2/24"}, gw: "10.0.0.1"},
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.0.1.1/24"},
+      acl: {lists: {CTRL: [{action: "permit", proto: "tcp", dport: 21}, {action: "deny"}]}, bind: {eth0: {in: "CTRL"}}}},
+    {name: "S", kind: "server", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1", services: {ftp: {users: {ann: "demo"}}}}
+  ], links: [["PC:eth0", "R:eth0"], ["R:eth1", "S:eth0"]]});
+  const pc = createSession(b, "PC");
+  for (const line of ["ftp 10.0.1.2", "ann", "demo"]) pc.exec(line);
+  assert.match(pc.prompt(), /ftp>/);
+  assert.match(pc.exec("ls").output, /data connection/i);
+  assert.match(pc.prompt(), /ftp>/);
+});

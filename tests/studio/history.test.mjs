@@ -334,3 +334,23 @@ test("a cable event goes with its device, and follows a new name", () => {
   assert.deepEqual(removeNode(spec, "A", actions).actions, actions.slice(1));
   assert.deepEqual(renameNode(spec, "A", "Z", actions).actions.map(a => a.end), ["Z:eth0", "AB:eth0", undefined]);
 });
+
+test("the Actions list follows delete and undo", () => {
+  load(start);
+  appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+  const count = () => store.listedActions(getState()).length;
+  assert.equal(count(), 1);
+  deleteNode("PC1");
+  assert.equal(count(), 0);
+  undoLast();
+  assert.equal(count(), 1);
+});
+
+test("selecting a device clears the wall highlight and vice versa", () => {
+  load(start);
+  store.selectWall(0);
+  select("PC1");
+  assert.equal(getState().selWall, null);
+  store.selectWall(0);
+  assert.equal(getState().selected, null);
+});
