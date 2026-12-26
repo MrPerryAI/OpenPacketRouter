@@ -1277,7 +1277,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   /** Is this line a whole command where the session now is? */
   function recognizes(line) {
     if (s.auth || s.tool || running) return false;
-    if (/^\s*!|\?\s*$|^\s*banner\s/i.test(line)) return true;   // a comment, a question for help, and a banner's free text
+    if (/^\s*!(\s|$)|(^|\s)\?\s*$|^\s*banner\s/i.test(line)) return true;   // a comment, a question for help, and a banner's free text
     line = line.replace(/(\s)[\u2013\u2014](?=\w)/g, "$1-");   // a dash that a word processor made longer
     const text = ["host", "server"].includes(kind()) && !CONFIG_MODES.has(s.mode) ? pcLine(line.trim()) : line.trim();
     const {mode, words: found} = split(splitPipes(text)[0].trim().split(/\s+/)), words = joinName(joinRange(found));
