@@ -245,6 +245,8 @@ export class Ospf {
     this.node.out({iface: i.name, nextHop: dst}, ip, false);
   }
   /** Where an OSPF packet to neighbor n goes: its own address on a broadcast network, 224.0.0.5 on point-to-point. */
+  /** Where flooding, delayed acknowledgments and answers to requests go: all routers, or the DR and BDR (RFC 2328 8.1). */
+  _group(i) { return i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR; }
   _to(i, n) { return i.type === "point-to-point" ? OSPF_ALL_SPF : n.ip; }
 
   /** Bytes left for the body of one packet on interface i: its MTU less the IP and OSPF headers and, with MD5, the digest. */
@@ -492,7 +494,7 @@ export class Ospf {
       if (!l || !this._inScope(l, i)) { this.log("ospf-nbr", `${n.rid} asks for an LSA we don't have`); return this._seqMismatch(i, n, "bad LS request"); }
       out.push(l);
     }
-    this._sendLsu(i, this._to(i, n), out);
+    this._sendLsu(i, this._group(i), out);   // others on the LAN hear it too; only retransmissions go straight to the neighbor
   }
   /** As many Link State Updates as the LSAs need, each filled as far as the MTU allows. */
   _sendLsu(i, dst, lsas) {
@@ -560,7 +562,7 @@ export class Ospf {
       const here = from && from.i === i;
       if (here && (i.dr === from.ip || i.bdr === from.ip)) continue;
       if (here && i.state === "Backup") continue;
-      this._sendLsu(i, i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR, [lsa]);
+      this._sendLsu(i, this._group(i), [lsa]);
       if (here) back = true;
     }
     return back;
@@ -584,7 +586,7 @@ export class Ospf {
     if (!i.tAck) i.tAck = this._after(1 - ((this.net.time - (i.ackBase ?? this.net.time)) % 1), () => {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
-      const dst = i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR;
+      const dst = this._group(i);
       const max = Math.max(1, Math.floor(this._room(i) / 20));
       for (let k = 0; k < hs.length; k += max) { const part = hs.slice(k, k + max); this._send(i, dst, {type: "ack", headers: part}, 24 + 20 * part.length); }
     });
