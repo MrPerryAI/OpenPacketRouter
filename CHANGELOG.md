@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Studio guide buttons follow the device named for each command and disappear when several devices are requested.
 - NET-33 adds a patch room for matching connectors and modules. NET-34 asks students to restore access between VLANs and share web requests.
 - A device or note can be placed where a cable or a wall's edge runs. Such a click was ignored before.
 - A shortened `telnet` or `ssh` at the Command Prompt, such as `tel`, shows the session and hides the password.

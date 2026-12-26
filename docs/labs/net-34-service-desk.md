@@ -14,7 +14,7 @@ LOCAL can open both booking pages by number. DESK cannot open either. Even LOCAL
 
 | Device | Model | Role |
 |---|---|---|
-| HALL | L3-24 | Switch with routing support |
+| HALL | L3-24 | Counter and server connections |
 | DESK | PC | Front counter |
 | LOCAL | PC | Back counter |
 | ENTRY | SERVER | Advertised booking address |
@@ -54,7 +54,7 @@ node cli/bin/opr-cli.mjs examples/net-34-service-desk/spec.json DEVICE
 1. **Restore the front counter.** Wait 40 seconds. Try `ping 10.34.20.11` from each desk. On HALL read `show vlan brief` and `show ip interface brief`. Compare the ports and gateway addresses with the plan. Choose which device can forward packets between the two networks. Bring both gateways into service there and enable forwarding. Keep all port assignments. Repeat the pings. Both desks should get replies.
    Hint: A port can belong to the right VLAN even when that VLAN has no gateway. Use ? in configuration mode to explore interface and ip commands.
 2. **Restore the shared address.** From LOCAL try `browse 10.34.20.11`, `browse 10.34.20.12` and `browse 10.34.20.10`. Record the label or failure each time. Decide which machine should accept requests and pass each one to a working copy. Use configuration help (?) to find the service and add both copies. Leave the pages and client settings alone.
-   Hint: Start with the destination address printed on the tickets. Look for a command that groups servers.
+   Hint: Start with the advertised address, 10.34.20.10. Look for a command that groups servers.
 3. **Test the whole trip.** From DESK run `browse 10.34.20.10` four times. Record the four labels in order. Either can come first. Expect four successful pages with alternating labels. Explain why a ping alone would miss a missing copy. Draw the path to each copy and mark where the two decisions happen.
    Hint: If only one label appears, compare the two direct page tests with the list of servers at the shared address.
 

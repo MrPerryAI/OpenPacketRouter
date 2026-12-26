@@ -160,6 +160,7 @@
    "device": "CORE",
    "peer": "AUX",
    "category": "cat6",
+   "unshielded": true,
    "connector": "RJ-45",
    "length": 6,
    "text": "AUX has a working uplink that matches the plan",
@@ -180,7 +181,7 @@
    "peer": "EAST",
    "fiber": "om3",
    "connector": "LC",
-   "modules": true,
+   "module": "sx",
    "length": 30,
    "text": "EAST has a working uplink that matches the plan",
    "hint": "Compare the cable card with the run listed for desk A."
@@ -200,7 +201,7 @@
    "peer": "WEST",
    "fiber": "os2",
    "connector": "LC",
-   "modules": true,
+   "module": "lx",
    "length": 30,
    "text": "WEST has a working uplink that matches the plan",
    "hint": "Compare the cable card with the run listed for desk B."

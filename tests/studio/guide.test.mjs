@@ -78,3 +78,26 @@ test("desktop shows every bundled Studio picture with links disabled", async () 
   assert.deepEqual([...main.innerHTML.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), pictures);
   assert.doesNotMatch(main.innerHTML, /<a /);
 });
+
+test("each command uses its own source, including an explicit group", () => {
+  const html = renderGuide("On A run `show vlan`, then run `ping x` from B. Try `ping y` from both PCs. On A read `show ports`.", ["A", "B"], "A");
+  assert.deepEqual([...html.matchAll(/data-device="(.*?)"/g)].map(m => m[1]), ["A","B","A"]);
+});
+
+test("student command buttons across all lab guides match the reviewed devices", async () => {
+  const {readFileSync, readdirSync} = await import("node:fs");
+  const root = new URL("../../", import.meta.url);
+  const read = file => readFileSync(new URL(file, root), "utf8");
+  const actual = {};
+  for (const file of readdirSync(new URL("docs/labs/", root)).sort()) {
+    if (!file.endsWith(".md") || ["README.md", "task-coverage.md"].includes(file)) continue;
+    const lab = file.slice(0, -3);
+    const {nodes} = JSON.parse(read(`examples/${lab}/spec.json`));
+    const first = nodes.find(n => n.kind === "router") ?? nodes.find(n => n.kind !== "switch");
+    const html = renderGuide(read("docs/labs/" + file), nodes.map(n => n.name), first?.name);
+    // In reading order, including commands with no button (null) and buttons in code blocks.
+    const commands = html.matchAll(/<code>(?:show|ping|traceroute) [^<]*<\/code>(?: <button [^>]*data-device="([^"]+)")?|<button [^>]*data-device="([^"]+)"/g);
+    actual[lab] = Array.from(commands, ([,inline,block]) => inline ?? block ?? null);
+  }
+  assert.deepEqual(actual, JSON.parse(read("tests/studio/guide-buttons.json")));
+});

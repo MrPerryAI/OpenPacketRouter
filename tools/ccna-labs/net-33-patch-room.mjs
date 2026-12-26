@@ -16,9 +16,9 @@ const trunks = (connector, far) => [
     {cable: "fiber", fiber: "os2", length: 30, connector: "lc", transceivers: ["lx", far]}],
 ];
 const runs = [
-  ["C", "AUX", {category: "cat6", connector: "RJ-45", length: 6}],
-  ["A", "EAST", {fiber: "om3", connector: "LC", modules: true, length: 30}],
-  ["B", "WEST", {fiber: "os2", connector: "LC", modules: true, length: 30}],
+  ["C", "AUX", {category: "cat6", unshielded: true, connector: "RJ-45", length: 6}],
+  ["A", "EAST", {fiber: "om3", connector: "LC", module: "sx", length: 30}],
+  ["B", "WEST", {fiber: "os2", connector: "LC", module: "lx", length: 30}],
 ];
 
 export default {
@@ -47,9 +47,9 @@ export default {
     ["TEST", address(1)+"/24", "4 m Cat 6 UTP"], ["A", address(2)+"/24", "EAST, 30 m OM3"],
     ["B", address(3)+"/24", "WEST, 30 m OS2"], ["C", address(4)+"/24", "AUX, 6 m Cat 6 UTP"]]},
   tasks: [
-    {title: "Choose sockets for AUX", text: "Select the cables at TEST, A and MODEM. Record the port and plug at each end. Compare unshielded twisted pair (UTP), shielded twisted pair (STP) and coaxial cable. Which two share a plug shape? Use your notes to pick free sockets for the boxed Cat 6 lead. Join AUX to CORE. Set the category and length under Type and length. Wait 40 seconds in Realtime and run `ping 192.168.33.1` from C.", hint: "Compare the socket on TEST with the uplink slots on EAST."},
+    {title: "Choose sockets for AUX", text: "Select the cables at TEST, A and MODEM. Record the port and plug at each end. Compare unshielded twisted pair (UTP), shielded twisted pair (STP) and coaxial cable. Which two share a plug shape? Join AUX to CORE with a Cat 6 cable using free copper ports. Set the category and length under Type and length. Wait 40 seconds in Realtime and run `ping 192.168.33.1` from C.", hint: "Compare the socket on TEST with the uplink slots on EAST."},
     {title: "Check the fit at EAST", text: "Try the same ping from A. Read the warning on the EAST uplink. Sketch the path from fiber plug to removable module to switch slot. Circle the part that fails to fit. Change just that part under Type and length. Wait 40 seconds and repeat the ping.", hint: "Read which plug the slots accept before changing either module."},
-    {title: "Check the light at WEST", text: "Predict whether the EAST repair would help B. Compare the plug, fiber and both module labels on each run. Read the WEST warning. Replace only the incompatible part. After 40 seconds repeat the ping from B, then A and C. Record the three reply counts and explain why a plug can fit while a link stays down.", hint: "A transceiver sends and receives light. Check both the wavelength and the kind of glass."},
+    {title: "Check the light at WEST", text: "Predict whether the EAST repair would help B. Select each fiber link and open Type and length to compare the plug, fiber and both module labels. Read the WEST warning. Replace only the incompatible part. After 40 seconds repeat the ping from B, then A and C. Record the three reply counts and explain why a plug can fit while a link stays down.", hint: "A transceiver sends and receives light. Check both the wavelength and the kind of glass."},
   ],
   practice: runs.flatMap(([from,peer,details],i) => [
     {type: "cable", task: i+1, device: "CORE", peer, ...details, text: peer+" has a working uplink that matches the plan", hint: "Compare the cable card with the run listed for desk "+from+"."},

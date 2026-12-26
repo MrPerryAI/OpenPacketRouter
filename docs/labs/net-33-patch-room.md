@@ -57,11 +57,11 @@ node cli/bin/opr-cli.mjs examples/net-33-patch-room/spec.json DEVICE
 
 ## Tasks
 
-1. **Choose sockets for AUX.** Select the cables at TEST, A and MODEM. Record the port and plug at each end. Compare unshielded twisted pair (UTP), shielded twisted pair (STP) and coaxial cable. Which two share a plug shape? Use your notes to pick free sockets for the boxed Cat 6 lead. Join AUX to CORE. Set the category and length under Type and length. Wait 40 seconds in Realtime and run `ping 192.168.33.1` from C.
+1. **Choose sockets for AUX.** Select the cables at TEST, A and MODEM. Record the port and plug at each end. Compare unshielded twisted pair (UTP), shielded twisted pair (STP) and coaxial cable. Which two share a plug shape? Join AUX to CORE with a Cat 6 cable using free copper ports. Set the category and length under Type and length. Wait 40 seconds in Realtime and run `ping 192.168.33.1` from C.
    Hint: Compare the socket on TEST with the uplink slots on EAST.
 2. **Check the fit at EAST.** Try the same ping from A. Read the warning on the EAST uplink. Sketch the path from fiber plug to removable module to switch slot. Circle the part that fails to fit. Change just that part under Type and length. Wait 40 seconds and repeat the ping.
    Hint: Read which plug the slots accept before changing either module.
-3. **Check the light at WEST.** Predict whether the EAST repair would help B. Compare the plug, fiber and both module labels on each run. Read the WEST warning. Replace only the incompatible part. After 40 seconds repeat the ping from B, then A and C. Record the three reply counts and explain why a plug can fit while a link stays down.
+3. **Check the light at WEST.** Predict whether the EAST repair would help B. Select each fiber link and open Type and length to compare the plug, fiber and both module labels. Read the WEST warning. Replace only the incompatible part. After 40 seconds repeat the ping from B, then A and C. Record the three reply counts and explain why a plug can fit while a link stays down.
    Hint: A transceiver sends and receives light. Check both the wavelength and the kind of glass.
 
 ## Check your work
