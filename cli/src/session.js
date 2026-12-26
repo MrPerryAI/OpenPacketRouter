@@ -199,7 +199,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     s.tool = null;
   }
   const abort = () => {
-    if (s.tool) { leaveTool(); return true; }
+    if (interruptedLogin || s.tool) { interruptedLogin = null; leaveTool(); return true; }
     const run = running; if (!run) return false;
     running = null; run.cancel?.(); say(run.abortText()); releaseConsole(); return true;   // the probe in flight is cancelled with the host (Studio removes its action instead of leaving one that finishes silently)
   };
@@ -1264,8 +1264,15 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     get ftpLogin() { return !!s.tool?.step; },
     /** Is the console at ftp's or nslookup's prompt (or did a restart just take one away, with its line not yet typed)? */
     get atClientPrompt() { return !!interruptedLogin || !!s.tool; },
-    /** Back to the computer's ordinary prompt, wherever configuration was left: a Command Prompt line starts there. */
-    toUserPrompt() { if (!s.tool && endConfig()) s.mode = "user"; },
+    /** Back to the computer's ordinary prompt from configuration, a question left open or a remote session: a Command Prompt line starts there.
+     *  Returns what to say about sessions it ended. The console's own sign-in stays. */
+    toUserPrompt() {
+      const said = [];
+      while (!closed && s.parent) { leaveTool(); s.auth = null; said.push(disconnect()); }
+      if (s.auth && !["console", "setup"].includes(s.auth.type)) s.auth = null;
+      if (!s.tool && endConfig()) s.mode = "user";
+      return said.join("\n");
+    },
     get toolActive() { return !!s.tool; }, get authenticating() { return !!interruptedLogin || !!s.auth || !!s.tool; }, get hiddenInput() { return !!interruptedLogin || s.tool?.step === "password" || s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
     get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },

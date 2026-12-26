@@ -116,6 +116,19 @@ test("Studio pastes FTP and DNS turns, hides credentials and notices a cut cable
   const said = store.takePromptLog("A");
   assert.match(said, /^A>ftp files\.test\n220[\s\S]*230 Signed in[\s\S]*221/);
   assert.equal(store.takePromptLog("A"), "");
+  // A question left open in the CLI tab does not take the first line, so the lines behind it reach ftp.
+  for (const line of ["enable", "reload"]) store.consoleEnter(line, "A");
+  assert.match(c.cli.prompt(), /reload|Save/);
+  prompted("ftp files.test\nquestionUser\nquestionInput\nipconfig");
+  assert.equal(c.cli.prompt(), "Username: ");
+  assert.doesNotMatch(c.cli.history + specJson() + JSON.stringify(getState().actions), /questionUser|questionInput/);
+  store.consoleAbort("A");
+  // Leaving an interrupted sign-in needs no line.
+  paste("ftp files.test\nann");
+  store.switchPower("A"); store.switchPower("A");
+  assert.equal(store.atClientPrompt("A"), true);
+  assert.equal(store.consoleAbort("A"), true);
+  assert.equal(store.atClientPrompt("A"), false);
   paste("ftp files.test\nann");
   store.switchPower("A"); store.switchPower("A");
   c.cli.prompt();

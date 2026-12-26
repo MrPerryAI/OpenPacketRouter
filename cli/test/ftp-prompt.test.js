@@ -21,6 +21,24 @@ function lab() {
   return {backend, pc: createSession(backend, "PC"), server: createSession(backend, "S")};
 }
 const connected = server => /:21\b.*ESTABLISHED/.test(server.exec("netstat").output);
+
+test("going back to the PC's own prompt ends a remote session, so ftp and nslookup run on the PC", () => {
+  const backend = engineBackend({version: 1, nodes: [
+    {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.1/24"}},
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.2/24"}}], links: [["PC:eth0", "R:eth0"]]});
+  const router = createSession(backend, "R", {mode: "priv"}), pc = createSession(backend, "PC");
+  for (const line of ["configure terminal", "line vty 0 4", "password cisco", "login", "transport input telnet", "end"]) router.exec(line);
+  pc.exec("telnet 10.0.0.2");
+  assert.equal(pc.prompt(), "Password: ");
+  assert.equal(pc.toUserPrompt(), "");
+  assert.equal(pc.prompt(), "PC>");
+  pc.exec("telnet 10.0.0.2"); pc.exec("cisco");
+  assert.equal(pc.device, "R");
+  assert.equal(pc.toUserPrompt(), "Returned from R.");
+  assert.equal(pc.device, "PC");
+  pc.exec("nslookup");
+  assert.equal(pc.prompt(), "> ");
+});
 const signIn = pc => { pc.exec("ftp 10.0.0.2"); pc.exec("ann"); pc.exec("demo"); assert.equal(pc.prompt(), "ftp> "); };
 
 for (const line of ["ft 10.0.0.3", "ftp 10.0.0.3", "  FTP   10.0.0.3  ", "ftp 10.0.0.3 > x", "ftp 10.0.0.99", "ftp nobody.test",
