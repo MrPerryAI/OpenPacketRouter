@@ -544,7 +544,7 @@ export function managementAction(net, a) {
   const device = net.node(a.src), stack = device.kind === "switch" ? device.l3 : device;
   if (!stack) return {ok: false, error: "no IP interface"};
   const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
-    a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.password}\r\n`;
+    a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.sealed === undefined ? a.password : revealPassword(a.sealed)}\r\n`;
   // A login may wait through several silent servers before the device answers.
   const lport = stack.nextPort, laddr = stack.ifaces[stack.route(a.dst)?.iface]?.ip;   // the connection's own end, for `netstat`
   const r = tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});

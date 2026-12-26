@@ -23,7 +23,7 @@ import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
 import {serviceProblems} from "./service-config.js";
-import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
+import {captureStartup, hostnameOf, managementProblems, revealPassword, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
 import {netmgmtProblems} from "./netmgmt.js";
 import {snmpAction} from "./snmp.js";
@@ -92,6 +92,8 @@ const radiusSettings = value => isObj(value) && Object.keys(value).every(k => k 
   isIp(value.address) && radiusText(value.secret, 253);
 const privilegeMap = value => value === undefined || (isObj(value) && Object.values(value).every(n => Number.isInteger(n) && n >= 0 && n <= 15));
 const sealedText = v => typeof v === "string" && /^(?:[a-f0-9]{2}){0,128}$/.test(v);   // a password in its saved form
+const telnetPassword = v => typeof v === "string" && /^[ -~]{0,128}$/.test(v);
+const revealed = v => { try { return revealPassword(v); } catch { return null; } };   // null: not the saved form of any text
 const radiusService = value => isObj(value) && Object.keys(value).every(k => ["clients", "users", "privilege", "vlan", "voice"].includes(k)) && privilegeMap(value.privilege) &&
   (value.vlan === undefined || (isObj(value.vlan) && Object.values(value.vlan).every(v => radiusText(v, 32)))) && (value.voice === undefined || (isObj(value.voice) && Object.values(value.voice).every(v => v === true))) &&
   isObj(value.clients) && Object.entries(value.clients).every(([ip, secret]) => isIp(ip) && radiusText(secret, 253)) &&
@@ -1743,7 +1745,8 @@ export function validateActions(actions, spec = null) {
         errors.push({path: p + ".username", message: "expected a local account name"});
       if (a.protocol === "ssh" && !((sealedText(a.sealed) || (typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest))) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
         errors.push({path: p, message: "SSH authentication needs a credential digest and length"});
-      if (a.protocol === "telnet" && !(typeof a.password === "string" && /^[ -~]{0,128}$/.test(a.password)))
+      // the saved form; a file from before it holds the typed one
+      if (a.protocol === "telnet" && !telnetPassword(a.sealed === undefined ? a.password : sealedText(a.sealed) ? revealed(a.sealed) : null))
         errors.push({path: p, message: "Telnet authentication needs a password of at most 128 printable characters"});
     }
     if (a.do === "aaa" && (!["login", "enable", "stop"].includes(a.kind) || (a.sealed !== undefined && !sealedText(a.sealed))))

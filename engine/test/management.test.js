@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ACTIONS, loadSpec, runActions, validateSpec} from "../src/spec.js";
-import {captureStartup, credentialDigest} from "../src/management.js";
+import {ACTIONS, loadSpec, runActions, validateActions, validateSpec} from "../src/spec.js";
+import {captureStartup, credentialDigest, obscurePassword} from "../src/management.js";
 
 const setup = () => ({
   nodes: [
@@ -40,6 +40,29 @@ test("management authentication uses the TCP state machine and protocol-specific
   const refused = ACTIONS.management.run(net, {...action, src: "R", stage: "probe", protocol: "telnet"});
   assert.equal(refused.ok, false);
   assert.equal(refused.error, "refused");
+});
+
+test("a saved Telnet password is sealed, and sends the same frames as one saved in the older readable form", () => {
+  const spec = setup();
+  spec.nodes[2].management = {vty: {last: 4, transport: "telnet", login: "password", password: "packet-lesson"}};
+  const action = {do: "management", src: "PC", dst: "192.0.2.1", stage: "authenticate", protocol: "telnet"};
+  const trace = credential => {
+    const net = loadSpec(spec), sent = [];
+    net.taps.add((node, port, f) => sent.push(`${net.time} ${node.name}:${port} ${JSON.stringify(f)}`));
+    const result = ACTIONS.management.run(net, {...action, ...credential});
+    net.settle();
+    return {result, sent};
+  };
+  const sealed = trace({sealed: obscurePassword("packet-lesson")}), older = trace({password: "packet-lesson"});
+  assert.equal(sealed.result.ok, true);
+  assert.deepEqual(sealed, older);
+  assert.equal(trace({sealed: obscurePassword("wrong")}).result.ok, false);
+  const valid = credential => validateActions([{...action, ...credential}], spec).ok;
+  assert.equal(valid({sealed: obscurePassword("packet-lesson")}), true);
+  assert.equal(valid({password: "packet-lesson"}), true);
+  assert.equal(valid({}), false);
+  for (const sealedValue of ["zz", "packet-lesson", obscurePassword("two\nlines"), obscurePassword("x".repeat(129)), "ff"])
+    assert.equal(valid({sealed: sealedValue}), false, sealedValue);
 });
 
 test("reload flaps carrier for one simulated second and replaces only the rebooting device", () => {

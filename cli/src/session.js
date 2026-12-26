@@ -16,7 +16,7 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS, pcFiles} from "./show.js";
 import {pcLine} from "./pc-words.js";
-import {ftpAttempt, mayHoldFtpPassword} from "./client-lines.js";
+import {ftpAttempt, mayHoldFtpPassword, remoteAttempt} from "./client-lines.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {addressesOf6, clone, hostname, services, isLagName} from "./model.js";
 import {syncBundles} from "./switchport.js";
@@ -1022,8 +1022,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   function remoteSignIn(raw) {
     const auth = s.auth, {dst, protocol, username} = auth;
     if (!/^[ -~]{0,128}$/.test(raw) || (username !== undefined && !TYPES.word.test(username))) return {ok: false, changed: null};
-    // SSH hides what is typed; a device that asks a server gets the password in its saved form, one with local accounts only its digest.
-    const credentials = protocol !== "ssh" ? {password: raw} : auth.aaa ? {sealed: wire.obscurePassword(raw), length: raw.length} : {digest: wire.credentialDigest(raw), length: raw.length};
+    // The action never holds what was typed: Telnet keeps its saved form (the packets carry the text, as real Telnet does). SSH hides what is
+    // typed: a device that asks a server gets the saved form, one with local accounts only its digest.
+    const credentials = protocol !== "ssh" ? {sealed: wire.obscurePassword(raw)} : auth.aaa ? {sealed: wire.obscurePassword(raw), length: raw.length} : {digest: wire.credentialDigest(raw), length: raw.length};
     const result = backend.run(s.device, {do: "management", stage: "authenticate", protocol, dst, ...(username === undefined ? {} : {username}), ...credentials});
     if (!result.ok) return {ok: false, changed: "actions", error: result.error};
     s.auth = null;
@@ -1048,13 +1049,16 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return result;
   }
 
-  /** Run one line. `signInFailed` is set when the line tried to open FTP and did not get a prompt for it, or a sign-in went wrong: it is the
-   *  number of lines typed for that sign-in that may still follow, which a console must not run as commands (a pasted password among them). */
+  /** Run one line. `signInFailed` is set when the line tried to open FTP and did not get a prompt for it, or `telnet` or `ssh` did not
+   *  connect, or a sign-in went wrong: it is the number of lines typed for that sign-in that may still follow, which a console must not run
+   *  as commands (a pasted password among them). */
   function exec(input) {
     const login = interruptedLogin || s.tool?.step;
     const atPrompt = !!s.tool && !s.tool.step && /\s/.test(String(input ?? "").trim());   // `ftp HOST` typed at ftp> or nslookup's > opens nothing
     const tried = !s.auth && !running && (!s.tool || atPrompt) &&
       ftpAttempt(input ?? "", {configuring: !s.tool && CONFIG_MODES.has(s.mode), own: cmdsFor(s.tool ? "priv" : s.mode)});
+    const remote = !s.auth && !running && !s.tool && remoteAttempt(input ?? "", {configuring: CONFIG_MODES.has(s.mode), own: cmdsFor(s.mode)});
+    const from = s, signingIn = s.auth?.type === "remote" && !running ? s.auth : null;
     leftLogin = signInRefused = false;
     if (login) sync();
     if (interruptedLogin) {
@@ -1064,6 +1068,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const result = execHeader(input), notes = backend.notes?.() || [];
     if (tried && (atPrompt || !s.tool) || signInRefused) result.signInFailed = 2;
     else if (login && !s.tool && !leftLogin) result.signInFailed = login === "username" ? 1 : 0;
+    else if (remote && s === from && !s.auth) result.signInFailed = remote === "ssh" ? 1 : 2;   // ssh asks for the password alone
+    else if (signingIn && s === from && signingIn.tries > 0 && /^% /.test(result.output)) result.signInFailed = 0;
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
   }

@@ -29,6 +29,7 @@ import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {isHalf} from "../../../engine/src/duplex.js";
 import {namesPortOf} from "../editor.js";
+import {actionId} from "./identity.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
 import {frameAddresses} from "../capture.js";
 import {describeFrame, tcpRecovery, httpAware, cloneFrame, attributor, snapshotDevices, shareTables, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
@@ -125,7 +126,8 @@ export class Live {
     const r = applySpec(this.net, clone(spec), {cut: this.cut});
     this.spec = spec;
     if (!r.ok) { this.build(spec, actions || this.script || [], this.cut); return {rebuilt: true, swapped: [], why: r.reason}; }
-    if (r.shaped) this._reshaped(r, spec);
+    const rewritten = this._follow();
+    if (r.shaped) this._reshaped(r, spec); else if (rewritten) this._schedule(spec);
     this.publish();
     return {rebuilt: false, swapped: r.swapped, shaped: !!r.shaped};
   }
@@ -141,6 +143,17 @@ export class Live {
     this._schedule(spec);
     this.settleSeconds = Math.max(this.settleSeconds || 0, convergeTime(spec));
     this.dirty = true;
+  }
+
+  /** An action not yet started is the project's present copy of it (a rename writes each one anew). True when any was replaced. */
+  _follow() {
+    const now = new Map((this.script || []).map(a => [actionId(a), a]));
+    let replaced = false;
+    for (const item of this.items) {
+      const a = now.get(actionId(item.a));
+      if (!item.started && a && a !== item.a) { item.a = a; replaced = true; }
+    }
+    return replaced;
   }
 
   /** The actions not yet started follow the devices: one that names a device that is gone waits no longer, and comes back when the
@@ -313,14 +326,14 @@ export class Live {
     } catch (e) { this.scriptError = String(e.message || e); after(0); }
     this.publish();
   }
-  /** The learner edited scripted action `i` (its start time, say): a copy that has not started yet follows the edit; one that has run keeps what it did
+  /** The learner edited a scripted action (its start time, say): a copy that has not started yet follows the edit; one that has run keeps what it did
    *  (the edit is in the project's actions and applies the next time the lab opens). Returns true when the running network took the edit. */
-  updateScript(i, action) {
-    const item = this.items[i];
+  updateScript(was, action) {
+    const item = this.items.find(x => actionId(x.a) === actionId(was));
     if (!item || item.started || item.dropped || !this.net) return false;
     item.a = action;
     if (action.at !== undefined) this._arm(item, action.at);
-    else if (i === 0) this._arm(item, this.settleSeconds);
+    else if (item.i === 0) this._arm(item, this.settleSeconds);
     else if (item.freeAt !== null) this._arm(item, item.freeAt);
     else item.gen++;   // it waits for the action before it to end
     this.publish();

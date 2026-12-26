@@ -214,9 +214,9 @@ test("editing a start time moves an action that has not started; one that has ru
   const spec = {version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]};
   const live = new Live({manual: true}), p = at => ({do: "ping", src: "A", dst: "10.0.0.2", at});
   live.build(spec, [p(10), p(50)]);
-  assert.equal(live.updateScript(1, p(30)), true);
+  assert.equal(live.updateScript(live.items[1].a, p(30)), true);
   live.advance(31); assert.equal(live.actions.length, 2); assert.ok(live.actions[1].start >= 30 && live.actions[1].start < 30.01, "moved from 50 s to 30 s");
-  assert.equal(live.updateScript(0, p(99)), false, "already ran");
+  assert.equal(live.updateScript(live.items[0].a, p(99)), false, "already ran");
 });
 
 test("a scripted action whose `at` is invalid is refused", async () => {

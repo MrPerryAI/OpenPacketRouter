@@ -1,7 +1,7 @@
 // Simulation mode: step through the recorded run one frame at a time. A controls row, a protocol filter bar (the same
 // `hidden` state as the Show checkboxes), a virtualized event table grouped by action, and a card for the current step.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, setCapture, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame, saveCapture} from "../store.js";
+import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, setCapture, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame, saveCapture, actionNumber} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
 import {addressProblem} from "../capture.js";
@@ -181,7 +181,7 @@ function EventTable({S}) {
             const open = !collapsed.has(it.key), summary = actionSummary(it.a);
             const content = <>
               <span className="caret" aria-hidden="true">{it.shownN > 0 && (open ? "▾" : "▸")}</span>
-              <b title={summary}>{it.k < 0 ? summary : `${it.k + 1}. ${summary}`}</b>
+              <b title={summary}>{it.k < 0 ? summary : `${actionNumber(S, it.a) === null ? "Removed: " : `${actionNumber(S, it.a)}. `}${summary}`}</b>
               <small>{it.total === 0 ? "no frames on the wire" : it.shownN === it.total ? `${it.total} frame${it.total === 1 ? "" : "s"}` : `${it.shownN} of ${it.total} frames`}</small>
             </>;
             return <div key={it.key} className="sim-group" role="row" aria-rowindex={index + 2} data-action={it.k} style={{top: y}}>

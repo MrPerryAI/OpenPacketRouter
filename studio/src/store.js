@@ -13,6 +13,7 @@ import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
+import {actionId, sameAction} from "./live/identity.js";
 import {canPause, errorWords, ftpDataFailed, FTP_DATA_FAILED} from "../../engine/src/pdu.js";
 import {radioLayout, MAP_UNITS_PER_METRE} from "./wireless.js";
 import {autoLayout} from "./layout.js";
@@ -853,12 +854,30 @@ function recordEdit() {
 function fits(action, spec) {
   return validateActions([action], spec).ok && !ed.namesPortOf(action, name => !spec.nodes.some(n => n.name === name));
 }
-/** The actions after going back to `target`: those made since stay, and those an edit removed (a deleted or renamed device's) come back. */
+/** `action` with the start time `at` (undefined: none). Changing a start time is no undo step, so undo keeps the present one. */
+function withStart(action, at) {
+  if (action.at === at) return action;
+  const next = {...action}; if (at === undefined) delete next.at; else next.at = at;
+  return sameAction(next, action);
+}
+/** The actions after going back to `target`, in the order they have now: those made since stay, a renamed device's get its old name
+ *  back, and those an edit removed (a deleted device's) return to their places. */
 function actionsFor(target) {
-  const removed = target.actions.filter(a => !state.actions.includes(a) && !fits(a, state.spec));
-  if (!removed.length) return state.actions;
-  return [...target.actions.filter(a => state.actions.includes(a) || removed.includes(a)),
-    ...state.actions.filter(a => !target.actions.includes(a) && fits(a, target.spec))];
+  const then = new Set(target.spec.nodes.map(n => n.name)), gone = state.spec.nodes.map(n => n.name).filter(name => !then.has(name));
+  const namesGone = a => gone.some(g => Object.values(a).includes(g)) || ed.namesPortOf(a, name => gone.includes(name));
+  const before = new Map(target.actions.map(a => [actionId(a), a]));
+  const result = state.actions.map(a => {
+    const old = before.get(actionId(a));
+    return !old || fits(a, target.spec) && !namesGone(a) ? a : withStart(old, a.at);
+  });
+  const have = new Set(result.map(actionId));
+  target.actions.forEach((a, i) => {
+    if (have.has(actionId(a)) || fits(a, state.spec)) return;
+    const earlier = target.actions.slice(0, i).findLast(x => have.has(actionId(x)));
+    result.splice(earlier ? result.findIndex(x => actionId(x) === actionId(earlier)) + 1 : 0, 0, a);
+    have.add(actionId(a));
+  });
+  return result;
 }
 
 function travel(from, to, target = state[from].at(-1)) {
@@ -1012,13 +1031,17 @@ export function moveNode(name, p, save = true) {
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
 // The run keeps a record of every action it started, so frame numbers stay as they were. The list shows the records of actions the
 // project still has: a deleted device's go at once, and Undo brings them back. A rename and a new start time replace an action's
-// object, which still means the same action.
-const replaced = new WeakMap();
-const original = a => replaced.get(a) ?? a;
+// object, which still means the same action (live/identity.js).
 export const listedActions = S => {
-  const kept = new Set(S.actions.map(original));
-  return S.sim?.actions.filter(r => kept.has(original(r.action))) || [];
+  const kept = new Set(S.actions.map(actionId));
+  return S.sim?.actions.filter(r => kept.has(actionId(r.action))) || [];
 };
+/** The number every list shows for a run's record: its action's place among the project's actions, as in Start times. Null for one
+ *  that is no longer there (its frames stay). */
+export function actionNumber(S, record) {
+  const i = S.actions.findIndex(a => actionId(a) === actionId(record.action));
+  return i < 0 ? null : i + 1;
+}
 
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
@@ -1032,7 +1055,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const old = state.spec, sel = state.selCable;
   for (const n of old?.nodes ?? []) if (!spec.nodes.some(m => m.name === n.name)) backend.forget(n.name);
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
-    ...(state.followedTest && !kept.some(a => original(a) === original(state.followedTest.action)) ? {followedTest: null, onlyTest: false} : {}),
+    ...(state.followedTest && !kept.some(a => actionId(a) === actionId(state.followedTest.action)) ? {followedTest: null, onlyTest: false} : {}),
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   rememberLayout();
   rerun(); return true;
@@ -1258,10 +1281,8 @@ export function editField(n, field, value, key) {
       const name = value.trim(), r = ed.renameNode(state.spec, n.name, name, state.actions);
       const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
       set({pos: {...state.pos, ...pos}, selected: name});
-      const own = r.actions.filter((_, i) => state.script.includes(state.actions[i]));
-      r.actions.forEach((a, i) => { if (a !== state.actions[i]) replaced.set(a, original(state.actions[i])); });
+      r.actions.forEach((a, i) => sameAction(a, state.actions[i]));
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
-      set({script: [...state.script, ...own]});   // under the new name; the old ones stay for undo
       return true;
     }
     if (field === "addr") return edit(ed.setAddress(state.spec, n.name, key, value), state.actions, true);
@@ -1554,6 +1575,8 @@ export function consoleEnter(line, name = state.console, fromPrompt = false) {
   if (c.cli.busy) return;   // a ping or traceroute is running: the console takes no lines (nothing is run or echoed); Ctrl-Shift-6 stops it
   c.atPrompt = fromPrompt;
   if (c.more) { moreKey(c, line); touch(); return; }
+  // Away from ftp's and nslookup's prompts (however one ended), whatever a Console line opens belongs to the Console.
+  if (!fromPrompt && !c.cli.atClientPrompt) c.held = false;
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
   const device = c.cli.device;
   // the line may restart the device (the answer to reload's questions, or the power switch): keep what it held, for Undo
@@ -1566,7 +1589,6 @@ export function consoleEnter(line, name = state.console, fromPrompt = false) {
   if (unwired && r.changed) offerRewire(unwired);
   if (r.changed === "reload" && losing) offerUndo(losing, device, `${device} restarted without its unsaved changes.`, "Undo restart");
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
-  if (!fromPrompt && !c.cli.atClientPrompt) c.held = false;   // an ftp or nslookup prompt opened here belongs to the Console
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
   return r;
@@ -1582,7 +1604,9 @@ function ownPrompt(c, name) {
 /** A remote login typed at the Command Prompt starts from the PC itself, not from a device the console is still signed in to. */
 export function consoleRemote(name, line) {
   const c = windowConsole(name);
-  if (!c.cli.busy) { ownPrompt(c, name); c.held = true; }
+  if (c.cli.busy) return {signInFailed: 0};   // the line is not taken, so nothing pasted behind it may run either
+  ownPrompt(c, name);
+  c.held = true;
   return promptEnter(line, name);
 }
 /** A PC's Command Prompt hands a line that starts ftp or nslookup to the device's console, which holds their prompts. Null for any other line. */
@@ -1736,15 +1760,18 @@ export function setActionAt(k, text) {
   const v = validateActions([next], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
-  replaced.set(next, original(a));
-  set({actions: state.actions.map((x, i) => i === k ? next : x), script: state.script.map(x => x === a ? next : x)});
-  live.setScript(state.actions); live.updateScript(k, next);
+  sameAction(next, a);
+  set({actions: state.actions.map((x, i) => i === k ? next : x)});
+  live.setScript(state.actions); live.updateScript(a, next);
   syncLive(true); autosave();
   return true;
 }
 
 /** The Actions hint is about what the project came with: something other than waiting that runs by itself. A student's own tests do not count. */
-export const showActionsHint = (S = state) => S.actions.some(a => a.do !== "wait" && S.script.includes(a));
+export const showActionsHint = (S = state) => {
+  const came = new Set(S.script.map(actionId));
+  return S.actions.some(a => a.do !== "wait" && came.has(actionId(a)));
+};
 
 /** The simulated time (s) the last action ended at: where a scheduled event can start from. */
 export const lastActionEnd = () => (live.net ? live.net.time : 0);

@@ -421,3 +421,146 @@ test("undo and redo keep a cable event with its device", () => {
   redoLast();
   assert.equal(ends(), "Desk:FastEthernet0");
 });
+
+// ---------------------------------------------------------------- one identity per action, whatever its place in the list
+
+const three = {version: 1, name: "three", nodes: [
+  {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.1/24"}},
+  {name: "SW", kind: "switch"},
+  ...[2, 3, 4].map(n => ({name: `PC${n - 1}`, kind: "host", model: "PC", ifaces: {FastEthernet0: `10.0.0.${n}/24`}})),
+], links: [["R1:GigabitEthernet0/0", "SW:p1"], ["PC1:FastEthernet0", "SW:p2"], ["PC2:FastEthernet0", "SW:p3"], ["PC3:FastEthernet0", "SW:p4"]]};
+const timed = (src, at) => ({do: "ping", src, dst: "10.0.0.1", ...(at === undefined ? {} : {at})});
+const waitingFor = () => getState().sim.waiting.map(w => `${w.action.src}@${w.at}`);
+const ran = () => getState().sim.actions.map(r => r.action.src);
+const runFor = seconds => { const net = liveNetwork(); net.run(net.time + seconds); rerun(); };
+
+test("after a delete, a new start time changes that action and no other", () => {
+  load(three, [timed("PC1", 200), timed("PC2", 300), timed("PC3", 400)], "history");
+  deleteNode("PC1");
+  assert.ok(store.setActionAt(1, "250"));
+  assert.deepEqual(waitingFor(), ["PC2@300", "PC3@250"]);
+  runFor(500);
+  assert.deepEqual(ran(), ["PC3", "PC2"]);
+});
+
+test("after any rename, delete and undo still bring a waiting action back", () => {
+  load(three, [timed("PC1", 200), timed("PC2", 300)], "history");
+  rename("PC3", "Spare");
+  deleteNode("PC1");
+  assert.deepEqual(waitingFor(), ["PC2@300"]);
+  undoLast();
+  assert.deepEqual(waitingFor(), ["PC1@200", "PC2@300"]);
+  runFor(500);
+  assert.deepEqual(ran(), ["PC1", "PC2"]);
+});
+
+test("a renamed device's own waiting action follows the new name, and runs", () => {
+  load(three, [timed("PC1", 200), timed("PC2", 300)], "history");
+  rename("PC1", "Desk");
+  assert.deepEqual(waitingFor(), ["Desk@200", "PC2@300"]);
+  assert.ok(store.setActionAt(0, "350"));
+  undoLast();
+  assert.deepEqual(waitingFor(), ["PC1@350", "PC2@300"]);
+  redoLast();
+  assert.deepEqual(waitingFor(), ["Desk@350", "PC2@300"]);
+  runFor(500);
+  assert.deepEqual(ran(), ["PC2", "Desk"]);
+  assert.deepEqual(listed(), ["ping", "ping"]);
+});
+
+test("undo of a rename keeps the order of the actions", () => {
+  load(three, [], "history");
+  appendAction({do: "ping", src: "PC2", dst: "10.0.0.1"});
+  appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+  const order = () => getState().actions.map(a => a.src).join();
+  rename("PC1", "Desk");
+  assert.equal(order(), "PC2,Desk");
+  undoLast();
+  assert.equal(order(), "PC2,PC1");
+  redoLast();
+  assert.equal(order(), "PC2,Desk");
+  deleteNode("PC2");
+  assert.equal(order(), "Desk");
+  undoLast();
+  assert.equal(order(), "PC2,Desk");
+});
+
+test("an action has one number in every list, also after a delete and when times change the order they run in", () => {
+  const numbers = () => store.listedActions(getState()).map(r => `${store.actionNumber(getState(), r)} ${r.action.src}`);
+  load(three, [timed("PC1", 300), timed("PC2", 200), timed("PC3", 400)], "history");
+  runFor(500);
+  assert.deepEqual(numbers(), ["2 PC2", "1 PC1", "3 PC3"]);   // the numbers of Start times, in the order they ran
+  deleteNode("PC1");
+  assert.deepEqual(numbers(), ["1 PC2", "2 PC3"]);
+  assert.deepEqual(getState().actions.map(a => a.src), ["PC2", "PC3"]);
+  assert.equal(store.actionNumber(getState(), getState().sim.actions[1]), null);   // its frames are still there
+  undoLast();
+  rename("PC2", "Desk");
+  assert.deepEqual(numbers(), ["2 PC2", "1 PC1", "3 PC3"]);
+});
+
+test("a prompt opened in the Console stays out of the Command Prompt, also after ftp or telnet there", () => {
+  const spec = {version: 1, name: "prompts", nodes: [
+    {name: "PC", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}},
+    {name: "S", kind: "server", ifaces: {eth0: "10.0.0.2/24"}, services: {ftp: {users: {ann: "demo"}, files: {}}}},
+  ], links: [["PC:FastEthernet0", "S:eth0"]]};
+  const openInConsole = () => {
+    store.consoleEnter("nslookup", "PC");
+    assert.equal(store.atClientPrompt("PC"), true);
+    assert.equal(store.promptHeld("PC"), false);
+    store.consoleEnter("exit", "PC");
+  };
+  load(spec, [], "history");
+  // quit typed at the Command Prompt
+  store.consoleClient("PC", "ftp 10.0.0.2");
+  for (const line of ["ann", "demo"]) store.promptEnter(line, "PC");
+  assert.equal(store.promptHeld("PC"), true);
+  store.promptEnter("quit", "PC");
+  assert.equal(store.promptHeld("PC"), false);
+  openInConsole();
+  // a prompt taken away with "Back to Command Prompt"
+  store.consoleClient("PC", "nslookup");
+  store.consoleAbort("PC");
+  assert.equal(store.atClientPrompt("PC"), false);
+  openInConsole();
+  // a telnet that did not connect
+  store.consoleRemote("PC", "telnet 10.0.0.99");
+  openInConsole();
+});
+
+const vty = {version: 1, name: "vty", nodes: [
+  {name: "R", kind: "router", ifaces: {eth0: "10.0.0.2/24"}},
+  {name: "PC", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}},
+], links: [["PC:FastEthernet0", "R:eth0"]]};
+const paste = (name, lines) => store.pasteCommands({preventDefault() {}, clipboardData: {getData: () => lines.join("\n") + "\n"},
+  currentTarget: {value: "", selectionStart: 0, selectionEnd: 0}}, () => {}, name);
+
+test("lines pasted behind a telnet or ssh that did not connect are not run or shown", () => {
+  for (const first of ["telnet 10.0.0.99", "ssh -l bob 10.0.0.99", "telnet 10.0.0.99 23", "telnet nobody.test"]) {
+    load(vty, [], "history");
+    store.openConsole("PC");
+    paste("PC", [first, "bob", "s3cretword"]);
+    const c = getState().sessions.get("PC");
+    assert.match(c.log, /The rest of the paste was not run\./, first);
+    assert.doesNotMatch(c.log, /s3cretword/, first);
+    assert.doesNotMatch(c.cli.history.join("\n"), /s3cretword|bob$/m, first);
+  }
+});
+
+test("a password typed at telnet is not readable in the actions, the project or the share link", async () => {
+  load(vty, [], "history");
+  type("R", ["enable", "configure terminal", "line vty 0 4", "password s3cretword", "login", "transport input telnet", "end"]);
+  store.openConsole("PC");
+  store.consoleEnter("telnet 10.0.0.2", "PC");
+  store.consoleEnter("s3cretword", "PC");
+  assert.equal(getState().sessions.get("PC").cli.device, "R");
+  const actions = getState().actions.filter(a => a.do === "management" && a.stage === "authenticate");
+  assert.equal(actions.length, 1);
+  assert.doesNotMatch(JSON.stringify(getState().actions), /s3cretword/);
+  const saved = store.projectToFile({spec: getState().spec, actions: getState().actions, layout: getState().pos});
+  assert.doesNotMatch(JSON.stringify(store.fileToProject(saved).actions), /s3cretword/);
+  const hash = await store.shareHash();
+  assert.ok(await store.loadShareHash(hash));
+  assert.doesNotMatch(JSON.stringify(getState().actions), /s3cretword/);
+  assert.doesNotMatch([...storage.values()].filter(v => v.includes("management")).join(), /"password":"s3cretword"/);
+});

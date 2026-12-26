@@ -1,7 +1,7 @@
 // The PDU inspector: a floating window for one frame (opened by clicking its envelope on the map, or the frame line in the
 // step text). OSI layer cards decoded from the frame, the engine's reason, and the raw frame object.
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {useStore, getState, closeInspector, followInspector, toggleTestFollow, isFollowedFrame} from "../store.js";
+import {useStore, getState, closeInspector, followInspector, toggleTestFollow, isFollowedFrame, actionNumber} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {decodeStep, decisions, sendingFallback} from "../pdu.js";
 import {processing} from "../../../engine/src/layers.js";
@@ -66,7 +66,7 @@ export default function Inspector() {
       <span className="pdu-kind" style={{"--c": pktVar(st.kind)}}>{kindName(st.kind)}</span>
       <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}{st.toIf ? `:${st.toIf}` : ""}</b>
       <button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button>
-      <div className="pdu-meta">Frame {idx + 1} of {S.sim.steps.length} · {a ? `action ${st.action + 1} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
+      <div className="pdu-meta">Frame {idx + 1} of {S.sim.steps.length} · {a ? `${actionNumber(S, a) === null ? "removed action" : `action ${actionNumber(S, a)}`} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
         {isFollowedFrame(S, st) && <TestBadge />}
         {a?.test && <button className="pdu-follow test-follow" type="button" aria-pressed={S.followedTest === a} onClick={() => toggleTestFollow(a)}>Follow this test</button>}
         {pinned !== null && pinned !== S.step && <button className="pdu-follow" onClick={followInspector}>Follow playback</button>}

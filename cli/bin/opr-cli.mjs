@@ -14,8 +14,8 @@
 //
 //   opr-cli SPEC DEVICE --pcap FILE             also write every frame the session put on a cable to FILE, for Wireshark
 //                                               (--pcap-at DEVICE:PORT: only the cable on that port)
-// After an `ftp HOST` that opens no prompt, or a wrong password, up to two following lines (the user name and password; blank lines are
-// not counted) are skipped, from stdin or -c.
+// After an `ftp HOST` that opens no prompt, a `telnet` or `ssh` that does not connect, or a wrong FTP password, up to two following lines
+// (the user name and password; blank lines are not counted) are skipped, from stdin or -c.
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";

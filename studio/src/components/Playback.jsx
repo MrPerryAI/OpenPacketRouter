@@ -1,7 +1,7 @@
 // Player controls, protocol filters (with the legend) and the per-step decision text.
 import {useEffect, useLayoutEffect, useRef} from "react";
 import {arrowKeys} from "./roving.js";
-import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward, openInspector} from "../store.js";
+import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward, openInspector, actionNumber} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import PauseNote from "./PauseNote.jsx";
 import {SimControls, SimFilters} from "./SimPanel.jsx";
@@ -76,7 +76,7 @@ function Reason({S}) {
   const a = S.sim.actions[st.action];
   const notes = st.notes;
   return <div id="reason" className="reason" aria-live={S.playing ? "off" : "polite"}>
-    <div className="where">{a ? `Action ${st.action + 1}: ${actionSummary(a)} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `Network activity (no action running) · t = ${st.t.toFixed(3)} s`}</div>
+    <div className="where">{a ? `${actionNumber(S, a) === null ? "Removed action" : `Action ${actionNumber(S, a)}`}: ${actionSummary(a)} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `Network activity (no action running) · t = ${st.t.toFixed(3)} s`}</div>
     <button type="button" className="frame" onClick={() => openInspector()}>
       <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>{" "}
       {`${st.from}:${st.fromIf} → ${st.to}${st.toIf ? `:${st.toIf}` : ""}`} · {st.desc}{st.lost && <> · <b className="lostmark">{lostText(st)}</b></>}

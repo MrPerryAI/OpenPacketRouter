@@ -1,7 +1,7 @@
 import {Email, FtpClient, PortScanner} from "./ApplicationTools.jsx";
 import {MibBrowser, TextEditor} from "./PcTools.jsx";
 import {PC_HELP, PC_WORDS, pcLine} from "../../../../cli/src/pc-words.js";
-import {mayHoldFtpPassword} from "../../../../cli/src/client-lines.js";
+import {mayHoldFtpPassword, remoteAttempt} from "../../../../cli/src/client-lines.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
@@ -54,10 +54,12 @@ export function Terminal({n, cli: cliProp = false, label}) {
     if (handed) return handed;   // ftp or nslookup: the view follows the prompt the console is then at
     const login = remoteLine(line);
     if (login) {
-      consoleRemote(n.name, login);
+      const result = consoleRemote(n.name, login);
       setRemote(true);
-      return {};
+      return {result};
     }
+    // Any other try at telnet or ssh goes to the console too: it says why nothing connected, and what was pasted behind it is dropped.
+    if (remoteAttempt(line)) return {result: consoleRemote(n.name, line)};
     const reply = promptCommand(n.name, line);
     setHistory(old => old + n.name + "> " + line + "\n" + reply + "\n\n");
     return null;

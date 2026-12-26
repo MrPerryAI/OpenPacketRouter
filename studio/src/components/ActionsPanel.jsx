@@ -1,7 +1,8 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt,
+import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt, actionNumber,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
+import {actionId} from "../live/identity.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {lostText} from "../pdu.js";
 
@@ -53,7 +54,7 @@ export function QuickPing({S}) {
       <button type="submit" id="testPacket" className="test-packet" disabled={!!why} aria-describedby={why ? "quickTestWhy" : undefined}>Send test packet</button>
       {why && <small id="quickTestWhy">{why}</small>}
     </form>
-    {S.followedTest && <span className="quick-test" role="group" aria-label={`Following test ${S.followedTest.k + 1}`}>
+    {S.followedTest && <span className="quick-test" role="group" aria-label={`Following test ${actionNumber(S, S.followedTest)}`}>
       <button type="button" aria-pressed={S.onlyTest} onClick={() => setOnlyTest(!S.onlyTest)}>Only this test</button>
       <button type="button" onClick={() => toggleTestFollow(S.followedTest)}>Stop following</button>
     </span>}
@@ -116,14 +117,14 @@ export function actionSummary(a) {
 function StartTimes({S}) {
   const [draft, setDraft] = useState({});
   if (!S.actions.length) return null;
-  const ran = new Set(S.sim?.actions.filter(r => !r.pending).map(r => r.action));
+  const ran = new Set(S.sim?.actions.filter(r => !r.pending).map(r => actionId(r.action)));
   const commit = k => { const text = draft[k]; if (text === undefined) return; if (setActionAt(k, text)) setDraft(d => { const {[k]: _, ...rest} = d; return rest; }); };
   return <details id="startBox" className="lossbox authoring"><summary>Start times</summary>
     <p className="hint">Leave blank to start after the previous action. The first action waits for the network to settle ({secs(S.sim?.scriptStart || 0)} s).</p>
     <ol className="starts">{S.actions.map((a, k) => <li key={k}>
       <label>{k + 1}. {label(a)} <input id={`at${k}`} type="number" min="0" step="any" placeholder="After the previous action" value={draft[k] ?? (a.at ?? "")} aria-label={`Start time of action ${k + 1} (s)`}
         onChange={e => setDraft(d => ({...d, [k]: e.target.value}))} onBlur={() => commit(k)} onKeyDown={e => { if (e.key === "Enter") commit(k); }} /></label>
-      {ran.has(a) && <small>Applies when you reopen the lab.</small>}
+      {ran.has(actionId(a)) && <small>Applies when you reopen the lab.</small>}
     </li>)}</ol>
   </details>;
 }
@@ -142,7 +143,7 @@ export function Actions() {
         const current = st?.action === k;
         return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={current ? "current" : ""}>
           <button type="button" className="event-button action-jump" aria-current={current ? "step" : undefined} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
-            <span className="action-number">{k + 1}</span>
+            <span className="action-number">{actionNumber(S, a)}</span>
             <span>{actionSummary(a)}
               <small>{a.start !== undefined && `Started at ${secs(a.start)} s · `}{n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "No frames"}{a.lost ? ` · ${a.lost} lost on arrival` : ""}{current && " · Current action"}</small>
             </span>
