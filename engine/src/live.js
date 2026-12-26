@@ -16,6 +16,7 @@ import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
 import {Network, IpNode, l3Units} from "./network.js";
+import {syncGroups} from "./igmp.js";
 import {switchedOff} from "./poe.js";
 import {modelOf} from "./models.js";
 import {inSubnet, parseCidr} from "./addr.js";
@@ -64,7 +65,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -243,6 +244,7 @@ function patchSettings(device, plan, was, now) {
     pruneHostFirewallHits(ip);
     syncBalancer(ip);
     syncBroker(ip);
+    if (ip.kind === "host" || ip.kind === "server") syncGroups(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
     if (device.net.started) startNetmgmtApps(ip);
   }
@@ -437,7 +439,21 @@ function patchSwitch(device, plan, was, now, changed) {
   if (changed("monitor")) patchMirror(device, now);   // before the tree: a replaced tree must see the new destinations
   if (changed("stp")) patchTree(device, plan, was, now);
   if (changed("vlans") || changed("vlanDb") || (plan.dot1x && !device.vlans)) patchVlans(device, plan, was, now);
+  patchIgmp(device, plan, now, changed);
   if (changed("dot1x") || changed("vlanNames")) patchDot1x(device, plan);
+}
+
+/** IGMP snooping turns on, off or changes while the switch runs: what it has learned stays. */
+function patchIgmp(device, plan, now, changed) {
+  if (changed("igmp")) {
+    if (!plan.igmp) { device.igmp?.stop(); device.igmp = null; }
+    else if (device.igmp) device.igmp.configure(now.igmp);
+    else {
+      device.igmp = plan.igmp;
+      device.igmp.sw = device;
+      if (device.net.started) device.igmp.start();
+    }
+  } else if (changed("vlans") || changed("vlanDb") || changed("channels")) device.igmp?.sync();
 }
 
 function patchDot1x(device, plan) {
@@ -682,7 +698,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "igmp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
@@ -801,6 +817,8 @@ function carry(old, next, oldConfig) {
   }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [key, e] of old.v6.cache) if (next.ifaces[e.iface]) { const {checking, ...kept} = e; next.v6.cache.set(key, kept); }
+  if (old.igmp && next.igmp) next.igmp.vlans = new Map([...old.igmp.vlans].map(([vid, v]) => [vid, {...v, gen: 0, report: null}]));   // the multicast table stays
+  if (old.groupReceived) next.groupReceived = old.groupReceived;
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     preserveSecurePorts(old, next);

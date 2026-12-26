@@ -22,6 +22,7 @@ import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
+import {groupProblem, groupInterface} from "./igmp.js";
 import {serviceProblems} from "./service-config.js";
 import {captureStartup, hostnameOf, managementProblems, revealPassword, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
@@ -57,7 +58,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -1188,6 +1189,16 @@ export function validateSpec(spec) {
           }
         }
       }
+      if (n.igmp !== undefined) {   // {"querier": true, "vlansOff": [20], "queryInterval": 125, ...}: IGMP snooping (engine/src/igmp.js)
+        const q = `${p}.igmp`, g = n.igmp, nums = ["queryInterval", "queryResponseInterval", "membershipInterval", "querierInterval", "lastMemberInterval", "lastMemberCount", "startupQueryCount", "startupQueryInterval"];
+        if (!isObj(g)) err(q, `node "${n.name}": igmp must be an object like {"querier": true}`);
+        else {
+          for (const k of Object.keys(g)) if (!["off", "querier", "vlansOff", ...nums].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown igmp key "${k}" (known: off, querier, vlansOff, ${nums.join(", ")})`);
+          for (const k of ["off", "querier"]) if (g[k] !== undefined && typeof g[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": igmp.${k} is true or false`);
+          if (g.vlansOff !== undefined && !(Array.isArray(g.vlansOff) && g.vlansOff.every(v => Number.isInteger(v) && v >= 1 && v <= 4094))) err(`${q}.vlansOff`, `node "${n.name}": igmp.vlansOff is a list of VLAN numbers (1-4094)`);
+          for (const k of nums) if (g[k] !== undefined && !(typeof g[k] === "number" && g[k] > 0 && g[k] <= 100000)) err(`${q}.${k}`, `node "${n.name}": igmp.${k} must be a positive number (seconds, or a count)`);
+        }
+      }
       if (n.forwardLldp !== undefined && typeof n.forwardLldp !== "boolean") err(`${p}.forwardLldp`, `node "${n.name}": forwardLldp is true or false`);
       if (n.vlanNames !== undefined && !(isObj(n.vlanNames) && Object.entries(n.vlanNames).every(([id, v]) => /^\d+$/.test(id) && +id >= 1 && +id <= 4094 && typeof v === "string" && v)))
         err(`${p}.vlanNames`, `node "${n.name}": vlanNames must map VLAN numbers (1-4094) to non-empty names, like {"10": "sales"}`);
@@ -1449,6 +1460,12 @@ export function validateSpec(spec) {
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded", "dhcpPing"].includes(k))
       err(`${p}.services.${k}`, `node "${n.name}": a switch can serve or relay DHCP; it runs no "${k}" service`);
     if (isObj(n.services)) for (const [key, msg] of netmgmtProblems(n)) err(`${p}.services.${key}`, `node "${n.name}": ${msg}`);
+    if (isObj(n.services) && n.services.multicast !== undefined) {
+      const g = n.services.multicast;
+      if (!["host", "server"].includes(n.kind)) err(`${p}.services.multicast`, `node "${n.name}": only a PC or server joins multicast groups`);
+      else if (!Array.isArray(g) || new Set(g).size !== g.length) err(`${p}.services.multicast`, `node "${n.name}": multicast is a list of different group addresses, like ["239.1.1.1"]`);
+      else for (const group of g) if (groupProblem(group)) err(`${p}.services.multicast`, `node "${n.name}": ${groupProblem(group)}`);
+    }
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
       else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(a => isIp(a) || isIp6(a))))
@@ -1585,6 +1602,14 @@ export function validateSpec(spec) {
 }
 
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
+/** The PC or server an IGMP action names, and the interface it uses (`iface`, else its first addressed one). */
+function multicastHost(net, a) {
+  const n = stackOf(net, a.src), bad = groupProblem(a.group);
+  if (bad) throw new Error(bad);
+  if (!n.sendGroup || !["host", "server"].includes(n.kind)) throw new Error(`${a.src} is not a PC or server`);
+  if (a.iface && !n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
+  return [n, a.iface || groupInterface(n)];
+}
 export const ACTIONS = {
   // ping, traceroute and the tcp action take a host name for `dst`: the client asks its name server first (a real DNS query, UDP 53)
   speedtest: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => speedTest(net, a.src, ip, {bytes: a.size}))},
@@ -1661,6 +1686,14 @@ export const ACTIONS = {
   }},
   // The MAC address table of a switch right now: [{vlan, mac, port, age}]
   // DHCP snooping on a switch right now: {switch, trusted: [ports], dropped: {port: count}}
+  // IGMP (igmp.js): a PC or server joins or leaves a multicast group, sends datagrams to one, and a switch's snooping table is read
+  igmpJoin: {required: ["src", "group"], run: (net, a) => { const [n, i] = multicastHost(net, a); return {joined: n.joinGroup(i, a.group)}; }},
+  igmpLeave: {required: ["src", "group"], run: (net, a) => { const [n, i] = multicastHost(net, a); return {left: n.leaveGroup(i, a.group)}; }},
+  multicast: {required: ["src", "group", "port"], run: (net, a) => { const [n, i] = multicastHost(net, a); return {sent: n.sendGroup(i, a.group, {port: a.port, count: a.count ?? 1, size: a.size ?? 20})}; }},
+  igmpSnooping: {required: ["switch"], run: (net, a) => {
+    const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
+    return {switch: a.switch, ...(n.igmp ? n.igmp.describe() : {snooping: false, querier: false, off: [], vlans: []})};
+  }},
   dhcpSnooping: {required: ["switch"], run: (net, a) => {
     const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
     return {switch: a.switch, ...(n.dhcpSnoopingState() || {trusted: [], dropped: {}})};
