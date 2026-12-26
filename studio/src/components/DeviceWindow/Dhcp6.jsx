@@ -18,8 +18,8 @@ export default function Dhcp6({sv, run, setError}) {
   const field = (key, label, placeholder, size) => <label>{label}<input name={key} value={draft[key]} onChange={set(key)} placeholder={placeholder} size={size} spellCheck={false}/></label>;
   return <>
     {!sv.routing && <div className="dw-setting"><span>IPv6 routing: <strong>off</strong></span><button onClick={() => run("ipv6 unicast-routing")}>Turn on</button></div>}
-    {sv.pools.length ? <div className="dw-table-scroll"><table className="dw-table" aria-label="DHCPv6 pools"><thead><tr><th>Pool</th><th>Address prefix</th><th>DNS</th><th>Domain</th><th/></tr></thead><tbody>{sv.pools.map(p => <tr key={p.name} data-pool6={p.name}>
-      <td><code>{p.name}</code></td><td>{p.prefix || "none (settings only)"}</td><td>{p.dns || "none"}</td><td>{p.domain || "none"}</td>
+    {sv.pools.length ? <div className="dw-table-scroll"><table className="dw-table dhcp6-table" aria-label="DHCPv6 pools"><thead><tr><th>Pool</th><th>Address prefix</th><th>DNS server</th><th>Domain</th><th/></tr></thead><tbody>{sv.pools.map(p => <tr key={p.name} data-pool6={p.name}>
+      <td data-label="Pool"><code>{p.name}</code></td><td data-label="Address prefix">{p.prefix || "none (settings only)"}</td><td data-label="DNS server">{p.dns || "none"}</td><td data-label="Domain">{p.domain || "none"}</td>
       <td><button aria-label={`Edit pool ${p.name}`} onClick={() => edit(p)}>Edit</button> <button aria-label={`Delete pool ${p.name}`} onClick={() => { if (run(`no ipv6 dhcp pool ${p.name}`) && was?.name === p.name) { setDraft(EMPTY); setWas(null); } }}>Delete</button></td></tr>)}</tbody></table></div> : <p>No DHCPv6 pools yet.</p>}
     <h4 className="dw-sub">Add or change a pool</h4>
     <form className="dw-form row pool" onSubmit={submit} aria-label="DHCPv6 pool">
@@ -58,8 +58,8 @@ function Ports({sv, run}) {
   const names = [...new Set([...sv.pools.map(p => p.name), ...(port.serves?.pool ? [port.serves.pool] : [])])];
   return <>
     <h4 className="dw-sub">Interfaces</h4>
-    {rows.length ? <div className="dw-table-scroll"><table className="dw-table" aria-label="DHCPv6 interfaces"><thead><tr><th>Interface</th><th>IPv6 address</th><th>DHCPv6</th><th>Flags</th><th/></tr></thead><tbody>{rows.map(p => <tr key={p.name} data-port6={p.name}>
-      <td><code>{p.name}</code></td><td>{p.address || "none"}</td><td>{says(p.serves, sv.pools)}</td><td>{[p.managed && "managed", p.other && "other"].filter(Boolean).join(", ") || "none"}</td>
+    {rows.length ? <div className="dw-table-scroll"><table className="dw-table dhcp6-table" aria-label="DHCPv6 interfaces"><thead><tr><th>Interface</th><th>IPv6 address</th><th>DHCPv6</th><th>Flags</th><th/></tr></thead><tbody>{rows.map(p => <tr key={p.name} data-port6={p.name}>
+      <td data-label="Interface"><code>{p.name}</code></td><td data-label="IPv6 address">{p.address || "none"}</td><td data-label="DHCPv6">{says(p.serves, sv.pools)}</td><td data-label="Flags">{[p.managed && "managed", p.other && "other"].filter(Boolean).join(", ") || "none"}</td>
       <td><button aria-label={`Change ${p.name}`} onClick={() => open(p)}>Change</button>{p.serves?.mode === "relay" && <> <button aria-label={`Stop relaying on ${p.name}`} onClick={() => run(`interface ${p.name}`, "no ipv6 dhcp relay destination")}>Stop relay</button></>}</td></tr>)}</tbody></table></div>
       : <p>No interface has an IPv6 address yet.</p>}
     <form className="dw-form row dhcp6" aria-label="DHCPv6 on an interface" onSubmit={e => { e.preventDefault(); if (run(...serveCommands({iface: port.name, ...shown}, port))) setChanged(null); }}>
