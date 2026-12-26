@@ -13,7 +13,7 @@ import {portLabels} from "../portLabels.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
-import {caption, deviceLabel, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
+import {caption, deviceLabel, compactStations, COMPACT_STATION, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
 import {portVlan} from "../vlanview.js";
 
 const W = 900, H = 560;
@@ -60,11 +60,16 @@ function curve(info, A, B, off, fp) {
 /** For each link: end points, a quadratic control point (parallel cables fan out by their index), where it leaves each icon, and point(t).
  *  The array also carries `.consoles`: the same for each console cable (a thin line, bent aside when a data cable joins the same two devices). */
 function useGeometry(S, fixed) {
-  return useMemo(() => {
-    if (!S.spec) return [];
-    const byName = Object.fromEntries(S.spec.nodes.map(n => [n.name, n])), fps = {}, pairs = new Map(), out = [];
+  const topology = useMemo(() => {
+    if (!S.spec) return null;
+    const byName = Object.fromEntries(S.spec.nodes.map(n => [n.name, n])), fps = {}, pairs = new Map();
     const fp = name => fps[name] ||= footprint(byName[homeRouterOfPart(S.spec, name) || name]), pairKey = (a, b) => [a, b].sort().join("|");
     S.spec.links.forEach((l, i) => { const [a, b] = [l[0], l[1]].map(r => r.split(":")[0]); const k = pairKey(a, b); pairs.set(k, [...(pairs.get(k) || []), i]); });
+    return {byName, pairs, fp, pairKey};
+  }, [S.spec]);
+  return useMemo(() => {
+    if (!topology) return [];
+    const {byName, pairs, fp, pairKey} = topology, out = [];
     S.spec.links.forEach((l, i) => {
       const old = fixed?.geometry[i];
       if (old && old.A === S.pos[old.info.a.node] && old.B === S.pos[old.info.b.node]) { out.push(old); return; }
@@ -79,7 +84,7 @@ function useGeometry(S, fixed) {
       return curve(info, A, B, pairs.has(pairKey(c[0], c[1])) ? FAN * (fanSlot(pairs.get(pairKey(c[0], c[1])).length) || 1) : 0, fp);
     });
     return out;
-  }, [S.spec, S.pos, fixed]);
+  }, [S.spec, S.pos, fixed, topology]);
 }
 
 const TYPE_TEXT = {straight: "straight-through", crossover: "crossover", fiber: "fiber", serial: "serial", rollover: "rollover", coax: "coax", dac: "twinax"};
@@ -156,6 +161,11 @@ const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwit
   </>;
 });
 
+const CablePorts = memo(function CablePorts({g, link, tags, labelScale}) {
+  const port = side => <PortEnd {...link.status} {...link[side]} g={g} end={g.info[side]} side={side} labelScale={labelScale} tag={tags[side]} />;
+  return <g>{port("a")}{port("b")}</g>;
+});
+
 // ---------------------------------------------------------------- devices
 
 /** A click or Enter on a device. One that is let go keeps the keyboard focus but is no longer what Delete and Copy take (App.jsx). */
@@ -184,7 +194,10 @@ function startDrag(e, name) {
   if (e.button !== 0 || !e.isPrimary) return;
   const device = e.currentTarget, svg = device.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
   const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(vp.getScreenCTM().inverse()); };
-  const move = ev => { if (ev.pointerId !== e.pointerId) return; if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
+  const move = ev => { if (ev.pointerId !== e.pointerId) return; if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) {
+      moved = true;
+      device.setPointerCapture(ev.pointerId);
+    }
     if (!moved) return; const q = toSvg(ev); moveNode(name, {x: Math.round(q.x), y: Math.round(q.y)}, false); };
   const up = ev => {
     if (ev.pointerId !== e.pointerId) return;
@@ -198,12 +211,12 @@ function startDrag(e, name) {
   window.addEventListener("pointercancel", up);
 }
 
-const Device = memo(function Device({tool, n, labelScale, p, selected, pending, busy, dead}) {
+const Device = memo(function Device({tool, n, compact, labelScale, p, selected, pending, busy, dead}) {
   if (!p) return null;
   const fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
   const hw = fp.hw + 9, hh = fp.hh + 9;
-  return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
+  return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})${compact ? ` scale(${COMPACT_STATION})` : ""}`} tabIndex={0} role="button"
     aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
@@ -379,16 +392,18 @@ export default function NetMap() {
 
   // Names grow back as the map is drawn smaller. With many devices they would grow into each other, so there they stop where the room ends.
   const crowded = !!S.spec && S.spec.nodes.length > 30;
-  const room = useMemo(() => crowded ? labelRoom(S.spec, S.pos) : MAX_LABEL_SCALE, [S.spec, S.pos]);
-  const labelScale = Math.min(room, Math.max(1, 1 / tf.k));
-  // Keep a single reference to the last complete layout until pointerup.
+  const compact = useMemo(() => compactStations(S.spec), [S.spec]);
+  // Reuse the resting scale and cable geometry until pointerup, even when crossing another device.
   const resting = useRef(null);
-  const fixed = S.dragging && resting.current?.spec === S.spec && resting.current.scale === labelScale ? resting.current : null;
+  const fixed = S.dragging && resting.current?.spec === S.spec ? resting.current : null;
+  const room = useMemo(() => crowded && !fixed ? labelRoom(S.spec, S.pos, compact) : MAX_LABEL_SCALE, [S.spec, S.pos, fixed, compact]);
+  const labelScale = fixed?.scale ?? Math.min(room, Math.max(1, 1 / tf.k));
+  const near = fixed?.near ?? (crowded && room < 1.5);
   const G = useGeometry(S, fixed), loadKey = S.project;
-  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed, crowded), [G, labelScale, fixed]);
+  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed, near), [G, labelScale, fixed, near]);
   useLayoutEffect(() => {
-    if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags};
-  }, [S.dragging, S.spec, labelScale, G, tags]);
+    if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags, near};
+  }, [S.dragging, S.spec, labelScale, G, tags, near]);
   // A paste reveals the whole group once, without panning to the first device.
   const lastPlacement = useRef(null), focusingGroup = useRef(false);
   const pasting = S.placementFocus?.pasted && lastPlacement.current !== S.placementFocus;
@@ -470,6 +485,22 @@ export default function NetMap() {
     const t = tfRef.current;
     return {x: Math.round((viewLeft + 16 - t.x) / t.k), y: Math.round((viewTop + 16 - t.y) / t.k)};
   });
+  // Positions change during a drag, but the link status and port lights
+  // depend only on the network and the current simulation snapshot.
+  const links = useMemo(() => {
+    if (!ok) return [];
+    const switches = new Set(S.spec.nodes.filter(n => n.kind === "switch").map(n => n.name));
+    return S.spec.links.map((link, i) => {
+      const cut = S.cut.has(i), {up, admin, reason} = linkState(linkView(S, i));
+      const fault = !up && !cut && !admin;
+      const light = ref => {
+        const {node, port} = splitRef(ref), isSwitch = switches.has(node);
+        const st = admin ? "admin" : cut ? "down" : fault ? "fault" : isSwitch ? portState(S, node, port) : "forwarding";
+        return {isSwitch, st};
+      };
+      return {status: {cut, admin: !!admin, fault, reason}, a: light(link[0]), b: light(link[1])};
+    });
+  }, [ok, S.spec, S.cut, S.shut, S.an, S.sim, S.step]);
   if (!ok) return <svg id="map" viewBox={viewBox} />;
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
     // While something is being placed, a cable or a wall's edge under the pointer does not take the click.
@@ -508,17 +539,6 @@ export default function NetMap() {
   const step = S.sim.steps[S.step], current = S.mode === "sim" && step;
   // Pass just the visible state to each memoized SVG element. A new clock snapshot
   // rarely changes more than a few lights or the highlighted packet path.
-  const links = G.map((g, i) => {
-    if (!g) return null;
-    const cut = S.cut.has(i), {up, admin, reason} = linkState(linkView(S, i));
-    return {cut, admin: !!admin, fault: !up && !cut && !admin, reason};
-  });
-  const port = (g, i, side) => {
-    const end = g.info[side], {admin, cut, fault} = links[i];
-    const isSwitch = S.spec.nodes.find(n => n.name === end.node)?.kind === "switch";
-    const st = admin ? "admin" : cut ? "down" : fault ? "fault" : isSwitch ? portState(S, end.node, end.iface) : "forwarding";
-    return <PortEnd {...links[i]} g={g} end={end} side={side} labelScale={labelScale} tag={tags[i][side]} st={st} isSwitch={isSwitch} />;
-  };
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
@@ -531,11 +551,11 @@ export default function NetMap() {
           <Walls />
           <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
-            {S.spec.links.map((l, i) => G[i] ? <Cable key={i} {...links[i]} tool={S.tool} g={G[i]} l={l} i={i}
+            {S.spec.links.map((l, i) => G[i] ? <Cable key={i} {...links[i].status} tool={S.tool} g={G[i]} l={l} i={i}
               flight={flight.has(i)} active={step?.link === i} selected={S.selCable?.kind === "link" && S.selCable.i === i} /> : null)}</g>
-          <g className="ports">{G.map((g, i) => g && <g key={i}>{port(g, i, "a")}{port(g, i, "b")}</g>)}</g>
+          <g className="ports">{G.map((g, i) => g && <CablePorts key={i} g={g} link={links[i]} tags={tags[i]} labelScale={labelScale} />)}</g>
           <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n =>
-            <Device labelScale={labelScale} key={n.name} n={n} p={S.pos[n.name]} tool={S.tool}
+            <Device compact={compact.has(n.name)} labelScale={compact.has(n.name) ? 1 : labelScale} key={n.name} n={n} p={S.pos[n.name]} tool={S.tool}
               selected={S.selected === n.name || S.also.includes(n.name)} pending={S.pending?.node === n.name} busy={step?.to === n.name}
               dead={!!currentState(S)?.[n.name]?.unpowered} />)}</g>
         </g>

@@ -33,18 +33,25 @@ const meets = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(
 const rects = (box, p) => [[p.x - box.iw, p.y - box.ih, p.x + box.iw, p.y + box.ih], [p.x - box.tw, p.y + box.ih, p.x + box.tw, p.y + box.bottom]];
 
 export const MAX_LABEL_SCALE = 2.8;
-/** How much larger than usual the names may be drawn before one of them runs into another device (1 when they already touch). */
-export function labelRoom(spec, pos) {
-  const all = drawn(spec).filter(n => pos[n.name]).map(n => ({...deviceBox(n), ...pos[n.name]}));
+/** How much larger than usual the names may be drawn without introducing new collisions. */
+export function labelRoom(spec, pos, compact = compactStations(spec)) {
+  const all = drawn(spec).filter(n => pos[n.name]).map(n => {
+    const box = deviceBox(n), small = compact.has(n.name);
+    if (small) for (const key of Object.keys(box)) box[key] *= COMPACT_STATION;
+    return {...box, ...pos[n.name], small};
+  });
   let room = MAX_LABEL_SCALE;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const [a, b] = all[i].y <= all[j].y ? [all[i], all[j]] : [all[j], all[i]];   // a is the upper one
+    if (a.small && b.small) continue;   // both have fixed-size names
     const dx = Math.abs(a.x - b.x), dy = b.y - a.y;
+    if (dx <= a.iw + b.iw && dy <= a.ih + b.ih) continue;   // the icons themselves touch
     if (dx >= (a.tw + b.tw) * room + b.iw + a.iw || dy >= b.ih + a.bottom * room) continue;
     // the two name blocks meet once they are both wide and tall enough; the upper name meets the lower icon the same way
     const names = Math.max(dx / (a.tw + b.tw), (dy - (b.ih - a.ih)) / (a.bottom - a.ih));
     const icon = Math.max((dx - b.iw) / a.tw, (dy - b.ih - a.ih) / (a.bottom - a.ih));
-    room = Math.min(room, names, icon);
+    // A pair already overlapping at normal size cannot be fixed by limiting every other name.
+    if (Math.min(names, icon) >= 1) room = Math.min(room, names, icon);
   }
   return Math.max(1, Math.floor(room * 100) / 100);
 }
@@ -122,13 +129,36 @@ function grid(names, columns, boxes) {
   return out;
 }
 
+// A full-size laptop and its name take more space than a large class
+// can share within radio range. Keep map distances in metres unchanged.
+export const COMPACT_STATION = 0.5;
+
+export function compactStations(spec, assigned) {
+  const result = new Set();
+  if (!spec || spec.nodes.length <= 30 || !spec.nodes.some(n => n.wifi)) return result;
+  const stations = assigned ?? neighbours(spec).stations, counts = new Map();
+  for (const ap of stations.values()) counts.set(ap, (counts.get(ap) || 0) + 1);
+  for (const [name, ap] of stations) if (counts.get(ap) > 20) result.add(name);
+  return result;
+}
+
 /** Wireless devices around their access point, nearest places first: a radio reaches only so far. None straight above it, where its cable is. */
-function cluster(hub, stations, boxes) {
+function cluster(hub, stations, boxes, compact) {
   const all = stations.map(n => boxes.get(n)), own = boxes.get(hub);
-  const cw = Math.max(2 * Math.max(...all.map(b => b.w)), own.w + Math.max(...all.map(b => b.w))) + 6;
-  const ch = Math.max(own.top + own.bottom, ...all.map(b => b.top + b.bottom)) + 4;
+  const scale = compact.has(stations[0]) ? COMPACT_STATION : 1;
+  const width = Math.max(...all.map(b => b.w));
+  const cw = scale === 1 ? Math.max(2 * width, own.w + width) + 6 : Math.ceil(2 * width * scale) + 4;
+  const ch = Math.ceil(Math.max(own.top + own.bottom, ...all.map(b => b.top + b.bottom)) * scale) + 4;
   const reach = Math.ceil(Math.sqrt(stations.length)) + 1, places = [];
-  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) if (i || j > 0) places.push({x: i * cw, y: j * ch});
+  const clearance = own.w + width * scale + 2;
+  const below = own.bottom + Math.max(...all.map(b => b.top)) * scale + 2;
+  const above = own.top + Math.max(...all.map(b => b.bottom)) * scale + 2;
+  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
+    const x = i * cw, y = j * ch;
+    if (!i && j <= 0) continue;
+    if (scale < 1 && Math.abs(x) < clearance && y < below && y > -above) continue;
+    places.push({x, y});
+  }
   places.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || b.y - a.y || a.x - b.x);
   const out = single(hub, own);
   stations.forEach((name, i) => put(out, single(name, boxes.get(name)), places[i].x, places[i].y));
@@ -198,7 +228,7 @@ function arrange(roots, tree, context, columns, sides) {
   const blocks = new Map(), routed = new Map();   // per device: its block, and whether a router is in it
   const branch = (n, names) => {
     const radio = wireless(n);
-    const own = radio.length ? cluster(n, radio, boxes) : single(n, boxes.get(n));
+    const own = radio.length ? cluster(n, radio, boxes, context.compact) : single(n, boxes.get(n));
     const wired = names.filter(m => !radio.includes(m)), leaves = wired.filter(ends), items = wired.filter(m => !ends(m)).map(m => blocks.get(m));
     if (leaves.length) items.splice(Math.ceil(items.length / 2), 0, grid(leaves, columns, boxes));
     return {own, items, fan: wired.length};
@@ -215,7 +245,7 @@ function arrange(roots, tree, context, columns, sides) {
   }
   if (roots.length === 1) {
     const root = roots[0], names = kids.get(root), radio = wireless(root);
-    const own = radio.length ? cluster(root, radio, boxes) : single(root, boxes.get(root));
+    const own = radio.length ? cluster(root, radio, boxes, context.compact) : single(root, boxes.get(root));
     const wired = names.filter(m => !radio.includes(m)), leaves = wired.filter(ends);
     const items = wired.filter(m => !ends(m)).map(m => ({block: blocks.get(m), router: routed.get(m)}));
     let up = [], down = [];
@@ -225,9 +255,9 @@ function arrange(roots, tree, context, columns, sides) {
       const half = Math.ceil(leaves.length / 2);
       for (const item of items) if (item.router && !isRouter(root)) up.push(item.block);
       for (const item of items) if (!item.router || isRouter(root)) (width(up) < width(down) ? up : down).push(item.block);
-      if (leaves.length > 1 && !up.length) up.push(grid(leaves.slice(0, half), columns, boxes));
-      if (leaves.length > 1) down.push(grid(leaves.slice(up.length === 1 && !items.length ? half : 0), columns, boxes));
-      else if (leaves.length) down.push(grid(leaves, columns, boxes));
+      const split = leaves.length > 1 && !up.length ? half : 0;
+      if (split) up.push(grid(leaves.slice(0, split), columns, boxes));
+      if (leaves.length) down.push(grid(leaves.slice(split), columns, boxes));
     } else {
       for (const item of items) (item.router && !isRouter(root) ? up : down).push(item.block);
       if (leaves.length) down.splice(Math.ceil(down.length / 2), 0, grid(leaves, columns, boxes));
@@ -253,10 +283,34 @@ function arrange(roots, tree, context, columns, sides) {
   return out;
 }
 
+// Follow the cables back and forth across the map. An even number of rows
+// leaves both ends on the left, with a clear column for the closing cable.
+function switchRows(order, boxes, ring) {
+  const all = order.map(name => boxes.get(name));
+  const dx = Math.max(100, ...all.map(b => 2 * b.w + GAP));
+  const dy = Math.max(104, ...all.map(b => b.top + b.bottom + ROW_GAP));
+  const rows = 2 * Math.max(1, Math.round(Math.sqrt(order.length * dx * VIEW_H / (dy * VIEW_W)) / 2));
+  const cols = Math.ceil(order.length / rows), out = empty();
+  let i = 0;
+  for (let r = 0; r < rows; r++) {
+    const count = Math.ceil((order.length - i) / (rows - r));
+    for (let j = 0; j < count; j++) {
+      const name = order[i++];
+      let x = r % 2 ? cols - 1 - j : j;
+      if (ring && (i === 1 || i === order.length)) x = -1;
+      put(out, single(name, boxes.get(name)), x * dx, r * dy);
+    }
+  }
+  return out;
+}
+
 /** The arrangement of one connected part that Fit can draw largest. */
 function arrangePart(part, context) {
   const {links, boxes, isRouter, rank} = context;
   if (part.length === 1) return single(part[0], boxes.get(part[0]));
+  if (part.length >= 20 && part.every(n => context.isSwitch(n) && links.get(n).size <= 2)) {
+    return switchRows(backbone(part, links, context.isSwitch), boxes, part.every(n => links.get(n).size === 2));
+  }
   const spine = backbone(part, links, isRouter), middle = [middleOf(part, links, rank)];
   let best = null, score = 0;
   // the routers' own shape is kept unless hanging everything from the middle draws the devices a good deal larger
@@ -275,7 +329,7 @@ function treeLayout(spec, w, h) {
   const nodes = drawn(spec), byName = new Map(nodes.map((n, i) => [n.name, {n, i}]));
   const {links, stations} = neighbours(spec);
   const isRouter = name => byName.get(name).n.kind === "router";
-  const context = {links, stations, isRouter, boxes: new Map(nodes.map(n => [n.name, deviceBox(n)])),
+  const context = {links, stations, compact: compactStations(spec, stations), isRouter, isSwitch: name => byName.get(name).n.kind === "switch", boxes: new Map(nodes.map(n => [n.name, deviceBox(n)])),
     rank: name => (byName.get(name).n.kind === "switch" ? 0 : isRouter(name) ? 1 : 2) * nodes.length + byName.get(name).i};
   const seen = new Set(), parts = [];
   for (const n of nodes) {
