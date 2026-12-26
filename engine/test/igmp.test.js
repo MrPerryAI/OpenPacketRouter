@@ -196,3 +196,16 @@ test("igmp: going back to the earlier description (undo) removes the settings an
   assert.equal(net.node("B").igmpHost?.groups.size ?? 0, 0);
   assert.equal(sent(net, () => net.node("A").sendGroup("eth0", G, {port: 9000}))["S:pc>C:eth0"], 1);
 });
+test("igmp: a port-channel is one port in the tables, and data crosses it on one cable", () => {
+  const channels = {Po1: {ports: ["x1", "x2"]}};
+  const net = Network.fromSpec({nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2"), host("C", "10.0.0.3"),
+    {name: "S", kind: "switch", channels, igmp: PIN}, {name: "Q", kind: "switch", channels, igmp: {querier: true, ...PIN}}],
+    links: [["B:eth0", "S:p1"], ["C:eth0", "S:p2"], ["A:eth0", "Q:p1"], ["S:x1", "Q:x1"], ["S:x2", "Q:x2"]]});
+  at(net, 5); runOn(net, "B", G); at(net, 1);
+  assert.deepEqual(vlan(net.node("S").igmp.describe()).routers, ["Po1"]);
+  assert.deepEqual(vlan(net.node("Q").igmp.describe()).groups, {[G]: ["Po1"]});
+  const d = sent(net, () => net.node("A").sendGroup("eth0", G, {port: 9000}));
+  assert.equal(d["S:p1>B:eth0"], 1);
+  assert.equal(d["S:p2>C:eth0"], undefined);
+  assert.equal((d["Q:x1>S:x1"] ?? 0) + (d["Q:x2>S:x2"] ?? 0), 1);
+});

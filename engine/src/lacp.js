@@ -112,7 +112,7 @@ export class Channel {
   /** The channel is one port to spanning tree: it comes up when its first member starts distributing and goes down when the last stops (a member failing while others carry on changes nothing). */
   _notifyTree() {
     const up = this.distributing().length > 0;
-    if (up !== !!this._treeUp) { this._treeUp = up; this.sw.dtp?.linkChange(this.name, up); this.sw.stp?.linkChange(this.name, up); }
+    if (up !== !!this._treeUp) { this._treeUp = up; this.sw.dtp?.linkChange(this.name, up); this.sw.stp?.linkChange(this.name, up); this.sw.igmp?.linkChange(this.name, up); }
   }
   _record(m, a) {   // the actor information of a received LACPDU becomes the partner information (record_pdu)
     m.partner = info(a.sysPrio, a.sys, a.key, a.portPrio, a.port, a.state); m.heardAt = this.net.time;
