@@ -60,7 +60,7 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 export function set(patch) {
   // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
   if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
-  if (patch.selected || patch.selNote) patch = {...patch, selWall: null};
+  if (patch.selected || patch.selNote || patch.selCable) patch = {...patch, selWall: null};   // Delete takes what was chosen last
   if ("selected" in patch && !("also" in patch)) patch = {...patch, also: []};   // `also`: the devices selected besides `selected`
   state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec);
   if (!patch.dragging) panelState = state;

@@ -397,4 +397,6 @@ test("selecting a device clears the wall highlight and vice versa", () => {
   assert.equal(getState().selWall, null);
   store.selectWall(0);
   assert.equal(getState().selected, null);
+  store.selectCable({kind: "link", i: 0});
+  assert.equal(getState().selWall, null);
 });
