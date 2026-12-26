@@ -159,7 +159,7 @@ test("a data connection that is refused leaves ftp> open, and works once it is a
   assert.deepEqual(run(router, ["ip access-list BLOCK", "permit tcp any any:21", "deny tcp any any", "permit ip any any", "exit",
     "interface eth0", "ip access-group BLOCK in", "end"]).filter(Boolean), []);
   for (const line of ["dir", "get a.txt", "dir"]) {
-    assert.match(pc.exec(line).output, /^% (Connection timed out|.*[Uu]nreachable)/, line);
+    assert.equal(pc.exec(line).output, "% The FTP data connection failed: a firewall or an access list on the way may be blocking it. You are still signed in.", line);
     assert.equal(pc.prompt(), "ftp> ", line);
   }
   run(router, ["configure terminal", "interface eth0", "no ip access-group BLOCK in", "end"]);
