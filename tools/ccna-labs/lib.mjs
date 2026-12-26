@@ -134,8 +134,9 @@ export function runChecks(def, backend, sessions = {}) {
   return results;
 }
 
-export const freshBackend = (def, spec = startSpec(def)) => {
+export const freshBackend = def => {
   const unplugged = new Set();   // cable numbers pulled by a check
+  let spec = startSpec(def);
   // a lab whose faults are in the cables (`fixedLinks`) holds its own spec, so the fix can change them: no console command moves a cable
   const host = def.fixedLinks ? {spec: () => spec, setSpec: next => { spec = next; return []; }, cut: () => unplugged} : null;
   const backend = host ? engineBackend(host) : engineBackend(spec, {cut: () => unplugged});

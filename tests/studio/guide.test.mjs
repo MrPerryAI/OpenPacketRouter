@@ -120,7 +120,7 @@ test("every guide button runs a command its device recognizes", async () => {
     const buttons = [...html.matchAll(/data-device="([^"]+)" data-cmd="([^"]+)"/g)];
     if (!buttons.length) continue;
     const def = defs.get(lab);
-    const backend = def ? freshBackend(def, spec) : engineBackend(spec);
+    const backend = def ? freshBackend(def) : engineBackend(spec);
     if (def) assert.deepEqual(applyAnswer(def, backend).refused, [], lab);
     if (def?.finish) assert.deepEqual(applyConfig(def.finish, backend).refused, [], lab);
     // Dispatch probes as in a live console. Recognition is immediate, even
