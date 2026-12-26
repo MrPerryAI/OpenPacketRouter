@@ -1489,7 +1489,16 @@ export function servicesOf(name) {
     router: p["default-router"] || null, dns: p["dns-server"] || null, lease: p.lease ?? null}));
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
-  return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, records: [...((s.dns && s.dns.records) || [])], tcp: {...(s.tcp || {})},
+  const dhcp6 = node(name)?.kind === "router" ? {
+    routing: m.ipv6UnicastRouting === true,
+    pools: Object.entries(s.dhcp6Pools || {}).map(([pool, p]) => ({name: pool, prefix: p.prefix || null, dns: p.dns || null, domain: p.domain || null})),
+    ports: Object.entries(M.interfaces(m)).filter(([port, i]) => !/^(Loopback|Tunnel|Null)/.test(port) && !M.switchedVlan(i, false)).map(([port, i]) => {
+      const a = M.addressesOf6(i)[0], ra = M.raOf(i), serves = i["openpacketrouter:dhcp6"];
+      return {name: port, address: a ? `${a.ip}/${a.prefixLength}` : null, managed: !!ra?.managed, other: !!ra?.other,
+        serves: !serves ? null : serves.mode === "relay" ? {mode: "relay", destination: serves.destination, out: serves.out || null} : {...serves}};
+    }),
+  } : null;
+  return {dhcp6, pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, records: [...((s.dns && s.dns.records) || [])], tcp: {...(s.tcp || {})},
     http: {...(s.http || {})}, certificate: s.certificate, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
 }
 
