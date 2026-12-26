@@ -302,15 +302,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # Same AppArmor handling as for ripd above.
-          f=$(grep -lE '^ *profile +ospf6d\b' /etc/apparmor.d/* 2>/dev/null | head -1)
-          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          for d in ospf6d staticd; do
+            f=$(grep -lE "^ *profile +$d\b" /etc/apparmor.d/* 2>/dev/null | head -1)
+            if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          done
           validate/docker/run.sh ospf6
       - name: Static routes from the CLI's FRR rendering, loaded in real FRR (zebra + staticd), kernel routing tables vs engine
         run: |
           # Same AppArmor handling as for ripd above (the runner may ship profiles for zebra and staticd too).
-          for d in zebra staticd; do
+          for d in zebra staticd; do   # the OSPFv3 step may have unloaded staticd already
             f=$(grep -lE "^ *profile +$d\b" /etc/apparmor.d/* 2>/dev/null | head -1)
-            if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+            if [ -n "$f" ] && sudo grep -q "^$d " /sys/kernel/security/apparmor/profiles; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
           done
           validate/docker/run.sh frrstatic
       - name: EIGRP vs FRRouting eigrpd (neighbors, topology table, kernel routes)
