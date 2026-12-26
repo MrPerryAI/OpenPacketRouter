@@ -53,6 +53,7 @@ export class Ip6 {
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
     this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: via === null ? null : intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
+    this.wasShut = new Set();   // ports shut down here that have not come up since
     this.onLink = new Map();  // prefix information from advertisements without SLAAC
     this.cache = new Map();     // iface|address -> {ip, mac, iface, confirmed?, checking?} (neigh.js)
     this.pending = new Map();   // iface|address -> {iface, packets, tries, forwarded}
@@ -91,9 +92,16 @@ export class Ip6 {
     }
     for (const iface of Object.keys(this.ra)) this.scheduleRa(iface);
   }
+  /** The link of a port changed. A switch's VLAN interface asks for an advertisement whenever it comes up; a computer's port does so
+   *  when it was shut down here (a cable or the far end going away does not take what it learned). */
+  carrier(iface, up) {
+    if (!up) { if (this.node.ifaces[iface]?.adminDown) this.wasShut.add(iface); return; }
+    if (this.node.bridge ? this.slaac.includes(iface) : this.wasShut.delete(iface) && this.listeners().includes(iface)) this.bringUp(iface);
+  }
   /** An autoconfigured interface comes up: its link-local address is probed first (when DAD is on), and the first router solicitation follows once
    *  that address is usable (Linux sends it when the probe completes). */
   bringUp(iface) {
+    if (this.node.ifaces[iface]?.adminDown) this.wasShut.add(iface);
     if (!this.dad) return this.solicitRouter(iface);
     const ll = this.linkLocal(iface);
     this.startDad(iface, ll);

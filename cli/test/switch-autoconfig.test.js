@@ -264,7 +264,11 @@ test("a shut PC port drops the learned address and route at once, and asks again
   assert.deepEqual(has(), [false, false]);
   b.network().settle(30);
   assert.deepEqual(has(), [false, false]);
-  assert.deepEqual([engineBackend(structuredClone(b.spec())).network().nodes.get("A0").v6.addrs.filter(a => a.slaac).length], [0]);
+  const reopened = engineBackend(structuredClone(b.spec())), there = () => reopened.network().nodes.get("A0").v6.addrs.some(a => a.slaac);
+  assert.equal(there(), false);
+  at(reopened, "A0", "interface eth0", "no shutdown");
+  reopened.network().settle(5);
+  assert.equal(there(), true);
   at(b, "A0", "interface eth0", "no shutdown");
   b.network().settle(5);
   assert.deepEqual(has(), [true, true]);
