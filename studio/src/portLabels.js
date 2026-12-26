@@ -15,7 +15,9 @@ function crosses(p, q, x, y, hw, hh) {
 
 // Keep the labels legible when Fit shrinks the drawing. Prefer a tag right
 // on the cable, then try positions beside its port before moving farther away.
-export function portLabels(spec, pos, geometry, scale, footprint, fixed) {
+// With `near` (a crowded map) a name that finds no room beside its port is left off: the line back to the port would
+// read as one more cable, and the port light still names the port.
+export function portLabels(spec, pos, geometry, scale, footprint, fixed, near = false) {
   if (!spec) return [];
   const occupied = [];
   for (const n of spec.nodes) {
@@ -41,7 +43,8 @@ export function portLabels(spec, pos, geometry, scale, footprint, fixed) {
     const width = text.length * 7.6 + 9, hw = width * scale / 2, hh = 8 * scale;
     const x0 = P.x + u.x * (ex + 5), y0 = P.y + u.y * (ex + 5);
     const angle = Math.atan2(u.y,u.x);
-    for (const [clear, radii] of [[true, [1, 1.3, 1.6, 2.2, 3]], [false, [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]]]) for (const radius of radii) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
+    const [first, then] = near ? [[1, 1.3, 1.6], [1, 1.3, 1.6]] : [[1, 1.3, 1.6, 2.2, 3], [1, 1.3, 1.6, 2.2, 3, 3.8, 4.6, 5.5]];
+    for (const [clear, radii] of [[true, first], [false, then]]) for (const radius of radii) for (const turn of [0,.5,-.5,1,-1,1.5,-1.5,2,-2,2.5,-2.5,3,-3,3.5,-3.5,4]) {
       const a = angle + turn * Math.PI / 4;
       const x = x0 + Math.cos(a)*(hw+8*scale)*radius, y = y0 + Math.sin(a)*(hh+8*scale)*radius;
       if (occupied.some(b => Math.abs(b.x-x) < hw+b.hw+2*scale && Math.abs(b.y-y) < hh+b.hh+scale)) continue;

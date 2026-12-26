@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- A big network saved without device positions opens as a readable map: routers in the middle or on top, end devices in rows next to their switch, no device covering another.
+
 - Each DHCP pool in a Linux export gives clients its own gateway, DNS server, domain and lease time, also through a relay.
 - Standby settings on a router port or a VLAN interface survive reopening a project before you assign a virtual address.
 - On a PC or server, removing the IPv6 address that reaches the default gateway removes the gateway too, and says so.

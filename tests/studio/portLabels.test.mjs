@@ -29,3 +29,20 @@ test("dragging places only the moving cable's labels, then release places every 
   assert.equal(reads, full);
   assert.deepEqual(released, preview);
 });
+
+test("in a crowded map a port name sits beside its port or is left off, never at the end of a long line", () => {
+  const spec = {nodes: [{name: "HUB", kind: "switch"}, ...Array.from({length: 40}, (_, i) => ({name: `P${i}`, kind: "host"}))]};
+  const pos = {HUB: {x: 0, y: 0}};
+  for (let i = 0; i < 40; i++) pos[`P${i}`] = {x: (i - 20) * 30, y: 300};
+  const footprint = () => ({hw: 20, hh: 20, lw: 20, labelH: 18});
+  const geometry = spec.nodes.slice(1).map((n, i) => {
+    const A = pos.HUB, B = pos[n.name], d = Math.hypot(B.x, B.y), u = {x: B.x / d, y: B.y / d};
+    return {A, B, info: {a: {node: "HUB", iface: `FastEthernet0/${i + 1}`}, b: {node: n.name, iface: "FastEthernet0"}},
+      uA: u, uB: {x: -u.x, y: -u.y}, exA: 24, exB: 24, at: t => ({x: B.x * t, y: B.y * t})};
+  });
+  const far = tags => tags.flatMap(t => [t.a, t.b]).filter(t => t && Math.hypot(t.x - t.x0, t.y - t.y0) > (t.width / 2 + 8) * 1.6);
+  assert.ok(far(portLabels(spec, pos, geometry, 1, footprint)).length > 0);
+  const near = portLabels(spec, pos, geometry, 1, footprint, null, true);
+  assert.equal(far(near).length, 0);
+  assert.ok(near.some(t => t.a || t.b));
+});

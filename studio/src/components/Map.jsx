@@ -13,7 +13,7 @@ import {portLabels} from "../portLabels.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
-import {deviceLabel} from "../layout.js";
+import {caption, deviceLabel, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
 import {portVlan} from "../vlanview.js";
 
 const W = 900, H = 560;
@@ -28,20 +28,6 @@ function linkInfo(spec, l, idx) {
 }
 
 // ---------------------------------------------------------------- device caption and footprint
-
-/** The key address under the device name: its first address (and how many more), or what a switch runs. */
-function caption(n) {
-  const ips = n.ifaces ? Object.values(n.ifaces).filter(v => typeof v === "string") : [];
-  if (n.kind === "switch") {
-    const l3 = ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
-    return l3 || (n.stp ? ({rstp: "RSTP", pvst: "PVST+", "rapid-pvst": "Rapid PVST+"}[n.stp.mode] || "STP") : n.vlans ? "VLANs" : "");
-  }
-  if (n.model === "FW" || n.firewall) {   // a firewall: how it judges traffic and how many zones it has, rather than an address
-    const zones = new Set(Object.values(n.firewall?.zones || {})).size;
-    return `${n.firewall?.stateful === false ? "stateless" : "stateful"} · ${zones === 0 ? "no zones" : `${zones} zone${zones === 1 ? "" : "s"}`}`;
-  }
-  return ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
-}
 
 /** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
 function footprint(n) {
@@ -391,12 +377,15 @@ export default function NetMap() {
     return () => { observer.disconnect(); window.removeEventListener("resize", fill); };
   }, [ok, S.mode]);
 
-  const labelScale = Math.min(2.8, Math.max(1, 1 / tf.k));
+  // Names grow back as the map is drawn smaller. With many devices they would grow into each other, so there they stop where the room ends.
+  const crowded = !!S.spec && S.spec.nodes.length > 30;
+  const room = useMemo(() => crowded ? labelRoom(S.spec, S.pos) : MAX_LABEL_SCALE, [S.spec, S.pos]);
+  const labelScale = Math.min(room, Math.max(1, 1 / tf.k));
   // Keep a single reference to the last complete layout until pointerup.
   const resting = useRef(null);
   const fixed = S.dragging && resting.current?.spec === S.spec && resting.current.scale === labelScale ? resting.current : null;
   const G = useGeometry(S, fixed), loadKey = S.project;
-  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed), [G, labelScale, fixed]);
+  const tags = useMemo(() => portLabels(S.spec, S.pos, G, labelScale, footprint, fixed, crowded), [G, labelScale, fixed]);
   useLayoutEffect(() => {
     if (!S.dragging) resting.current = {spec: S.spec, scale: labelScale, geometry: G, tags};
   }, [S.dragging, S.spec, labelScale, G, tags]);
