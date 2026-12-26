@@ -5,6 +5,7 @@ import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
 import Topology from "./components/Topology.jsx";
 import Playback from "./components/Playback.jsx";
+import {SimDock} from "./components/SimPanel.jsx";
 import {Actions, EventList} from "./components/ActionsPanel.jsx";
 import DevicePanel from "./components/DevicePanel.jsx";
 import Console from "./components/Console.jsx";
@@ -94,6 +95,7 @@ export default function App() {
         <Topology />
       </section>
       <aside className="side">
+        {S.mode === "sim" && <SimDock S={S} />}
         <Checks />
         <Badge />
         <Guide />

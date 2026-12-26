@@ -108,14 +108,14 @@ function EventTable({S}) {
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect();
   }, []);
-  useEffect(() => {   // keep the current frame in view
-    const el = box.current; if (!el || !cur || el.contains(document.activeElement)) return;
+  useLayoutEffect(() => {   // keep the current frame in view
+    const el = box.current; if (!el || !cur) return;
     const at = items.findIndex(it => it.i === S.step); if (at < 0) return;
     const top = at * ROW, h = el.clientHeight;
     // rows sit under the sticky header (one ROW tall), so the visible band in row coordinates is [scrollTop, scrollTop + h - ROW]
     if (top < el.scrollTop + ROW) el.scrollTop = Math.max(0, top - ROW);   // leave the group header above it visible when there is room
     else if (top + ROW > el.scrollTop + h - ROW) el.scrollTop = top + 2 * ROW - h;
-  }, [S.step, items]);
+  }, [S.step, items, view.h]);
   useLayoutEffect(() => {
     if (pendingFocus.current === null) return;
     const index = items.findIndex(it => rowKey(it) === pendingFocus.current);
@@ -213,11 +213,13 @@ function EventTable({S}) {
 }
 
 function StepDetail({S}) {
+  const detail = useRef(null);
+  useLayoutEffect(() => { detail.current.scrollTop = 0; }, [S.step, S.sim]);
   const st = S.sim && S.sim.steps[S.step];
-  if (!st) return <div id="simDetail" className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
+  if (!st) return <div ref={detail} id="simDetail" tabIndex={0} className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
   const notes = decisions(S.sim, S.step);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
-  return <div id="simDetail" className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
+  return <div ref={detail} id="simDetail" tabIndex={0} className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
     <div className="sd-head"><h3>Current step</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
       {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect frame</button></div>
@@ -244,7 +246,7 @@ export function SimDock({S}) {
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); save(last); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
-  return <div className="sim-dock">
+  return <div className="sim-dock" style={{"--sim-h": `${h}px`}}>
     <div className="sim-resize">
       <div className="sim-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the event list" aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={h} aria-valuetext={`${h} pixels`} tabIndex={0}
         title="Drag, or press the up and down arrow keys, to resize" onPointerDown={drag}
@@ -254,6 +256,7 @@ export function SimDock({S}) {
         <button type="button" id="simTaller" aria-label="Make the event list taller" title="Make the event list taller" disabled={h >= MAX} onClick={() => resize(STEP)}>+</button>
       </span>
     </div>
-    <div className="sim-split" style={{"--sim-h": `${h}px`}}><EventTable S={S} /><StepDetail S={S} /></div>
+    <div className="sim-split"><EventTable S={S} /></div>
+    <StepDetail S={S} />
   </div>;
 }
