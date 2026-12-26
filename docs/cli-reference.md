@@ -1528,8 +1528,8 @@ Multicast and IGMP snooping. A switch floods multicast until snooping is turned 
 | `multicast join ADDRESS` | user, privileged, config | hosts, servers | Multicast groups: one stream that many computers receive. With `join`: Join a group, to receive what is sent to it. |
 | `no multicast join ADDRESS` | user, privileged, config | hosts, servers | Undo a setting. With `multicast`: Multicast groups: one stream that many computers receive; `join`: Leave a group. |
 | `multicast leave ADDRESS` | user, privileged, config | hosts, servers | Multicast groups: one stream that many computers receive. With `leave`: Leave a group. |
-| `multicast send ADDRESS` | user, privileged | hosts, servers | Multicast groups: one stream that many computers receive. With `send`: Send data to a group. |
-| `multicast send ADDRESS count COUNT` | user, privileged | hosts, servers | Multicast groups: one stream that many computers receive. With `send`: Send data to a group. With `count`: Send more than one datagram. |
+| `multicast send ADDRESS` | user, privileged, config | hosts, servers | Multicast groups: one stream that many computers receive. With `send`: Send data to a group. |
+| `multicast send ADDRESS count COUNT` | user, privileged, config | hosts, servers | Multicast groups: one stream that many computers receive. With `send`: Send data to a group. With `count`: Send more than one datagram. |
 | `show multicast` | user, privileged | hosts, servers | Display information. With `multicast`: Groups this computer is in and what it has received. |
 
 ### Bgp
