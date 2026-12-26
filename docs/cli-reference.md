@@ -372,6 +372,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service ntp` | config | routers, hosts, servers | Stop a program. With `ntp`: Stop answering NTP queries. |
 | `service syslog` | config | routers, hosts, servers | Programs this device runs. With `syslog`: Collect log messages sent to UDP port 514. |
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
+| `service tcp-quickack PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-quickack`: Like tcp-discard, but acknowledge the end of the connection in a segment of its own. |
+| `no service tcp-quickack PORT` | config | routers, hosts, servers | Stop a program. With `tcp-quickack`: Stop the tcp-quickack service on a port. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
 | `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |

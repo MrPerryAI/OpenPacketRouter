@@ -1281,6 +1281,7 @@ export const HANDLERS = {
   "syslog.on": ctx => { M.services(ctx.model).syslog = true; },
   "syslog.off": ctx => { const s = M.services(ctx.model); need(s.syslog, "The syslog service is not running"); delete s.syslog; },
   "tcp.dialog": (ctx, [port]) => { addTcp(ctx, port, "dialog"); },
+  "tcp.quickack": (ctx, [port]) => { addTcp(ctx, port, "quickack"); },
   "tcp.slow": (ctx, [port]) => { addTcp(ctx, port, "slow"); },
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };
