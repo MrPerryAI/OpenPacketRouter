@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- A device or note can be placed where a cable or a wall's edge runs. Such a click was ignored before.
+- A shortened `telnet` or `ssh` at the Command Prompt, such as `tel`, shows the session and hides the password.
 - After you delete or rename a device, a new start time changes only the action you edited, and Undo brings waiting actions back. A renamed device's waiting actions run under its new name.
 - An action has the same number in the Actions list, Start times and frame details. Undoing a rename keeps the actions in their order.
 - A password typed at `telnet` is no longer readable in saved projects, autosaves or share links. The simulated Telnet packets still show it, as real Telnet does.

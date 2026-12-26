@@ -1838,6 +1838,13 @@ try {
     check(!kept.includes("Sekr3t77") && /rest of the paste was not run/.test(await shown()), "Desktop: a sign-in pasted at nslookup's prompt is not run", (await shown()).slice(-160));
     await run("quit");
     check((await at()).trim() === "PC1>" && /Default server|No DNS server|no name server/i.test(await shown()), "Desktop: quit returns to the Command Prompt, with what was said still there", await at());
+    await page.evaluate(() => window.studio.configureDevice("R1", ["line vty 0 4", "password Vty77x", "login", "transport input telnet"]));
+    await run("tel 10.0.0.1");
+    check(/Remote session/.test(await title()) && await field.getAttribute("type") === "password", "Desktop: a shortened telnet shows the session and hides the password", (await title()).replace(/\s+/g, " "));
+    await run("Vty77x");
+    check((await at()).trim() === "R1>" && !(await shown()).includes("Vty77x"), "Desktop: a shortened telnet signs in", await at());
+    await run("exit");
+    await w.getByRole("button", {name: "Back to Command Prompt"}).click();
     await w.getByRole("tab", {name: "CLI"}).click();
     await w.locator('input[aria-label="CLI command"]:visible').fill("enable"); await w.locator('input[aria-label="CLI command"]:visible').press("Enter");
     await w.locator('input[aria-label="CLI command"]:visible').fill("configure terminal"); await w.locator('input[aria-label="CLI command"]:visible').press("Enter");

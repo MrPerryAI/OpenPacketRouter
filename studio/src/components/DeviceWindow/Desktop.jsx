@@ -59,7 +59,11 @@ export function Terminal({n, cli: cliProp = false, label}) {
       return {result};
     }
     // Any other try at telnet or ssh goes to the console too: it says why nothing connected, and what was pasted behind it is dropped.
-    if (remoteAttempt(line)) return {result: consoleRemote(n.name, line)};
+    if (remoteAttempt(line)) {
+      const result = consoleRemote(n.name, line), {cli} = windowConsole(n.name);
+      if (cli.authenticating || cli.device !== n.name) setRemote(true);   // it connected: the window shows the session, and hides a password
+      return {result};
+    }
     const reply = promptCommand(n.name, line);
     setHistory(old => old + n.name + "> " + line + "\n" + reply + "\n\n");
     return null;

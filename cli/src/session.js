@@ -1068,7 +1068,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const result = execHeader(input), notes = backend.notes?.() || [];
     if (tried && (atPrompt || !s.tool) || signInRefused) result.signInFailed = 2;
     else if (login && !s.tool && !leftLogin) result.signInFailed = login === "username" ? 1 : 0;
-    else if (remote && s === from && !s.auth) result.signInFailed = remote === "ssh" ? 1 : 2;   // ssh asks for the password alone
+    else if (remote && s === from && !s.auth) Object.assign(result, {signInFailed: remote === "ssh" ? 1 : 2, notConnected: true});   // ssh asks for the password alone
     else if (signingIn && s === from && signingIn.tries > 0 && /^% /.test(result.output)) result.signInFailed = 0;
     if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
     return result;
@@ -1274,8 +1274,15 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : s.tool ? s.tool.prompt : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "ping" ? PING_STEPS[s.auth.step].ask : s.auth.type === "flash-name" ? (s.auth.load ? "Source file in flash: " : `Destination file name [${s.auth.config}]: `) : s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  /** Is this line a whole command where the session now is? */
+  function recognizes(line) {
+    if (s.auth || s.tool || running) return false;
+    const text = ["host", "server"].includes(kind()) && !CONFIG_MODES.has(s.mode) ? pcLine(line.trim()) : line.trim();
+    const {mode, words: found} = split(splitPipes(text)[0].trim().split(/\s+/)), words = joinName(joinRange(found));
+    return !!words[0] && [mode, ...(canFallback(mode) ? ["config"] : [])].some(m => walk(cmdsFor(m), words, ctx(), true).live?.some(x => isComplete(x, words)));
+  }
   return {
-    exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
+    exec, recognizes, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get ftpLogin() { return !!s.tool?.step; },

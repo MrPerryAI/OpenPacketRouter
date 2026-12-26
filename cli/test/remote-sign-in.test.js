@@ -67,3 +67,33 @@ test("opr-cli -c skips the lines behind a telnet that did not connect", () => {
     assert.match(r.stdout, /10\.0\.0\.1/);
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
+
+function script(...lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opr-"));
+  try {
+    const file = path.join(dir, "spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const bin = fileURLToPath(new URL("../bin/opr-cli.mjs", import.meta.url));
+    const r = spawnSync(process.execPath, [bin, file, ...lines], {encoding: "utf8"});
+    return r.stdout + r.stderr;
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+}
+
+test("opr-cli -c runs the commands behind a telnet or ssh that did not connect", () => {
+  for (const line of ["telnet 10.0.0.99", "ssh -l bob 10.0.0.99"]) {
+    const out = script("PC", "-c", line, "-c", "ipconfig", "-c", "arp -a", "-c", "ping 10.0.0.2");
+    for (const shown of [/>\s*ipconfig/, />\s*arp -a/, />\s*ping 10\.0\.0\.2/]) assert.match(out, shown);
+    assert.doesNotMatch(out, /not run/);
+  }
+  const out = script("R", "-c", "enable", "-c", "telnet 10.0.0.99", "-c", "show ip route | include 10", "-c", "configure terminal", "-c", "do telnet 10.0.0.99", "-c", "do show clock", "-c", "hostname R9");
+  for (const shown of [/#\s*show ip route \| include 10/, /#\s*do show clock/, /#\s*hostname R9/]) assert.match(out, shown);
+  assert.doesNotMatch(out, /not run/);
+});
+
+test("opr-cli -c says that it skipped sign-in lines, and only then", () => {
+  const out = script("PC", "-c", "telnet 10.0.0.99", "-c", "s3cretword", "-c", "ipconfig", "-c", "arp -a");
+  assert.doesNotMatch(out, /s3cretword|rest of the paste/);
+  assert.match(out, /The sign-in lines after it were not run\./);
+  assert.match(out, />\s*ipconfig/);
+  assert.match(out, />\s*arp -a/);
+});

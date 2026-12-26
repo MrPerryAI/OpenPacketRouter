@@ -472,7 +472,9 @@ export default function NetMap() {
   });
   if (!ok) return <svg id="map" viewBox={viewBox} />;
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
-    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token, .annotation, .wall")) return;
+    // While something is being placed, a cable or a wall's edge under the pointer does not take the click.
+    const placing = S.tool === "note" || (S.tool === "place" && S.placing);
+    if (e.button !== 0 || !e.isPrimary || e.target.closest(placing ? ".node, .packet-token, .annotation" : ".node, .cable-hit, .packet-token, .annotation, .wall")) return;
     const svg = svgRef.current, t0 = tfRef.current, sx = e.clientX, sy = e.clientY;
     let moved = false;
     const move = ev => {
@@ -487,7 +489,7 @@ export default function NetMap() {
       window.removeEventListener("pointercancel", up);
       svg.classList.remove("panning");
       if (moved || ev.type !== "pointerup") return;
-      if (S.tool === "note" || (S.tool === "place" && S.placing)) {
+      if (placing) {
         const vp = svg.querySelector(".viewport");
         (S.tool === "note" ? placeNote : placeDevice)(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
       } else { clearSelection(); svg.focus({preventScroll: true}); }

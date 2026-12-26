@@ -11,7 +11,7 @@ function Wall({w, i, selected}) {
   const [drag, setDrag] = useState(null);
   const shown = drag || w;
   function start(e, resize) {
-    if (e.button !== 0 || !e.isPrimary) return;
+    if (e.button !== 0 || !e.isPrimary || ["place", "note"].includes(getState().tool)) return;   // the map places what is armed
     e.stopPropagation();
     e.preventDefault();
     if (getState().tool === "delete") return removeWall(i);
