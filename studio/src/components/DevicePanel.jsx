@@ -81,8 +81,8 @@ function FeaturePanels({n, d}) {
     </>}
     {d.wlan && <Section title="Wireless" head={["SSID", "Channel", "Security", "Range"]}
       rows={[[d.wlan.ssid, d.wlan.channel, securityLabel(d.wlan.security), `${d.wlan.range} m`]]} />}
-    {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"]}
-      rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits])} />}
+    {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx", ...(d.tcp.some(c => c.cwnd) ? ["Congestion window (segments)", "Slow-start threshold (segments)"] : [])]}
+      rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits, ...(c.cwnd ? [c.cwnd, c.ssthresh ?? "Not set"] : [])])} />}
     {d.vrrp && d.vrrp.length > 0 && <Section title="VRRP" head={["iface", "vrid", "virtual IP", "priority", "state", "master"]}
       rows={d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""])} />}
     {d.hsrp && d.hsrp.length > 0 && <Section title="HSRP" head={["iface", "group", "virtual IP", "priority", "state", "active", "standby"]}

@@ -947,7 +947,7 @@ export const SHOWS = {
   "show.netstat": (ctx, values, param) => {
     const all = !!param, open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
     const connections = [...open.connections, ...(ctx.session?.connections?.(ctx.device) ?? [])];
-    const rows = [...connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
+    const rows = [...connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state + (c.cwnd ? `  Congestion window ${c.cwnd} segments, slow-start threshold ${c.ssthresh == null ? "not set" : c.ssthresh + " segments"}` : "")]),
       ...(all ? [...open.tcp.map(p => ["TCP", `0.0.0.0:${p}`, "0.0.0.0:0", "LISTENING"]), ...open.udp.map(p => ["UDP", `0.0.0.0:${p}`, "*:*", ""])] : [])];
     const lines = [["Proto", "Local address", "Foreign address", "State"], ...rows];
     const wide = [1, 2].map(k => Math.max(...lines.map(r => r[k].length)) + 3);

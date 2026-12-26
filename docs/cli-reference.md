@@ -372,6 +372,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service ntp` | config | routers, hosts, servers | Stop a program. With `ntp`: Stop answering NTP queries. |
 | `service syslog` | config | routers, hosts, servers | Programs this device runs. With `syslog`: Collect log messages sent to UDP port 514. |
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
+| `service tcp-quickack PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-quickack`: Like tcp-discard, but acknowledge the end of the connection in a segment of its own. |
+| `no service tcp-quickack PORT` | config | routers, hosts, servers | Stop a program. With `tcp-quickack`: Stop the tcp-quickack service on a port. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
 | `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
@@ -920,6 +922,7 @@ Commands that run something on the device now instead of reading or changing con
 | `traceroute ADDRESS` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
 | `tracert ADDRESS` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
 | `ipv6config` | user, privileged | hosts, servers | Show this computer's IPv6 addresses and gateway |
+| `show tcp brief` | user, privileged | all devices | Open TCP connections. With `brief`: Show addresses, connection states and send limits for long transfers. |
 | `netstat` | user, privileged | hosts, servers | Show this computer's open connections |
 | `netstat -a` | user, privileged | hosts, servers | Show this computer's open connections. With `-a`: Also the ports it is listening on. |
 | `netstat -n` | user, privileged | hosts, servers | Show this computer's open connections. With `-n`: Open connections, with addresses and ports as numbers. |

@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- TCP now paces long transfers and shows the congestion window after ten segments. Existing short transfers keep their frames and display. Longer streams in saved projects can take more round trips, especially after loss. Default acknowledgments are unchanged.
 - In a capture of an OSPF LAN, a router answers a link state request to the group address, as real routers running FRRouting do.
 - A switch takes an `ip default-gateway` that is outside its subnet. As on a real switch it does not work, and typing the right one replaces it.
 - On a subinterface, `ip ospf cost`, `standby` and `vrrp` settings can be typed before the address, and stay when the address is removed.

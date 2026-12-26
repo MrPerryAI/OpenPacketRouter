@@ -24,6 +24,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Trace an IPv4 path through three routers](itn-08-ping-and-traceroute.md) | Network troubleshooting |
 | [Get an address and resolve a name](itn-09-dns-and-dhcp-client.md) | Network services |
 | [Transfer a file and deliver email](itn-10-file-transfer-and-email.md) | Application layer |
+| [Watch TCP slow down after a loss](itn-11-tcp-window.md) | Transport layer |
 
 ### SRWE: Switching, Routing and Wireless Essentials
 
