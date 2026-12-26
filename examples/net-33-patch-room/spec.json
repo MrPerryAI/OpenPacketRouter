@@ -1,0 +1,217 @@
+{
+ "version": 1,
+ "name": "Finish one run and repair two dark links",
+ "about": "Read the plugs in a patch room. Separate a bad fit from a pair of modules that cannot talk.",
+ "nodes": [
+  {
+   "name": "CORE",
+   "kind": "switch",
+   "model": "L3-24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "EAST",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "WEST",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "AUX",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "TEST",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.33.1/24"
+   }
+  },
+  {
+   "name": "A",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.33.2/24"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.33.3/24"
+   }
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.33.4/24"
+   }
+  },
+  {
+   "name": "MODEM",
+   "kind": "modem",
+   "model": "CABLE-MODEM"
+  },
+  {
+   "name": "ISP",
+   "kind": "cloud",
+   "model": "ISP"
+  }
+ ],
+ "links": [
+  [
+   "TEST:FastEthernet0",
+   "CORE:GigabitEthernet1/0/1",
+   1,
+   {
+    "category": "cat6",
+    "length": 4
+   }
+  ],
+  [
+   "A:FastEthernet0",
+   "EAST:FastEthernet0/1",
+   1,
+   {
+    "category": "cat6",
+    "shielded": true,
+    "length": 4
+   }
+  ],
+  [
+   "B:FastEthernet0",
+   "WEST:FastEthernet0/1"
+  ],
+  [
+   "MODEM:Line0",
+   "ISP:Coax1",
+   1,
+   {
+    "cable": "catv"
+   }
+  ],
+  [
+   "CORE:GigabitEthernet1/1/1",
+   "EAST:GigabitEthernet0/1",
+   1,
+   {
+    "cable": "fiber",
+    "fiber": "om3",
+    "length": 30,
+    "connector": "sc",
+    "transceivers": [
+     "sx",
+     "sx"
+    ]
+   }
+  ],
+  [
+   "CORE:GigabitEthernet1/1/2",
+   "WEST:GigabitEthernet0/1",
+   1,
+   {
+    "cable": "fiber",
+    "fiber": "os2",
+    "length": 30,
+    "connector": "lc",
+    "transceivers": [
+     "lx",
+     "sx"
+    ]
+   }
+  ],
+  [
+   "C:FastEthernet0",
+   "AUX:FastEthernet0/1"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "cable",
+   "task": 1,
+   "device": "CORE",
+   "peer": "AUX",
+   "category": "cat6",
+   "connector": "RJ-45",
+   "length": 6,
+   "text": "AUX has a working uplink that matches the plan",
+   "hint": "Compare the cable card with the run listed for desk C."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "from": "C",
+   "to": "192.168.33.1",
+   "text": "C reaches TEST",
+   "hint": "Follow both links from C to CORE and check the TEST lead."
+  },
+  {
+   "type": "cable",
+   "task": 2,
+   "device": "CORE",
+   "peer": "EAST",
+   "fiber": "om3",
+   "connector": "LC",
+   "modules": true,
+   "length": 30,
+   "text": "EAST has a working uplink that matches the plan",
+   "hint": "Compare the cable card with the run listed for desk A."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "from": "A",
+   "to": "192.168.33.1",
+   "text": "A reaches TEST",
+   "hint": "Follow both links from A to CORE and check the TEST lead."
+  },
+  {
+   "type": "cable",
+   "task": 3,
+   "device": "CORE",
+   "peer": "WEST",
+   "fiber": "os2",
+   "connector": "LC",
+   "modules": true,
+   "length": 30,
+   "text": "WEST has a working uplink that matches the plan",
+   "hint": "Compare the cable card with the run listed for desk B."
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "from": "B",
+   "to": "192.168.33.1",
+   "text": "B reaches TEST",
+   "hint": "Follow both links from B to CORE and check the TEST lead."
+  }
+ ]
+}

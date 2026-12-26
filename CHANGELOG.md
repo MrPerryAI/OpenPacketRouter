@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- NET-33 adds a patch room for matching connectors and modules. NET-34 asks students to restore access between VLANs and share web requests.
 - A device or note can be placed where a cable or a wall's edge runs. Such a click was ignored before.
 - A shortened `telnet` or `ssh` at the Command Prompt, such as `tel`, shows the session and hides the password.
 - After you delete or rename a device, a new start time changes only the action you edited, and Undo brings waiting actions back. A renamed device's waiting actions run under its new name.

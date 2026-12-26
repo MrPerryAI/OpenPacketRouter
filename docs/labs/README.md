@@ -108,6 +108,8 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Get a restaurant's phones working](net-30-phone-faults.md) | Voice over IP faults |
 | [Protect an office server with two firewalls](net-31-office-server-firewalls.md) | Firewalls and intrusion prevention |
 | [Compare HTTP and HTTPS in a capture](net-32-http-and-https.md) | Web services |
+| [Finish one run and repair two dark links](net-33-patch-room.md) | Matching plugs and ports |
+| [Pick the right device for two service tickets](net-34-service-desk.md) | Specialized devices |
 
 <!-- ccna-labs:end -->
 
