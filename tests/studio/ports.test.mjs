@@ -163,3 +163,21 @@ test("the map names a device by its own name until it is given a hostname", asyn
   assert.equal(deviceLabel({name: "D1"}), "D1");
   assert.equal(deviceLabel({name: "D1", hostname: "CORE"}), "CORE");
 });
+
+test("the older course routers: every port in the picker, Auto picks gigabit to a course switch, and a serial cable gets a DCE end", async () => {
+  const {portChoices} = await import("../../studio/src/cables.js");
+  for (const [model, copper] of [["R1941", 2], ["R2911", 3]]) {
+    let s = ed.addNode({version: 1, nodes: [], links: []}, "router", null, model);
+    s = ed.addNode(s, "router", null, model);
+    s = ed.addNode(s, "switch", null, "S2960");
+    const [a, b, sw] = s.nodes.map(n => n.name);
+    assert.deepEqual(portsOf(s.nodes[0], s).map(r => r.short), [...Array.from({length: copper}, (_, i) => "Gi0/" + i), "Se0/0/0", "Se0/0/1"]);
+    assert.deepEqual(portChoices(s, a, "serial").rows.filter(r => !r.disabled).map(r => r.name), ["Serial0/0/0", "Serial0/0/1"]);
+    assert.equal(portChoices(s, a, "auto").add, null);
+    assert.deepEqual(ed.freePortPair(s, a, sw), ["GigabitEthernet0/0", "GigabitEthernet0/1"]);
+    assert.deepEqual(ed.freePortPair(s, a, b, "serial"), ["Serial0/0/0", "Serial0/0/0"]);
+    s = ed.addLink(s, a, b, null, null, {cable: "serial"});
+    assert.deepEqual(validateSpec(s).errors, []);
+    assert.equal(s.links.at(-1)[3].dce, `${a}:Serial0/0/0`);
+  }
+});

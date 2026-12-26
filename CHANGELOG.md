@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Choose R1941 or R2911 beside **+ Router** for activities that use G0/0 and S0/0/0. R2911 also has G0/2.
 - Exports with a subinterface that is left out also leave out its DHCP pool and RIP, RIPng and BGP references to it. The OpenWrt export puts a native VLAN subinterface on the untagged port.
 - `sh v br ?` shows the same help as `show vlan brief ?`.
 - `ipv6 address autoconfig` and `no ipv6 address autoconfig` on a switch's VLAN interface no longer restart the switch: leases and learned addresses stay, and the address arrives within seconds of a router advertising. The switch also asks again when the VLAN interface comes up.

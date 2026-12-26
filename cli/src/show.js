@@ -315,8 +315,9 @@ export const SHOWS = {
       return row;
     });
     const serial = rows.some(r => r.protocol !== undefined), why = rows.filter(r => r.reason);
+    const fullNames = ["R1941", "R2911"].includes(M.services(ctx.model).hardware?.model);
     const cols = ["Interface", "Address", "Method", "Admin", "Link", ...(serial ? ["Protocol"] : [])];
-    return {json: rows, text: [table(cols, rows.map(r => [models.shortName(r.name), r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
+    return {json: rows, text: [table(cols, rows.map(r => [fullNames ? r.name : models.shortName(r.name), r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
   },
 
   // One line per physical port, the way a student reads a switch: is a cable plugged in and working, which VLAN, how fast, what kind of port.

@@ -19,7 +19,7 @@ export function HistoryButtons() {
   </>;
 }
 
-const COURSE_ROUTERS = ["R4321", "R4331"];
+const COURSE_ROUTERS = ["R4321", "R4331", "R1941", "R2911"];
 
 export function Toolbar() {
   const S = useStore();

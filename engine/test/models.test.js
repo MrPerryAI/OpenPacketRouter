@@ -16,7 +16,7 @@ const lan = (extra = {}) => ({
 const names = (net, n) => Object.keys(net.node(n).ifaces);
 
 test("the model table: every model has ports with standard names, in order", () => {
-  assert.deepEqual(modelNames().sort(), ["AP", "CABLE-MODEM", "CELL-MODEM", "DSL-MODEM", "FW", "HUB", "HUB-100", "IOT-CAMERA", "IOT-HMI", "IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-PLC", "IOT-TEMP", "IP-PHONE", "ISP", "L3-24", "L3-24-PoE", "LAP", "LAPTOP", "ONT", "PC", "R2", "R4", "R4321", "R4331", "REPEATER", "S24", "S24-PoE", "S2960", "S8", "S8-PoE", "SERVER", "WLAPTOP", "WLC", "WPC"]);
+  assert.deepEqual(modelNames().sort(), ["AP", "CABLE-MODEM", "CELL-MODEM", "DSL-MODEM", "FW", "HUB", "HUB-100", "IOT-CAMERA", "IOT-HMI", "IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-PLC", "IOT-TEMP", "IP-PHONE", "ISP", "L3-24", "L3-24-PoE", "LAP", "LAPTOP", "ONT", "PC", "R1941", "R2", "R2911", "R4", "R4321", "R4331", "REPEATER", "S24", "S24-PoE", "S2960", "S8", "S8-PoE", "SERVER", "WLAPTOP", "WLC", "WPC"]);
   const s24 = modelPorts("S24");
   assert.equal(s24.length, 26);
   assert.deepEqual(s24.slice(0, 2).map(p => p.name), ["FastEthernet0/1", "FastEthernet0/2"]);
@@ -38,7 +38,7 @@ test("the model table: every model has ports with standard names, in order", () 
   assert.deepEqual(modelPorts("LAP").map(p => [p.name, p.media]), [["Ethernet0", "copper"], ["Wlan0", "wireless"]]);
   assert.deepEqual(modelPorts("WLC").map(p => [p.name, p.media]), [["GigabitEthernet0", "copper"]]);
   for (const m of Object.values(MODELS)) assert.ok(m.title && m.about && m.kind, "every model describes itself");
-  assert.deepEqual(modelNames("router"), ["R2", "R4", "FW", "R4321", "R4331"]);
+  assert.deepEqual(modelNames("router"), ["R2", "R4", "FW", "R4321", "R4331", "R1941", "R2911"]);
 });
 
 test("short names and abbreviations", () => {
@@ -163,4 +163,22 @@ for (const model of ["S8", "S24", "L3-24"]) test(model + " accepts gateway and m
       const result = validateSpec({nodes: [{name: "SW", kind: "switch", model, gw: gateway, ifaces}], links: []});
       assert.deepEqual(result.errors, []);
     }
+});
+
+// R1941 and R2911: the port names that activities written for older course hardware print.
+test("the older course routers have G0/x copper ports and S0/0/x serial ports", () => {
+  for (const [model, copper] of [["R1941", 2], ["R2911", 3]]) {
+    const ports = modelPorts(model), names = ports.map(p => p.name);
+    assert.deepEqual(names, [...Array.from({length: copper}, (_, i) => "GigabitEthernet0/" + i), "Serial0/0/0", "Serial0/0/1"]);
+    assert.deepEqual(ports.map(p => p.media), [...Array(copper).fill("copper"), "serial", "serial"]);
+    assert.deepEqual(ports.map(p => p.speed), [...Array(copper).fill(1000), null, null]);
+    assert.equal(MODELS[model].kind, "router");
+    assert.equal(MODELS[model].autoMdix, true);
+    assert.equal(MODELS[model].title, model + " course router");
+    for (const [word, want] of [["g0/0", "GigabitEthernet0/0"], ["gi0/1", "GigabitEthernet0/1"], ["GigabitEthernet0/1", "GigabitEthernet0/1"], ["s0/0/0", "Serial0/0/0"], ["se0/0/1", "Serial0/0/1"], ["serial0/0/0", "Serial0/0/0"]])
+      assert.equal(resolvePortName(names, word), want, model + " " + word);
+    for (const word of ["g0/0/0", "s0/1/0", "fa0/0", "g0/1/0", "s0/0"]) assert.equal(resolvePortName(names, word), null, model + " " + word);
+    assert.equal(resolvePortName(names, "g0/2"), copper === 3 ? "GigabitEthernet0/2" : null);
+  }
+  for (const word of ["g0/0", "g0/1", "s0/0/0"]) assert.equal(resolvePortName(modelPorts("R4331").map(p => p.name), word), null, "R4331 " + word);
 });

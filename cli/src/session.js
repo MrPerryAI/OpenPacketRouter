@@ -34,6 +34,14 @@ const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCas
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 /** An interface name typed with a space (`interface port-channel 1`, `int fa 0/1`, `show interfaces g 0/0`) is one word. `interface vlan 1` has its own command. */
 const joinName = words => {
+  // A static route can name its exit port after the destination and mask (IPv6 uses a prefix).
+  const start = words[0]?.toLowerCase() === "no" ? 1 : 0;
+  const family = words[start]?.toLowerCase();
+  if ((family === "ip" || family === "ipv6") && abbrOf(words[start + 1] ?? "", "route", 2)) {
+    const port = start + (family === "ip" ? 4 : 3);
+    if (/^[a-z]+$/i.test(words[port] ?? "") && /^\d+(?:\/\d+)+(?:\.\d+)?$/.test(words[port + 1] ?? ""))
+      return [...words.slice(0, port), words[port] + words[port + 1], ...words.slice(port + 2)];
+  }
   const dial = words.findIndex((w, i) => /^(dialer|lo|loopback)$/i.test(w) && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1
   if (dial >= 0 && words[dial - 1]?.toLowerCase() !== "interface") words = [...words.slice(0, dial), words[dial] + words[dial + 1], ...words.slice(dial + 2)];
   const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || abbrOf(w, "controllers", 4) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));

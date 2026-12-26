@@ -274,6 +274,8 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 | `S2960` | switch | 24 Fast Ethernet ports, two copper Gigabit uplinks | true |
 | `R4321` | router | G0/0/0 and G0/0/1 copper, S0/1/0 and S0/1/1 serial | true |
 | `R4331` | router | R4321 ports plus G0/0/2 fiber | true |
+| `R1941` | router | G0/0 and G0/1 copper, S0/0/0 and S0/0/1 serial | true |
+| `R2911` | router | R1941 ports plus G0/2 copper | true |
 | `L3-24` | switch | `GigabitEthernet1/0/1-24` copper, `GigabitEthernet1/1/1-4` fiber; give it VLAN interfaces or routed ports (`ifaces`) and it routes; it also runs `ospf`, `rip`, `eigrp`, `hsrp`, `vrrp` and serves DHCP (the other switch models cannot) | true |
 | `S8-PoE` | switch | the ports of `S8`; the eight access ports supply power, 67 W in all | true |
 | `S24-PoE` | switch | the ports of `S24`; the access ports supply power, 370 W in all | true |

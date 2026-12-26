@@ -931,7 +931,7 @@ try {
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   check(await page.$eval('[data-model=switch]', e => e.value) === "S2960" && await page.$eval('[data-model=router]', e => e.value) === "R4331", "the palette offers S2960 and R4331 by default");
   const course = await page.$$eval('[data-model=router] optgroup[label="Course"] option', o => o.map(x => x.value));
-  check(course.join() === "R4321,R4331", "both course routers are listed under Course", course.join());
+  check(course.join() === "R4321,R4331,R1941,R2911", "all four course routers are listed under Course", course.join());
   await addDev("switch");
   await page.selectOption('[data-model=switch]', "S8"); await addDev("switch");
   await page.selectOption('[data-model=router]', ""); await addDev("router");
