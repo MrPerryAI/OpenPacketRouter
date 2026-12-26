@@ -123,6 +123,15 @@ class IgmpNet(l3.KernelNet):
                 for r in entries:
                     port, vid = (r, None) if isinstance(r, str) else (r["port"], r.get("vid"))
                     if port in ports: at(vid)["routers"].add(port)
+        if self.vids(next(x for x in self.spec["nodes"] if x["name"] == sw)):
+            # With per-VLAN snooping the router ports are per VLAN too, and `mdb show` does not list them: `vlan global show` does.
+            shown = l3.nsx(self.ns[sw], "bridge", "-d", "-j", "vlan", "global", "show")
+            raw += shown
+            for block in json.loads(shown):
+                for v in block.get("vlans", []):
+                    for r in v.get("router_ports", []):
+                        for vid in range(v["vlan"], v.get("vlanEnd", v["vlan"]) + 1):
+                            if r["port"] in ports: at(vid)["routers"].add(r["port"])
         return {"vlans": [{"vlan": vid, "groups": {g: sorted(p) for g, p in sorted(v["groups"].items())}, "routers": sorted(v["routers"])} for vid, v in sorted(vlans.items())], "raw": raw}
 
     def act(self, a):
