@@ -38,8 +38,10 @@ const joinName = words => {
   const start = words[0]?.toLowerCase() === "no" ? 1 : 0;
   const family = words[start]?.toLowerCase();
   if ((family === "ip" || family === "ipv6") && abbrOf(words[start + 1] ?? "", "route", 2)) {
-    const port = start + (family === "ip" ? 4 : 3);
-    if (/^[a-z]+$/i.test(words[port] ?? "") && /^\d+(?:\/\d+)+(?:\.\d+)?$/.test(words[port + 1] ?? ""))
+    const prefix = family === "ipv6" || words[start + 2]?.includes("/");
+    const port = start + (prefix ? 3 : 4);
+    const type = words[port] ?? "";
+    if ((abbrOf(type, "gigabitethernet", 1) || abbrOf(type, "serial", 1)) && /^\d+(?:\/\d+)+(?:\.\d+)?$/.test(words[port + 1] ?? ""))
       return [...words.slice(0, port), words[port] + words[port + 1], ...words.slice(port + 2)];
   }
   const dial = words.findIndex((w, i) => /^(dialer|lo|loopback)$/i.test(w) && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1

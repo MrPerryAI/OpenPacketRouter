@@ -79,7 +79,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     if (r.distance !== undefined) out.push(`set network.route${i}.metric='${r.distance}'`);
   });
   M.staticList6(model).forEach((r, i) => {
-    out.push(`set network.route6_${i}=route6`, `set network.route6_${i}.target='${r.prefix}'`, `set network.route6_${i}.gateway='${r.nextHop}'`);
+    out.push(`set network.route6_${i}=route6`, `set network.route6_${i}.target='${r.prefix}'`, r.nextHop ? `set network.route6_${i}.gateway='${r.nextHop}'` : `set network.route6_${i}.interface='${sec(r.interface)}'`);
   });
   // Switch VLANs: one bridge device, one bridge-vlan section per VLAN; a port is "name:u*" (untagged, the port VLAN) or "name:t" (tagged).
   const sw = ports.filter(p => { const i = M.iface(model, p, false); return i && M.switchedVlan(i, false)?.["interface-mode"]; });

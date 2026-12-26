@@ -362,7 +362,6 @@ export const HANDLERS = {
       "acl-proto": "That protocol cannot be matched here: a rule can name ip, icmp, tcp, udp, gre or esp.",
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
-      "v6-exit": "An IPv6 route needs a next-hop address here: ipv6 route PREFIX NEXT-HOP, or the interface followed by the neighbor's link-local address.",
       "v6-auto": "Routers here do not build addresses from router advertisements: type the address (ipv6 address).",
       "mac-address": "Changing an interface's MAC address is not simulated.",
       "proxy-arp": "Proxy ARP is not simulated: a device answers ARP only for its own addresses.",
@@ -582,6 +581,17 @@ export const HANDLERS = {
     const v6 = M.ipv6(curIface(ctx), false);
     need(v6?.["router-advertisement"], "This interface sends no router advertisements");
     delete v6["router-advertisement"];
+  },
+  "static6.exit": (ctx, [dst, out], action) => {
+    const hardware = M.services(ctx.model).hardware;
+    need(models.MODELS[hardware?.model]?.serialIPv6 && hardware.media[out] === "serial",
+      "Give the next-hop IPv6 address after this port");
+    const prefix = parseCidr6(dst).cidr;
+    if (action === "add") return M.addStatic6(ctx.model, prefix, null, undefined, out);
+    const all = M.statics(ctx.model), hops = all[prefix]?.["next-hops"]["next-hop"];
+    need(hops?.[`null%${out}`], `There is no matching static route to ${prefix}`);
+    delete hops[`null%${out}`];
+    if (!Object.keys(hops).length) delete all[prefix];
   },
   "static6.add": (ctx, args) => {
     const [prefix, hop, distance, out] = static6Args(args);

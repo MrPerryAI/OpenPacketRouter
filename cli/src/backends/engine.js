@@ -213,7 +213,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   }
   for (const [name, address] of Object.entries(n.linkLocal6 || {})) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, "openpacketrouter:link-local": address}; }
   for (const [dst, via, distance, out] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
-    const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
+    const prefix = parseCidr6(dst).cidr, hop = via === null ? null : intToIp6(ip6ToInt(via));
     M.addStatic6(m, prefix, hop, distance, out);
   }
   dot1xFromSpec(m, n);

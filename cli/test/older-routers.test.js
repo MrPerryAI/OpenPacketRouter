@@ -39,8 +39,9 @@ for (const [model, last] of [["R1941", 1], ["R2911", 2]]) {
     assert.match(run("show version"), new RegExp(`${last + 1} GigabitEthernet interfaces\\n2 Serial interfaces`));
     const inventory = run("show inventory");
     assert.match(inventory, new RegExp(`Ports GigabitEthernet0/0-${last}[\\s\\S]*Ports Serial0/0/0-1`));
-    const listed = run("show ip interface brief").split("\n").map(l => l.split(/\s+/)[0]).filter(w => /^(Gig|Ser)/.test(w));
-    assert.deepEqual(listed, [...Array.from({length: last + 1}, (_, i) => "GigabitEthernet0/" + i), "Serial0/0/0", "Serial0/0/1"]);
+    const listed = run("show ip interface brief").split("\n").map(l => l.split(/\s+/)[0]).filter(w => /^(Gi|Se)/.test(w));
+    assert.deepEqual(JSON.parse(run("show ip interface brief | json")).map(p => p.name), [...Array.from({length: last + 1}, (_, i) => "GigabitEthernet0/" + i), "Serial0/0/0", "Serial0/0/1"]);
+    assert.deepEqual(listed, [...Array.from({length: last + 1}, (_, i) => "Gi0/" + i), "Se0/0/0", "Se0/0/1"]);
     assert.match(run("show flash:"), model === "R1941" ? /c1900-universalk9/ : /c2900-universalk9/);
   });
 
@@ -71,9 +72,11 @@ for (const [model, last] of [["R1941", 1], ["R2911", 2]]) {
       "interface serial 0/0/1", "ip address 10.0.0.1 255.255.255.252",
       "interface g0/0.10", "encapsulation dot1q 10", "exit",
       "ip route 10.2.0.0 255.255.0.0 s0/0/1", "no ip route 10.2.0.0 255.255.0.0 serial 0/0/1",
+      "ip route 172.31.1.0 255.255.255.240 Serial0/0/1", "no ip route 172.31.1.0 255.255.255.240 Serial0/0/1",
+      "ip route 10.3.0.0/16 serial 0/0/1 20", "no ip route 10.3.0.0/16 s0/0/1 20",
       "ipv6 route 2001:db8:1::/64 gigabitethernet 0/0 fe80::1", "end"]);
     assert.match(run("show interfaces g0/0.10"), /GigabitEthernet0\/0\.10/);
-    assert.doesNotMatch(run("show running-config"), /ip route 10\.2\./);
+    assert.doesNotMatch(run("show running-config"), /ip route (?:10\.[23]\.|172\.31\.1\.)/);
     for (const render of [linuxCommands, uciCommands, frrConfig]) {
       const output = render(b.getConfig("R1"), {kind: "router", ports: b.ports("R1")}).toString();
       assert.ok(output.includes("GigabitEthernet0/" + last), render.name);
@@ -100,4 +103,25 @@ test("an R4331 still refuses g0/0, in plain words", () => {
 
 test("the image names of the routers that were already here do not change", () => {
   for (const model of [undefined, "R2", "R4321", "R4331"]) assert.match(Object.keys(flashFiles({kind: "router", model}))[0], /^c2900-/, String(model));
+});
+
+for (const [model, enc] of [["R1941", "hdlc"], ["R2911", "ppp"]]) test(model + ": IPv6 exit routes cross a clocked " + enc + " line", () => {
+  const b = blank(model), run = session(b), peer = session(b, "R2");
+  ok(run, ["enable", "conf t", "int s0/0/0", "clock rate 64000", "encapsulation " + enc,
+    "ipv6 address 2001:db8:1::1/64", "no shut", "exit", "ipv6 route 2001:db8:2::/64 serial 0/0/0", "end"]);
+  ok(peer, ["enable", "conf t", "int s0/0/0", "encapsulation " + enc, "ipv6 address 2001:db8:1::2/64",
+    "no shut", "int loopback 1", "ipv6 address 2001:db8:2::1/64", "end"]);
+  b.advance(5);
+  assert.match(run("ping 2001:db8:2::1"), /100% success/);
+  assert.match(run("show ipv6 route"), /S  2001:db8:2::\/64 out Serial0\/0\/0$/m);
+  const config = b.getConfig("R1"), opts = {kind: "router", ports: b.ports("R1")};
+  assert.match(String(linuxCommands(config, opts)), /ip -6 route add 2001:db8:2::\/64 dev Serial0\/0\/0/);
+  assert.match(String(frrConfig(config, opts)), /ipv6 route 2001:db8:2::\/64 Serial0\/0\/0/);
+  assert.match(String(uciCommands(config, opts)), /route6_0\.interface='[^']+'/);
+  const saved = run("show running-config"), paste = session(blank(model));
+  assert.match(saved, /^ipv6 route 2001:db8:2::\/64 Serial0\/0\/0$/m);
+  ok(paste, ["enable", "conf t", ...saved.split("\n")]);
+  assert.equal(paste("show running-config"), saved);
+  ok(run, ["conf t", "no ipv6 route 2001:db8:2::/64 s0/0/0", "end"]);
+  assert.doesNotMatch(run("show running-config"), /ipv6 route/);
 });

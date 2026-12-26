@@ -181,8 +181,8 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
 | `no ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route |
-| `ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | ipv6. With `route`: route |
-| `ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | ipv6. With `route`: route |
+| `ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route |
+| `ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route |
 | `no ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
@@ -2294,7 +2294,8 @@ Command forms that course activities type: further spellings, show commands and 
 | `ping` | privileged | routers, switches | Send echo requests |
 | `ping` | user, privileged | hosts, servers | Send echo requests |
 | `boot system NAME` | config | routers, switches | boot. With `system`: system. |
-| `ipv6 route PREFIX IFNAME` | config | routers, switches | ipv6. With `route`: route. |
+| `no ipv6 route PREFIX IFNAME` | config | routers | Remove an IPv6 static route |
+| `ipv6 route PREFIX IFNAME` | config | routers, switches | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route. |
 | `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
 | `mac-address NAME` | interface | routers, switches | mac-address |
 | `ip proxy-arp` | interface | routers, switches | IPv4 settings. With `proxy-arp`: proxy-arp. |

@@ -51,7 +51,7 @@ export class Ip6 {
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.configuredLinkLocal = linkLocal6 || {};   // interfaces whose link-local address is set by hand, not made from the MAC address
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
-    this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
+    this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: via === null ? null : intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
     this.onLink = new Map();  // prefix information from advertisements without SLAAC
     this.cache = new Map();     // iface|address -> {ip, mac, iface, confirmed?, checking?} (neigh.js)
@@ -151,7 +151,10 @@ export class Ip6 {
   linkLocal(iface) { return this.configuredLinkLocal[iface] ? intToIp6(ip6ToInt(this.configuredLinkLocal[iface])) : intToIp6((0xfe80n << 112n) | this.eui64(iface)); }
   /** The 64-bit interface identifier Linux derives from the MAC (EUI-64: ff:fe in the middle, universal/local bit flipped). */
   eui64(iface) {
-    const m = this.node.ifaces[iface].mac.split(":").map(x => parseInt(x, 16));
+    // A serial line has no MAC. Borrow the router's first Ethernet identifier.
+    const port = this.node.ifaces[iface];
+    const mac = port.serial ? Object.values(this.node.ifaces).find(i => i.mac).mac : port.mac;
+    const m = mac.split(":").map(x => parseInt(x, 16));
     const g = [((m[0] ^ 2) << 8) | m[1], (m[2] << 8) | 0xff, (0xfe << 8) | m[3], (m[4] << 8) | m[5]];
     return g.reduce((a, x) => (a << 16n) | BigInt(x), 0n);
   }
@@ -198,13 +201,13 @@ export class Ip6 {
       (prefix === best.prefix && distance < (best.distance ?? 0)));
     for (const r of this.routes) if ((v & r.mask) === r.net && wins(r.prefix, r.distance ?? 1)) {
       if (r.iface && !this.ifaceNames().includes(r.iface)) continue;   // typed before the port speaks IPv6: not usable yet
-      let out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask)), hop = r.via;
+      let out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask)), hop = r.via ?? dst;
       // A router's next hop on no connected prefix is looked up in the other routes, never in the default route.
       if (!out && this.forwards && !seen?.has(r)) {
         const to = this.route(r.via, 128, new Set([...(seen || []), r]));
         if (to && to.prefix > 0) { out = to; hop = to.nextHop; }
       }
-      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: hop, route: r, distance: r.distance ?? 1, why: `route ${r.cidr} via ${r.via}`};
+      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: hop, route: r, distance: r.distance ?? 1, why: `route ${r.cidr} via ${r.via ?? r.iface}`};
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && wins(r.len, 120))
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, distance: 120, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
@@ -232,6 +235,7 @@ export class Ip6 {
     return (addresses.find(a => inSubnet6(dst, a.net, a.mask)) || addresses[0])?.ip;
   }
   out(r, p, forwarded) {
+    if (this.node.ifaces[r.iface].serial) return this.frameOut(r.iface, null, p);
     const e = this.cache.get(`${r.iface}|${r.nextHop}`);
     if (e) { this.frameOut(r.iface, e.mac, p); this.used(e, p.src); return; }
     let q = this.pending.get(`${r.iface}|${r.nextHop}`);

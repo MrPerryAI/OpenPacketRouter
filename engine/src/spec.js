@@ -283,6 +283,8 @@ function checkIpv6(n, p, err, warn) {
         err(rp, "IPv6 route distance must be an integer from 1 to 254");
       if (r.length === 4 && !speaks.has(out) && !(n.kind === "router" && nodeModelPorts(n).some(port => port.name === out))) err(rp, isObj(n.ifaces) && Object.hasOwn(n.ifaces, out) ? `${out} has no IPv6 address` : `Unknown IPv6 interface "${out}"`);
       if (!isCidr6(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 2001:db8:2::/64`);
+      // On a point-to-point line there is only one possible neighbor.
+      if (via === null && MODELS[n.model]?.serialIPv6 && nodeModelPorts(n).some(port => port.name === out && port.media === "serial")) return;
       if (!isIp6(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
       else if (isLinkLocal6(via)) {
         if (!out) err(rp, "A link-local next hop needs an exit interface");
@@ -931,7 +933,7 @@ function checkCableKeys(n, p, err, warn, ports) {
       if (m === "serial") {
         if (n.kind !== "router") err(q, `node "${n.name}": ${port} cannot be serial: serial ports exist on routers only`);
         else {
-          if (isObj(n.ifaces6) && port in n.ifaces6) err(q, `node "${n.name}": ${port} is serial, and IPv6 over a serial line is not modeled yet (remove its ifaces6 entry)`);
+          if (!MODELS[n.model]?.serialIPv6 && isObj(n.ifaces6) && port in n.ifaces6) err(q, `node "${n.name}": ${port} is serial, and IPv6 over a serial line is not modeled yet (remove its ifaces6 entry)`);
           if (isObj(n.ifaces) && n.ifaces[port] === "dhcp") err(q, `node "${n.name}": ${port} is serial: a DHCP address needs Ethernet, give it a fixed address`);
           if (/\./.test(port)) err(q, `node "${n.name}": ${port} is serial: a serial line carries no VLAN subinterfaces`);
         }
@@ -941,7 +943,7 @@ function checkCableKeys(n, p, err, warn, ports) {
   // a model's serial ports (models.js) are serial without a `media` entry: the same restrictions apply to them
   for (const x of nodeModelPorts(n)) if (x.media === "serial" && !(port => isObj(n.media) && port in n.media)(x.name)) {
     const q = `${p}.ifaces.${x.name}`;
-    if (isObj(n.ifaces6) && x.name in n.ifaces6) err(q, `node "${n.name}": ${x.name} is serial, and IPv6 over a serial line is not modeled yet (remove its ifaces6 entry)`);
+    if (!MODELS[n.model]?.serialIPv6 && isObj(n.ifaces6) && x.name in n.ifaces6) err(q, `node "${n.name}": ${x.name} is serial, and IPv6 over a serial line is not modeled yet (remove its ifaces6 entry)`);
     if (isObj(n.ifaces) && n.ifaces[x.name] === "dhcp") err(q, `node "${n.name}": ${x.name} is serial: a DHCP address needs Ethernet, give it a fixed address`);
   }
   const serialPort = port => mediaOf(n, port) === "serial";

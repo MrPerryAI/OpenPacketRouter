@@ -315,9 +315,8 @@ export const SHOWS = {
       return row;
     });
     const serial = rows.some(r => r.protocol !== undefined), why = rows.filter(r => r.reason);
-    const fullNames = ["R1941", "R2911"].includes(M.services(ctx.model).hardware?.model);
     const cols = ["Interface", "Address", "Method", "Admin", "Link", ...(serial ? ["Protocol"] : [])];
-    return {json: rows, text: [table(cols, rows.map(r => [fullNames ? r.name : models.shortName(r.name), r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
+    return {json: rows, text: [table(cols, rows.map(r => [models.shortName(r.name), r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
   },
 
   // One line per physical port, the way a student reads a switch: is a cable plugged in and working, which VLAN, how fast, what kind of port.
@@ -391,7 +390,7 @@ export const SHOWS = {
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
+      : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix}${r.nextHop ? ` via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}` : ` out ${r.interface}`}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
     if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },

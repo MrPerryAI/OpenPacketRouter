@@ -5,7 +5,7 @@ import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
-import {isLayer2} from "../../../../engine/src/models.js";
+import {isLayer2, MODELS} from "../../../../engine/src/models.js";
 import {layer2Warning} from "../../../../engine/src/layer2.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
@@ -116,13 +116,15 @@ function Subinterfaces({n, ports, run}) {
 }
 
 function Routes6({n, run}) {
+  const [exit, setExit] = useState("");
+  const direct = MODELS[n.model]?.serialIPv6 && exit.startsWith("Serial");
   const routes = [...(n.gw6 ? [["::/0", n.gw6]] : []), ...(n.routes6 || [])];
   return <>
     <h4>IPv6 static routes</h4>
     <p className="dw-note">For a link-local next hop, select the interface that faces the neighbor. Lower distances win for the same prefix.</p>
     {!!routes.length && <table className="dw-table"><thead><tr><th>Destination</th><th>Next hop</th><th>Exit</th><th>Distance</th><th/></tr></thead>
       <tbody>{routes.map(row => <tr key={route6Command(row)}>
-        <td>{row[0]}</td><td>{row[1]}</td><td>{row[3] || "Automatic"}</td><td>{row[2] ?? 1}</td>
+        <td>{row[0]}</td><td>{row[1] ?? "Direct"}</td><td>{row[3] || "Automatic"}</td><td>{row[2] ?? 1}</td>
         <td><button onClick={() => run(route6Command(row, true))}>Remove</button></td>
       </tr>)}</tbody></table>}
     <form className="dw-form row" onSubmit={e => {
@@ -131,8 +133,8 @@ function Routes6({n, run}) {
       run(route6Command([f.prefix.value.trim(), f.hop.value.trim(), f.distance.value, f.exit.value]));
     }}>
       <label>IPv6 destination<input required name="prefix" placeholder="::/0" spellCheck={false}/></label>
-      <label>IPv6 gateway<input required name="hop" placeholder="fe80::1" spellCheck={false}/></label>
-      <label>Exit interface<select name="exit"><option value="">Automatic</option>
+      <label>IPv6 gateway<input required={!direct} name="hop" placeholder={direct ? "Optional" : "fe80::1"} spellCheck={false}/></label>
+      <label>Exit interface<select name="exit" onChange={e => setExit(e.target.value)}><option value="">Automatic</option>
         {Object.keys(n.ifaces6 || {}).map(p => <option key={p}>{p}</option>)}</select></label>
       <label>IPv6 distance<input name="distance" type="number" min="1" max="254" placeholder="1"/></label>
       <button>Add IPv6 route</button>
