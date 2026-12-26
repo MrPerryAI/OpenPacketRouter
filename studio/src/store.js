@@ -13,7 +13,7 @@ import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
-import {canPause, errorWords} from "../../engine/src/pdu.js";
+import {canPause, errorWords, ftpDataFailed, FTP_DATA_FAILED} from "../../engine/src/pdu.js";
 import {radioLayout, MAP_UNITS_PER_METRE} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
@@ -1393,7 +1393,7 @@ export function runApplication(name, action) {
 
 export const runDeviceAction = (name, action) => shownResult(live.outside(() => backend.run(name, action)));
 /** These two only feed what the windows show: an error arrives in words. */
-const shownResult = r => r?.error ? {...r, error: errorWords(r.error)} : r;
+const shownResult = r => r?.error ? {...r, error: ftpDataFailed(r) ? FTP_DATA_FAILED : errorWords(r.error)} : r;
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
  * before it are undone too (the network goes back to how it was), so a form never leaves half of its change behind.

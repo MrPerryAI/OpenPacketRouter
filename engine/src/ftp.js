@@ -271,7 +271,7 @@ function transfer(net, a, reuse) {
       },
       data(stream, bytes) { blocks.push(bytes); },
       eof() { ended = true; done(); },
-      fail(stream, error) { if (reuse) finish({ok: false, dataFailed: true, error, codes}); else fail(error); },
+      fail(stream, error) { finish({ok: false, dataFailed: true, error, codes}); },
     };
     cleanup(() => { if (listener) unlistenStream(node, listener); });
     return {

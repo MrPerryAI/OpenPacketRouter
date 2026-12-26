@@ -63,4 +63,8 @@ export function startPdu(net, a, onDone) {
 // A connection an ICMP error ended carries Linux's errno ("os error 113"), which validate/ compares with a real kernel. People get words.
 const ERRNO_WORDS = {13: "blocked by a filter", 90: "the packet is too big", 101: "no route to the network", 113: "no route to the host, or a filter blocked it"};
 /** `text` as it is shown to a person. */
+/** FTP signs in on one connection and moves files on a second one, which a filter can stop on its own. */
+export const FTP_DATA_FAILED = "The FTP data connection failed: a firewall or an access list on the way may be blocking it.";
+/** Did the second connection fail? In active mode the server says so with reply 425. */
+export const ftpDataFailed = r => !!r?.dataFailed || /^425 Data connection failed/.test(r?.error);
 export const errorWords = text => String(text).replace(/\bos error (\d+)\b/g, (_, n) => ERRNO_WORDS[n] ?? "the connection failed");

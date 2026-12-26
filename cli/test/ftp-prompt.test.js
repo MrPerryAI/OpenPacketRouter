@@ -344,16 +344,23 @@ test("batch input skips up to two lines after a failed ftp, then goes on", () =>
 });
 
 
-test("blocked FTP data connection explains the failure and keeps the prompt", () => {
+test("a blocked FTP data connection is explained in a sentence, at the prompt and for a one-line command", () => {
   const b = engineBackend({version: 1, nodes: [
     {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.2/24"}, gw: "10.0.0.1"},
     {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.0.1.1/24"},
       acl: {lists: {CTRL: [{action: "permit", proto: "tcp", dport: 21}, {action: "deny"}]}, bind: {eth0: {in: "CTRL"}}}},
     {name: "S", kind: "server", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1", services: {ftp: {users: {ann: "demo"}}}}
   ], links: [["PC:eth0", "R:eth0"], ["R:eth1", "S:eth0"]]});
+  const why = "% The FTP data connection failed: a firewall or an access list on the way may be blocking it.";
   const pc = createSession(b, "PC");
   for (const line of ["ftp 10.0.1.2", "ann", "demo"]) pc.exec(line);
-  assert.match(pc.prompt(), /ftp>/);
-  assert.match(pc.exec("ls").output, /data connection/i);
-  assert.match(pc.prompt(), /ftp>/);
+  assert.equal(pc.prompt(), "ftp> ");
+  assert.equal(pc.exec("ls").output, why + " You are still signed in.");
+  assert.equal(pc.prompt(), "ftp> ");
+  pc.exec("quit");
+  assert.equal(pc.exec("ftp 10.0.1.2 passive ann demo ls").output, why);
+  // Active mode: the server opens the data connection from port 20, and says 425 when it cannot.
+  const active = engineBackend({...b.spec(), nodes: b.spec().nodes.map(n => n.name === "R" ? {...n,
+    acl: {lists: {DATA: [{action: "deny", proto: "tcp", sport: 20}, {action: "permit"}]}, bind: {eth1: {in: "DATA"}}}} : n)});
+  assert.equal(createSession(active, "PC").exec("ftp 10.0.1.2 active ann demo ls").output, why);
 });

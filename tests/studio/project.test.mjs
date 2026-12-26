@@ -181,6 +181,19 @@ test("telnet typed at the Command Prompt starts from the PC, also when its conso
   store.consoleAbort("PC");
 });
 
+test("the FTP window explains a blocked data connection", async () => {
+  const store = await import("../../studio/src/store.js");
+  setMode("sim");
+  load({version: 1, nodes: [
+    {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.2/24"}, gw: "10.0.0.1"},
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.0.1.1/24"},
+      acl: {lists: {CTRL: [{action: "permit", proto: "tcp", dport: 21}, {action: "deny"}]}, bind: {eth0: {in: "CTRL"}}}},
+    {name: "S", kind: "server", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1", services: {ftp: {users: {ann: "demo"}}}},
+  ], links: [["PC:eth0", "R:eth0"], ["R:eth1", "S:eth0"]]}, [], "", {keepHash: true});
+  const r = store.runApplication("PC", {do: "ftp", dst: "10.0.1.2", user: "ann", password: "demo", mode: "passive", operation: "ls"});
+  assert.equal(r.error, "The FTP data connection failed: a firewall or an access list on the way may be blocking it.");
+});
+
 test("Command Prompt keeps first replies and skips other console lines", async () => {
   const store = await import("../../studio/src/store.js");
   setMode("sim");
