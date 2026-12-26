@@ -35,6 +35,10 @@ export function serveCommands({iface, pool, managed, other}, port) {
   return commands;
 }
 
+/** What an interface's form shows: what was `changed` in it, unless that pool has been renamed or deleted since, else what it has `now`. */
+export const keptChoice = (changed, now, pools) => !changed ? now
+  : !changed.pool || pools.some(p => p.name === changed.pool) ? changed : {...changed, pool: now.pool};
+
 export function relay6Commands(draft) {
   const {iface, server, out} = trimmed(draft);
   if (!isIp6(server)) return {problem: "Type the DHCPv6 server as an IPv6 address, like 2001:db8:12::1."};

@@ -17,7 +17,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - A password typed at `telnet` is no longer readable in saved projects, autosaves or share links. The simulated Telnet packets still show it, as real Telnet does.
 - Lines pasted after a `telnet` or `ssh` that does not connect are not run, so a password among them is not shown.
 - A prompt such as `nslookup` opened in the Console stays in the Console, also after you used `ftp` or `telnet` at the Command Prompt.
-- A big network saved without device positions opens as a readable map: routers in the middle or on top, end devices in rows next to their switch, no device covering another.
+- A big network saved without device positions opens as a readable map: routers in the middle or on top, end devices in rows next to their switch, no device covering another. Names on crowded maps stop growing before they run into each other, and laptops packed around one access point are drawn smaller.
+- Practice checks on a cable can ask for unshielded cable and for the kind of transceiver at both ends.
 - Each DHCP pool in a Linux export gives clients its own gateway, DNS server, domain and lease time, also through a relay.
 - Standby settings on a router port or a VLAN interface survive reopening a project before you assign a virtual address.
 - On a PC or server, removing the IPv6 address that reaches the default gateway removes the gateway too, and says so.

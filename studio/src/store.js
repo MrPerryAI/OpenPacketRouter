@@ -1024,7 +1024,7 @@ export function moveNode(name, p, save = true) {
     if (!Number.isFinite(next.x) || !Number.isFinite(next.y)) return;
     for (const part of caseOf(device)) pos[part] = next;
   }
-  set({dragging: !save, pos});
+  set({dragging: !save, pos, savedPositions: true});   // someone has arranged this map: a close pair is their choice (layout.js labelRoom)
   live.setLayout(radioLayout(state.pos));
   if (save) saveLayout();
 }
