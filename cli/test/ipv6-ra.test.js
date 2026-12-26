@@ -21,7 +21,10 @@ test("ipv6 nd on a router builds the ra key; ipv6 address autoconfig on a host b
   assert.match(r.exec("ipv6 nd prefix 2001:db8:2::/48").output, /^%.*64/);
   assert.equal(r.exec("no ipv6 nd").output, ""); assert.equal(node(b, "R").ra.eth1, undefined);
   h.exec("interface eth0"); assert.deepEqual(node(b, "A").slaac, ["eth0"]);
-  assert.match(h.exec("no ipv6 address autoconfig").output, /^%.*needs an address on every cabled interface/);   // the cable would be left with nothing on it
+  assert.equal(h.exec("no ipv6 address autoconfig").output, "");
+  assert.equal(node(b, "A").ifaces.eth0, null);
+  assert.equal(node(b, "A").slaac, undefined);
+  assert.equal(h.exec("ipv6 address autoconfig").output, "");
   assert.equal(h.exec("ipv6 address 2001:db8:1::50/64").output, ""); assert.equal(h.exec("no ipv6 address autoconfig").output, "");
   assert.equal(node(b, "A").slaac, undefined); assert.equal(node(b, "A").ifaces6.eth0, "2001:db8:1::50/64");
 });

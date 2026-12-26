@@ -7,6 +7,12 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Cabled PCs and servers can clear automatic IPv6 settings with `no ipv6 address` and keep the cable connected.
+- In Studio, Select All followed by Delete removes the highlighted devices even when a note or wall has focus. If deleting or cutting devices removes planned steps, Studio explains how to undo it.
+- Shutting down a switch VLAN interface clears its learned IPv6 address and default route. Editing an address no longer reports a route loss when the route is still there.
+- Linux DHCP exports allow requests from remote networks to arrive through another interface.
+- Router subinterfaces keep standby settings across saves even before you enter the virtual address.
+
 - On PCs, laptops and servers, `ftp HOST` keeps a connection open for file transfers and hides the password as you type.
 - On the same devices, `nslookup` opens a prompt for repeated lookups and lets you change the DNS server or record type.
 - Exports with a subinterface that is left out also leave out its DHCP pool and RIP, RIPng and BGP references to it. The OpenWrt export puts a native VLAN subinterface on the untagged port.

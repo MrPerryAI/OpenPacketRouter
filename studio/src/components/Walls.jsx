@@ -41,6 +41,7 @@ function Wall({w, i, selected}) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (d) changeWall(i, e.shiftKey ? {...w, w: Math.max(1, w.w + d[0]), h: Math.max(1, w.h + d[1])} : {...w, x: w.x + d[0], y: w.y + d[1]});
     else if (e.key === "Delete" || e.key === "Backspace") {
+      if (getState().selected) return;   // let the map delete the highlighted devices
       // keep the keyboard on the map: the wall that moved into this place, or the map itself
       const map = e.currentTarget.ownerSVGElement;
       removeWall(i);

@@ -72,7 +72,7 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
 for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf"]);
-registerNodeKeys("router", ["pendingOspf6"]);
+registerNodeKeys("router", ["pendingOspf6", "pendingHsrp"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
@@ -644,22 +644,28 @@ function checkVrrp(n, p, err) {
   });
 }
 const HSRP_KEYS = ["iface", "group", "ip", "version", "priority", "preempt", "preemptDelay", "hello", "hold", "track", "name"];
-function checkHsrp(n, p, err) {
-  const v = n.hsrp, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
+function checkHsrp(n, p, err, pending = false) {
+  const key = pending ? "pendingHsrp" : "hsrp";
+  const v = n[key], names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
+  if (pending && !Array.isArray(v)) return err(`${p}.${key}`, "Expected a list of unfinished standby groups");
   if (!Array.isArray(v)) return err(`${p}.hsrp`, `node "${n.name}": hsrp is a list of groups like [{"iface": "eth0", "group": 1, "ip": "10.0.0.254", "priority": 110, "preempt": true}]`);
   const seen = new Set();
   v.forEach((g, j) => {
-    const q = `${p}.hsrp[${j}]`;
+    const q = `${p}.${key}[${j}]`;
     if (!isObj(g)) return err(q, `node "${n.name}": an hsrp group is an object`);
     for (const k of Object.keys(g)) if (!HSRP_KEYS.includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown hsrp key "${k}" (${HSRP_KEYS.join(", ")})`);
-    if (!names.includes(g.iface)) err(`${q}.iface`, `node "${n.name}": hsrp iface must be one of its interfaces (${names.join(", ")})`);
+    if (pending) {
+      if (!/^[^.]+\.\d+$/.test(g.iface) || !(names.includes(g.iface) || n.ifaces6?.[g.iface] || n.ipv6Enable?.includes(g.iface) || n.linkLocal6?.[g.iface])) err(q, "Choose an existing subinterface");
+      if (g.ip !== undefined) err(q, "An unfinished standby group cannot have a virtual address");
+      if (g.group === undefined && g.version === 2 && Object.keys(g).length === 2) return;
+    } else if (!names.includes(g.iface)) err(`${q}.iface`, `node "${n.name}": hsrp iface must be one of its interfaces (${names.join(", ")})`);
     if (g.version !== undefined && g.version !== 1 && g.version !== 2) err(`${q}.version`, `node "${n.name}": version is 1 or 2`);
     const top = g.version === 2 ? 4095 : 255;
     if (!(Number.isInteger(g.group) && g.group >= 0 && g.group <= top)) err(`${q}.group`, `node "${n.name}": group is a whole number from 0 to ${top} (version ${g.version === 2 ? 2 : 1})`);
     if (seen.has(`${g.iface}/${g.group}`)) err(`${q}.group`, `node "${n.name}": group ${g.group} is used twice on ${g.iface}`);
     seen.add(`${g.iface}/${g.group}`);
-    const own = isObj(n.ifaces) && typeof n.ifaces[g.iface] === "string" && isCidr(n.ifaces[g.iface]) ? parseCidr(n.ifaces[g.iface]) : null;
-    if (!isIp(g.ip)) err(`${q}.ip`, `node "${n.name}": ip is the shared virtual address, like "10.0.0.254"`);
+    const own = !pending && isObj(n.ifaces) && typeof n.ifaces[g.iface] === "string" && isCidr(n.ifaces[g.iface]) ? parseCidr(n.ifaces[g.iface]) : null;
+    if (!pending && !isIp(g.ip)) err(`${q}.ip`, `node "${n.name}": ip is the shared virtual address, like "10.0.0.254"`);
     else if (own && !inSubnet(g.ip, own.net, own.mask)) err(`${q}.ip`, `node "${n.name}": ${g.ip} is not in the subnet of ${g.iface} (${n.ifaces[g.iface]})`);
     else if (own && g.ip === own.ip) err(`${q}.ip`, `node "${n.name}": ${g.ip} is the address of ${g.iface} itself; the virtual address must be a different one`);
     if (g.priority !== undefined && !(Number.isInteger(g.priority) && g.priority >= 0 && g.priority <= 255)) err(`${q}.priority`, `node "${n.name}": priority is a whole number from 0 to 255`);
@@ -1413,6 +1419,7 @@ export function validateSpec(spec) {
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
+    if (n.pendingHsrp !== undefined) checkHsrp(n, p, err, true);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
     for (const [key, message] of iotProblems(n)) err(`${p}.iot${key && `.${key}`}`, `node "${n.name}": ${message}`);
     if (n.telephony !== undefined) checkTelephony(n, p, err);

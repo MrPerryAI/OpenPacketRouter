@@ -71,14 +71,20 @@ const twoVlans = () => {
 test("the Linux DHCP server drops the pool of a left-out subinterface and gives the other pool its own gateway", () => {
   const [b, r] = twoVlans();
   for (const n of [10, 20]) ok(r, `ip dhcp pool P${n}`, `network 10.${n}.0.0 255.255.255.0`, `default-router 10.${n}.0.1`, "exit");
+  const local = exported(b).linux.split("\n").find(l => l.startsWith("dnsmasq"));
+  assert.match(local, /--interface=eth0\.10 --interface=eth0\.20 .*--dhcp-range=10\.20\.0\./);
   ok(r, "ip dhcp pool FAR", "network 10.99.0.0 255.255.255.0", "exit");   // served through a relay: on none of the router's networks
   ok(r, "interface eth0.10", "no encapsulation dot1q");
   const {linux} = exported(b), line = linux.split("\n").find(l => l.startsWith("dnsmasq"));
   assert.doesNotMatch(line, /10\.10\.0\./);
-  assert.match(line, /--interface=eth0\.20 .*--dhcp-range=10\.20\.0\..*--dhcp-option=3,10\.20\.0\.1/);
+  assert.doesNotMatch(line, /--interface=/);
+  assert.match(line, /--dhcp-range=10\.20\.0\..*--dhcp-option=3,10\.20\.0\.1/);
   assert.match(line, /--dhcp-range=10\.99\.0\./);
   assert.match(block(r, "eth0.10"), /no encapsulation dot1q/);
   assert.equal(Object.keys(b.getConfig("R1")["openpacketrouter:services"]["dhcp-server"].pools).length, 3);
+  ok(r, "exit", "no ip dhcp pool FAR");
+  const localOnly = exported(b).linux.split("\n").find(l => l.startsWith("dnsmasq"));
+  assert.match(localOnly, /--interface=eth0\.20 .*--dhcp-range=10\.20\.0\..*--dhcp-option=3,10\.20\.0\.1/);
 });
 
 test("FRR output names no left-out subinterface under RIP, RIPng or BGP", () => {

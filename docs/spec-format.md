@@ -120,6 +120,7 @@ YAML too.
 | `ospf.interfaces` | Each interface can override the area's `authentication` method with `"simple"`, `"md5"` or `"null"`. Store practice keys on the interface as `"authenticationKey":"example"` or `"messageDigestKeys":{"1":"example"}`. The newest MD5 key is the highest number, or `"messageDigestYoungest"` when another one was added last. See [switch and router settings](switch-routing.md). |
 | `pendingOspf6` | Router OSPFv3 process that no interface uses yet: `processId`, `routerId` and `passive`. The first interface moves it to `ospf6`. |
 | `pendingOspf` | Router or Layer 3 switch OSPF process with an empty `networks` array. The first network moves it to `ospf`. |
+| `pendingHsrp` | Router subinterface standby settings before a virtual address is assigned. A version-only entry keeps the interface and version 2. These entries do not run elections. |
 | `pendingPools` | Unfinished IPv4 DHCP pools. Each entry keeps its zero-based `index`, `name` and `settings` until the pool has an address range. |
 | `pcFiles` | On PCs and servers, maps each file name to its text: what was saved with `> filename` or in Studio's Text Editor. |
 | `ospfInterfaces` | (routers, Layer 3 switches) `ip ospf` interface settings on a router that runs no OSPF yet: `{"eth0": {"cost": 10}}`, the same keys as `ospf.interfaces`. Kept for when `router ospf` is configured; nothing uses them until then. |

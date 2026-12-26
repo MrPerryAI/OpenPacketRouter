@@ -311,3 +311,18 @@ test("opening an autosave with lost positions keeps the devices that still have 
   const at = getState().pos.R1;
   assert.ok(Number.isFinite(at.x) && Number.isFinite(at.y) && Math.hypot(at.x - 111, at.y - 222) >= 90);
 });
+
+test("cut and delete explain lost steps only when steps were removed", () => {
+  for (const cut of [false, true]) {
+    load(start, [], "history");
+    appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+    select("PC1");
+    if (cut) store.cutDevice();
+    else deleteNode("PC1");
+    assert.match(getState().deleteMsg, /step.*Undo/);
+    undoLast();
+    assert.equal(getState().actions.length, 1);
+    deleteNode("R1");
+    assert.doesNotMatch(getState().deleteMsg, /step/);
+  }
+});

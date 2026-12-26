@@ -55,7 +55,10 @@ function onKey(e, a) {
   } else if (e.key === "Enter" || e.key === " ") {
     if (getState().tool === "delete") remove(a.id);
     else { selectAnnotation(a.id); set({noteFocus: {id: a.id}}); }
-  } else if (e.key === "Delete" || e.key === "Backspace") remove(a.id);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    if (getState().selected) return;   // let the map delete the highlighted devices
+    remove(a.id);
+  }
   else if (e.key === "Escape") selectAnnotation(null);
   else return;
   e.preventDefault();

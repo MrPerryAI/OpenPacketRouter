@@ -123,6 +123,10 @@ function loadServices(m, n) {
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
     if (n.hsrp) { out.hsrp = n.hsrp.map(g => ({...g, ...(g.track ? {track: g.track.map(t => ({...t}))} : {})})); for (const g of n.hsrp) if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2; }
+    for (const g of n.pendingHsrp || []) {
+      if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2;
+      if (g.group !== undefined) (out.hsrp ||= []).push(clone(g));
+    }
     if (n.nat) {
       out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {}),
         ...(n.nat.pools && Object.keys(n.nat.pools).length ? {pools: clone(n.nat.pools)} : {}), ...(n.nat.dynamic?.length ? {dynamic: clone(n.nat.dynamic)} : {})};
@@ -400,6 +404,16 @@ function saveServices(m, n, ifs) {
     if (s.telephony) n.telephony = clone(s.telephony);
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
+    // Keep unfinished subinterface groups out of the running HSRP protocol.
+    const sub = name => n.kind === "router" && /^[^.]+\.\d+$/.test(name);
+    for (const g of s.hsrp || []) if (!g.ip && sub(g.iface) && Object.keys(g).some(k => !["iface", "group", "version"].includes(k))) {
+      const {version, ...settings} = clone(g);
+      (n.pendingHsrp ||= []).push({...settings, ...(s.hsrpVersion?.[g.iface] === 2 ? {version: 2} : {})});
+    }
+    for (const [iface, version] of Object.entries(s.hsrpVersion || {})) {
+      if (version === 2 && sub(iface) && ![...(n.hsrp || []), ...(n.pendingHsrp || [])].some(g => g.iface === iface))
+        (n.pendingHsrp ||= []).push({iface, version});
+    }
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
     if (s.ospf6 && !Object.keys(s.ospf6.interfaces).length) { const {interfaces, ...o6} = clone(s.ospf6); if (!o6.passive?.length) delete o6.passive; n.pendingOspf6 = o6; }
@@ -476,7 +490,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingOspf6", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -660,13 +674,15 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
-    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
+    for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && (computer || !old.dhcp6?.[p]) && linkIndex(spec, device, p) >= 0) {
       if (!computer && n.ipv6UnicastRouting === undefined && !(old.ipv6Enable || []).includes(p)) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
       bare(p);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
-    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in (n.ifaces || {})) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
+    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in (n.ifaces || {})) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0) {
+      if (computer) { bare(p); continue; }
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
+    }
     if (slaac.length) n.slaac = slaac;
     for (const [name, iface] of Object.entries(ifs)) {
       const dhcp6 = iface["openpacketrouter:dhcp6"];
@@ -720,7 +736,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   }
   // A subinterface with no address of either kind that a setting names is listed with none, so that the setting has somewhere to go.
   if (n.kind !== "switch") {
-    const relay = n.services?.dhcpRelay, groups = [...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
+    const relay = n.services?.dhcpRelay, groups = [...(n.pendingHsrp || []), ...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
     const natPorts = new Set([...(n.nat?.inside || []), ...(n.nat?.outside || [])]);
     const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...natPorts, ...Object.keys(n.acl?.bind || {}),
       ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),

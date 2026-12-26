@@ -1115,7 +1115,11 @@ export function setHomeRouterSetup(name, setup) {
 function applyDelete(spec, actions, label) {
   commitAnnotations();
   const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
-  if (edit(spec, actions, true)) set({undoDelete, deleteMsg: `${label} deleted.`});
+  if (edit(spec, actions, true)) {
+    const lost = undoDelete.actions.length - state.actions.length;
+    const notice = lost ? ` Removed ${lost} planned ${lost === 1 ? "step" : "steps"} too. Undo restores everything.` : "";
+    set({undoDelete, deleteMsg: `${label} deleted.${notice}`});
+  }
 }
 export function deleteLink(i) {
   if (state.spec.links[i]) applyDelete(ed.removeLink(state.spec, i), state.actions, "Cable");

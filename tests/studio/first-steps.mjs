@@ -33,6 +33,31 @@ async function run({browser, BASE, serve, size, check}) {
   };
   const press = key => page.keyboard.press(key);
   const add = async (kind, x, y) => { await page.click(`[data-add="${kind}"]`); await page.click("#map", {position: {x, y}}); };
+  for (const selector of ["[data-annotation]", "[data-wall]"]) {
+    await page.evaluate(() => {
+      window.studio.load({version: 1, nodes: [{name: "A", kind: "host"}, {name: "B", kind: "host"}], links: [], walls: [{x: 1, y: 1, w: 10, h: 10}]});
+      window.studio.addAnnotation("note", {x: 120, y: 120});
+    });
+    if (selector === "[data-annotation]") {
+      const field = page.locator(".note-card textarea");
+      await field.fill("Keep the devices");
+      await field.press("Control+a");
+      await field.press("Delete");
+      check(await field.inputValue() === "" && await names() === "A,B", "delete edits only the note text");
+      await field.fill("Keep this note");
+      await field.press("Escape");
+      await press("Delete");
+      check(await page.locator(selector).count() === 0 && await names() === "A,B", "delete a note alone");
+      await press("Control+z");
+    }
+    await page.locator(selector).first().focus();
+    await press("Control+a");
+    check(await marked() === "A,B", "select both from " + selector);
+    await press("Delete");
+    check(await names() === "" && await page.locator(selector).count() === 1, "delete highlighted devices from " + selector);
+    await press("Control+z");
+    check(await names() === "A,B", "one undo from " + selector);
+  }
   const open = () => page.evaluate(() => window.studio.S.console);
   await page.evaluate(() => {
     const nodes = Array.from({length: 12}, (_, i) => ({name: "PC" + (i+1), kind: "host", model: "PC"}));

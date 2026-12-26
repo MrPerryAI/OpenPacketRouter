@@ -364,15 +364,20 @@ export class Ip6 {
   /** Lifetimes of what an advertisement gave. A newer advertisement moves the end; the earlier timer then finds nothing to do. */
   expireAddress(own, until) {
     own.validUntil = until;
-    this.node.net._after(until - this.node.net.time, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${own.iface}: valid lifetime over, address removed`); } }, true);
+    this.node.net._after(until - this.node.net.time, () => { if (this.node.v6 === this && own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${own.iface}: valid lifetime over, address removed`); } }, true);
   }
   expireRoute(route, until) {
     route.until = until;
-    this.node.net._after(until - this.node.net.time, () => { if (this.routes.includes(route)) { this.routes = this.routes.filter(r => r !== route); this.node.log("slaac", `default router ${route.via} on ${route.iface}: router lifetime over, route removed`); } }, true);
+    this.node.net._after(until - this.node.net.time, () => { if (this.node.v6 === this && this.routes.includes(route)) { this.routes = this.routes.filter(r => r !== route); this.node.log("slaac", `default router ${route.via} on ${route.iface}: router lifetime over, route removed`); } }, true);
   }
   expireOnLink(key, r, until) {
     r.until = until;
     this.node.net._after(until - this.node.net.time, () => { if (this.onLink.get(key) === r) this.onLink.delete(key); }, true);
+  }
+  forgetLearned(iface) {
+    this.addrs = this.addrs.filter(a => !a.slaac || a.iface !== iface);
+    this.routes = this.routes.filter(r => !r.learned || r.iface !== iface);
+    for (const [key, r] of this.onLink) if (r.iface === iface) this.onLink.delete(key);
   }
   /** A switch's IPv6 side is built again when one VLAN interface changes: the interfaces that still autoconfigure keep what they learned. */
   carryLearned(previous) {

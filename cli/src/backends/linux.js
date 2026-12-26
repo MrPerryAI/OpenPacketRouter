@@ -184,13 +184,16 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   }
   const pools = Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
   if (pools.length) {
-    const first = pools[0], own = Object.entries(ifs).map(([p, i]) => [p, M.addressesOf(i)[0]])
-      .find(([, a]) => a && networkOf(a.ip, a.prefixLength) === networkOf(first.range[0], a.prefixLength));
-    const mask = p => p.netmask || (own ? prefixMask(own[1].prefixLength) : "255.255.255.0");
+    const first = pools[0], addresses = Object.entries(ifs).flatMap(([name, i]) => M.addressesOf(i).map(a => [name, a]));
+    const local = p => addresses.find(([, a]) => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
+    // A relay can reach us through a different interface. Only restrict listening for local pools.
+    const ports = pools.map(p => local(p)?.[0]);
+    const bindings = ports.every(Boolean) ? [...new Set(ports)].map(name => `--interface=${name}`) : [];
+    const mask = p => p.netmask || prefixMask(local(p)?.[1].prefixLength ?? 24);
     const ranges = pools.flatMap(p => dhcpRanges(p.range, s.dhcpExcluded)
       .map(([lo, hi]) => `--dhcp-range=${lo},${hi},${mask(p)},${p.lease ?? 3600}`));
     if (ranges.length) {
-      const args = ["dnsmasq --port=0 --no-resolv --no-hosts", ...(own ? [`--interface=${own[0]}`] : []), ...ranges];
+      const args = ["dnsmasq --port=0 --no-resolv --no-hosts", ...bindings, ...ranges];
       args.push(first["default-router"] ? `--dhcp-option=3,${first["default-router"]}` : "--dhcp-option=3");
       if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
       out.push(args.join(" "));

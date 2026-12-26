@@ -480,6 +480,8 @@ export const HANDLERS = {
   "ipv6.address.remove": ctx => {   // `no ipv6 address` alone: every IPv6 address, autoconfiguration too
     removeAddresses6(ctx);
     delete M.ipv6(curIface(ctx), false)?.config?.autoconfig;
+    const iface = curIface(ctx);
+    if (["host", "server"].includes(ctx.kind) && iface["openpacketrouter:dhcp6"]?.mode === "client") delete iface["openpacketrouter:dhcp6"];
   },
   "ipv6.enable": ctx => {
     const v6 = M.ipv6(curIface(ctx));

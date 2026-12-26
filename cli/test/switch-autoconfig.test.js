@@ -123,7 +123,12 @@ for (const bare of ["no ipv6 address", "no ipv6 address autoconfig"]) test(`${ba
 test("no ipv6 address takes autoconfig away from a PC too; removing one typed address does not", () => {
   const b = lab(null, 1), pc = () => b.spec().nodes.find(n => n.name === "A0");
   const type = line => { const s = createSession(b, "A0", {mode: "config"}); s.exec("interface eth0"); return s.exec(line).output; };
-  for (const line of ["no ipv6 address", "no ipv6 address autoconfig"]) assert.match(type(line), /^%.*needs an address on every cabled interface/);   // nothing else addresses it
+  for (const line of ["no ipv6 address", "no ipv6 address autoconfig"]) {
+    assert.equal(type(line), "");
+    assert.equal(pc().slaac, undefined);
+    assert.equal(pc().ifaces.eth0, null);
+    assert.equal(type("ipv6 address autoconfig"), "");
+  }
   assert.equal(type("ipv6 address 2001:db8:1::50/64"), "");
   assert.equal(type("no ipv6 address 2001:db8:1::50/64"), "");
   assert.deepEqual(pc().slaac, ["eth0"]);
@@ -151,4 +156,58 @@ test("exports of a switch with autoconfig write it or say it is left out", () =>
   assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /set network\.vlan10\.disabled='1'/);
   at(b, "S", "interface vlan 10", "ipv6 address 2001:db8:10::5/64");
   assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /# vlan10 .*autoconfig.*left out/i);
+});
+
+for (const kind of ["host", "server"]) for (const client of [false, true]) test(`clear cabled ${kind} autoconfig, DHCPv6 ${client}`, () => {
+  const b = engineBackend({version: 1, nodes: [{name: "D", kind, slaac: ["eth0"], ...(client ? {dhcp6: {eth0: {mode: "client"}}} : {})},
+    {name: "R", kind: "router", ifaces: {eth0: null}}], links: [["D:eth0", "R:eth0"]]});
+  at(b, "D", "interface eth0", ...(client ? ["ipv6 address 2001:db8::77/64"] : []), "no ipv6 address");
+  for (const backend of [b, engineBackend(structuredClone(b.spec()))]) {
+    const d = backend.spec().nodes[0];
+    assert.equal(d.ifaces.eth0, null);
+    for (const key of ["slaac", "ifaces6", "dhcp6"]) assert.equal(d[key], undefined);
+  }
+});
+
+test("replacing switch IPv6 does not report a false expiry", () => {
+  const b = lab("S24", 0, false, {interval: 30, routerLifetime: 100});
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig", "no shutdown");
+  b.network().settle(90);
+  assert.deepEqual(routes(b.network().nodes.get("S")), ["vlan1"]);
+  at(b, "S", "interface vlan 1", "ipv6 address 2001:db8:1::5/64");
+  b.network().settle(120);
+  assert.deepEqual(routes(b.network().nodes.get("S")), ["vlan1"]);
+  assert.ok(!b.network().trace.some(e => e.node === "S" && /route removed/.test(e.detail)));
+});
+
+test("shutdown clears learned switch IPv6 until advertisements resume", () => {
+  const b = lab("S24");
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig", "no shutdown");
+  for (const up of [true, false, true]) {
+    if (up) b.network().settle(90);
+    assert.equal(/2001:db8:1:/i.test(at(b, "S", "do show ipv6 interface brief")), up);
+    assert.equal(/::\/0/.test(at(b, "S", "do show ipv6 route")), up);
+    at(b, "S", "interface vlan 1", up ? "shutdown" : "no shutdown");
+  }
+});
+
+test("remote DHCP range does not restrict listening to the local LAN", () => {
+  const b = lab(null);
+  at(b, "R", "interface eth0", "ip address 10.0.0.1 255.255.255.0", "exit", "ip dhcp pool A", "network 10.0.0.0 255.255.255.0", "exit", "ip dhcp pool B", "network 10.1.0.0 255.255.0.0");
+  const line = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R")}).find(x => x.includes("--dhcp-range"));
+  assert.match(line, /--dhcp-range=10\.1\.[^ ]+,255\.255\.0\.0,/);
+  assert.doesNotMatch(line, /--interface/);
+});
+
+test("unfinished standby settings survive reopening a subinterface", () => {
+  const b = lab(null);
+  const show = backend => at(backend, "R", "do show running-config");
+  at(b, "R", "interface eth0.5", "encapsulation dot1q 5", "standby version 2");
+  assert.match(show(b), /standby version 2/);
+  assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
+  at(b, "R", "interface eth0.5", "standby 1 preempt", "standby 1 track eth0 20", "standby 1 timers 2 8");
+  assert.match(show(b), /standby 1 preempt/);
+  assert.match(show(b), /standby 1 track eth0 decrement 20/);
+  assert.match(show(b), /standby 1 timers/);
+  assert.equal(show(engineBackend(structuredClone(b.spec()))), show(b));
 });
