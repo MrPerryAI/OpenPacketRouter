@@ -97,3 +97,12 @@ test("opr-cli -c says that it skipped sign-in lines, and only then", () => {
   assert.match(out, />\s*ipconfig/);
   assert.match(out, />\s*arp -a/);
 });
+
+test("opr-cli -c keeps help, comments and long dashes behind a telnet that did not connect", () => {
+  assert.doesNotMatch(script("PC", "-c", "telnet 10.0.0.99", "-c", "arp \u2013a", "-c", "ping ?"), /not run/);
+  assert.doesNotMatch(script("R", "-c", "enable", "-c", "telnet 10.0.0.99", "-c", "! next part", "-c", "show ?"), /not run/);
+});
+
+test("opr-cli -c hides a password with ! or ? behind a telnet that did not connect", () => {
+  for (const password of ["!s3cret", "s3cret?"]) assert.doesNotMatch(script("R", "-c", "enable", "-c", "telnet 10.0.0.99", "-c", password), /s3cret/);
+});

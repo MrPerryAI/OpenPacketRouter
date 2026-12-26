@@ -391,6 +391,7 @@ export default function NetMap() {
   }, [S.dragging, S.spec, labelScale, G, tags]);
   // A paste reveals the whole group once, without panning to the first device.
   const lastPlacement = useRef(null), focusingGroup = useRef(false);
+  const justPlaced = useRef(false);
   const pasting = S.placementFocus?.pasted && lastPlacement.current !== S.placementFocus;
   // Fit measures the drawing as it is, and labels grow as the drawing shrinks: measure again until the two agree.
   useLayoutEffect(() => {
@@ -471,6 +472,7 @@ export default function NetMap() {
     return {x: Math.round((viewLeft + 16 - t.x) / t.k), y: Math.round((viewTop + 16 - t.y) / t.k)};
   });
   if (!ok) return <svg id="map" viewBox={viewBox} />;
+  // The browser sends a click after the pointer that placed something. By then the tool is Select again, so what lies under it must not get that click.
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
     // While something is being placed, a cable or a wall's edge under the pointer does not take the click.
     const placing = S.tool === "note" || (S.tool === "place" && S.placing);
@@ -490,6 +492,7 @@ export default function NetMap() {
       svg.classList.remove("panning");
       if (moved || ev.type !== "pointerup") return;
       if (placing) {
+        justPlaced.current = true;
         const vp = svg.querySelector(".viewport");
         (S.tool === "note" ? placeNote : placeDevice)(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
       } else { clearSelection(); svg.focus({preventScroll: true}); }
@@ -522,6 +525,7 @@ export default function NetMap() {
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
+      onPointerDownCapture={() => { justPlaced.current = false; }} onClickCapture={e => { if (justPlaced.current) e.stopPropagation(); justPlaced.current = false; }}
       onFocus={e => { if (!focusingGroup.current && e.target.matches(".node:focus-visible, .cable-hit:focus-visible, .annotation:focus-visible")) reveal(e.target); }}>
       <defs><pattern id="mapgrid" width={24} height={24} patternUnits="userSpaceOnUse"><circle cx={1} cy={1} r={1} className="grid-dot" /></pattern></defs>
       <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>

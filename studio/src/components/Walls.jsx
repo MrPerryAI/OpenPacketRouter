@@ -11,7 +11,8 @@ function Wall({w, i, selected}) {
   const [drag, setDrag] = useState(null);
   const shown = drag || w;
   function start(e, resize) {
-    if (e.button !== 0 || !e.isPrimary || ["place", "note"].includes(getState().tool)) return;   // the map places what is armed
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (["place", "note"].includes(getState().tool)) return e.preventDefault();   // the map places what is armed; the wall does not take the keyboard
     e.stopPropagation();
     e.preventDefault();
     if (getState().tool === "delete") return removeWall(i);

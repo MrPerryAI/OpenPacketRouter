@@ -264,7 +264,22 @@ async function run({browser, BASE, serve, size, check}) {
   check(middle.under === "cable-hit", "the middle of the cable takes the click", middle.under);
   await page.click('[data-add="host"]'); await page.click("#map", {position: middle});
   check(await names() === "PC1,R1,SW1" && await links() === 1, "a click on a cable places the device", await names());
-  await press("Control+z");
+  await press("Delete");
+  check(await names() === "R1,SW1" && await links() === 1, "Delete then removes the placed device, not the cable", `${await names()}, ${await links()} cables`);
+  await page.evaluate(() => window.studio.edit({...window.studio.S.spec, walls: [{x: 1, y: 20, w: 10, h: 5}]}));
+  const edge = await page.locator(".wall-line").evaluate(e => {
+    const m = e.getScreenCTM(), r = document.querySelector("#map").getBoundingClientRect(), p = new DOMPoint(e.width.baseVal.value / 2, 0).matrixTransform(m);
+    return {x: p.x - r.x, y: p.y - r.y, under: document.elementFromPoint(p.x, p.y)?.getAttribute("class")};
+  });
+  check(edge.under === "wall-hit", "the wall's edge takes the click", edge.under);
+  const wall = () => page.evaluate(() => JSON.stringify(window.studio.S.spec.walls));
+  const stood = await wall();
+  await page.click('[data-add="host"]'); await page.click("#map", {position: edge});
+  await press("ArrowRight");
+  check((await names()).includes("PC") && await wall() === stood, "a click on a wall's edge places the device, and the arrows leave the wall", `${await names()} ${await wall()}`);
+  await press("Delete");
+  check(await names() === "R1,SW1" && await wall() === stood, "Delete then leaves the wall", await names());
+  await page.evaluate(() => { const {walls, ...spec} = window.studio.S.spec; window.studio.edit(spec); });
   await press("Escape");
   await page.evaluate(() => window.studio.setTool("note")); await page.click("#map", {position: middle});
   check(await page.evaluate(() => window.studio.S.annotations.length) === 1, "a click on a cable places a note");
