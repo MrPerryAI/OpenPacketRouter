@@ -435,6 +435,16 @@ test("2960 and 3560 switches balance by source MAC until told otherwise", () => 
   }
 });
 
+test("the exports leave out any route of a switch whose next hop is on no subnet, and say so", () => {
+  const b = l3();
+  vlan1(b, "ip route 172.16.0.0 255.255.0.0 192.0.2.1", "ip route 172.17.0.0 255.255.0.0 10.0.0.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  const linux = linuxCommands(b.getConfig("S"), options).join("\n"), uci = uciCommands(b.getConfig("S"), options).join("\n");
+  assert.match(linux, /^ip route add 172\.17\.0\.0\/16 via 10\.0\.0\.1/m);
+  assert.doesNotMatch(linux, /^ip route add 172\.16/m); assert.doesNotMatch(uci, /gateway='192\.0\.2\.1'/);
+  for (const text of [linux, uci]) assert.match(text, /^# the next hop 192\.0\.2\.1 of 172\.16\.0\.0\/16 is not on any subnet/m);
+});
+
 test("a recursive default route on a routing switch is exported, not called a stray gateway", () => {
   const b = l3();
   vlan1(b, "ip route 172.16.0.0 255.255.0.0 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 172.16.0.1");

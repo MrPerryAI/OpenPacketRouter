@@ -21,15 +21,15 @@ const centis = s => String(Math.round(s * 100));
 const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default" : r.prefix) +
   (isIp(r.nextHop) ? " via " : " dev ") + r.nextHop + (r.interface !== undefined ? " dev " + r.interface : "") + (r.distance !== undefined ? " metric " + r.distance : "");
 
-/** A default gateway on none of the device's subnets: the device takes it and it does nothing, and Linux refuses such a route. */
+/** A next hop on none of the device's subnets, and behind no other route: the device keeps it and it does nothing, and Linux refuses such a route. */
 export function strayGateway(model, kind, r) {
-  if (kind === "router" || r.prefix !== "0.0.0.0/0" || !isIp(r.nextHop) || r.interface !== undefined) return false;
+  if (kind === "router" || !isIp(r.nextHop) || r.interface !== undefined) return false;
   const addresses = Object.values(M.interfaces(model)).flatMap(i => M.addressesOf(i));
   const covers = (ip, length) => networkOf(ip, length) === networkOf(r.nextHop, length);
   return addresses.length > 0 && !addresses.some(a => covers(a.ip, a.prefixLength)) &&
-    !M.staticList(model).some(x => x.prefix !== "0.0.0.0/0" && covers(x.prefix.split("/")[0], +x.prefix.split("/")[1]));
+    !M.staticList(model).some(x => x.prefix !== "0.0.0.0/0" && x.prefix !== r.prefix && covers(x.prefix.split("/")[0], +x.prefix.split("/")[1]));
 }
-export const strayNote = r => `# the default gateway ${r.nextHop} is not on any subnet of this device: the route is left out.`;
+export const strayNote = r => `# the ${r.prefix === "0.0.0.0/0" ? `default gateway ${r.nextHop}` : `next hop ${r.nextHop} of ${r.prefix}`} is not on any subnet of this device: the route is left out.`;
 
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
