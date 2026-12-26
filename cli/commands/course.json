@@ -2,9 +2,9 @@
  "feature": "course",
  "about": "Command forms that course activities type: further spellings, show commands and file work.",
  "commands": [
- {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport trunk encapsulation dot1q", "handler": "course.as-it-is", "help": {"switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames", "dot1q": "802.1Q VLAN tags (the only kind here)"}},
- {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport trunk encapsulation dot1q", "handler": "course.as-it-is", "help": {"no": "Undo a setting", "switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames", "dot1q": "802.1Q VLAN tags (the only kind here)"}},
- {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport trunk encapsulation", "handler": "course.as-it-is", "help": {"no": "Undo a setting", "switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames"}},
+ {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport trunk encapsulation dot1q", "handler": "course.trunk", "description": "Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings.", "help": {"switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames", "dot1q": "802.1Q VLAN tags (the only kind here)"}},
+ {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport trunk encapsulation dot1q", "handler": "course.trunk", "description": "Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings.", "help": {"no": "Undo a setting", "switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames", "dot1q": "802.1Q VLAN tags (the only kind here)"}},
+ {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport trunk encapsulation", "handler": "course.trunk", "description": "Layer 3 switch ports use only 802.1Q for trunks. This command changes no settings.", "help": {"no": "Undo a setting", "switchport": "Switch port settings", "trunk": "Trunk settings", "encapsulation": "How a trunk tags frames"}},
   {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show ipv6 ospf", "args": {}, "handler": "show.ospf6", "help": {"ospf": "Show the OSPFv3 router ID"}},
   {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "clear ip eigrp neighbors", "args": {}, "handler": "session.clear:eigrp", "help": {"neighbors": "Restart EIGRP and form neighbor relationships again"}, "layer3": true},
   {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "traceroute HOST source IFNAME", "args": {"HOST": "host-or-ipv4", "IFNAME": "ifname"}, "handler": "tools.traceroute", "help": {"source": "Use the IPv4 address of an interface", "IFNAME": "Source interface"}},
@@ -244,13 +244,14 @@
    ],
    "syntax": "no encapsulation dot1q",
    "handler": "course.no-dot1q",
+   "description": "Remove the VLAN tag. The subinterface keeps its addresses but carries no traffic.",
    "kinds": [
     "router"
    ],
    "help": {
     "no": "Undo a setting",
     "encapsulation": "How the interface sends frames",
-    "dot1q": "802.1Q VLANs"
+    "dot1q": "Remove the VLAN tag and stop traffic on this subinterface"
    }
   },
   {
@@ -259,6 +260,7 @@
    ],
    "syntax": "no encapsulation dot1q VLAN",
    "handler": "course.no-dot1q",
+   "description": "Remove the VLAN tag. The subinterface keeps its addresses but carries no traffic.",
    "kinds": [
     "router"
    ],
@@ -268,7 +270,7 @@
    "help": {
     "no": "Undo a setting",
     "encapsulation": "How the interface sends frames",
-    "dot1q": "802.1Q VLANs",
+    "dot1q": "Remove the VLAN tag and stop traffic on this subinterface",
     "VLAN": "VLAN number"
    }
   },

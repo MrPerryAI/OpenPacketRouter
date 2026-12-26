@@ -6,6 +6,7 @@ import {networkOf, ipToInt} from "../types.js";
 
 /** A network statement as FRR wants it: address/length (the wildcard is the inverse mask; a bare address covers its classful network). */
 const eigrpPrefix = n => { const a = ipToInt(n.network) >>> 24; return `${n.network}/${n.wildcard ? 32 - Math.log2(1 + ipToInt(n.wildcard)) : a < 128 ? 8 : a < 192 ? 16 : 24}`; };
+import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 
 function ospfIfLines(oi) {
@@ -28,6 +29,7 @@ const RIP_SPLIT = {simple: " ip rip split-horizon", poisoned: " ip rip split-hor
 
 export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
+  ({model, ports} = exportInterfaces(model, ports, out, "!"));
   // zebra's `bandwidth` is in kbit/s and accepts at most 100000; ospfd with a 100 Mb/s reference costs every link at or above that rate 1, as the engine does
   const og = M.ospf(model), reference = og?.global.config["openpacketrouter:reference-bandwidth"];
   const ospfNets = (og?.["openpacketrouter:networks"] || []).map(e => typeof e === "string" ? {network: e} : e);
@@ -70,13 +72,14 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (reference) out.push(" auto-cost reference-bandwidth " + reference);
     const def = og.global.config["openpacketrouter:default-originate"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
+    // passive ports first: ospfd starts a port when it reads the network line, and would send one Hello on a port not yet passive
+    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
     for (const e of ospfPerInterface ? [] : og["openpacketrouter:networks"]) {
       const x = typeof e === "object" ? e.network : e, area = typeof e === "object" ? e.area ?? 0 : 0;
       if (/^\d+\./.test(x)) { out.push(` network ${x} area ${area}`); continue; }       // a prefix: its own network
       const ifc = M.iface(model, x, false);
       for (const a of ifc ? M.addressesOf(ifc) : []) out.push(` network ${networkOf(a.ip, a.prefixLength)}/${a.prefixLength} area ${area}`);
     }
-    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
     for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${r.area} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
     for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source} metric ${r.metric ?? 20} metric-type ${r.metricType ?? 2}`);   // ospfd's own defaults, written out
     out.push("exit");

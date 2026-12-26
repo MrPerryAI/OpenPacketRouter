@@ -12,6 +12,7 @@
 // becomes one bridge, br0. Reading a configuration back from Linux is not done yet (see docs/cli-design.md).
 
 import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
+import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 import {dnsrecords} from "../engine-modules.js";
 
@@ -23,6 +24,7 @@ const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default"
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
   const out = [];
+  ({model, ports} = exportInterfaces(model, ports, out));
   // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop), as is an
   // empty port-channel. No line below may name one of them.
   const unmade = M.unmadePorts(model);
@@ -122,6 +124,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     for (const p of svis) {
       const v = p.slice(4), ifc = ifs[p];
       out.push(`bridge vlan add dev br0 vid ${v} self`, `ip link add link br0 name ${p} type vlan id ${v}`);
+      if (M.autoconfig6(ifc || {})) out.push(`# ${p} builds an IPv6 address from router advertisements (ipv6 address autoconfig). That is left out.`);
       for (const a of M.addressesOf6(ifc || {})) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       for (const a of M.addressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
@@ -146,7 +149,6 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const upParents = new Set();
   for (const p of [...ports].sort((a, b) => (sub(a) ? 1 : 0) - (sub(b) ? 1 : 0))) {
     const m = sub(p);
-    if (m && ifs[p]?.["openpacketrouter:vlan"] === 0) { out.push(`# ${p} has no encapsulation dot1q: it carries nothing and is left out`); continue; }
     if (m && !ports.includes(m[1]) && !upParents.has(m[1])) { upParents.add(m[1]); out.push(`ip link set ${m[1]} up`); }
     if (m && ifs[p]?.native) {
       for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
@@ -199,10 +201,11 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     const args = ["dnsmasq --port=0 --no-resolv --no-hosts"];
     for (const [p, e] of relay) {
       const a = ifs[p] && M.addressesOf(ifs[p])[0];
+      if (!a) { out.push(`# DHCP relay on ${p} left out because it has no IPv4 address`); continue; }
       args.push(`--interface=${p}`);
-      for (const h of e.config["helper-address"]) args.push(`--dhcp-relay=${a ? a.ip : "0.0.0.0"},${h}`);
+      for (const h of e.config["helper-address"]) args.push(`--dhcp-relay=${a.ip},${h}`);
     }
-    out.push(args.join(" "));
+    if (args.length > 1) out.push(args.join(" "));
   }
   renderLldp(out,s,ifs);
   const vg = (s.vrrp || []).filter(x => x.ip);

@@ -439,6 +439,7 @@
           "vlans": {"type": "object", "additionalProperties": {"$ref": "#/$defs/vlanPort"}},
           "vlanDb": {"type": "object", "description": "The VLAN database (authoritative when present): VLAN number -> {name, state, shutdown}. A VLAN that is not here, or not active, forwards nothing; an access port in it is inactive. Without this key the database is implied by the ports.", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 32}, "state": {"enum": ["active", "suspend"]}, "shutdown": {"const": true}}}},
           "vlanNames": {"type": "object", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "string", "minLength": 1}},
+          "slaac": {"type": "array", "description": "VLAN interfaces listening for IPv6 router advertisements", "minItems": 1, "items": {"type": "string", "pattern": "^vlan[0-9]{1,4}$"}},
           "ifaces": {"type": "object", "description": "SVIs (vlanN) make a VLAN-aware switch a Layer 3 switch; any other name is a routed port", "propertyNames": {"pattern": "^(vlan[0-9]{1,4}|[A-Za-z][A-Za-z0-9_./-]*)$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
           "gw": {"$ref": "#/$defs/ipv4"},
           "routes": {"$ref": "#/$defs/ipNode/properties/routes"}

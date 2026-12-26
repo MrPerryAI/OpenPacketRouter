@@ -67,7 +67,7 @@ const independent = new Set([
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
-const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "dad", "bandwidth"]);
+const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad", "bandwidth"]);
 
 // A router takes changes to its virtual interfaces (loopbacks and subinterfaces) in place too; the same settings on a physical port restart it.
 const virtualName = name => /^Loopback\d+$|\.\d+$/.test(name);
@@ -205,8 +205,9 @@ function patchSettings(device, plan, was, now) {
   if (!sw && changed("bandwidth")) ip.bandwidth = target.bandwidth;   // before the interfaces: a new one is costed from it
   if (virtual.length) patchVirtual(device, plan, virtual, now);
   if (sw && device.l3) {
-    if (changed("ifaces") || changed("ifaces6") || changed("linkLocal6") || changed("ipv6Enable")) patchL3Ifaces(device, target);
-    if (changed("ifaces6") || changed("linkLocal6") || changed("ipv6Enable") || changed("dad")) patchL3v6(device, target);
+    const interfaces = ["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac"].some(changed);
+    if (interfaces) patchL3Ifaces(device, target);
+    if (["ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad"].some(changed)) patchL3v6(device, target);
     if (changed("bandwidth")) ip.bandwidth = target.bandwidth;
     if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
   }
@@ -356,7 +357,10 @@ function patchL3v6(device, target) {
   ip.v6.node = ip;
   if (ip.v6.acl) ip.v6.acl.node = ip;
   for (const name of ip.v6.ifaceNames()) if (!ip.ifaces[name]) { device.addL3Iface(name, null); if (!/^vlan\d+$/.test(name)) moveBridgePorts(device, [name]); }
-  if (device.net.started) { ip.v6.previousDad = previous; ip.v6.start(); }
+  if (!device.net.started) return;
+  if (previous) ip.v6.carryLearned(previous);
+  Object.assign(ip.v6, {previousDad: previous, joining: true});   // a running switch asks for advertisements at once, not in its boot turn
+  ip.v6.start();
 }
 
 /** Ports that became routed ports leave the bridge; ones that stopped being routed join it as ports that have just come up. */

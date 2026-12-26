@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
+import {linuxCommands} from "../src/backends/linux.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {blankDevice} from "./helpers.js";
 
@@ -198,4 +199,80 @@ test("a switch's VLAN interface can be removed just after IPv6 traffic went thro
   assert.match(r.exec("do ping 2001:db8:10::1").output, /100% success/);
   go(s, "no interface vlan 10");
   b.advance(120);
+});
+
+for (const model of [undefined, "S24", "L3-24"]) {
+  const session = b => createSession(b, "S", {mode: "config"});
+  test(`${model}: removing the only description restores the unused VLAN`, () => {
+    const b = freshSwitch(model), s = session(b);
+    run(s, ["interface vlan 1", "description m"]);
+    assert.doesNotMatch(config(s), / shutdown/);
+    assert.equal(config(session(reopen(b))), config(s));
+    assert.match(vlanRow(paste(b, "S")), /down +down/);
+    run(s, ["no description"]);
+    assert.equal(config(s), config(session(freshSwitch(model))));
+  });
+  for (const address of ["ip address 10.0.0.5 255.255.255.0", "ip address dhcp", "ipv6 address 2001:db8::5/64", "ipv6 enable", "ipv6 address fe80::5 link-local", "ipv6 address autoconfig"])
+    for (const order of ["DA", "AD", "DCA", "DAC", "CDA", "CAD", "ACD", "ADC", "DRA", "DSRA"])
+      test(`${model || "generic"}: VLAN 1 ${address}, ${order}`, () => {
+        let b = freshSwitch(model), s = session(b);
+        run(s, ["interface vlan 1"]);
+        for (const action of order) {
+          if (action === "D") run(s, ["description m"]);
+          if (action === "A") run(s, [address]);
+          if (action === "S") run(s, ["shutdown"]);
+          if (action === "C") run(createSession(b, "A", {mode: "config"}), ["interface eth0", "ip address 10.0.0.2 255.255.255.0"]);
+          if (action === "R") {
+            b = reopen(b);
+            s = session(b);
+            run(s, ["interface vlan 1"]);
+          }
+        }
+        for (const x of [s, session(reopen(b)), paste(b, "S")]) {
+          assert.equal(config(x), config(s));
+          assert.ok(config(x).includes(address));
+          assert.match(vlanRow(x), order.includes("S") ? /down +down/ : /up +up/);
+        }
+        if (order.includes("S")) {
+          run(s, ["no shutdown"]);
+          assert.match(vlanRow(session(reopen(b))), /up +up/);
+        }
+      });
+}
+
+const router = () => engineBackend({nodes: [{name: "R", kind: "router", ifaces: {eth0: null}}], links: []});
+for (const port of ["eth0", "eth0.5"]) for (const side of ["inside", "outside"])
+  test(`remove NAT ${side} on ${port}`, () => {
+    const b = router(), s = createSession(b, "R", {mode: "config"});
+    run(s, ["interface " + port, "ip nat " + side]);
+    assert.ok(config(s).includes("ip nat " + side));
+    run(s, ["no ip nat " + side]);
+    assert.doesNotMatch(config(s), /ip nat/);
+  });
+
+test("Linux explains skipped helpers without starting an empty relay", () => {
+  const b = router(), s = createSession(b, "R", {mode: "config"});
+  run(s, ["interface eth0.5", "encapsulation dot1q 5", "ip helper-address 10.0.0.9"]);
+  const linux = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R")}).join("\n");
+  assert.doesNotMatch(linux, /dnsmasq|--dhcp-relay/);
+  assert.match(linux, /^# .*eth0\.5.*IPv4/m);
+});
+
+for (const command of ["ip ospf cost 9", "standby 1 priority 120", "vrrp 1 priority 120", "ip hello-interval eigrp 1 8", "ip hold-time eigrp 1 24"])
+  test(`explain missing address before accepting ${command}`, () => {
+    const b = router(), s = createSession(b, "R", {mode: "config"});
+    run(s, ["interface eth0.5", "encapsulation dot1q 5"]);
+    assert.match(s.exec(command).output, /^% .*address/m);
+    assert.match(config(createSession(reopen(b), "R", {mode: "config"})), /encapsulation dot1q 5/);
+  });
+
+test("VLAN 1 learns an IPv6 address from the router after reopening", () => {
+  const b = engineBackend({nodes: [{name: "R", kind: "router"}, {name: "S", kind: "switch"}], links: [["R:eth0", "S:p1"]]});
+  run(createSession(b, "S", {mode: "config"}), ["interface vlan 1", "description management", "ipv6 address autoconfig"]);
+  run(createSession(b, "R", {mode: "config"}), ["ipv6 unicast-routing", "interface eth0", "ipv6 address 2001:db8:1::1/64"]);
+  const copy = reopen(b);
+  copy.advance(30);
+  const s = createSession(copy, "S", {mode: "priv"});
+  assert.match(s.exec("show ipv6 interface brief").output, /2001:db8:1:/i);
+  assert.match(s.exec("ping 2001:db8:1::1").output, /100% success/);
 });

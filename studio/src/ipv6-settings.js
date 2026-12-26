@@ -42,7 +42,8 @@ export function ipv6Commands(n, iface, {mode, address, gateway}) {
     if (mode === "off" && !n.ifaces6?.[iface]) commands.push("ipv6 address 2001:db8::1/64");
     commands.push("no ipv6 address autoconfig");
   }
-  if (mode === "off" && (n.ifaces6?.[iface] || old.mode === "auto") || mode === "auto" && n.ifaces6?.[iface]) commands.push("no ipv6 address");
+  if (mode === "off" && (n.ifaces6?.[iface] || old.mode === "auto")) commands.push("no ipv6 address");
+  if (mode === "auto" && n.ifaces6?.[iface]) commands.push(`no ipv6 address ${n.ifaces6[iface]}`);   // by value: without one, autoconfiguration would go too
   commands.push("exit");
   if (mode === "static" && gateway) commands.push(route(gateway, iface));
   return commands;

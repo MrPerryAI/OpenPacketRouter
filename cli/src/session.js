@@ -332,7 +332,17 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return invalid(raw, r.at + offset);
   };
 
+  function trunkError() {
+    if (models.isLayer2({kind: kind(), model: services(backend.getConfig(s.device)).hardware?.model}))
+      return "% This switch always uses 802.1Q on trunks. You cannot choose another format.";
+    if (/^(vlan|loopback)/i.test(s.iface)) return "% Choose a switch port to set trunk encapsulation.";
+  }
+
   function run(c, values, m) {
+    if (c.handler === "course.trunk") {
+      const error = trunkError();
+      if (error) return {out: error};
+    }
     const cut = c.handler.indexOf(":"), name = cut < 0 ? c.handler : c.handler.slice(0, cut), param = cut < 0 ? undefined : c.handler.slice(cut + 1);
     if (c.layer3 && kind() === "switch") {   // a routing command: not for a layer 2 switch, and the protocols need `ip routing`
       const svc = services(backend.getConfig(s.device));
@@ -1132,7 +1142,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const offset = wordsOf.length - sp.words.length;
     if (configurationFile && !CONFIG_MODES.has(mode)) return {output: "% Use configuration commands only", changed: null};
     if (!words.length) return {output: "% Incomplete command", changed: null};
-    let use = mode, r = walk(cmdsFor(mode), words, ctx());
+    let use = mode, r = walk(cmdsFor(mode), words, ctx(), true);
     // Teaching model: try global config when the current submode cannot execute the line.
     if (canFallback(mode) && r.error !== "ambiguous" && !r.live?.some(x => isComplete(x, words))) {
       const global = walk(cmdsFor("config"), words, ctx());
@@ -1192,6 +1202,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function suggestedCommands(mode) {
     const cmds = cmdsFor(mode);
+    if (mode === "config-if" && kind() === "switch" && trunkError()) return cmds.filter(c => c.handler !== "course.trunk");
     return mode === "config-acl" && isStandardList(services(backend.getConfig(s.device)).acl, s.acl)
       ? cmds.filter(c => !c.tokens.some(t => t.arg === "MATCH" && t.type === typeOf("acl-match"))) : cmds;
   }

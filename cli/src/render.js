@@ -234,6 +234,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       else if (sw && name === "vlan1" && ports.includes(name) && !M.addressesOf(ifc).length && !M.dhcpClientOf(ifc)) out.push(" no shutdown");   // VLAN 1 starts shut down
       else if (hw && kind === "router" && !sw && !/^.+\.\d+$/.test(name) && ports.includes(name) && !ifc[TUNNEL]) out.push(" no shutdown");   // a router's own ports boot shut: an enabled one says so
     }
+    if (sw && name === "vlan1" && !ports.includes(name) && out.length === start + 1) { out.pop(); continue; }
     // A fixed port nobody configured still prints, as bare `interface NAME` (a router's boots with `shutdown`), as on real gear.
     out.push("!");
   }

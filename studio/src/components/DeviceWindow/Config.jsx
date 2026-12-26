@@ -35,6 +35,9 @@ export function CommandLog({log}) {
 
 const VLAN = /^\d{1,4}$/, vlanOk = v => VLAN.test(v) && +v >= 1 && +v <= 4094;
 
+// A computer may autoconfigure and keep a typed address: take away only the typed one.
+const noAddress6 = (n, port) => "no ipv6 address" + (n.slaac?.includes(port) && n.ifaces6?.[port] ? " " + n.ifaces6[port] : "");
+
 /** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
 function SwitchPort({n, p, run}) {
   const v = n.vlans?.[p.name], [mode, setMode] = useState(v?.trunk ? "Trunk" : "Access");
@@ -71,8 +74,8 @@ function Interface({n, p, run}) {
       {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
       {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
-      {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
-        extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
+      {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : noAddress6(n, p.name))}
+        extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change(noAddress6(n, p.name))}>Remove</button> : null}/>
         : <p className="dw-note">IPv6 addresses cannot be set on a switch's interfaces here.</p>}
       {n.kind === "switch" && !/^(vlan|Loopback)\d+$/.test(p.name) && <div className="dw-setting"><span>Routed port</span><button onClick={() => change("switchport")}>Make it a switch port</button></div>}</>}
     {poePorts(n.model).includes(p.name) && <PortPower key={"poe:" + p.name + JSON.stringify(n.poe?.[p.name])} n={n} port={p.name} run={run}/>}

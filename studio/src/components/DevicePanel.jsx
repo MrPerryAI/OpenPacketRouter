@@ -1,7 +1,7 @@
 import {isPlainBox} from "../../../engine/src/models.js";
 import ModemPanel from "./ModemPanel.jsx";
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
-import {switchPower, useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
+import {deleteNodes, switchPower, useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
 import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
@@ -186,6 +186,14 @@ function SwitchPanel({S, n, d}) {
 
 export default function DevicePanel() {
   const S = useStore();
+  if (S.also.length) {
+    const names = [S.selected, ...S.also];
+    return <section id="device" className="device">
+      <h2>{names.length} devices selected</h2>
+      <p>{names.join(", ")}</p>
+      <button className="del" onClick={() => deleteNodes(names)}>Delete {names.length} devices</button>
+    </section>;
+  }
   const n = S.spec && S.spec.nodes.find(x => x.name === S.selected);
   if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Select a device to see its addresses and tables.</p></section>;
   const st = currentState(S), d = (st && st[n.name]) || {};

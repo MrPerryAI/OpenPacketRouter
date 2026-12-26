@@ -2,6 +2,7 @@
 //   node tests/studio/smoke.mjs            (SCREENSHOT=dir to save a picture of each lab)
 // Builds first (npm run studio:build) unless STUDIO_PREBUILT=1 says dist/ is already fresh (CI builds in its own step).
 // Needs the `playwright` package, a Chromium it can launch, and `npm ci --prefix studio` done once.
+import firstSteps from "./first-steps.mjs";
 import {createRequire} from "node:module";
 import http from "node:http";
 import fs from "node:fs";
@@ -59,6 +60,7 @@ try {
     return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
       : route.fulfill({status: 404, body: ""});
   }); };
+  await firstSteps({browser, BASE, check, serve});
   await serve(page);
   const errors = [];
   const watch = p => {
@@ -634,7 +636,7 @@ try {
   await page.click('[data-cable="auto"]');
   await page.dispatchEvent('#map .node[data-node="PC1"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
   await page.dispatchEvent('#map .node[data-node="PC2"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["PC2:FastEthernet0","SW1:FastEthernet0/2"]]', "Auto cabling joins two model devices (S24 and PC, the palette's defaults) on the next free ports");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["PC2:FastEthernet0","SW1:FastEthernet0/2"]]', "Auto cabling joins two model devices (S2960 and PC, the palette's defaults) on the next free ports");
   await page.click('[data-tool="select"]'); await page.evaluate(() => window.studio.select("PC1"));
   await page.fill('[data-f=addr][data-iface=FastEthernet0]', "10.0.0.1/24"); await page.press('[data-f=addr][data-iface=FastEthernet0]', "Enter");
   await page.evaluate(() => window.studio.select("PC2"));
@@ -925,15 +927,15 @@ try {
   const ps = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "SW1", kind: "switch"}], links: [["PC1:eth0", "SW1:p1", 1, {cable: "crossover"}]]};
   const w = lk(ps, {up: false, reason: "wrong cable: PC1:eth0–SW1:p1 needs straight-through (host to switch); crossover used"});
   check(!w.up && w.state === "wrong-cable" && /needs straight-through/.test(w.reason) && lk(ps, {up: true, reason: null}).up && lk(ps, {up: true}, true).state === "cut", "linkState: a link the engine reports down carries its reason; unplugged and up are told apart");
-  // hardware models: the palette's model menus (S24 and R2 by default, "Generic" for the old dynamic ports), and the front panel of the Physical tab
+  // hardware models: the palette's model menus (S2960 and R4331 by default, "Generic" for the old dynamic ports), and the front panel of the Physical tab
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
-  check(await page.$eval('[data-model=switch]', e => e.value) === "S24" && await page.$eval('[data-model=router]', e => e.value) === "R2", "the palette offers S24 and R2 by default");
+  check(await page.$eval('[data-model=switch]', e => e.value) === "S2960" && await page.$eval('[data-model=router]', e => e.value) === "R4331", "the palette offers S2960 and R4331 by default");
   const course = await page.$$eval('[data-model=router] optgroup[label="Course"] option', o => o.map(x => x.value));
   check(course.join() === "R4321,R4331", "both course routers are listed under Course", course.join());
   await addDev("switch");
   await page.selectOption('[data-model=switch]', "S8"); await addDev("switch");
   await page.selectOption('[data-model=router]', ""); await addDev("router");
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S24"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S2960"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
   check(await page.$eval('[data-model=switch] option[value=""]', e => e.textContent) === "Linux virtual switch" && await page.$eval('[data-model=router] option[value=""]', e => e.textContent) === "Generic", "the generic switch is called Linux virtual switch in the model menu (other kinds stay Generic)");
   check(/Linux bridge/.test(await page.$eval('[data-model=switch] option[value=""]', e => e.title)), "the Linux virtual switch menu entry says what it is");
   await page.evaluate(() => window.studio.load({version: 1, name: "Bridge", nodes: [{name: "LB", kind: "switch"}, {name: "CAT", kind: "switch", model: "S24"}], links: []}));

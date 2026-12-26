@@ -78,7 +78,7 @@ export function portsOf(spec, device) {
   for (const l of spec.links) for (const r of l.slice(0, 2)) if (typeof r === "string" && r.startsWith(device + ":")) cabled.push(r.slice(device.length + 1));
   const own = models.nodeModelPorts(n).map(p => p.name);   // a hardware model's fixed ports come first, in the model's order, cabled or not
   const channels = Object.keys(n.channels || {});   // a switch's port-channels, after its ports
-  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...channels] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {}), ...Object.keys(n.dhcp6 || {})])])];   // then cable order: stable
+  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...channels] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {}), ...Object.keys(n.dhcp6 || {})])])];   // then cable order: stable
 }
 const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref(device, port) || l[1] === ref(device, port));
 
@@ -206,6 +206,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
   }
+  for (const name of n.slaac || []) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, autoconfig: true}; }
   for (const name of n.ipv6Enable || []) {
     const ifc = M.iface(m, name), v6 = M.ipv6(ifc); v6.config = {...v6.config, "openpacketrouter:enable": true};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
@@ -303,7 +304,6 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     }
     for (const [name, cfg] of Object.entries(n.dhcp6 || {})) M.iface(m, name)["openpacketrouter:dhcp6"] = {...cfg};
     if (n.dhcp6Pools) (m["openpacketrouter:services"] ||= {}).dhcp6Pools = clone(n.dhcp6Pools);
-    for (const name of n.slaac || []) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, autoconfig: true}; }
     const st = M.statics(m);
     const addRoute = (prefix, via, distance, out) => {
       const r = st[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
@@ -532,6 +532,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   }
   if (old.kind === "switch") {
     for (const p of Object.keys(ifs)) if (!/^Loopback\d+$/.test(p) && !ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
+    const slaac = Object.keys(ifs).filter(p => M.autoconfig6(ifs[p]));
+    if (slaac.some(p => !/^vlan\d+$/.test(p))) throw new Error("Choose a VLAN interface for IPv6 autoconfiguration.");
+    if (slaac.length) n.slaac = slaac;
     const svis = {};
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
@@ -545,9 +548,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
-    // a VLAN interface exists without an address once it is shut down or described; VLAN 1 also once it is up, and it stays when its address goes
-    for (const [p, ifc] of Object.entries(ifs)) if (/^vlan\d+$/.test(p) && (ifc.config.enabled === false || ifc.config.description ||
-      p === "vlan1" && (ifc["openpacketrouter:up"] || Object.hasOwn(old.ifaces || {}, p)))) svis[p] ??= null;
+    // A note on the built-in VLAN 1 needs no live interface. Only an explicit shutdown belongs in n.shutdown.
+    for (const [p, ifc] of Object.entries(ifs)) if (/^vlan\d+$/.test(p) && (ifc.config.enabled === false || (p !== "vlan1" && ifc.config.description) ||
+      p === "vlan1" && (ifc["openpacketrouter:up"] || ifaces6[p] || linkLocal6[p] || enabled6.includes(p) || slaac.includes(p) || Object.hasOwn(old.ifaces || {}, p)))) svis[p] ??= null;
     if (Object.keys(svis).length) n.ifaces = svis;
     if (relayToSpec(m) && !Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for");
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
@@ -588,7 +591,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [id, c] of Object.entries(channels)) if ([id, ...membersOf(m, id)].some(p => vl[p])) for (const p of [id, ...c.ports]) vl[p] ||= defaultEntry(defMode);
     if (Object.keys(vl).length) n.vlans = vl;
     // a VLAN interface makes a switch with no VLAN settings use VLANs, every port in VLAN 1, as a real one does
-    else if (!old.model && !n.vlans && Object.keys(n.ifaces || {}).some(p => /^vlan\d+$/.test(p))) n.vlans = {};
+    else if (!old.model && !n.vlans && [...Object.keys(n.ifaces || {}), ...Object.keys(ifaces6), ...Object.keys(linkLocal6), ...enabled6, ...slaac].some(p => /^vlan\d+$/.test(p))) n.vlans = {};
     const psec = {}; for (const p of ports.filter(isPhysical)) { const c = ifs[p]?.["openpacketrouter:port-security"]; if (c) psec[p] = portSecSpec(c); }
     if (Object.keys(psec).length) n.portSecurity = psec;
     if (M.services(m).errdisable) n.errdisable = JSON.parse(JSON.stringify(M.services(m).errdisable));
@@ -638,10 +641,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
       if (M.dhcpClientOf(ifc)) ifaces[p] = "dhcp";
       else if (addrs.length) ifaces[p] = `${addrs[0].ip}/${addrs[0].prefixLength}`;
-      // On a model router, selecting a subinterface creates it even before it has an address.
+      // Keep encapsulation on a bare subinterface. IPv6 alone identifies it on a generic router.
       else if (/^Loopback\d+$/.test(p) || ifc.native || ifc["openpacketrouter:vlan"] !== undefined) ifaces[p] = null;
-      else if (modeledRouter && /^[^.]+\.\d+$/.test(p) &&
-        (old.ifaces?.[p] === null || (!M.addressesOf6(ifc).length && !M.raOf(ifc)))) ifaces[p] = null;
+      else if (/^[^.]+\.\d+$/.test(p) &&
+        ((modeledRouter && old.ifaces?.[p] === null) || (!M.addressesOf6(ifc).length && !M.raOf(ifc) && !M.hasLinkLocal6(ifc)))) ifaces[p] = null;
       if (M.switchedVlan(ifc, false)?.["interface-mode"]) throw new Error(`${p}: switchport settings are for switches`);
     }
     // a cabled interface that lost its address stays in the spec with no address (null)
@@ -662,7 +665,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       bare(p);
     }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p);
-    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
+    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in (n.ifaces || {})) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
     if (slaac.length) n.slaac = slaac;
     for (const [name, iface] of Object.entries(ifs)) {
@@ -718,10 +721,11 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   // A subinterface with no address of either kind that a setting names is listed with none, so that the setting has somewhere to go.
   if (n.kind !== "switch") {
     const relay = n.services?.dhcpRelay, groups = [...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
-    const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...(n.nat?.inside || []), ...(n.nat?.outside || []), ...Object.keys(n.acl?.bind || {}),
+    const natPorts = new Set([...(n.nat?.inside || []), ...(n.nat?.outside || [])]);
+    const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...natPorts, ...Object.keys(n.acl?.bind || {}),
       ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),
       ...Object.keys(n.firewall?.zones || {})];
-    for (const p of named) if (/^[^.]+\.\d+$/.test(p) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;
+    for (const p of named) if ((/^[^.]+\.\d+$/.test(p) || natPorts.has(p)) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;
     // A cabled port needs something in the project to stand for it: where nothing does, its subinterface is listed with no address.
     const listed = [...[n.ifaces, n.ifaces6, n.linkLocal6, n.ra, n.dhcp6].flatMap(x => Object.keys(x || {})), ...(n.ipv6Enable || []), ...(n.slaac || [])];
     for (const p of Object.keys(ifs)) {

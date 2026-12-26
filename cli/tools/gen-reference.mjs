@@ -40,6 +40,7 @@ const keywords = c => c.syntax.split(" ").filter(w => !(c.args && w in c.args) &
  * arguments) is described as the shorter command plus what each extra keyword adds; otherwise by its first keyword with help text plus what each later keyword adds; never by an argument placeholder such as N.
  */
 function describe(c) {
+  if (c.description) return c.description;
   const words = c.syntax.split(" "), h = c.help || {};
   let base = null;
   for (const p of ALL) {

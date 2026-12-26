@@ -1,0 +1,154 @@
+// `ipv6 address autoconfig` on a switch's VLAN interface, typed while the network runs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {linuxCommands} from "../src/backends/linux.js";
+import {uciCommands} from "../src/backends/openwrt.js";
+
+// Never give assert.equal a device or a part of one: when it fails it prints the whole network, which takes all the memory. Compare with ===.
+const lab = (model, hosts = 0, hostsFirst = false, ra) => {
+  const sw = {name: "S", kind: "switch", ...(model ? {model} : {})};
+  const pcs = Array.from({length: hosts}, (_, i) => ({name: `A${i}`, kind: "host", slaac: ["eth0"]}));
+  const port = n => !model ? `S:p${n}` : `S:${model === "L3-24" ? "GigabitEthernet1/0/" : "FastEthernet0/"}${n}`;
+  return engineBackend({version: 1, nodes: [{name: "R", kind: "router", ifaces6: {eth0: "2001:db8:1::1/64"}, ipv6UnicastRouting: true, ...(ra ? {ra: {eth0: ra}} : {})},
+    ...(hostsFirst ? pcs : [sw]), {name: "PC", kind: "host", ifaces: {eth0: "dhcp"}}, ...(hostsFirst ? [sw] : pcs)],
+  links: [["R:eth0", port(1)], ["PC:eth0", port(2)], ...pcs.map((h, i) => [`${h.name}:eth0`, port(i + 3)])]});
+};
+const at = (b, device, ...lines) => { const s = createSession(b, device, {mode: "config"}); return lines.map(line => { const out = s.exec(line).output; assert.doesNotMatch(out, /^%/m, line); return out; }).at(-1); };
+const learned = (b, name = "vlan1") => at(b, "S", `do show ipv6 interface ${name}`);
+const routes = sw => (sw.l3.v6?.routes || []).filter(r => r.learned).map(r => r.iface);
+
+for (const [model, routing] of [[null, false], ["S24", false], ["L3-24", false], ["L3-24", true]]) test(`autoconfig leaves a running switch running and gets an address (${model || "no model"}${routing ? ", unicast-routing" : ""})`, () => {
+  const b = lab(model), serves = model !== "S24";   // a layer 2 switch has no DHCP server
+  at(b, "S", "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit");
+  if (serves) at(b, "S", "ip dhcp pool P", "network 10.0.0.0 255.255.255.0", "exit");
+  if (routing) at(b, "S", "ipv6 unicast-routing");
+  b.network().settle(90);
+  const running = b.network().nodes.get("S"), {stp, l3} = running, macs = [...running.table.keys()];
+  const leases = () => serves ? at(b, "S", "do show ip dhcp binding").split("\n").filter(line => line.includes("10.0.0.")).length : 0;
+  const had = leases();
+  assert.equal(had, serves ? 1 : 0);
+  assert.ok(macs.length);
+  const untouched = () => {
+    assert.ok(b.network().nodes.get("S") === running, "the switch was not restarted");
+    assert.ok(running.stp === stp, "it keeps its spanning tree");
+    assert.ok(running.l3 === l3, "it keeps its Layer 3 side");
+    for (const key of macs) assert.ok(running.table.has(key), "it keeps its MAC table");
+    assert.equal(leases(), had);
+  };
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig");
+  untouched();
+  b.network().settle(10);
+  assert.match(learned(b), /2001:db8:1:/i);
+  assert.deepEqual(routes(running), ["vlan1"]);
+  at(b, "S", "interface vlan 1", "no ipv6 address autoconfig");
+  untouched();
+  assert.doesNotMatch(at(b, "S", "do show ipv6 interface brief"), /2001:db8:1:/i);
+  assert.deepEqual(routes(running), []);
+});
+
+test("a switch that starts with autoconfig gets its address once the VLAN interface is up", () => {
+  const b = lab("S24");
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig", "no shutdown");
+  const reopened = engineBackend(structuredClone(b.spec()));
+  reopened.network().settle(90);
+  assert.match(learned(reopened), /2001:db8:1:/i);
+});
+
+test("the address does not wait for the PCs listed before the switch to take their turns", () => {
+  const b = lab("S24", 12, true);
+  at(b, "S", "interface vlan 1", "no shutdown");
+  b.network().settle(90);
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig");
+  b.network().settle(5);
+  assert.match(learned(b), /2001:db8:1:/i);
+});
+
+test("a change to another VLAN interface keeps the learned address and default route, which still run out", () => {
+  const b = lab("L3-24", 0, false, {interval: 30, routerLifetime: 100, validLifetime: 200, preferredLifetime: 150});
+  at(b, "S", "vlan 10", "exit", "interface vlan 1", "ipv6 address autoconfig", "no shutdown");
+  b.network().settle(90);
+  const running = b.network().nodes.get("S");
+  at(b, "S", "interface GigabitEthernet1/0/1", "shutdown");   // the router is out of reach: nothing can give the address again
+  at(b, "S", "interface vlan 10", "ipv6 address 2001:db8:10::5/64");
+  assert.match(learned(b), /2001:db8:1:/i);
+  assert.deepEqual(routes(running), ["vlan1"]);
+  b.network().settle(400);
+  assert.deepEqual(routes(running), []);
+  assert.doesNotMatch(learned(b), /2001:db8:1:/i);
+});
+
+test("the address arrives within seconds when many PCs autoconfigure too, and after a later no shutdown", () => {
+  const b = lab("S24", 12);
+  at(b, "S", "interface vlan 1", "shutdown", "ipv6 address autoconfig");
+  b.network().settle(90);
+  at(b, "S", "interface vlan 1", "no shutdown");
+  b.network().settle(10);
+  assert.match(learned(b), /2001:db8:1:/i);
+  at(b, "S", "interface vlan 1", "no ipv6 address autoconfig", "ipv6 address autoconfig");
+  b.network().settle(10);
+  assert.match(learned(b), /2001:db8:1:/i);
+});
+
+test("turning autoconfig on or off leaves a typed address on another VLAN interface alone", () => {
+  const b = lab("L3-24");
+  at(b, "S", "vlan 10", "exit", "interface vlan 10", "ipv6 address 2001:db8:10::5/64", "interface vlan 1", "ipv6 address autoconfig", "no shutdown");
+  b.network().settle(90);
+  const running = b.network().nodes.get("S");
+  at(b, "S", "interface vlan 1", "no ipv6 address autoconfig");
+  assert.ok(b.network().nodes.get("S") === running, "the switch was not restarted");
+  assert.match(learned(b, "vlan10"), /2001:db8:10::5/);
+  assert.doesNotMatch(learned(b), /2001:db8:1:/i);
+});
+
+for (const model of [null, "S24", "L3-24"]) test(`a VLAN interface with only autoconfig is listed and shown (${model || "no model"})`, () => {
+  const b = lab(model);
+  at(b, "S", "vlan 10", "exit", "interface vlan 10", "ipv6 address autoconfig");
+  const check = backend => {
+    for (const line of ["do show ip interface brief", "do show ipv6 interface brief", "do show ipv6 interface vlan10", "do show interfaces vlan10"]) assert.match(at(backend, "S", line), /vlan10/i, line);
+    assert.match(at(backend, "S", "do show running-config"), /interface vlan10\n[^!]*ipv6 address autoconfig/);
+    assert.ok(backend.ports("S").includes("vlan10"));
+  };
+  check(b);
+  check(engineBackend(structuredClone(b.spec())));
+});
+
+for (const bare of ["no ipv6 address", "no ipv6 address autoconfig"]) test(`${bare} takes autoconfig away from a switch`, () => {
+  const b = lab("S24");
+  at(b, "S", "interface vlan 1", "ipv6 address autoconfig", bare);
+  assert.equal(b.spec().nodes.find(n => n.name === "S").slaac, undefined);
+});
+
+test("no ipv6 address takes autoconfig away from a PC too; removing one typed address does not", () => {
+  const b = lab(null, 1), pc = () => b.spec().nodes.find(n => n.name === "A0");
+  const type = line => { const s = createSession(b, "A0", {mode: "config"}); s.exec("interface eth0"); return s.exec(line).output; };
+  for (const line of ["no ipv6 address", "no ipv6 address autoconfig"]) assert.match(type(line), /^%.*needs an address on every cabled interface/);   // nothing else addresses it
+  assert.equal(type("ipv6 address 2001:db8:1::50/64"), "");
+  assert.equal(type("no ipv6 address 2001:db8:1::50/64"), "");
+  assert.deepEqual(pc().slaac, ["eth0"]);
+  assert.equal(type("ipv6 address 2001:db8:1::50/64"), "");
+  assert.equal(type("no ipv6 address"), "");
+  assert.equal(pc().slaac, undefined);
+  assert.equal(pc().ifaces6, undefined);
+});
+
+test("no ipv6 address takes both away from a PC that never had anything else", () => {
+  const b = lab(null, 1);
+  at(b, "A0", "interface eth0", "ipv6 address 2001:db8:1::50/64", "no ipv6 address");
+  const pc = b.spec().nodes.find(n => n.name === "A0");
+  assert.equal(pc.slaac, undefined);
+  assert.equal(pc.ifaces6, undefined);
+});
+
+test("exports of a switch with autoconfig write it or say it is left out", () => {
+  const b = lab("L3-24");
+  at(b, "S", "vlan 10", "exit", "interface vlan 10", "ipv6 address autoconfig");
+  const opts = {kind: "switch", ports: b.ports("S")}, model = b.getConfig("S");
+  assert.match(linuxCommands(model, opts).join("\n"), /# vlan10 .*autoconfig.*left out/i);
+  assert.match(uciCommands(model, opts).join("\n"), /set network\.vlan10\.proto='dhcpv6'/);
+  at(b, "S", "interface vlan 10", "shutdown");
+  assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /set network\.vlan10\.disabled='1'/);
+  at(b, "S", "interface vlan 10", "ipv6 address 2001:db8:10::5/64");
+  assert.match(uciCommands(b.getConfig("S"), opts).join("\n"), /# vlan10 .*autoconfig.*left out/i);
+});
