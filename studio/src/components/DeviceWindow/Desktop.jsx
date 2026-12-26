@@ -8,7 +8,7 @@ import {useEffect, useId, useRef, useState} from "react";
 import {consoleAbort, pasteCommands, consoleClient, consoleRemote, promptHeld, promptLog, promptEnter, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
-import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
+import {ipv6Commands, ipv6Now, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
 import {resolveForBrowser} from "../../web-address.js";
 import {SupplicantSettings} from "./Dot1x.jsx";
 
@@ -157,22 +157,24 @@ function IpConfig({n, S, iface}) {
 }
 
 function Ipv6Config({n, S, iface}) {
-  const now = ipv6Settings(n, iface), [mode, setMode] = useState(now.mode), [message, setMessage] = useState({text: "", bad: false});
-  const live = (cliState(n.name, S).addresses6 || []).find(a => a.interface === iface);
-  const gateway = (cliState(n.name, S).routes6 || []).find(r => r.prefix === "::/0" && r.interface === iface)?.nextHop;
+  // the choice shows what the device has until another one is picked, also after commands typed elsewhere
+  const now = ipv6Settings(n, iface), [picked, pick] = useState(null), [message, setMessage] = useState({text: "", bad: false});
+  const mode = picked ?? now.mode, live = ipv6Now(cliState(n.name, S), iface);
   const submit = e => {
     e.preventDefault(); const f = e.currentTarget.elements;
     const next = {mode, address: mode === "static" ? f.address6.value.trim() : "", gateway: mode === "static" ? f.gateway6.value.trim() : ""};
     const problem = ipv6Problem(n, iface, next), refused = !problem && configureDevice(n.name, ipv6Commands(n, iface, next)).error;
+    if (!problem && !refused) pick(null);
     setMessage(problem || refused ? {text: problem || "These settings were not applied. Check the address and gateway, and any routes added on this computer.", bad: true} : {text: "IPv6 settings saved.", bad: false});
   };
-  return <form onSubmit={submit} data-form="ipv6"><h4>IPv6</h4><label>IPv6 assignment<select value={mode} onChange={e => setMode(e.target.value)}><option value="off">Off</option><option value="auto">Automatic</option><option value="static">Static</option></select></label>
+  return <form onSubmit={submit} data-form="ipv6"><h4>IPv6</h4><label>IPv6 assignment<select value={mode} onChange={e => pick(e.target.value)}><option value="off">Off</option><option value="auto">Automatic</option><option value="dhcp">DHCPv6</option><option value="static">Static</option></select></label>
     {mode === "static" && <><label>IPv6 address / prefix<input required name="address6" defaultValue={now.address} placeholder="2001:db8:1::10/64" spellCheck={false}/></label>
       <label>IPv6 gateway<input name="gateway6" defaultValue={now.gateway} placeholder="2001:db8:1::1" spellCheck={false}/></label></>}
     <button className="dw-primary">Apply IPv6 settings</button>
     <p role="status" className={message.bad ? "bad" : ""}>{message.text}</p>
     {live && now.mode !== "off" && <div className="dw-status"><dl aria-label="IPv6 addresses now"><dt>Link-local</dt><dd>{live.linkLocal}</dd>
-      <dt>Address</dt><dd>{live.addresses.map(a => a.address).join(", ") || "none yet"}</dd><dt>Gateway</dt><dd>{gateway || "none"}</dd></dl></div>}</form>;
+      <dt>Address</dt><dd>{live.addresses.join(", ") || "none yet"}</dd><dt>Gateway</dt><dd>{live.gateway || "none"}</dd>
+      {now.mode === "dhcp" && <><dt>DNS server</dt><dd>{live.dns || "none yet"}</dd>{live.domain && <><dt>DNS suffix</dt><dd>{live.domain}</dd></>}</>}</dl></div>}</form>;
 }
 
 // ---------------------------------------------------------------- Web Browser: http:// or https://host[:port]/path, host a name or an address
