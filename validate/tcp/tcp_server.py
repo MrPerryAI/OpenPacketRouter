@@ -53,9 +53,12 @@ def serve(c, discard=False, delay=0):
 def listen(port):
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if KINDS.get(str(port)) == "slow": s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-    # quickack: with every process on one CPU the reader cannot run during a burst, so a default 128 KB buffer fills and the last segment of a
-    # 40-segment flight waits for a window update (measured: flights 10 20 39 1); a big buffer keeps the window out of the comparison
-    if KINDS.get(str(port)) == "quickack": s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+    # quickack: the reader sleeps until the FIN (below), so the buffer must hold everything the client sends: 4 MB (FORCE, because the
+    # normal limit is 212 KB; a full buffer wakes the reader and costs an extra ACK). The advertised window stays at Linux's usual first
+    # window, 65160 bytes, which is what the engine assumes of a peer: it is larger than any burst here, and Linux sets PSH by half of it.
+    if KINDS.get(str(port)) == "quickack":
+        s.setsockopt(socket.SOL_SOCKET, 33, 4 << 20)                       # SO_RCVBUFFORCE
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_WINDOW_CLAMP, 65160)
     s.bind(("0.0.0.0", port)); s.listen(16)
     while True:
         c, _ = s.accept()
