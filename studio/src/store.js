@@ -849,12 +849,16 @@ function recordEdit() {
   }
   checkpoint = next;
 }
+/** Does the action still make sense on this network? A cable event names its device in a port, which the engine's check lets pass. */
+function fits(action, spec) {
+  return validateActions([action], spec).ok && !ed.namesPortOf(action, name => !spec.nodes.some(n => n.name === name));
+}
 /** The actions after going back to `target`: those made since stay, and those an edit removed (a deleted or renamed device's) come back. */
 function actionsFor(target) {
-  const removed = target.actions.filter(a => !state.actions.includes(a) && !validateActions([a], state.spec).ok);
+  const removed = target.actions.filter(a => !state.actions.includes(a) && !fits(a, state.spec));
   if (!removed.length) return state.actions;
   return [...target.actions.filter(a => state.actions.includes(a) || removed.includes(a)),
-    ...state.actions.filter(a => !target.actions.includes(a) && validateActions([a], target.spec).ok)];
+    ...state.actions.filter(a => !target.actions.includes(a) && fits(a, target.spec))];
 }
 
 function travel(from, to, target = state[from].at(-1)) {
@@ -1006,14 +1010,20 @@ export function moveNode(name, p, save = true) {
 }
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
-// Keep frame numbers stable when a device disappears. Undo restores the same action objects.
-const removedActions = new WeakSet();
-export const listedActions = S => S.sim?.actions.filter(r => !removedActions.has(r.action)) || [];
+// The run keeps a record of every action it started, so frame numbers stay as they were. The list shows the records of actions the
+// project still has: a deleted device's go at once, and Undo brings them back. A rename and a new start time replace an action's
+// object, which still means the same action.
+const replaced = new WeakMap();
+const original = a => replaced.get(a) ?? a;
+export const listedActions = S => {
+  const kept = new Set(S.actions.map(original));
+  return S.sim?.actions.filter(r => kept.has(original(r.action))) || [];
+};
 
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
-  const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
+  const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
   showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
@@ -1021,10 +1031,8 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
   for (const n of old?.nodes ?? []) if (!spec.nodes.some(m => m.name === n.name)) backend.forget(n.name);
-  const remaining = new Set(kept);
-  for (const a of state.actions) if (!remaining.has(a)) removedActions.add(a);
-  for (const a of kept) removedActions.delete(a);
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
+    ...(state.followedTest && !kept.some(a => original(a) === original(state.followedTest.action)) ? {followedTest: null, onlyTest: false} : {}),
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   rememberLayout();
   rerun(); return true;
@@ -1251,6 +1259,7 @@ export function editField(n, field, value, key) {
       const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
       set({pos: {...state.pos, ...pos}, selected: name});
       const own = r.actions.filter((_, i) => state.script.includes(state.actions[i]));
+      r.actions.forEach((a, i) => { if (a !== state.actions[i]) replaced.set(a, original(state.actions[i])); });
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       set({script: [...state.script, ...own]});   // under the new name; the old ones stay for undo
       return true;
@@ -1721,6 +1730,7 @@ export function setActionAt(k, text) {
   const v = validateActions([next], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
+  replaced.set(next, original(a));
   set({actions: state.actions.map((x, i) => i === k ? next : x), script: state.script.map(x => x === a ? next : x)});
   live.setScript(state.actions); live.updateScript(k, next);
   syncLive(true); autosave();

@@ -28,6 +28,7 @@ import {liveStormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {isHalf} from "../../../engine/src/duplex.js";
+import {namesPortOf} from "../editor.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
 import {frameAddresses} from "../capture.js";
 import {describeFrame, tcpRecovery, httpAware, cloneFrame, attributor, snapshotDevices, shareTables, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
@@ -137,10 +138,32 @@ export class Live {
    *  becomes -1), a scheduled action that names a device that is gone is dropped, and the time the network needs to settle is figured again. */
   _reshaped(r, spec) {
     if (r.linkMap) for (const st of this.steps) if (st.link !== undefined) st.link = r.linkMap.get(st.link) ?? st.link;
-    for (const item of this.items) if (!item.started && !item.dropped && !validateActions([item.a], spec).ok) { item.dropped = true; item.gen++; this._chain(item, 0); }   // it names a device that is gone
-    this.queue = this.queue.filter(x => !x.dropped);
+    this._schedule(spec);
     this.settleSeconds = Math.max(this.settleSeconds || 0, convergeTime(spec));
     this.dirty = true;
+  }
+
+  /** The actions not yet started follow the devices: one that names a device that is gone waits no longer, and comes back when the
+   *  device does (Undo) and the project has the action again. */
+  _schedule(spec) {
+    const names = new Set(spec.nodes.map(n => n.name)), back = [];
+    const fits = a => validateActions([a], spec).ok && !namesPortOf(a, name => !names.has(name));
+    for (const item of this.items) {
+      if (item.started) continue;
+      if (!item.dropped && !fits(item.a)) { item.dropped = true; item.gen++; this._chain(item, 0); }
+      else if (item.dropped && this.script?.includes(item.a) && fits(item.a)) {
+        item.dropped = item.ended = false; back.push(item);
+        const next = this.items[item.i + 1];   // it was told to go ahead without this one: it waits again
+        if (next && !next.started && next.a.at === undefined) { next.gen++; next.freeAt = null; }
+      }
+    }
+    this.queue = this.items.filter(x => !x.started && !x.dropped);
+    for (const item of back) {
+      const before = this.items[item.i - 1];
+      if (item.a.at !== undefined) this._arm(item, item.a.at);
+      else if (!before) this._arm(item, this.settleSeconds);
+      else if (before.ended) this._arm(item, this.net.time);
+    }
   }
 
   // ---------------------------------------------------------------- recording
@@ -264,6 +287,7 @@ export class Live {
   }
   /** `item` ended (or was dropped) and `delay` s later the action after it may start, unless that one has a start time of its own. */
   _chain(item, delay) {
+    item.ended = true;
     const next = this.items[item.i + 1];
     if (!next || next.started || next.dropped) return;
     next.freeAt = this.net.time + delay;

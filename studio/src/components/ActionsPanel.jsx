@@ -135,7 +135,7 @@ export function Actions() {
     {showActionsHint(S) && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
     {(!sim || (!listed.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
     <ol id="actions" className="actions" role="list">
-      {listed.map(a => {
+      {listed.map(a => {   // an action keeps its number: the frame details and playback use it too
         const k = a.k;
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
         const wait = startupWait(S, a);

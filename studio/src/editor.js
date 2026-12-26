@@ -180,13 +180,15 @@ export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1
 
 /** Cable events name a port ("PC1:eth0") in these keys; every other key that points at a device holds just its name. */
 const PORT_KEYS = ["end", "cable"];
+/** Does the action name a port of one of the devices `gone` says are no longer there? */
+export const namesPortOf = (action, gone) => PORT_KEYS.some(k => typeof action[k] === "string" && action[k].includes(":") && gone(action[k].split(":")[0]));
 /** Remove a device, its cables, and the actions that mention it (returned as `actions`). */
 export function removeNode(spec, name, actions = []) {
   const s = clone(spec), gone = isHomeRouter(spec, name) ? Object.values(homeRouterParts(name)) : [name];   // a home router takes its switch and radio with it
   s.nodes = s.nodes.filter(n => !gone.includes(n.name));
   s.links = s.links.filter(l => !l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
   if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
-  return {spec: s, actions: actions.filter(a => !gone.some(g => Object.entries(a).some(([k, v]) => v === g || PORT_KEYS.includes(k) && String(v).startsWith(g + ":"))))};
+  return {spec: s, actions: actions.filter(a => !namesPortOf(a, x => gone.includes(x)) && !gone.some(g => Object.values(a).includes(g)))};
 }
 
 export function renameNode(spec, old, name, actions = []) {

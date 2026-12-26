@@ -335,15 +335,59 @@ test("a cable event goes with its device, and follows a new name", () => {
   assert.deepEqual(renameNode(spec, "A", "Z", actions).actions.map(a => a.end), ["Z:eth0", "AB:eth0", undefined]);
 });
 
-test("the Actions list follows delete and undo", () => {
-  load(start);
+const listed = () => store.listedActions(getState()).map(r => r.action.do);
+const rename = (name, to) => assert.ok(store.editField(getState().spec.nodes.find(n => n.name === name), "name", to));
+
+test("the Actions list follows delete, undo and redo", () => {
+  load(start, [], "history");
   appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
-  const count = () => store.listedActions(getState()).length;
-  assert.equal(count(), 1);
+  assert.deepEqual(listed(), ["ping"]);
   deleteNode("PC1");
-  assert.equal(count(), 0);
+  assert.deepEqual(listed(), []);
   undoLast();
-  assert.equal(count(), 1);
+  assert.deepEqual(listed(), ["ping"]);
+  redoLast();
+  assert.deepEqual(listed(), []);
+});
+
+test("a rename or a new start time keeps an action listed, and a later delete still removes it", () => {
+  load(start, [], "history");
+  appendAction({do: "ping", src: "PC1", dst: "10.0.0.1"});
+  assert.ok(store.setActionAt(0, "5"));
+  assert.deepEqual(listed(), ["ping"]);
+  rename("PC1", "Desk");
+  assert.deepEqual(listed(), ["ping"]);
+  undoLast();
+  assert.deepEqual(listed(), ["ping"]);
+  redoLast();
+  assert.deepEqual(listed(), ["ping"]);
+  deleteNode("Desk");
+  assert.deepEqual(listed(), []);
+  undoLast();
+  assert.deepEqual(listed(), ["ping"]);
+});
+
+test("actions still waiting to start go with a deleted device, and Undo lets them run", () => {
+  const script = [{do: "ping", src: "PC1", dst: "10.0.0.1"}, {do: "link", end: "PC1:FastEthernet0", up: false, at: 200}];
+  load(start, script, "history");
+  const waiting = () => getState().sim.waiting.map(w => w.action.do);
+  assert.deepEqual(waiting(), ["ping", "link"]);
+  deleteNode("PC1");
+  assert.deepEqual(waiting(), []);
+  assert.equal(getState().sim.scheduled, 0);
+  undoLast();
+  assert.deepEqual(getState().actions, script);
+  assert.deepEqual(waiting(), ["ping", "link"]);
+  redoLast();
+  assert.deepEqual(getState().actions, []);
+  assert.deepEqual(waiting(), []);
+  undoLast();
+  assert.deepEqual(waiting(), ["ping", "link"]);
+  const net = liveNetwork();
+  net.run(net.time + 300);
+  rerun();
+  assert.deepEqual(listed(), ["ping", "link"]);
+  assert.deepEqual(waiting(), []);
 });
 
 test("selecting a device clears the wall highlight and vice versa", () => {
