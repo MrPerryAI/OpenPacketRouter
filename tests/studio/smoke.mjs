@@ -78,6 +78,9 @@ try {
     const fits = () => p.evaluate(() => { const d = document.querySelector("#simDetail").getBoundingClientRect(); return d.height >= 150 && d.bottom <= innerHeight; });
     for (let k = 0; k < 10; k++) if (await p.locator("#simTaller").isEnabled()) await p.locator("#simTaller").click();
     check(await fits(), `1366×${height}: a list made as tall as it goes leaves the step details on the screen`);
+    const tall = await p.evaluate(() => +document.querySelector(".sim-grip").getAttribute("aria-valuenow"));
+    await p.locator("#simShorter").click();
+    check(await p.evaluate(() => Math.round(document.querySelector(".sim-split").getBoundingClientRect().height)) === tall - 40, `1366×${height}: one press makes the tallest list shorter`);
     await p.evaluate(() => scrollTo(0, 400));
     check(await p.evaluate(() => { const m = document.querySelector("#map").getBoundingClientRect(); return scrollY > 0 && m.top >= 0 && m.bottom <= innerHeight; }), `1366×${height}: the map stays in view while the page scrolls`);
     await p.evaluate(() => scrollTo(0, 0));

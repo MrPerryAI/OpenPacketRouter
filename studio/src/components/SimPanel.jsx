@@ -238,23 +238,25 @@ function StepDetail({S}) {
 export function SimDock({S}) {
   const MIN = 160, MAX = 640, STEP = 40;
   const [h, setH] = useState(() => { try { return Math.max(MIN, Math.min(MAX, +localStorage.getItem("studio-sim-h") || 250)); } catch { return 250; } });
+  // Beside the map the list ends early enough for the details below it (the same limit as .sim-split in style.css): sizes count from what is shown.
+  const top = () => Math.max(MIN, Math.min(MAX, innerWidth > 1000 ? innerHeight - 234 : MAX)), shown = Math.min(h, top());
   const save = v => { try { localStorage.setItem("studio-sim-h", String(v)); } catch { /* ignore */ } };
-  const resize = delta => setH(cur => { const v = Math.max(MIN, Math.min(MAX, cur + delta)); save(v); return v; });   // buttons and arrow keys: the same resize as the drag
+  const resize = delta => setH(cur => { const v = Math.max(MIN, Math.min(top(), Math.min(cur, top()) + delta)); save(v); return v; });   // buttons and arrow keys: the same resize as the drag
   const drag = e => {
-    e.preventDefault(); const y0 = e.clientY, h0 = h; let last = h0;
-    const move = ev => { last = Math.max(MIN, Math.min(MAX, h0 + (ev.clientY - y0))); setH(last); };
+    e.preventDefault(); const y0 = e.clientY, h0 = shown; let last = h0;
+    const move = ev => { last = Math.max(MIN, Math.min(top(), h0 + (ev.clientY - y0))); setH(last); };
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); save(last); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
   return <div className="sim-dock" style={{"--sim-h": `${h}px`}}>
     <div className="sim-split"><EventTable S={S} /></div>
     <div className="sim-resize">
-      <div className="sim-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the event list" aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={h} aria-valuetext={`${h} pixels`} tabIndex={0}
+      <div className="sim-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the event list" aria-valuemin={MIN} aria-valuemax={top()} aria-valuenow={shown} aria-valuetext={`${shown} pixels`} tabIndex={0}
         title="Drag, or press the up and down arrow keys, to resize" onPointerDown={drag}
-        onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); resize(-STEP); } else if (e.key === "ArrowDown") { e.preventDefault(); resize(STEP); } else if (e.key === "Home") { e.preventDefault(); resize(MIN - h); } else if (e.key === "End") { e.preventDefault(); resize(MAX - h); } }} />
+        onKeyDown={e => { if (e.key === "ArrowUp") { e.preventDefault(); resize(-STEP); } else if (e.key === "ArrowDown") { e.preventDefault(); resize(STEP); } else if (e.key === "Home") { e.preventDefault(); resize(MIN - shown); } else if (e.key === "End") { e.preventDefault(); resize(top() - shown); } }} />
       <span className="seg-group" role="group" aria-label="Resize the event list">
-        <button type="button" id="simShorter" aria-label="Make the event list shorter" title="Make the event list shorter" disabled={h <= MIN} onClick={() => resize(-STEP)}>−</button>
-        <button type="button" id="simTaller" aria-label="Make the event list taller" title="Make the event list taller" disabled={h >= MAX} onClick={() => resize(STEP)}>+</button>
+        <button type="button" id="simShorter" aria-label="Make the event list shorter" title="Make the event list shorter" disabled={shown <= MIN} onClick={() => resize(-STEP)}>−</button>
+        <button type="button" id="simTaller" aria-label="Make the event list taller" title="Make the event list taller" disabled={shown >= top()} onClick={() => resize(STEP)}>+</button>
       </span>
     </div>
     <StepDetail S={S} />

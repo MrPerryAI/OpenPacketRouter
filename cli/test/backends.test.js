@@ -81,10 +81,11 @@ test("linux: --lab-parity adds the validators' settings (no IPv6, no redirects, 
 
 test("openwrt renders IPv6 addresses and static routes", () => {
   const s = spec("validate/l3/fti-routed.json"), b = engineBackend(s);
-  const node = s.nodes.find(n => n.name === "R-NOC"); node.ifaces6 = {lan: "2001:db8:1::1/64"}; node.routes6 = [["2001:db8:2::/64", "2001:db8:1::2"]];
+  const node = s.nodes.find(n => n.name === "R-NOC"); node.ifaces6 = {lan: "2001:db8:1::1/64"}; node.routes6 = [["2001:db8:2::/64", "2001:db8:1::2"], ["2001:db8:2::/64", "2001:db8:1::3", 200]];
   const u = uciCommands(engineBackend(s).getConfig("R-NOC"), {ports: engineBackend(s).ports("R-NOC")});
   assert.ok(u.includes("add_list network.lan.ip6addr='2001:db8:1::1/64'"), u.join("\n"));
   assert.ok(u.includes("set network.route6_0.target='2001:db8:2::/64'") && u.includes("set network.route6_0.gateway='2001:db8:1::2'"), u.join("\n"));
+  assert.ok(u.includes("set network.route6_1.metric='200'") && !u.some(x => x.startsWith("set network.route6_0.metric")), u.join("\n"));   // the backup route stays a backup
 });
 
 test("openwrt renders switch VLANs as a bridge with bridge-vlan sections", () => {
