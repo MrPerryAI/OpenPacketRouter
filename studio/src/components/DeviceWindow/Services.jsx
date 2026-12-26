@@ -9,6 +9,7 @@ import {configureDevice, servicesOf, cliState, accountingRecords, useStore} from
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 import {LoadBalancer, WebFilter} from "./WebServices.jsx";
 import {MqttBroker} from "./IotDevice.jsx";
+import Dhcp6 from "./Dhcp6.jsx";
 
 const ipRe = /^\d{1,3}(\.\d{1,3}){3}$/;
 const ipOk = v => ipRe.test(v) && v.split(".").every(x => +x <= 255);
@@ -58,6 +59,15 @@ function Dhcp({n, sv, run, setError}) {
     {sv.excluded.length ? <ul className="dw-list">{sv.excluded.map(([lo, hi]) => <li key={lo + hi}><code>{lo === hi ? lo : `${lo} - ${hi}`}</code> <button onClick={() => run(`no ip dhcp excluded-address ${lo}${lo === hi ? "" : " " + hi}`)}>Remove</button></li>)}</ul> : <p>None.</p>}
     <form className="dw-form row" onSubmit={excl} aria-label="Excluded addresses"><label>First<input name="lo" size="12" placeholder="10.0.0.1" spellCheck={false}/></label><label>Last (optional)<input name="hi" size="12" placeholder="10.0.0.10" spellCheck={false}/></label><button>Exclude</button></form>
     {(n.kind === "router" || n.kind === "switch") && <Relay n={n} sv={sv} run={run} clients={clients}/>}</>;
+}
+
+/** A router serves both address families; the other devices here serve IPv4 only. */
+function DhcpSection({n, sv, run, setError}) {
+  const [family, choose] = useState("IPv4");
+  if (!sv.dhcp6) return <Dhcp n={n} sv={sv} run={run} setError={setError}/>;
+  return <>
+    <div className="seg-group dw-family" role="group" aria-label="Address family">{["IPv4", "IPv6"].map(f => <button key={f} className={f === family ? "on" : ""} aria-pressed={f === family} onClick={() => { choose(f); setError(""); }}>{f}</button>)}</div>
+    {family === "IPv4" ? <Dhcp n={n} sv={sv} run={run} setError={setError}/> : <Dhcp6 sv={sv.dhcp6} run={run} setError={setError}/>}</>;
 }
 
 function Relay({n, sv, run, clients}) {
@@ -340,7 +350,7 @@ export default function Services({n}) {
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" || n.kind === "switch" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
-      {section === "DHCP" && <Dhcp n={n} sv={sv} run={run} setError={setError}/>}
+      {section === "DHCP" && <DhcpSection n={n} sv={sv} run={run} setError={setError}/>}
       {section === "DNS" && <Dns sv={sv} run={run}/>}
       {section === "HTTP" && <Http sv={sv} run={run} name={n.hostname || n.name}/>}
       {section === "TFTP" && <Tftp sv={sv} run={run}/>}

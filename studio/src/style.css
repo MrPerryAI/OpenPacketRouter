@@ -735,6 +735,8 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .dw-form.row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .dw-form.row input, .dw-form.row select { width: 120px; min-width: 0; box-sizing: border-box; }
 .dw-form.row.pool { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .dw-form.row.pool input { width: 100%; } .dw-form.row.pool button { grid-column: 1 / -1; justify-self: start; }
 .dw-form.row .why-off { flex-basis: 100%; grid-column: 1 / -1; }
+.dw-family { margin-bottom: 10px; }
+.dw-form.row.dhcp6 input:not([type="checkbox"]), .dw-form.row.dhcp6 select { width: 190px; }
 .dw-window .dw-form.row[aria-label="Port authentication"] label { flex: 0 0 auto; } .dw-window .dw-form.row[aria-label="Port authentication"] select { width: 190px; } .dw-window .dw-form.row[aria-label="Port authentication"] input:not([type="checkbox"]) { width: 100px; }
 .tftp-name { overflow-wrap: anywhere; }
 .tftp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -814,6 +816,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .dw-form, .dw-form.row { flex-wrap: wrap; }
   .dw-form.row.pool { grid-template-columns: minmax(0, 1fr); }
   .dw-form.row input, .dw-form.row select { width: 100%; }
+  .dw-form.row.dhcp6 input:not([type="checkbox"]), .dw-form.row.dhcp6 select { width: 100%; }
   .dw-ports { grid-template-columns: minmax(0, 1fr); }
   .dw-body { padding: 12px; }
   .dw-window nav { flex-wrap: wrap; padding: 0 8px; }
