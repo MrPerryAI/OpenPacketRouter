@@ -64,6 +64,8 @@ class Ospf6Net(v6.Net6):
                                                 "-z", f"{d}/zserv.api", "--vty_socket", d, "-P", "0"],
                                                stdout=open(f"{self.tmp2}/staticd-{n['name']}.log", "w"), stderr=subprocess.STDOUT))
         if static: time.sleep(1)
+        for n, p in zip(static, self.procs[-len(static):] if static else []):   # a host AppArmor profile can stop it: then there is no route to announce
+            if p.poll() is not None: raise RuntimeError(f"staticd stopped on {n['name']}: " + open(f"{self.tmp2}/staticd-{n['name']}.log").read()[-800:])
         for n in static:
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", self.frr[n["name"]], "-f", f"{self.conf_dir(n['name'])}/staticd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")

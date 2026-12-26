@@ -279,7 +279,7 @@ test("clock rate on the DTE end is refused and not kept", () => {
 
 // ----- review 82 -----
 const l3 = () => engineBackend({format: "openpacketrouter.spec/1", name: "l3", nodes: [
-  {name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: [["R:eth0", "S:GigabitEthernet0/1"]]});
+  {name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: [["R:eth0", "S:GigabitEthernet1/0/1"]]});
 const vlan1 = (b, ...more) => ok(session(b, "config", "S"), "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit", "ip routing", ...more);
 
 test("ip default-gateway on a routing switch leaves the ip route lines alone", () => {
@@ -308,6 +308,51 @@ test("on a routing switch with no ip route line, a gateway typed again replaces 
   assert.deepEqual(config(b, "S").match(/^ip route 0.*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
   ok(session(b, "config", "S"), "no ip default-gateway");
   assert.doesNotMatch(config(b, "S"), /^ip route/m);
+});
+
+test("on a routing switch, an ip route default ends the use of an earlier ip default-gateway", () => {
+  for (const [gateway, distance] of [["192.0.2.1", ""], ["10.0.0.99", " 200"]]) {
+    const b = l3();
+    vlan1(b, `ip default-gateway ${gateway}`);
+    const out = session(b, "config", "S")(`ip route 0.0.0.0 0.0.0.0 10.0.0.1${distance}`);
+    assert.match(out, /default-gateway.*removed/i);
+    const again = reopen(b);
+    for (const x of [b, again]) assert.deepEqual(config(x, "S").match(/^ip (route 0|default).*$/mg), [`ip route 0.0.0.0 0.0.0.0 10.0.0.1${distance}`]);
+    ok(session(again, "config", "S"), "vlan 30", "exit", "interface vlan 1", "description office", "exit");
+  }
+  const b = l3();   // a route to somewhere else leaves the gateway alone
+  vlan1(b, "ip default-gateway 10.0.0.7");
+  assert.equal(session(b, "config", "S")("ip route 172.16.0.0 255.255.0.0 10.0.0.1"), "");
+  assert.match(config(b, "S"), /10\.0\.0\.7/);
+});
+
+test("a gateway and a default route typed while routing is off survive reopening, and ip routing keeps the route", () => {
+  const b = l3();
+  vlan1(b, "no ip routing", "ip default-gateway 192.0.2.1", "ip route 0.0.0.0 0.0.0.0 10.0.0.1");
+  const again = reopen(b);
+  ok(session(again, "config", "S"), "vlan 30", "exit");
+  for (const x of [b, again]) {
+    ok(session(x, "config", "S"), "ip routing");
+    assert.deepEqual(config(x, "S").match(/^ip (route 0|default).*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
+    ok(session(reopen(x), "config", "S"), "vlan 31", "exit");
+  }
+});
+
+test("a routing switch keeps an ip route whose next hop is out of reach, does not use it, and still takes commands after reopening", () => {
+  for (const model of ["L3-24", undefined]) for (const prefix of ["0.0.0.0 0.0.0.0", "172.16.0.0 255.255.0.0"]) {
+    const spec = l3().spec(); if (!model) { delete spec.nodes[0].model; spec.links = [["R:eth0", "S:p1"]]; }
+    const b = engineBackend(spec);
+    vlan1(b, `ip route ${prefix} 192.0.2.1`, `ip route ${prefix} 10.0.0.1`);
+    const again = reopen(b);
+    for (const x of [b, again]) {
+      ok(session(x, "config", "S"), "vlan 30", "exit", "interface vlan 1", "description office", "exit");
+      x.advance?.(5);
+      const table = createSession(x, "S", {mode: "priv"}).exec("show ip route").output;
+      assert.match(table, /via 10\.0\.0\.1/); assert.doesNotMatch(table, /192\.0\.2\.1/);
+      assert.equal(config(x, "S").match(/^ip route .*$/mg).length, 2);
+    }
+    ok(session(again, "config", "S"), `no ip route ${prefix} 192.0.2.1`);
+  }
 });
 
 /** Apply typed lines to the network that is already running, the way Studio and opr-cli do. */
@@ -388,6 +433,23 @@ test("2960 and 3560 switches balance by source MAC until told otherwise", () => 
     ok(s, "no port-channel load-balance");
     assert.equal(b.network().node("S1").channels.get("Po1").balance, "src-mac");
   }
+});
+
+test("the exports leave out any route of a switch whose next hop is on no subnet, and say so", () => {
+  const b = l3();
+  vlan1(b, "ip route 172.16.0.0 255.255.0.0 192.0.2.1", "ip route 172.17.0.0 255.255.0.0 10.0.0.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  const linux = linuxCommands(b.getConfig("S"), options).join("\n"), uci = uciCommands(b.getConfig("S"), options).join("\n");
+  assert.match(linux, /^ip route add 172\.17\.0\.0\/16 via 10\.0\.0\.1/m);
+  assert.doesNotMatch(linux, /^ip route add 172\.16/m); assert.doesNotMatch(uci, /gateway='192\.0\.2\.1'/);
+  for (const text of [linux, uci]) assert.match(text, /^# the next hop 192\.0\.2\.1 of 172\.16\.0\.0\/16 is not on any subnet/m);
+});
+
+test("a switch with an address from DHCP keeps its routes in the exports: the subnet is not known yet", () => {
+  const b = l3();
+  ok(session(b, "config", "S"), "interface vlan 1", "ip address dhcp", "no shutdown", "exit", "vlan 20", "exit", "interface vlan 20", "ip address 10.0.20.1 255.255.255.0", "exit", "ip route 172.16.0.0 255.255.0.0 10.0.0.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  for (const make of [linuxCommands, uciCommands]) assert.doesNotMatch(make(b.getConfig("S"), options).join("\n"), /is not on any subnet/);
 });
 
 test("a recursive default route on a routing switch is exported, not called a stray gateway", () => {

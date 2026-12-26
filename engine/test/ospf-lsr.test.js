@@ -142,3 +142,23 @@ test("a retransmission tick includes an LSA exactly one interval old", () => {
   at(net, 20 + n.i.rxmt);
   assert.ok(seen.some(p => p.from === "R1" && p.o.type === "lsu"));
 });
+
+test("on a LAN the answer to a Link State Request goes to the group address, as ospfd sends it; the request itself goes to the neighbor", () => {
+  const net = Network.fromSpec({version: 1, name: "lan", nodes: [{name: "SW", kind: "switch"}, ...[1, 2, 3, 4].map(k => ({name: `R${k}`, kind: "router", ifaces: {eth0: `10.0.0.${k}/24`},
+    ospf: {routerId: `${k}.${k}.${k}.${k}`, networks: [{network: "10.0.0.0/24", area: 0}], interfaces: {eth0: {hello: 1, dead: 4}}}}))], links: [1, 2, 3, 4].map(k => [`R${k}:eth0`, `SW:p${k}`, 1])});
+  const seen = [];
+  net.taps.add((node, port, f) => { if (/^R/.test(node.name) && ["lsr", "lsu"].includes(f.ip?.ospf?.type)) seen.push({t: net.time, from: node.name, role: node.ospf.ifs.get("eth0").state, src: f.ip.src, dst: f.ip.dst, mac: f.dst, o: f.ip.ospf}); });
+  at(net, 20);
+  const asked = seen.filter(p => p.o.type === "lsr"); let answers = 0;
+  assert.ok(asked.length >= 4);
+  for (const q of asked) {
+    assert.match(q.dst, /^10\.0\.0\.\d$/);
+    const a = seen.find(p => p.o.type === "lsu" && p.src === q.dst && p.t >= q.t && p.t < q.t + 0.02);   // the first one; later ones may be newer copies sent back
+    if (a) {
+      const leads = a.role === "DR" || a.role === "Backup"; answers++;
+      assert.deepEqual([a.dst, a.mac], leads ? ["224.0.0.5", "01:00:5e:00:00:05"] : ["224.0.0.6", "01:00:5e:00:00:06"], `${a.from} ${a.role} at ${a.t}`);
+    }
+  }
+  assert.ok(answers >= 4);
+  assert.equal(new Set([1, 2, 3, 4].map(k => lsdb(net, `R${k}`).join())).size, 1);
+});
