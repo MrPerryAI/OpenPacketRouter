@@ -116,7 +116,7 @@ export default {
     {device: "COUNTER", command: "nslookup printer.shop.test", expect: "Address: 10.61.10.53", says: "The name resolves."},
   ],
   troubleshooting: [
-    "If nearby devices cannot reach each other, compare their paths in `show vlan brief`. If only remote devices fail, check `show interfaces trunk` at both ends.",
+    "If nearby devices cannot reach each other, compare their paths in `show vlan brief` on both switches. If only remote devices fail, check `show interfaces trunk` on both switches.",
     "If a ping by address works, compare the lookup results on two PCs and check their settings against the plan.",
   ],
   further: ["Move the server's port to VLAN 20 and predict which pings fail before you run them."],

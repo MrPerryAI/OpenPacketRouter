@@ -162,16 +162,6 @@
   },
   {
    "type": "config",
-   "task": 3,
-   "device": "ENTRY",
-   "line": "balancer sticky",
-   "absent": true,
-   "exact": true,
-   "text": "Requests from one desk can reach both copies",
-   "hint": "Check whether the service keeps each client on one server."
-  },
-  {
-   "type": "config",
    "task": 2,
    "device": "ENTRY",
    "line": "balancer server 10.34.20.11",
@@ -196,6 +186,16 @@
    "result": "the page loads",
    "text": "LOCAL gets a page at the shared address",
    "hint": "Test each copy directly before trying the shared number."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "device": "ENTRY",
+   "line": "balancer sticky",
+   "absent": true,
+   "exact": true,
+   "text": "Requests from one desk can reach both copies",
+   "hint": "Check whether the service keeps each client on one server."
   },
   {
    "type": "web",

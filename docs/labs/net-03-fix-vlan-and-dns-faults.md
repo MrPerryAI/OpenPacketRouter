@@ -105,7 +105,7 @@ You should see: The name resolves.
 
 ## If a check fails
 
-- If nearby devices cannot reach each other, compare their paths in `show vlan brief`. If only remote devices fail, check `show interfaces trunk` at both ends.
+- If nearby devices cannot reach each other, compare their paths in `show vlan brief` on both switches. If only remote devices fail, check `show interfaces trunk` on both switches.
 - If a ping by address works, compare the lookup results on two PCs and check their settings against the plan.
 
 ## Go further

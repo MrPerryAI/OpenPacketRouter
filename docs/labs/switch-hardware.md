@@ -58,12 +58,12 @@ SW1(config-if-range)# switchport access vlan 20
 SW1(config-if-range)# end
 ```
 
-Then run `show interfaces status` again: `Fa0/3` is `disabled` (shut down by you, which is not the same as `notconnect`), `Fa0/10` to `Fa0/12` are `notconnect` in VLAN 20. A range can list several groups: `interface range g0/1 - 2, fa0/5`. Every command in the range runs on every port, or on none of them if one is refused.
+Then run `show interfaces status` on SW1 again: `Fa0/3` is `disabled` (shut down by you, which is not the same as `notconnect`), `Fa0/10` to `Fa0/12` are `notconnect` in VLAN 20. A range can list several groups: `interface range g0/1 - 2, fa0/5`. Every command in the range runs on every port, or on none of them if one is refused.
 
 ## What to expect
 
 - PC1 reaches PC2 (and PC2 reaches R1) across the cabled ports. In **Simulation**, watch frames on the three connected ports: `Fa0/1`, `Fa0/2` and `Gi0/1`.
-- `show interfaces status` has 26 rows: 3 `connected`, 23 `notconnect`.
+- On SW1, `show interfaces status` has 26 rows: 3 `connected`, 23 `notconnect`.
 - Plug a PC into any empty port (in the Studio, with the cable tool) and the port's link light turns green.
 
 ## Change something

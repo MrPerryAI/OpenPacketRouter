@@ -103,4 +103,4 @@ S  0.0.0.0/0 via 10.30.0.1, out FastEthernet0
 
 ## Go further
 
-- Compare the addresses in `show ip dhcp binding` with the addresses shown on the two PCs by `show ip interface brief`.
+- Compare the addresses in `show ip dhcp binding` with those shown by `show ip interface brief` on both PCs.

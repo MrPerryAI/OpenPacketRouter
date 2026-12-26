@@ -71,7 +71,7 @@ export default {
     ping("LT1", "10.40.0.1", "The laptop reaches its gateway across the access point and the switch."),
   ],
   troubleshooting: [
-    "If `show wifi` says the passphrase is wrong, the passphrase on LT1 differs from the one on AP1. Both are case sensitive.",
+    "If `show wifi` on LT1 says the passphrase is wrong, the passphrase on LT1 differs from the one on AP1. Both are case sensitive.",
     "If LT1 is associated but has no address, check the DHCP pool network and mask against R1 Gi0/0, and that the port to SW1 is up.",
     "If LT1 does not see the network, check that the SSID is spelled the same on both devices.",
   ],

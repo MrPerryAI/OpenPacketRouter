@@ -178,5 +178,5 @@ export default {
     "If ADMIN cannot reach the switch, check VLAN 30 membership on both cabled switch ports and SW1's default gateway.",
     "If the administrator can ping but cannot connect by SSH, check the SSH identity, local user and source address in ACL 18.",
   ],
-  further: ["In Studio, temporarily replace OFFICE on Fa0/1 with a switch running rapid PVST+. Check `show interfaces status err-disabled`, then remove the extra switch and observe recovery."],
+  further: ["In Studio, temporarily replace OFFICE on Fa0/1 with a switch running rapid PVST+. Check `show interfaces status err-disabled` on SW1, then remove the extra switch and observe recovery."],
 };
