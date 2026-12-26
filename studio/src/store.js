@@ -1550,7 +1550,8 @@ export function consoleClient(name, line) {
   if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
   if (c.cli.closed) consoleEnter("", name);
   while (c.more) showPage(c);
-  c.cli.toUserPrompt();
+  const left = c.cli.toUserPrompt();
+  if (left) c.log += left + "\n";
   c.promptFrom = c.log.length;
   return {result: consoleEnter(line, name)};
 }

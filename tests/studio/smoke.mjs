@@ -1710,7 +1710,7 @@ try {
   await page.goto(BASE + "?lab=routed-lan-dns");
   await page.waitForFunction(() => document.body.dataset.ready === "1");
   const openDevice = async name => {
-    await page.evaluate(name => window.studio.select(name), name);
+    await page.evaluate(name => { if (window.studio.S.selected !== name) window.studio.select(name); }, name);   // select() on the selected device would clear it
     await page.getByRole("button", {name: "Open device", exact: true}).click();
     return page.getByRole("dialog", {name: name + " device window"});
   };

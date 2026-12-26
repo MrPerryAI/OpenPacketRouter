@@ -1,6 +1,7 @@
 import {Email, FtpClient, PortScanner} from "./ApplicationTools.jsx";
 import {MibBrowser, TextEditor} from "./PcTools.jsx";
 import {PC_HELP, PC_WORDS, pcLine} from "../../../../cli/src/pc-words.js";
+import {mayHoldFtpPassword} from "../../../../cli/src/client-lines.js";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
@@ -47,6 +48,8 @@ export function Terminal({n, cli: cliProp = false, label}) {
   const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const localCommand = line => {
+    if (line.trim() && !mayHoldFtpPassword(line)) typed.current.lines.push(line);
+    typed.current.at = typed.current.lines.length;
     const handed = consoleClient(n.name, line);
     if (handed) return handed;   // ftp or nslookup: the view follows the prompt the console is then at
     const login = remoteLine(line);
@@ -63,13 +66,11 @@ export function Terminal({n, cli: cliProp = false, label}) {
   const issue = () => {
     if (cli) consoleEnter(value, n.name);
     else {
-      if (value.trim()) typed.current.lines.push(value);
-      typed.current.at = typed.current.lines.length;
       localCommand(value);
     }
     setValue("");
   };
-  return <div className="dw-terminal"><header>{label || (device ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{(remote || client) && <button type="button" onClick={() => { if (c.cli.toolActive) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
+  return <div className="dw-terminal"><header>{label || (device ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{(remote || client) && <button type="button" onClick={() => { if (c.cli.atClientPrompt) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
     <pre ref={out}>{device ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={device ? "CLI command" : "Prompt command"} aria-describedby={device ? hint : undefined} aria-keyshortcuts={device ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (c?.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
@@ -78,6 +79,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
       if (!cli && ["ArrowUp", "ArrowDown"].includes(e.key)) {   // the lines typed at this Command Prompt
         e.preventDefault();
         const t = typed.current;
+        if (!t.lines.length) return;
         t.at = Math.max(0, Math.min(t.lines.length, t.at + (e.key === "ArrowUp" ? -1 : 1)));
         setValue(t.lines[t.at] ?? "");
       }
