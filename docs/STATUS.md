@@ -246,6 +246,8 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 
 17. **Phase 3 follow-ups (branch `parity/p3b-followups`)**: Studio calls the generic switch "Linux virtual switch" (it is the Linux kernel bridge, the virtual switch of Linux virtualisation and cloud hosts, validated against Linux; the Catalyst-style S24 stays the default for "+ Switch"); DAI static ARP ACLs and a fuller `show ip dhcp snooping` (see item 16); the compact spec form `"trunk": "all"` (CLI writes it, every reader understands it, explicit lists keep working).
 
+18. **IGMP snooping and querier: done, not yet run against Linux** (branch `break/igmp`): per VLAN, spec keys `igmp` and `services.multicast`, the IOS `ip igmp snooping` commands, host join, leave and send in Studio and the CLI, Linux and OpenWrt exports, example `igmp-snooping`. `validate/igmp` (five cases, one with two VLANs over a trunk; also with `IGMP_RENDER=cli`) has to pass on a Linux test machine before this counts as validated and before Studio may mark it so. Not modeled: IGMPv3, fast leave, static entries, MLD, multicast routing, querier election by IP address.
+
 ### Routing protocol decisions
 
 - **IGRP: not planned.** It is obsolete and there is no real implementation to validate against.

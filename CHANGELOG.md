@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- New: IGMP snooping and a querier on switches (`ip igmp snooping`), so a switch can send multicast only to the computers that joined the group. PCs and servers join, leave and send to groups in Studio or at the Command Prompt.
 - A switch takes an `ip default-gateway` that is outside its subnet. As on a real switch it does not work, and typing the right one replaces it.
 - On a subinterface, `ip ospf cost`, `standby` and `vrrp` settings can be typed before the address, and stay when the address is removed.
 - A PC can `ssh` to an IPv6 address.
