@@ -14,8 +14,8 @@
 //
 //   opr-cli SPEC DEVICE --pcap FILE             also write every frame the session put on a cable to FILE, for Wireshark
 //                                               (--pcap-at DEVICE:PORT: only the cable on that port)
-// After an `ftp HOST` that opens no prompt, a `telnet` or `ssh` that does not connect, or a wrong FTP password, up to two following lines
-// (the user name and password; blank lines are not counted) are skipped, from stdin or -c.
+// After an `ftp HOST` that opens no prompt or a wrong FTP password, up to two following lines (the user name and password; blank lines are
+// not counted) are skipped, from stdin or -c. After a `telnet` or `ssh` that does not connect, only lines that are no command are skipped.
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";
@@ -108,9 +108,19 @@ async function batch(lines) {
     // A pipe (and a list of -c commands) has no paste boundaries: the lines that may hold the user name and password are skipped, then it goes on.
     if (r.signInFailed !== undefined && session.ftpLogin) session.abort();   // a wrong password: what follows in a script is not typed at Username:
     if (r.signInFailed && i + 1 < lines.length) {
-      for (let left = r.signInFailed; left && i + 1 < lines.length;) if (lines[++i].trim()) left--;
-      if (json) results.push({command: null, prompt: "", output: pasteNotice});
-      else console.log(pasteNotice);
+      // Behind a telnet or ssh that did not connect, only what is no command here can be a user name or password.
+      let skipped = 0;
+      for (let left = r.signInFailed; left && i + 1 < lines.length; i++) {
+        const next = lines[i + 1];
+        if (!next.trim()) continue;
+        if (r.notConnected && session.recognizes(next)) break;
+        skipped++; left--;
+      }
+      const notice = r.notConnected ? "The sign-in lines after it were not run." : pasteNotice;
+      if (skipped || !r.notConnected) {
+        if (json) results.push({command: null, prompt: "", output: notice});
+        else console.log(notice);
+      }
     }
   }
   if (session.authenticating && (!session.toolActive || session.ftpLogin) && !session.closed) {
