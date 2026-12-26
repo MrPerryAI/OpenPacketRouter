@@ -152,6 +152,11 @@ def check(spec, node, secs):
                 for m in v.get("ports", []):
                     port, _, mode = m.partition(":"); have.add((int(v["vlan"]), port, mode))
         if want != have: errs.append(f"bridge-vlan: want {sorted(want)}, have {sorted(have)}")
+    if node.get("igmp") is not None:
+        b = secs.get("network.br0") or {}
+        want = ("bridge", "1", "1" if node["igmp"].get("querier") else "0")
+        have = (b.get("type"), b.get("igmp_snooping"), b.get("multicast_querier"))
+        if want != have or not b.get("ports"): errs.append(f"bridge with IGMP snooping: want {want}, have {have}, ports {b.get('ports')}")
     errs += check_pools(node, secs)
     advertisements = dict(node.get("ra") or {})
     if node.get("ipv6UnicastRouting"):
@@ -221,8 +226,8 @@ def main():
     for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-connected.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-advert.json"), os.path.join(ROOT, "validate", "openwrt", "dhcp-exclusions.json")]:   # the lab specs, plus the IPv6 validator's own
         spec = os.path.relpath(path, ROOT)
         for node in json.load(open(path))["nodes"]:
-            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("slaac") or node.get("ra") or node.get("vlans") or node.get("nat")): continue
-            if node["kind"] == "switch" and not any(isinstance(c, str) for c in (node.get("ifaces") or {}).values()) and not node.get("routes") and not node.get("vlans"): continue
+            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("slaac") or node.get("ra") or node.get("vlans") or node.get("nat") or node.get("igmp")): continue
+            if node["kind"] == "switch" and not any(isinstance(c, str) for c in (node.get("ifaces") or {}).values()) and not node.get("routes") and not node.get("vlans") and not node.get("igmp"): continue
             checked += 1
             try:
                 signal.alarm(120)
