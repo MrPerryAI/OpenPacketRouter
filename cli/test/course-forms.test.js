@@ -155,7 +155,8 @@ test("what is not simulated is refused with the reason", () => {
   const {run} = addressed();
   const refused = (d, lines, why) => assert.match(run(d, ...lines), why, lines.at(-1));
   refused("R1", ["conf t", "boot system flash c2900.bin"], /boot system/);
-  refused("R1", ["ipv6 route 2001:db8:9::/64 Serial0/1/0"], /next-hop/);
+  refused("R1", ["ipv6 route 2001:db8:9::/64 GigabitEthernet0/0"], /next-hop/);   // an Ethernet exit needs the neighbor's address
+  assert.equal(run("R1", "ipv6 route 2001:db8:9::/64 Serial0/1/0"), "");   // a serial line has one neighbor: the exit is enough
   refused("R1", ["ip http server", "end"], /web management/);
   refused("R1", ["setup"], /guided setup/);
 });
