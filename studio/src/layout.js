@@ -33,14 +33,15 @@ const meets = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(
 const rects = (box, p) => [[p.x - box.iw, p.y - box.ih, p.x + box.iw, p.y + box.ih], [p.x - box.tw, p.y + box.ih, p.x + box.tw, p.y + box.bottom]];
 
 export const MAX_LABEL_SCALE = 2.8;
-/** How much larger than usual the names may be drawn without introducing new collisions. */
+/** How much larger than usual the names may be drawn without introducing new collisions. On a map with `saved` positions the tightest
+ *  tenth of the devices does not count: two that someone put close together must not shrink the names of all the others. */
 export function labelRoom(spec, pos, compact = compactStations(spec, pos), saved = false) {
-  if (saved) return MAX_LABEL_SCALE;
   const all = drawn(spec).filter(n => pos[n.name]).map(n => {
     const box = deviceBox(n), small = compact.has(n.name);
     if (small) for (const key of Object.keys(box)) box[key] *= COMPACT_STATION;
     return {...box, ...pos[n.name], small};
   });
+  const rooms = all.map(() => MAX_LABEL_SCALE);   // per device
   let room = MAX_LABEL_SCALE;
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
     const [a, b] = all[i].y <= all[j].y ? [all[i], all[j]] : [all[j], all[i]];   // a is the upper one
@@ -52,8 +53,12 @@ export function labelRoom(spec, pos, compact = compactStations(spec, pos), saved
     const names = Math.max(dx / (a.tw + b.tw), (dy - (b.ih - a.ih)) / (a.bottom - a.ih));
     const icon = Math.max((dx - b.iw) / a.tw, (dy - b.ih - a.ih) / (a.bottom - a.ih));
     // A pair already overlapping at normal size cannot be fixed by limiting every other name.
-    if (Math.min(names, icon) >= 1) room = Math.min(room, names, icon);
+    const limit = Math.min(names, icon);
+    if (limit < 1) continue;
+    if (saved) for (const k of [i, j]) rooms[k] = Math.min(rooms[k], limit);
+    else room = Math.min(room, limit);
   }
+  if (saved && all.length) room = rooms.sort((a, b) => a - b)[Math.floor(all.length / 10)];
   return Math.max(1, Math.floor(room * 100) / 100);
 }
 

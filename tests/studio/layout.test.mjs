@@ -204,12 +204,15 @@ for (const [count, minimum] of [[28, 28], [30, 30], [40, 40], [70, 46]]) test(`$
     assert.ok(!boxes[i].some(a => boxes[j].some(b => hit(a, b))), `${t.spec.nodes[i].name} covers ${t.spec.nodes[j].name}`);
 });
 
-test("saved spacing keeps the original name scale even across a 95-unit gap", () => {
+test("on a saved map a pair 95 units apart leaves the names of all others as they were", () => {
   const t = network(), pos = {};
   for (let i = 0; i < 31; i++) pos[t.add("PC" + i, "host", {ifaces: {eth0: "10.0.0.1/24"}})] =
     {x: i % 7 * 200, y: Math.floor(i / 7) * 180};
+  const before = labelRoom(t.spec, pos, new Set(), true);
   pos.PC1 = {x: 95, y: 4};
-  assert.equal(labelRoom(t.spec, pos, new Set(), true), 2.8);
+  assert.equal(labelRoom(t.spec, pos, new Set(), true), before);
+  const fit = Math.min(920 / (6 * 200 + 120), 460 / (4 * 180 + 120));
+  assert.ok(before * fit >= 1, "names are drawn at their full 15 px at Fit");
 });
 
 test("only laptops crowded at their own positions shrink", () => {
@@ -247,5 +250,12 @@ test("laptops keep their size in every shipped example, also where two are close
     if (!fs.existsSync(file)) continue;
     const spec = JSON.parse(fs.readFileSync(file));
     assert.deepEqual([...compactStations(spec, autoLayout(spec))], [], dir);
+  }
+});
+
+test("a map saved as the program laid it out keeps the name size it had, so names do not run into each other", () => {
+  for (const title of ["212 devices", "500 devices"]) {
+    const spec = shapes[title](), pos = autoLayout(spec);
+    assert.equal(labelRoom(spec, pos, undefined, true), labelRoom(spec, pos), title);
   }
 });
