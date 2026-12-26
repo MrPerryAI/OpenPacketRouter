@@ -60,6 +60,44 @@ try {
     return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
       : route.fulfill({status: 404, body: ""});
   }); };
+  for (const height of [657, 768]) {
+    const p = await browser.newPage(); await p.addInitScript(seam);
+    await serve(p);
+    await p.setViewportSize({width: 1366, height});
+    await p.goto(BASE + "?lab=dhcp-router");
+    await p.waitForFunction(() => document.body.dataset.ready === "1");
+    await p.evaluate(() => {
+      studio.load({version: 1, name: "Routed ping", nodes: [
+        {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.2/24"}, gw: "10.0.0.1"},
+        {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24", eth1: "10.1.0.1/24"}},
+        {name: "PC2", kind: "host", ifaces: {eth0: "10.1.0.2/24"}, gw: "10.1.0.1"},
+      ], links: [["PC1:eth0", "R:eth0"], ["R:eth1", "PC2:eth0"]]},
+      [{do: "ping", src: "PC1", dst: "10.1.0.2"}]);
+      studio.setMode("sim");
+    });
+    await p.locator("#first").click();
+    const count = await p.evaluate(() => studio.S.sim.steps.length);
+    check(count >= 8, "Routed ping records ARP and ICMP", count);
+    const map = await p.locator("#map").boundingBox();
+    for (let j = 0; j < 2 * count - 1; j++) {
+      const button = j < count ? "#step" : "#back";
+      await p.locator(button).click();
+      const i = j < count ? j : 2 * count - 2 - j;
+      const result = await p.evaluate(({i, button, map}) => {
+        const rect = s => document.querySelector(s)?.getBoundingClientRect();
+        const row = rect(".sim-ev.current"), detail = rect("#simDetail"), svg = rect("#map");
+        const visible = r => r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.height > 0;
+        return !scrollY && visible(svg) && visible(rect("#map .packet-token")) && svg.height === map.height && visible(row) &&
+          row.top >= rect(".sim-th").bottom && row.bottom <= rect("#simEvents").bottom &&
+          visible(detail) && rect(".sd-sec h4").top >= detail.top && rect(".sd-sec h4").bottom <= detail.bottom &&
+          document.activeElement.matches(button) && document.querySelector(".sim-ev.current").dataset.step === String(i) &&
+          document.querySelector("#simDetail .desc").textContent.includes(studio.S.sim.steps[i].desc)
+          || JSON.stringify([scrollY, svg.top, svg.bottom, row?.top, detail.top, detail.bottom]);
+      }, {i, button, map});
+      check(result === true, `1366×${height} frame ${i + 1} keeps map, row, details and focus together`, result === true ? "" : result);
+    }
+    await p.close();
+  }
   await firstSteps({browser, BASE, check, serve});
   await serve(page);
   const errors = [];

@@ -4,7 +4,7 @@ import {arrowKeys} from "./roving.js";
 import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward, openInspector} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import PauseNote from "./PauseNote.jsx";
-import {SimControls, SimFilters, SimDock} from "./SimPanel.jsx";
+import {SimControls, SimFilters} from "./SimPanel.jsx";
 import {QuickPing, actionSummary} from "./ActionsPanel.jsx";
 import {lostText} from "../pdu.js";
 
@@ -97,7 +97,7 @@ function HistoryNotice({sim}) {
 
 export default function Playback() {
   const S = useStore();
-  useEffect(() => { document.body.dataset.mode = S.mode; }, [S.mode]);   // CSS hook: Simulation mode shrinks the map and docks the event table below it
+  useEffect(() => { document.body.dataset.mode = S.mode; }, [S.mode]);   // CSS hook: Simulation mode shrinks the map
   const simulation = S.mode === "sim";
   return <>
     <PauseNote S={S} />
@@ -105,6 +105,6 @@ export default function Playback() {
     <div className="play-dock">{simulation ? <SimControls S={S} lead={<><ModeSwitch mode={S.mode} /><QuickPing S={S} /></>} /> : <Player S={S} />}</div>
     {simulation ? <SimFilters S={S} /> : <Filters S={S} />}
     <HistoryNotice sim={S.sim} />
-    {simulation ? <SimDock S={S} /> : <Reason S={S} />}
+    {!simulation && <Reason S={S} />}
   </>;
 }
