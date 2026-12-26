@@ -7,11 +7,14 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
-- Each DHCP pool in a Linux export gives clients its own gateway, DNS server, domain and lease, including across a relay.
-- Standby settings survive reopening a project even before you assign a virtual address.
-- Clearing a PC’s IPv6 addresses also removes a global gateway it can no longer reach. Shutting down a PC or router port clears its learned IPv6 address and route until a new advertisement arrives after startup.
-- Deleting a device removes its actions from the list immediately. Undo restores them. Clicking a wall or note after a device makes Delete remove only the wall or note.
-- FTP explains when the data connection fails. Command Prompt keeps the first replies from FTP and nslookup and leaves out lines entered in other windows.
+- Each DHCP pool in a Linux export gives clients its own gateway, DNS server, domain and lease time, also through a relay.
+- Standby settings on a router port or a VLAN interface survive reopening a project before you assign a virtual address.
+- On a PC or server, removing the IPv6 address that reaches the default gateway removes the gateway too, and says so.
+- Shutting down a PC or server port clears its learned IPv6 address and default route at once. They return after `no shutdown`.
+- Deleting a device removes its actions, also those still waiting, from the Actions panel at once. Undo restores them.
+- After clicking a device and then a wall, note or cable, Delete removes only what you clicked last.
+- A blocked FTP data connection is explained in a sentence.
+- The Command Prompt shows only what you typed and were answered there, including the first replies from `ftp` and `nslookup`.
 - Cabled PCs and servers can clear automatic IPv6 settings with `no ipv6 address` and keep the cable connected.
 - In Studio, Select All followed by Delete removes the highlighted devices even when a note or wall has focus. If deleting or cutting devices removes actions, Studio explains how to undo it.
 - Shutting down a switch VLAN interface clears its learned IPv6 address and default route. Editing an address no longer reports a route loss when the route is still there.

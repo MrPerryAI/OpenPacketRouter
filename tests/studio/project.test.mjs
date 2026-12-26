@@ -194,13 +194,55 @@ test("the FTP window explains a blocked data connection", async () => {
   assert.equal(r.error, "The FTP data connection failed: a firewall or an access list on the way may be blocking it.");
 });
 
-test("Command Prompt keeps first replies and skips other console lines", async () => {
+const login = async () => {
   const store = await import("../../studio/src/store.js");
   setMode("sim");
-  load(spec, [], "", {keepHash: true});
-  store.consoleClient("A", "nslookup");
-  store.promptEnter("exit", "A");
-  store.consoleEnter("ipconfig", "A");
-  assert.match(store.promptLog("A"), /nslookup/);
-  assert.doesNotMatch(store.promptLog("A"), /ipconfig/);
+  load({version: 1, nodes: [{name: "PC", kind: "host", ifaces: {eth0: "10.0.0.1/24"}},
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.2/24"}}], links: [["PC:eth0", "R:eth0"]]}, [], "", {keepHash: true});
+  assert.equal(configureDevice("R", ["line vty 0 4", "password cisco", "login", "transport input telnet"]).error, "");
+  store.windowConsole("PC");
+  return {store, shown: () => store.promptLog("PC")};
+};
+
+test("the Command Prompt keeps the first replies of nslookup and ftp, and no line typed elsewhere", async () => {
+  const {store, shown} = await login();
+  store.consoleEnter("ipconfig", "PC");
+  store.consoleClient("PC", "nslookup");
+  assert.match(shown(), /PC>nslookup\n/);
+  store.promptEnter("exit", "PC");
+  store.consoleEnter("show ip route", "PC");
+  assert.doesNotMatch(shown(), /ipconfig|show ip route/);
+  assert.match(store.takePromptLog("PC"), /nslookup[\s\S]*exit/);
+  store.consoleClient("PC", "ftp 10.0.0.2");
+  assert.match(shown(), /ftp 10\.0\.0\.2\n% No FTP service/);
+});
+
+test("replies that arrive after the line was typed stay with the window that typed it", async () => {
+  const {store, shown} = await login();
+  store.consoleRemote("PC", "telnet 10.0.0.2");
+  store.promptEnter("cisco", "PC");
+  store.takePromptLog("PC");   // the window showed the sign-in; what follows is the ping
+  store.consoleRemote("PC", "telnet 10.0.0.2");
+  store.promptEnter("cisco", "PC");
+  store.promptEnter("ping 10.0.0.1", "PC");
+  store.fastForward(20);
+  assert.match(shown(), /5 sent, 5 answered/);
+  const before = shown();
+  store.consoleEnter("ping 10.0.0.1", "PC");   // the Console tab's ping
+  store.fastForward(20);
+  assert.equal(shown(), before);
+});
+
+test("an ftp prompt opened in the Console does not take over the Command Prompt", async () => {
+  const {store} = await login();
+  store.consoleEnter("nslookup", "PC");
+  assert.equal(store.promptHeld("PC"), false);
+  store.consoleEnter("exit", "PC");
+  store.consoleClient("PC", "nslookup");
+  assert.equal(store.promptHeld("PC"), true);
+  store.consoleEnter("server 10.0.0.2", "PC");   // the same session, continued in the Console
+  assert.equal(store.promptHeld("PC"), true);
+  store.consoleEnter("exit", "PC");
+  store.consoleEnter("nslookup", "PC");
+  assert.equal(store.promptHeld("PC"), false);
 });

@@ -1490,9 +1490,17 @@ function armConsoleIdle(c) {
   }, Math.min(0x7fffffff, Math.max(0, c.cli.idleRemaining)));
 }
 function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
+/** The console's log. While the last line came from the Command Prompt, what is added belongs to that window too, also the replies
+ *  that arrive later (a ping over telnet). */
+function keepLog(c) {
+  let log = "";
+  c.promptText = "";
+  Object.defineProperty(c, "log", {enumerable: true, get: () => log, set: text => { if (c.atPrompt) c.promptText += text.slice(log.length); log = text; }});
+}
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
-    const c = {cli: deviceCli(name, {console: true}), log: "", at: 0};
+    const c = {cli: deviceCli(name, {console: true}), at: 0};
+    keepLog(c);
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
@@ -1535,14 +1543,16 @@ function moreKey(c, line) { if (line.trim().toLowerCase() === "q") c.more = null
 /** What the console input shows in front of it: the --More-- prompt of a paged output, else the CLI prompt. */
 export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) : "";
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
-export function consoleEnter(line, name = state.console) {
+export function consoleEnter(line, name = state.console, fromPrompt = false) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
+    c.atPrompt = fromPrompt;
     c.cli = deviceCli(name, {console: true}); listenConsole(c);
     greet(c); armConsoleIdle(c); touch();
     return;
   }
   if (c.cli.busy) return;   // a ping or traceroute is running: the console takes no lines (nothing is run or echoed); Ctrl-Shift-6 stops it
+  c.atPrompt = fromPrompt;
   if (c.more) { moreKey(c, line); touch(); return; }
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
   const device = c.cli.device;
@@ -1556,12 +1566,14 @@ export function consoleEnter(line, name = state.console) {
   if (unwired && r.changed) offerRewire(unwired);
   if (r.changed === "reload" && losing) offerUndo(losing, device, `${device} restarted without its unsaved changes.`, "Undo restart");
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
+  if (!fromPrompt && !c.cli.atClientPrompt) c.held = false;   // an ftp or nslookup prompt opened here belongs to the Console
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
   return r;
 }
 /** Bring a console back to the computer's own prompt, from wherever it was left. */
 function ownPrompt(c, name) {
+  c.atPrompt = false;   // leaving a session opened elsewhere is no part of the Command Prompt
   if (c.cli.closed) consoleEnter("", name);
   while (c.more) showPage(c);
   const left = c.cli.toUserPrompt();
@@ -1570,7 +1582,7 @@ function ownPrompt(c, name) {
 /** A remote login typed at the Command Prompt starts from the PC itself, not from a device the console is still signed in to. */
 export function consoleRemote(name, line) {
   const c = windowConsole(name);
-  if (!c.cli.busy) ownPrompt(c, name);
+  if (!c.cli.busy) { ownPrompt(c, name); c.held = true; }
   return promptEnter(line, name);
 }
 /** A PC's Command Prompt hands a line that starts ftp or nslookup to the device's console, which holds their prompts. Null for any other line. */
@@ -1579,31 +1591,24 @@ export function consoleClient(name, line) {
   const c = windowConsole(name);
   if (c.cli.busy) return {result: {signInFailed: 0}};   // the line is not taken, so nothing pasted behind it may run either
   ownPrompt(c, name);
+  c.held = true;
   return {result: promptEnter(line, name)};
 }
-/** Is this device's console at ftp's or nslookup's own prompt? Its Command Prompt shows that prompt for as long as it is. */
+/** Does the device's Command Prompt show the console's prompt: an ftp or nslookup that was opened from it, for as long as that runs? */
+export const promptHeld = name => !!state.sessions.get(name)?.held && atClientPrompt(name);
+/** Is this device's console at ftp's or nslookup's own prompt? */
 export function atClientPrompt(name) {
   const c = state.sessions.get(name);
   if (!c) return false;
   c.cli.prompt();   // notices a restart
   return c.cli.atClientPrompt;
 }
-// Save only the output of turns submitted from the Command Prompt. The shared
-// console can also receive lines while the Desktop tab is hidden.
-export function promptTurn(name, run) {
-  const c = state.sessions.get(name), start = c?.log.length;
-  const result = run();
-  if (c && c.log.length > start) {
-    c.promptText = (c.promptText || "") + c.log.slice(start);
-    touch();
-  }
-  return result;
-}
-export const promptEnter = (line, name) => promptTurn(name, () => consoleEnter(line, name));
+export const promptEnter = (line, name) => consoleEnter(line, name, true);
 export const promptLog = name => state.sessions.get(name)?.promptText || "";
+/** The Command Prompt is at its own prompt again: it takes what it was answered, and later messages are the console's. */
 export function takePromptLog(name) {
-  const text = promptLog(name), c = state.sessions.get(name);
-  if (c) delete c.promptText;
+  const c = state.sessions.get(name), text = promptLog(name);
+  if (c) { c.promptText = ""; c.atPrompt = false; }
   return text;
 }
 /** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
@@ -1613,14 +1618,15 @@ export function consoleAbort(name = state.console) {
   touch(); return true;
 }
 /** Return the completed line and list options in the log when there are several. */
-export function consoleComplete(value, name = state.console) {
+export function consoleComplete(value, name = state.console, fromPrompt = false) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return value;
   const r = c.cli.complete(value);
-  if (r.options.length > 1 && r.line === value) { c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
+  if (r.options.length > 1 && r.line === value) { c.atPrompt = fromPrompt; c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
   return r.line;
 }
-export function consoleHelp(value, name = state.console) {
+export function consoleHelp(value, name = state.console, fromPrompt = false) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.cli.closed || c.more) return;
+  c.atPrompt = fromPrompt;
   c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
 }
 /** ↑ / ↓: the history entry to show. */
@@ -1855,7 +1861,8 @@ function offerUndo({historySeq, ...before}, device, message, button) {
   const past = state.past.at(-1)?.seq === historySeq ? [...state.past, entry].slice(-NOTE_HISTORY) : state.past;
   set({past, future: [], undoDelete: {...entry, lossSeq: past.at(-1).seq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
 }
-const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
+/** `elsewhere`: something that happened to the device, not an answer to a line typed at its Command Prompt. */
+const consoleNote = (name, text, elsewhere) => { const c = state.sessions.get(name); if (c && elsewhere) c.atPrompt = false; if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
 
 /** A small device that changed between cable and Wi-Fi changed its port, and may have lost its cable: the toolbar's Undo puts both back. */
 function offerRewire(before) {
@@ -1886,7 +1893,7 @@ export function answerPower(choice) {
 function turnOff(name, before) {
   try { live.outside(() => { for (const part of caseOf(name)) backend.power(part, false); }); }
   catch (e) { return showErrors([String(e.message || e)]); }
-  consoleNote(name, `${name} is off.`);
+  consoleNote(name, `${name} is off.`, true);
   syncLive(true); autosave();
   if (before) offerUndo(before, name, `${name} turned off without its unsaved changes.`, "Undo power off");
   touch();
@@ -1894,7 +1901,7 @@ function turnOff(name, before) {
 function turnOn(name) {
   try { live.outside(() => { for (const part of caseOf(name)) backend.power(part, true); }); }
   catch (e) { return showErrors([String(e.message || e)]); }
-  consoleNote(name, `${name} is starting.${managed(name) ? " To interrupt the start, type break now." : ""}`);
+  consoleNote(name, `${name} is starting.${managed(name) ? " To interrupt the start, type break now." : ""}`, true);
   syncLive(true);
   autosave({keepDelete: state.undoDelete?.device === name});   // the Undo for the changes dropped when it went off is still good
   touch();
@@ -1935,8 +1942,7 @@ export function pasteCommands(event, clear, name = state.console, local = null, 
       } else result = (fromPrompt ? promptEnter : consoleEnter)(line, name);
       // What was pasted behind a sign-in that did not happen may hold the password: none of it runs.
       if (lines.length && result?.signInFailed !== undefined) {
-        const note = () => consoleNote(name, "The rest of the paste was not run.");
-        if (fromPrompt) promptTurn(name, note); else note();
+        consoleNote(name, "The rest of the paste was not run.");
         touch();
         return;
       }
