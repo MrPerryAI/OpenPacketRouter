@@ -3,7 +3,7 @@
 `run_kernel_ospf6.py` builds `ospf6-chain.net` (R1 — R2 — R3, a host LAN at each end) in Linux namespaces, runs zebra and ospf6d on every
 router with an `ospf6` key, and compares the engine with them at each snapshot of `ospf6-chain.steps.json`: converged, the R2–R3 cable cut,
 and the cable restored. `ospf6-default.net` is the same chain with `default-information originate` on R1: the default is learned,
-withdrawn when R1's own static route goes (its LAN cable is cut), and comes back.
+withdrawn when R1's own static route goes (its LAN cable is cut), and comes back. R1's static route is configured in FRR (staticd).
 
 **Compared (exactly):** each router's neighbors (router ID, interface, state, DR/BDR/DROther role), its interfaces (state, interface ID,
 cost, priority, DR and BDR), the link state database (router, network, link, intra-area-prefix and external default LSAs with their contents), zebra's route costs, the kernel's IPv6 routes (prefix, next hop, interface, metric), the OSPFv3 packet types sent on every cable, the last Hello on each

@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {scryptSync} from "node:crypto";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
+import {applySpec} from "../../engine/src/live.js";
+import {Network} from "../../engine/src/network.js";
 import {linuxCommands} from "../src/backends/linux.js";
 import {uciCommands} from "../src/backends/openwrt.js";
 import {runPracticeChecks} from "../src/checks.js";
@@ -129,22 +131,23 @@ function ospf6Pair() {
   b.advance(60);
   return b;
 }
-const learned = b => { b.advance(20); return /^O\s+::\/0 via .*\[metric 1\]/m.test(session(b, "priv", "R2")("show ipv6 route")); };
+/** The metric R2 has for the default: 10 when it follows R1's own route, 1 with `always`, as ospf6d sends it; null when there is none. */
+const learned = b => { b.advance(20); return Number(/^O\s+::\/0 via .*\[metric (\d+)\]/m.exec(session(b, "priv", "R2")("show ipv6 route"))?.[1]) || null; };
 
 test("OSPFv3 default-information originate follows the router's own default route", () => {
   const b = ospf6Pair(), r = session(b, "config");
   ok(r, "ipv6 router ospf 1", "default-information originate", "exit");
-  assert.equal(learned(b), false);
+  assert.equal(learned(b), null);
   ok(r, "ipv6 route ::/0 eth0 2001:db8:12::2");
-  assert.equal(learned(b), true);
+  assert.equal(learned(b), 10);
   ok(r, "no ipv6 route ::/0 eth0 2001:db8:12::2");
-  assert.equal(learned(b), false);
+  assert.equal(learned(b), null);
   ok(r, "ipv6 router ospf 1", "default-information originate always");
-  assert.equal(learned(b), true);
+  assert.equal(learned(b), 1);
   assert.match(config(b), /^ default-information originate always$/m);
   assert.match(config(reopen(b)), /^ default-information originate always$/m);
   ok(r, "no default-information originate");
-  assert.equal(learned(b), false);
+  assert.equal(learned(b), null);
 });
 
 // ----- 5. quiet "no" -----
@@ -175,6 +178,7 @@ test("a route name is shown in the running configuration, pasted back and remove
 });
 
 // ----- 7. algorithm-type scrypt -----
+const type9 = (password, salt) => `$9$${salt}$${crypt64(scryptSync(password, salt, 32, {N: 16384, r: 1, p: 1}))}`;
 const HASH = /\$9\$([./0-9A-Za-z]{14})\$([./0-9A-Za-z]{43})/;
 const ITOA = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const crypt64 = bytes => { let bits = 0, n = 0, out = ""; for (const x of bytes) { bits = ((bits << 8) | x) & 0xffffff; n += 8; while (n >= 6) { n -= 6; out += ITOA[(bits >> n) & 63]; } } return n ? out + ITOA[(bits << (6 - n)) & 63] : out; };
@@ -190,7 +194,7 @@ for (const [name, typed, shown] of [
   assert.doesNotMatch(JSON.stringify(b.spec()), /Sample-pass1/);
   assert.ok(!JSON.stringify(b.spec()).includes(credentialDigest("Sample-pass1")), "no unsalted digest beside it");
   const [, salt, hash] = HASH.exec(config(b));
-  assert.equal(hash, crypt64(scryptSync(credentialDigest("Sample-pass1"), salt, 32, {N: 16384, r: 1, p: 1})));
+  assert.equal(hash, type9("Sample-pass1", salt).split("$")[3]);
   pastes(b);
 });
 
@@ -257,4 +261,125 @@ test("clock rate on the DTE end is refused and not kept", () => {
   assert.doesNotMatch(config(b, "B"), /clock rate/);
   assert.equal(r("no clock rate"), "");
   ok(session(b, "config", "A"), "interface eth0", "clock rate 128000");
+});
+
+// ----- review 82 -----
+const l3 = () => engineBackend({format: "openpacketrouter.spec/1", name: "l3", nodes: [
+  {name: "S", kind: "switch", model: "L3-24"}, {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: [["R:eth0", "S:GigabitEthernet0/1"]]});
+const vlan1 = (b, ...more) => ok(session(b, "config", "S"), "interface vlan 1", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit", "ip routing", ...more);
+
+test("ip default-gateway on a routing switch leaves the ip route lines alone", () => {
+  for (const gateway of ["192.0.2.1", "10.0.0.7"]) {
+    const b = l3();
+    vlan1(b, "ip route 0.0.0.0 0.0.0.0 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 10.0.0.9 200");
+    const before = config(b, "S"), out = session(b, "config", "S")(`ip default-gateway ${gateway}`);
+    assert.match(out, /routing is on.*not used/i);
+    assert.equal(config(b, "S"), before);
+    const again = reopen(b), reopened = config(again, "S");   // the file may list the two default routes in the other order
+    assert.deepEqual(reopened.split("\n").sort(), before.split("\n").sort());
+    session(again, "config", "S")(`ip default-gateway ${gateway}`);
+    assert.equal(config(again, "S"), reopened);
+    ok(session(again, "config", "S"), "no ip default-gateway");
+    assert.equal(config(again, "S"), reopened);
+  }
+});
+
+test("on a routing switch with no ip route line, a gateway typed again replaces the first one", () => {
+  const b = l3();
+  vlan1(b, "ip default-gateway 192.0.2.1");
+  const again = reopen(b);
+  ok(session(again, "config", "S"), "ip default-gateway 10.0.0.1");
+  assert.deepEqual(config(again, "S").match(/^ip route 0.*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
+  ok(session(b, "config", "S"), "ip default-gateway 10.0.0.1");
+  assert.deepEqual(config(b, "S").match(/^ip route 0.*$/mg), ["ip route 0.0.0.0 0.0.0.0 10.0.0.1"]);
+  ok(session(b, "config", "S"), "no ip default-gateway");
+  assert.doesNotMatch(config(b, "S"), /^ip route/m);
+});
+
+/** Apply typed lines to the network that is already running, the way Studio and opr-cli do. */
+function live(b, device, lines) {
+  const before = structuredClone(b.spec()), net = Network.fromSpec(before);
+  net.run(5);
+  ok(session(b, "config", device), ...lines);
+  const result = applySpec(net, structuredClone(b.spec()));
+  assert.ok(result.ok, result.reason);
+  assert.deepEqual(result.swapped, [], lines.join("; "));
+  return net;
+}
+
+test("a route name, a waiting vrrp setting and a load-balance method restart nothing", () => {
+  const b = lan();
+  live(b, "R", ["ip route 10.9.0.0 255.255.0.0 10.0.0.9 name Lab"]);
+  live(b, "R", ["no ip route 10.9.0.0 255.255.0.0 10.0.0.9"]);
+  live(b, "R", ["interface eth0.10", "encapsulation dot1q 10"]);
+  live(b, "R", ["interface eth0.10", "vrrp 1 priority 120"]);
+  live(b, "R", ["interface eth0.10", "no vrrp 1 priority"]);
+  const p = pair();
+  for (const n of ["S1", "S2"]) ok(session(p, "config", n), "interface range p1 - 2", "channel-group 1 mode active");
+  assert.equal(live(p, "S1", ["port-channel load-balance dst-ip"]).node("S1").channels.get("Po1").balance, "dst-ip");
+  assert.equal(live(p, "S1", ["no port-channel load-balance"]).node("S1").channels.get("Po1").balance, undefined);
+});
+
+for (const [where, make, device, port] of [
+  ["a router port", () => engineBackend({format: "openpacketrouter.spec/1", name: "v", nodes: [{name: "R1", kind: "router"}, {name: "S1", kind: "switch"}], links: [["R1:eth0", "S1:p1"]]}), "R1", "eth0"],
+  ["a VLAN interface", () => engineBackend({format: "openpacketrouter.spec/1", name: "v", nodes: [{name: "S", kind: "switch", model: "L3-24"}], links: []}), "S", "vlan 1"],
+]) test(`vrrp priority is kept on ${where} that has no address yet`, () => {
+  const b = make(), name = port.replace(" ", "");
+  ok(session(b, "config", device), `interface ${port}`, "vrrp 3 priority 90");
+  assert.match(config(b, device), /vrrp 3 priority 90/);
+  assert.match(config(reopen(b), device), /vrrp 3 priority 90/);
+  pastes(b, device, make);
+  ok(session(b, "config", device), `interface ${port}`, "ip address 10.3.0.1 255.255.255.0", "vrrp 3 ip 10.3.0.254");
+  assert.match(config(b, device).split(`interface ${name}\n`)[1].split("\n!")[0], /vrrp 3 priority 90/);
+});
+
+test("a secret 9 hash made elsewhere signs in by console, Telnet and SSH, and SSH records no password", () => {
+  const hash = type9("Real-pass9", "nhEmQVczB7dqsO");
+  const b = six();
+  ok(session(b, "config"), "hostname Edge", "ip domain-name example.test", `enable secret 9 ${hash}`, `username bob secret 9 ${hash}`,
+    "crypto key generate rsa modulus 1024", "line vty 0 4", "login local", "transport input all", "exit", "line console 0", "login local", "exit",
+    "interface eth0", "ip address 10.0.0.1 255.255.255.0");
+  for (const command of ["ssh -l bob 2001:db8::1", "telnet 10.0.0.1"]) {
+    const telnet = command.startsWith("telnet");
+    // The PC gets its IPv4 address after the SSH sign-in: a host that has one cannot yet open a session to an IPv6 address.
+    if (telnet) ok(session(b, "config", "PC"), "interface eth0", "ip address 10.0.0.2 255.255.255.0");
+    const s = createSession(b, "PC");
+    s.exec(command);
+    if (telnet) s.exec("bob");
+    assert.match(s.exec("wrong").output, /did not match/, command);
+    if (telnet) s.exec("bob");
+    s.exec("Real-pass9");
+    assert.match(s.prompt(), /Edge>/, command);
+    s.exec("enable"); s.exec("Real-pass9");
+    assert.match(s.prompt(), /Edge#/, command);
+    if (!telnet) assert.doesNotMatch(JSON.stringify([b.spec(), b.actions?.()]), /Real-pass9/);
+  }
+  const c = createSession(b, "R1", {console: true});
+  c.exec(""); if (!/[Uu]sername/.test(c.prompt())) c.exec("");
+  c.exec("bob"); c.exec("Real-pass9");
+  assert.match(c.prompt(), /Edge>/);
+});
+
+test("2960 and 3560 switches balance by source MAC until told otherwise", () => {
+  for (const model of ["S2960", "L3-24", "L3-24-PoE"]) {
+    const port = model === "S2960" ? "FastEthernet0/1" : "GigabitEthernet1/0/1";
+    const make = () => engineBackend({format: "openpacketrouter.spec/1", name: "m", nodes: [{name: "S1", kind: "switch", model}, {name: "S2", kind: "switch", model}],
+      links: [[`S1:${port}`, `S2:${port}`]]});
+    const b = make(), s = session(b, "config", "S1"), show = session(b, "priv", "S1");
+    ok(s, `interface ${port}`, "channel-group 1 mode on", "exit");
+    assert.match(show("show etherchannel load-balance"), /src-mac \(default\)/, model);
+    assert.equal(b.network().node("S1").channels.get("Po1").balance, "src-mac");
+    ok(s, "port-channel load-balance dst-ip");
+    assert.equal(b.network().node("S1").channels.get("Po1").balance, "dst-ip");
+    ok(s, "no port-channel load-balance");
+    assert.equal(b.network().node("S1").channels.get("Po1").balance, "src-mac");
+  }
+});
+
+test("a recursive default route on a routing switch is exported, not called a stray gateway", () => {
+  const b = l3();
+  vlan1(b, "ip route 172.16.0.0 255.255.0.0 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 172.16.0.1");
+  const options = {kind: "switch", ports: b.ports("S")};
+  assert.match(linuxCommands(b.getConfig("S"), options).join("\n"), /^ip route add default via 172\.16\.0\.1/m);
+  assert.match(uciCommands(b.getConfig("S"), options).join("\n"), /gateway='172\.16\.0\.1'/);
 });

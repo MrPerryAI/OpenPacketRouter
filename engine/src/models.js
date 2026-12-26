@@ -46,7 +46,7 @@ export const MODELS = {
     ],
   },
   "L3-24": {
-    kind: "switch", layer3: true, title: "L3-24 multilayer switch", autoMdix: true, switchportDefault: "dynamic-auto",
+    kind: "switch", layer3: true, title: "L3-24 multilayer switch", autoMdix: true, loadBalance: "src-mac", switchportDefault: "dynamic-auto",
     about: "Twenty-four Gigabit copper ports and four Gigabit fiber uplinks. It routes between VLANs: give it SVIs (interface vlan10) and it acts as a Layer 3 switch.",
     groups: [
       {type: "GigabitEthernet", prefix: "1/0/", count: 24, media: "copper", speed: 1000, role: "access"},
@@ -188,7 +188,7 @@ Object.assign(MODELS, {
   R4331: courseRouter(4331, 3),
   R1941: olderCourseRouter(1941, 2),
   R2911: olderCourseRouter(2911, 3),
-  S2960: {...MODELS.S24, title: "S2960 course switch", about: "24 Fast Ethernet ports and two copper Gigabit uplinks.",
+  S2960: {...MODELS.S24, loadBalance: "src-mac", title: "S2960 course switch", about: "24 Fast Ethernet ports and two copper Gigabit uplinks.",
     groups: MODELS.S24.groups.map(g => ({...g, media: "copper"}))},
   "S8-PoE": withPoe("S8", 67, "S8-PoE access switch", "Its eight access ports also supply power (802.3af and 802.3at), 67 W in all."),
   "S24-PoE": withPoe("S24", 370, "S24-PoE access switch", "Its access ports also supply power (802.3af and 802.3at), 370 W in all."),

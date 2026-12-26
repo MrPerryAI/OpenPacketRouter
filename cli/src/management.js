@@ -96,7 +96,7 @@ export const MANAGEMENT_HANDLERS = {
     const existing = where === "line" ? current[ctx.s.line] : where === "enable" ? current.enable : current.users?.[values[0]];
     need((encoded && encoded !== "scrypt") || !shortest || raw.length >= shortest || (kind === "password" && existing?.password === raw), `That password is too short: this device needs at least ${shortest} characters`);
     need(encoded !== "type9" || SCRYPT_SECRET.test(raw), "That is not a scrypt hash");
-    const value = encoded === "scrypt" ? scryptSecret(credentialDigest(raw)) : kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
+    const value = encoded === "scrypt" ? scryptSecret(raw) : kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
     if (where === "line") { lineSettings(ctx).password = value; return; }
     const m = ensure(ctx.model);
     if (where === "enable") (m.enable ||= {})[kind] = value;

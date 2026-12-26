@@ -14,7 +14,7 @@
 import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
 import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
-import {dnsrecords} from "../engine-modules.js";
+import {dnsrecords, models} from "../engine-modules.js";
 
 const centis = s => String(Math.round(s * 100));
 
@@ -25,7 +25,9 @@ const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default"
 export function strayGateway(model, kind, r) {
   if (kind === "router" || r.prefix !== "0.0.0.0/0" || !isIp(r.nextHop) || r.interface !== undefined) return false;
   const addresses = Object.values(M.interfaces(model)).flatMap(i => M.addressesOf(i));
-  return addresses.length > 0 && !addresses.some(a => networkOf(a.ip, a.prefixLength) === networkOf(r.nextHop, a.prefixLength));
+  const covers = (ip, length) => networkOf(ip, length) === networkOf(r.nextHop, length);
+  return addresses.length > 0 && !addresses.some(a => covers(a.ip, a.prefixLength)) &&
+    !M.staticList(model).some(x => x.prefix !== "0.0.0.0/0" && covers(x.prefix.split("/")[0], +x.prefix.split("/")[1]));
 }
 export const strayNote = r => `# the default gateway ${r.nextHop} is not on any subnet of this device: the route is left out.`;
 
@@ -79,9 +81,10 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push("ip link set br0 up");
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
-    if (model.channelBalance) out.push(`# port-channel load-balance ${model.channelBalance} is left out: the bonds below pick a port by both MAC addresses.`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
     const bonds = [...new Set(ports.map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
+    const balance = model.channelBalance ?? models.modelOf({model: M.services(model).hardware?.model})?.loadBalance;
+    if (bonds.length && balance) out.push(`# port-channel load-balance ${balance} is left out: the bonds below pick a port by both MAC addresses.`);
     for (const b of bonds) {
       const fixed = Object.values(ifs).some(i => M.lagOf(i) === b && i["openpacketrouter:channel-mode"] === "on");
       const mode = fixed ? "balance-xor" : `802.3ad lacp_rate ${M.lacpInterval(model, b, false)?.interval === "FAST" ? "fast" : "slow"}`;

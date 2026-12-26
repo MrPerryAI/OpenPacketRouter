@@ -43,7 +43,7 @@ import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./ad
 import {ARP_TIMEOUT, nudState, nudUsed} from "./neigh.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, hasDetail, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
-import {nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS, isLayer2} from "./models.js";
+import {modelOf, nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS, isLayer2} from "./models.js";
 import {isDefaultRoute} from "./layer2.js";
 import {Bgp} from "./bgp.js";
 import {Eigrp, EIGRP_GROUP, EIGRP_MAC} from "./eigrp.js";
@@ -1387,7 +1387,7 @@ export class Network {
     }
     applyModems(net, spec);
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
-    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) if (c.ports.length) net.node(n.name).addChannel(name, c.ports, {balance: n.channelBalance, rate: c.rate, mode: c.mode, nonSilent: c.nonSilent});   // (an interface port-channel with no members yet has nothing to run)
+    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) if (c.ports.length) net.node(n.name).addChannel(name, c.ports, {balance: n.channelBalance ?? modelOf(n)?.loadBalance, rate: c.rate, mode: c.mode, nonSilent: c.nonSilent});   // (an interface port-channel with no members yet has nothing to run)
     // shutdown: an SVI or a router/host/server interface is administratively down; a port-channel drops everything (as a blocked port does)
     for (const n of spec.nodes) for (const name of n.shutdown || []) {
       const d = net.node(n.name);

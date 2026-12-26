@@ -42,6 +42,8 @@ function keepNeededAddress(ctx) {
   if (services.eigrp?.mode !== "named") for (const [key, word] of [["hello", "hello-interval"], ["hold", "hold-time"]]) if (eigrp?.[key] !== undefined) undo.push(`no ip ${word} eigrp ${eigrp.asn}`);
   need(!undo.length, `${name} has settings that need this address. Remove them first: ${undo.join(", ")}`);
 }
+/** A switch that routes: its `ip route` lines are its own, and `ip default-gateway` does not replace them. */
+const routingSwitch = ctx => ctx.kind === "switch" && M.services(ctx.model).ipRouting !== false && !models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
 const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
 const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
 const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
@@ -663,11 +665,20 @@ export const HANDLERS = {
     if (via) delete r["next-hops"]["next-hop"][via]; else delete all[prefix];
     if (all[prefix] && !Object.keys(all[prefix]["next-hops"]["next-hop"]).length) delete all[prefix];
   },
-  "static.default": (ctx, [via]) => {   // except on a router, a new default gateway takes the old one's place
-    if (ctx.kind !== "router") delete M.statics(ctx.model)["0.0.0.0/0"];
+  // `ip default-gateway`. On a routing switch it is kept apart from `ip route` lines (config.gateway), which it never touches.
+  "static.default": (ctx, [via]) => {
+    const all = M.statics(ctx.model), hops = () => all["0.0.0.0/0"]?.["next-hops"]["next-hop"];
+    if (routingSwitch(ctx) && Object.values(hops() || {}).some(h => !h.config.gateway))
+      return {out: "Routing is on here, so ip default-gateway is not used: the ip route lines decide."};
+    if (ctx.kind !== "router") delete all["0.0.0.0/0"];   // one gateway: a new one takes the old one's place
     HANDLERS["static.add"](ctx, ["0.0.0.0/0", via]);
+    if (ctx.kind === "switch") hops()[via].config.gateway = true;
   },
-  "static.no-default": ctx => { delete M.statics(ctx.model)["0.0.0.0/0"]; },
+  "static.no-default": ctx => {
+    const all = M.statics(ctx.model), hops = all["0.0.0.0/0"]?.["next-hops"]["next-hop"];
+    if (routingSwitch(ctx)) for (const [via, h] of Object.entries(hops || {})) { if (h.config.gateway) delete hops[via]; }
+    if (!routingSwitch(ctx) || (hops && !Object.keys(hops).length)) delete all["0.0.0.0/0"];
+  },
 
   // ---- spanning tree (openconfig-spanning-tree)
   "stp.enable": ctx => { if (!M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },

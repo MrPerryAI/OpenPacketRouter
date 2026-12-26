@@ -626,7 +626,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const result = backend.run(s.device, {do: "management", stage: "probe", protocol, dst});
       if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${pduMod.errorWords(result.error)}.`, changed: "actions"};
       const step = protocol === "telnet" && result.login === "local" ? "username" : "password";
-      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa, limits: result.limits, started: now()};
+      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa, salts: result.salts, limits: result.limits, started: now()};
       if (result.login !== "none") return {changed: "actions"};
       const opened = remoteSignIn("");   // the device asks nothing
       return {out: opened.output, changed: "actions"};
@@ -997,7 +997,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } else {
       const m = settings();
       const credential = auth.type === "enable" ? m.enable : wire.lineCredential(m, m.console, auth.username);
-      accepted = wire.matchesCredential(credential, digest);
+      accepted = wire.matchesCredential(credential, digest, raw);
       if (accepted && auth.type === "console" && auth.login === "local" && m.privileges?.[auth.username] === 15) s.mode = "priv";
     }
     if (accepted) {
@@ -1024,7 +1024,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (!/^[ -~]{0,128}$/.test(raw) || (username !== undefined && !TYPES.word.test(username))) return {ok: false, changed: null};
     // The action never holds what was typed: Telnet keeps its saved form (the packets carry the text, as real Telnet does). SSH hides what is
     // typed: a device that asks a server gets the saved form, one with local accounts only its digest.
-    const credentials = protocol !== "ssh" ? {sealed: wire.obscurePassword(raw)} : auth.aaa ? {sealed: wire.obscurePassword(raw), length: raw.length} : {digest: wire.credentialDigest(raw), length: raw.length};
+    const salt = auth.salts && Object.hasOwn(auth.salts, username) ? auth.salts[username] : undefined;   // a scrypt account: send the hash
+    const credentials = salt ? {scrypt: wire.scryptSecret(raw, salt), length: raw.length} : protocol !== "ssh" ? {sealed: wire.obscurePassword(raw)} : auth.aaa ? {sealed: wire.obscurePassword(raw), length: raw.length} : {digest: wire.credentialDigest(raw), length: raw.length};
     const result = backend.run(s.device, {do: "management", stage: "authenticate", protocol, dst, ...(username === undefined ? {} : {username}), ...credentials});
     if (!result.ok) return {ok: false, changed: "actions", error: result.error};
     s.auth = null;

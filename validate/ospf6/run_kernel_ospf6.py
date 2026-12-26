@@ -48,6 +48,8 @@ class Ospf6Net(v6.Net6):
             self.rcaps.append((f"{node}:{ifn}>{peer}", f, p))
         time.sleep(1.5)
         routers = [n for n in spec["nodes"] if n.get("ospf6")]
+        for n in routers:   # a router keeps a configured route while its port is down; the kernel drops one added with `ip route` for good
+            if n.get("gw6"): l3.sh("ip", "-n", self.ns[n["name"]], "-6", "route", "del", "default")
         for n in routers: self.frr[n["name"]] = self.write_conf(n)
         for n in routers:
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
@@ -55,6 +57,16 @@ class Ospf6Net(v6.Net6):
                                                 "-z", f"{d}/zserv.api", "--vty_socket", d, "-P", "0"],
                                                stdout=open(f"{self.tmp2}/zebra-{n['name']}.log", "w"), stderr=subprocess.STDOUT))
         time.sleep(2)
+        static = [n for n in routers if n.get("gw6")]
+        for n in static:
+            d = self.frr[n["name"]]
+            self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], f"{FRR}/staticd", "-i", f"{d}/staticd.pid",
+                                                "-z", f"{d}/zserv.api", "--vty_socket", d, "-P", "0"],
+                                               stdout=open(f"{self.tmp2}/staticd-{n['name']}.log", "w"), stderr=subprocess.STDOUT))
+        if static: time.sleep(1)
+        for n in static:
+            r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", self.frr[n["name"]], "-f", f"{self.conf_dir(n['name'])}/staticd.conf"], capture_output=True, text=True)
+            if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
         for n in routers:
             d = self.frr[n["name"]]
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], f"{FRR}/ospf6d", "-i", f"{d}/ospf6d.pid",
@@ -96,6 +108,7 @@ class Ospf6Net(v6.Net6):
         conf += ["!"]
         Path(f"{d}/ospf6d.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
+        if n.get("gw6"): Path(f"{d}/staticd.conf").write_text(f"hostname {n['name']}\nipv6 route ::/0 {n['gw6']}\n")
         shutil.chown(d, "frr", "frr")
         for f in os.listdir(d): shutil.chown(f"{d}/{f}", "frr", "frr"); os.chmod(f"{d}/{f}", 0o666)
         os.chmod(d, 0o777)
@@ -266,7 +279,7 @@ def parse_database(t):
             m = re.match(r"\s+Metric:\s+(\d+)", l)
             if m: cur["metric"] = int(m[1])
             m = re.match(r"\s+Prefix: (\S+)", l)
-            if m: cur["prefix"] = str(ipaddress.IPv6Network(m[1]))
+            if m: cur["prefix"] = str(ipaddress.IPv6Network(m[1] if "/" in m[1] else m[1] + "/0"))   # ospf6d leaves out a length of 0
         elif cur["type"] == "intra-area-prefix":
             m = re.match(r"\s+Reference: (Router|Network) Id: (\S+) Adv: (\S+)", l)
             if m: cur["ref"] = {"type": m[1].lower(), "id": num(m[2]), "adv": m[3]}; continue
@@ -347,7 +360,7 @@ def last_hellos(pkts, ll, ids_by_router):
 
 
 def main():
-    need = ["unshare", "ip", "tcpdump", "nft", "vtysh", f"{FRR}/ospf6d", f"{FRR}/zebra"]
+    need = ["unshare", "ip", "tcpdump", "nft", "vtysh", f"{FRR}/ospf6d", f"{FRR}/zebra", f"{FRR}/staticd"]
     if os.geteuid() != 0 or not all(shutil.which(x) or os.path.exists(x) for x in need):
         print("Needs root, unshare, iproute2, tcpdump, nftables and FRRouting (zebra, ospf6d, vtysh).")
         if os.environ.get("GITHUB_ACTIONS"): print("This check is required in CI: failing instead of skipping."); return 1

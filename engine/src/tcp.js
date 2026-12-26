@@ -26,7 +26,7 @@
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 import {resolve} from "./apps.js";
-import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCredential, remoteLine, revealPassword, sshLimits} from "./management.js";
+import {credentialDigest, lineCredential, loginFailed, managementPort, matchesCredential, remoteLine, revealPassword, scryptSalt, sshLimits} from "./management.js";
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
@@ -496,6 +496,12 @@ function opaqueBytes(count, seed) {
   });
 }
 
+/** The salts of the accounts with a scrypt secret, so that the signing-in side can hash what is typed. */
+function saltsOf(m) {
+  const salts = Object.entries(m.users || {}).map(([name, user]) => [name, scryptSalt(user.secret)]).filter(([, salt]) => salt);
+  return salts.length ? {salts: Object.fromEntries(salts)} : {};
+}
+
 function managementServer(conn, request, line) {
   const {action, wire} = request;
   let received = 0, text = "";
@@ -515,7 +521,7 @@ function managementServer(conn, request, line) {
     // Under aaa new-model the line asks for what its method list needs.
     const login = line.login !== "aaa" ? line.login : {username: "local", password: "password", none: "none"}[loginPrompt(m, "vty")];
     let result = {ok: true, device: conn.node.name, login, ...(line.login === "aaa" ? {aaa: true} : {}),
-      ...(action.protocol === "ssh" && action.stage === "probe" ? {limits: sshLimits(m)} : {})};
+      ...(action.protocol === "ssh" && action.stage === "probe" ? {limits: sshLimits(m), ...(line.login === "local" ? saltsOf(m) : {})} : {})};
     let reply = login === "local" && action.protocol === "telnet" ? "Username: " : "Password: ";
     if (action.stage === "authenticate" && line.login === "aaa") {
       const typed = text.split("\r\n");
@@ -530,8 +536,9 @@ function managementServer(conn, request, line) {
     if (action.stage === "authenticate") {
       const [first, second] = text.split("\r\n");
       const username = action.protocol === "ssh" ? action.username : (line.login === "local" ? first : undefined);
-      const digest = action.protocol === "ssh" ? action.digest : credentialDigest(line.login === "local" ? second ?? "" : first);
-      if (!matchesCredential(lineCredential(m, line, username), digest)) {
+      const typed = action.protocol === "ssh" ? undefined : line.login === "local" ? second ?? "" : first;
+      const digest = typed === undefined ? action.digest : credentialDigest(typed);
+      if (!matchesCredential(lineCredential(m, line, username), digest, typed, action.scrypt)) {
         loginFailed(conn.node);
         result = {ok: false, error: "credentials refused"};
         reply = "Credentials refused.\r\n";

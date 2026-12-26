@@ -72,7 +72,7 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
 for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf", "pendingVrrp"]);
-registerNodeKeys("switch", ["channelBalance"]);
+registerNodeKeys("switch", ["channelBalance", "defaultGateway"]);
 registerNodeKeys("router", ["pendingOspf6", "pendingHsrp"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools", "routeNames"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
@@ -1401,6 +1401,7 @@ export function validateSpec(spec) {
     }
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.routeNames !== undefined && !(Array.isArray(n.routeNames) && n.routeNames.every(r => Array.isArray(r) && r.length === 3 && r.every(x => typeof x === "string" && /^\S+$/.test(x))))) err(p, "Each route label needs a prefix, next hop and one word.");
+    if (n.defaultGateway !== undefined && !isIp(n.defaultGateway)) err(p, "The default gateway is an IPv4 address.");
     if (n.channelBalance !== undefined && !/^(src|dst|src-dst)-(mac|ip)$/.test(n.channelBalance)) err(p, "Choose source, destination or both addresses.");
     for (const o of [n.ospf6, n.pendingOspf6]) if (o?.defaultOriginate !== undefined && !["always", "conditional"].includes(o.defaultOriginate)) err(p, "Choose always or conditional for default route advertisements.");
     if (n.pendingOspf6 !== undefined) {
@@ -1749,7 +1750,7 @@ export function validateActions(actions, spec = null) {
     if (a.do === "management" && a.stage === "authenticate") {
       if (a.username !== undefined && !(typeof a.username === "string" && /^[A-Za-z][\w.-]*$/.test(a.username)))
         errors.push({path: p + ".username", message: "expected a local account name"});
-      if (a.protocol === "ssh" && !((sealedText(a.sealed) || (typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest))) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
+      if (a.protocol === "ssh" && !((sealedText(a.sealed) || (typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest)) || (typeof a.scrypt === "string" && /^\$9\$[./0-9A-Za-z]{14}\$[./0-9A-Za-z]{43}$/.test(a.scrypt))) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
         errors.push({path: p, message: "SSH authentication needs a credential digest and length"});
       // the saved form; a file from before it holds the typed one
       if (a.protocol === "telnet" && !telnetPassword(a.sealed === undefined ? a.password : sealedText(a.sealed) ? revealed(a.sealed) : null))

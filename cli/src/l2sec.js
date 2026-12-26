@@ -60,7 +60,7 @@ export const L2SEC_SHOWS = {
     return {json: channels, text};
   },
   "show.etherchannel-balance": ctx => {
-    const method = ctx.model.channelBalance ?? "src-dst-mac";
+    const method = ctx.model.channelBalance ?? models.modelOf({model: M.services(ctx.model).hardware?.model})?.loadBalance ?? "src-dst-mac";
     return {json: {method}, text: `A bundle picks the port for each frame by: ${method}${ctx.model.channelBalance ? "" : " (default)"}`};
   },
   "show.pagp-neighbor": ctx => {

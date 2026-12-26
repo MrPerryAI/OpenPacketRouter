@@ -502,7 +502,7 @@ export class Ospf6 {
     if (!this.defaultOriginate) return null;
     const usable = r => { const out = r.iface ?? this.v6.route(r.via)?.iface; return !!out && this._linkUp(out); };
     if (this.defaultOriginate !== "always" && !this.v6.routes.some(r => r.prefix === 0 && usable(r))) return null;
-    return {metric: 1, type2: true};
+    return {metric: this.defaultOriginate === "always" ? 1 : 10, type2: true};
   }
   _originateAll() {
     for (const i of [...this.ifs.values()].sort((a, b) => a.ifid - b.ifid)) this._originate(T_LINK, ifidName(i.ifid), this._linkBody(i), i.name);
@@ -672,13 +672,13 @@ export class Ospf6 {
         routes.set(k, {cidr: `${intToIp6(p.net)}/${p.len}`, net: p.net, len: p.len, mask: maskOf6(p.len), cost, hops: [...v.hops]});
       }
     }
-    // An external type 2 default uses its advertised metric. Internal cost breaks ties.
-    let nearest = Infinity;
+    // An external type 2 default: the lowest advertised metric wins, and the internal cost to its router breaks a tie.
+    let best = [Infinity, Infinity];
     for (const l of this.lsdb.values()) {
       if (l.type !== T_EXTERNAL || this._isMaxAge(l) || l.adv === this.rid) continue;
       const v = dist.get(vk("r", l.adv));
-      if (!v?.hops.length || v.dist >= nearest || v.hops.some(h => !h.gw)) continue;
-      nearest = v.dist;
+      if (!v?.hops.length || v.hops.some(h => !h.gw) || l.body.metric > best[0] || (l.body.metric === best[0] && v.dist >= best[1])) continue;
+      best = [l.body.metric, v.dist];
       routes.set("0/0", {cidr: "::/0", net: 0n, len: 0, mask: 0n, cost: l.body.metric, hops: [...v.hops]});
     }
     const out = [...routes.values()].map(r => ({...r, hops: [...r.hops].sort((a, b) => (a.gw < b.gw ? -1 : a.gw > b.gw ? 1 : 0) || a.iface.localeCompare(b.iface))}))

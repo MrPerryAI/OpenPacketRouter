@@ -76,7 +76,7 @@ function key(ctx, values, param) {
     const secret = type === "secret", encoded = form === "encoded";
     const [name, level, raw] = values, m = ensure(ctx.model);
     need(form !== "type9" || wire.SCRYPT_SECRET.test(raw), "That is not a scrypt hash");
-    const value = form === "scrypt" ? wire.scryptSecret(credentialDigest(raw)) : secret ? (form === "type9" || encoded ? raw : credentialDigest(raw)) : read(raw, encoded);
+    const value = form === "scrypt" ? wire.scryptSecret(raw) : secret ? (form === "type9" || encoded ? raw : credentialDigest(raw)) : read(raw, encoded);
     Object.defineProperty(m.users ||= {}, name, {value: {[type]: value}, enumerable: true, writable: true, configurable: true});
     m.privileges = {...m.privileges, [name]: level};
     return;

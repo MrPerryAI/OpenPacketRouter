@@ -104,7 +104,7 @@ const METHODS = {
   local: (node, m, {username, password}) => !Object.keys(m.users || {}).length ? undefined
     : check(Object.hasOwn(m.users, username) ? m.users[username] : null, password),
 };
-const check = (credential, password) => ({status: matchesCredential(credential, credentialDigest(password)) ? "pass" : "fail"});
+const check = (credential, password) => ({status: matchesCredential(credential, credentialDigest(password), password) ? "pass" : "fail"});
 
 /** Walk a method list: done({ok, method, privilege}) or done({ok: false, reason}). */
 function walk(node, list, request, done) {

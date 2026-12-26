@@ -396,6 +396,7 @@
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ra": {"$ref": "#/$defs/ipNode/properties/ra"},
           "ipRouting": {"const": false},
+          "defaultGateway": {"$ref": "#/$defs/ipv4"},
           "channelBalance": {"enum": ["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"]},
           "lldp": {"$ref": "#/$defs/ipNode/properties/lldp"},
           "lldpPorts": {"$ref": "#/$defs/lldpPorts"},

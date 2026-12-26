@@ -17,6 +17,7 @@ import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
 import {Network, IpNode, l3Units} from "./network.js";
 import {switchedOff} from "./poe.js";
+import {modelOf} from "./models.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
@@ -63,7 +64,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -388,6 +389,7 @@ function closeSessions(bgp) {
 }
 
 function patchSwitch(device, plan, was, now, changed) {
+  if (changed("channelBalance")) for (const ch of device.channels.values()) ch.balance = now.channelBalance ?? modelOf(now)?.loadBalance;
   if (changed("errdisable")) device.errdisableConfig = plan.errdisableConfig;
   if (changed("stormControl")) {
     for (const port of new Set([...device.storm.keys(), ...plan.storm.keys()])) {

@@ -542,7 +542,7 @@ const TESTS = {
       if (!/^\s/.test(line)) section = squash(line);
       // A scrypt account has a salted hash: a line asking for its password is matched by trying that password.
       const asked = credential && /^(username \S+ privilege \d+ secret )([^ ]+)$/.exec(k.line);
-      if (asked && line.startsWith(asked[1] + "9 ") && wire.matchesCredential({secret: line.slice(asked[1].length + 2)}, wire.credentialDigest(asked[2]))) line = expected;
+      if (asked && line.startsWith(asked[1] + "9 ") && wire.matchesCredential({secret: line.slice(asked[1].length + 2)}, undefined, asked[2])) line = expected;
       return {line, text: squash(line), section};
     });
     let want = squash(k.line)

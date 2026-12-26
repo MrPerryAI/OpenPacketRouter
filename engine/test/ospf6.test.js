@@ -50,3 +50,21 @@ test("OSPFv3 default depends on a local route unless always is set", () => {
     assert.equal(net.node("R3").ospf6.fib().some(r => r.cidr === "::/0"), expected);
   }
 });
+
+test("OSPFv3 default metric is 10 when it follows a local route and 1 with always, and the lower one is used", () => {
+  for (const [mode, metric] of [["conditional", 10], ["always", 1]]) {
+    const s = chain(), edge = s.nodes.find(n => n.name === "R1");
+    edge.ospf6.defaultOriginate = mode; edge.gw6 = "2001:db8:1::a";
+    const net = Network.fromSpec(s);
+    net.run(16);
+    assert.equal(net.node("R3").ospf6.fib().find(r => r.cidr === "::/0").metric, metric, mode);
+    assert.equal(net.node("R3").ospf6.database().find(l => l.type === "as-external").metric, metric, mode);
+  }
+  const s = chain(), [r1, r3] = ["R1", "R3"].map(name => s.nodes.find(n => n.name === name));
+  r1.ospf6.defaultOriginate = "conditional"; r1.gw6 = "2001:db8:1::a"; r3.ospf6.defaultOriginate = "always";
+  const net = Network.fromSpec(s);
+  net.run(20);
+  const chosen = net.node("R2").ospf6.fib().find(r => r.cidr === "::/0");
+  assert.equal(chosen.metric, 1);
+  assert.equal(chosen.iface, "eth1");
+});

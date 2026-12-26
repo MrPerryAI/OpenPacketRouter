@@ -6,7 +6,12 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Third-party material
 --------------------
 
-None is bundled yet. When command definitions from the SONiC management
+noble-hashes 1.8.0 (MIT License), Copyright (c) 2022 Paul Miller
+(https://github.com/paulmillr/noble-hashes): its scrypt, bundled as
+engine/src/vendor/scrypt.js. The licence text is in
+engine/src/vendor/LICENSE-noble-hashes.
+
+When command definitions from the SONiC management
 framework (Apache License 2.0, https://github.com/sonic-net/sonic-mgmt-framework)
 are adapted for cli/, they are listed here with their original copyright notice
 and the files they appear in.

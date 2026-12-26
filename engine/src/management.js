@@ -68,19 +68,22 @@ const crypt64 = bytes => {
   return count ? out + ITOA64[(bits << (6 - count)) & 63] : out;
 };
 export const SCRYPT_SECRET = /^\$9\$[./0-9A-Za-z]{14}\$[./0-9A-Za-z]{43}$/;
-/** `$9$salt$hash` for a password's SHA-256 digest; a random salt when none is given. */
-export function scryptSecret(digest, salt = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(14)), b => ITOA64[b & 63]).join("")) {
-  return `$9$${salt}$${crypt64(scrypt(digest, salt, {N: 16384, r: 1, p: 1, dkLen: 32}))}`;
+/** `$9$salt$hash` of a password, as IOS type 9 makes it (scrypt, N 16384, r 1, p 1); a random salt when none is given. */
+export function scryptSecret(password, salt = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(14)), b => ITOA64[b & 63]).join("")) {
+  return `$9$${salt}$${crypt64(scrypt(password, salt, {N: 16384, r: 1, p: 1, dkLen: 32}))}`;
 }
 
 export function lineCredential(management, line, username) {
   if (line?.login === "local") return Object.hasOwn(management.users || {}, username) ? management.users[username] : null;
   return line?.login === "password" && line.password ? {password: line.password} : null;
 }
-export function matchesCredential(credential, digest) {
+/** The salt of a `$9$salt$hash` secret, or undefined. */
+export const scryptSalt = secret => secret?.startsWith("$9$") ? secret.split("$")[2] : undefined;
+/** Does a sign-in match? `digest` is the password's SHA-256. A scrypt secret needs the password, or the hash the signing-in side made with its salt. */
+export function matchesCredential(credential, digest, password, proof) {
   if (!credential) return false;
   const secret = credential.secret;
-  if (secret?.startsWith("$9$")) return scryptSecret(digest, secret.split("$")[2]) === secret;
+  if (secret?.startsWith("$9$")) return password === undefined ? proof === secret : scryptSecret(password, scryptSalt(secret)) === secret;
   return (secret ?? credentialDigest(credential.password)) === digest;
 }
 
