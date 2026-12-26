@@ -65,7 +65,7 @@ const ni = m => m["network-instances"]["network-instance"].default;
 export const statics = m => ni(m).protocols.protocol.STATIC["static-routes"].static;
 const isV6 = prefix => prefix.includes(":");   // IPv6 and IPv4 static routes share one table, told apart by the prefix
 const staticRoutes = (m, v6) => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix) === v6).flatMap(([prefix, r]) =>
-  Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"],
+  Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"], ...(h.config.label ? {label: h.config.label} : {}),
     ...(h.config.distance !== undefined ? {distance: h.config.distance} : {}), ...(h.config.interface !== undefined ? {interface: h.config.interface} : {})})));
 export const staticList = m => staticRoutes(m, false);
 export const staticList6 = m => staticRoutes(m, true);

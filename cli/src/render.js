@@ -100,7 +100,8 @@ export function configLines(model, {kind, ports, forChecks = false}) {
 
   if (model.ipv6UnicastRouting !== undefined) out.push((model.ipv6UnicastRouting ? "" : "no ") + "ipv6 unicast-routing", "!");
   const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
-  if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
+  if (model.channelBalance) out.push(`port-channel load-balance ${model.channelBalance}`, "!");
+  if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.defaultOriginate ? [" default-information originate" + (o6.defaultOriginate === "always" ? " always" : "")] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   out.push(...cryptoLines(model));   // before the interfaces that name a crypto map or profile
   // a switch's port-channels come first, as on real gear: reading the text back, each member then joins a channel that already has its settings
   const all = [...new Set([...ports, ...Object.keys(M.interfaces(model))])].filter(n => kind !== "switch" || !M.isLagName(n) || M.interfaces(model)[n]);
@@ -293,7 +294,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   out.push(...webLines(model), ...iotLines(model));
   const routes = M.staticList(model);
   const l2 = models.isLayer2({kind, model: M.services(model).hardware?.model});   // it refuses `ip route`, so its gateway is written the way it is typed
-  for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}${r.label ? " name " + r.label : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${[r.interface, r.nextHop].filter(Boolean).join(" ")}${r.distance ? " " + r.distance : ""}`);

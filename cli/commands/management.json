@@ -2,6 +2,7 @@
   "feature": "management",
   "about": "Startup configuration, line authentication, device identity, time and remote terminals.",
   "commands": [
+    {"modes": ["user", "priv"], "syntax": "ssh -l USER IPV6", "handler": "session.remote:ssh", "help": {"ssh": "Open a simulated SSH terminal over TCP port 22", "-l": "Use a local account on the remote device", "USER": "Remote account name", "IPV6": "Remote IPv6 address"}, "args": {"USER": "word", "IPV6": "ipv6-address"}},
     {"modes": ["priv"], "syntax": "copy running-config startup-config", "handler": "session.write", "help": {"copy": "Copy a configuration", "running-config": "Use the current settings", "startup-config": "Keep a copy for the next boot"}},
     {"modes": ["priv"], "syntax": "copy startup-config running-config", "handler": "session.load-startup", "help": {"copy": "Copy a configuration", "startup-config": "The saved settings", "running-config": "Load the saved settings as the running ones (replacing them; the device does not restart)"}},
     {"modes": ["priv"], "syntax": "write erase", "handler": "session.erase-startup", "help": {"write": "Save the configuration", "erase": "Discard the saved settings (the device keeps running as it is; the next reload boots with no settings, and a switch keeps its VLANs)"}},

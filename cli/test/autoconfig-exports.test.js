@@ -57,7 +57,8 @@ test("ip ospf cost on an IPv6-only subinterface is kept, reopened and pasted bac
   ok(r, "no ip ospf cost", "no ipv6 address");
   const bare = session(net(), "config");
   ok(bare, "interface eth0.10", "encapsulation dot1q 10");
-  assert.match(bare("ip ospf cost 5"), /^%/m);
+  ok(bare, "ip ospf cost 5");
+  assert.match(block(bare, "eth0.10"), /ip ospf cost 5/);
 });
 
 const exported = b => ({linux: linuxCommands(b.getConfig("R1"), {kind: "router", ports: b.ports("R1")}).join("\n"),

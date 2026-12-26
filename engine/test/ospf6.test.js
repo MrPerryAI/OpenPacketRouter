@@ -39,3 +39,14 @@ test("a cut cable drops the neighbor and withdraws the route; restoring it bring
   net.flushCaches();
   assert.ok(ping(net, "H1", "2001:db8:3::10", {timeout: 2}).ok);
 });
+
+test("OSPFv3 default depends on a local route unless always is set", () => {
+  for (const [mode, gateway, expected] of [["always", false, true], ["conditional", false, false], ["conditional", true, true]]) {
+    const s = chain(), edge = s.nodes.find(n => n.name === "R1");
+    edge.ospf6.defaultOriginate = mode;
+    if (gateway) edge.gw6 = "2001:db8:1::a";
+    const net = Network.fromSpec(s);
+    net.run(16);
+    assert.equal(net.node("R3").ospf6.fib().some(r => r.cidr === "::/0"), expected);
+  }
+});

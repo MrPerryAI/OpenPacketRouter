@@ -1,3 +1,4 @@
+import {tcpInput} from "./tcp.js";
 // IPv6 basics for hosts and routers: addresses, neighbor discovery (NS/NA), ICMPv6 echo, static routes, forwarding.
 //
 // Behaviour follows the Linux kernel (validated frame for frame in validate/ipv6/):
@@ -482,6 +483,7 @@ export class Ip6 {
   }
   deliver(iface, p) {
     this.node.net._local(this.node, p);
+    if (p.proto === "tcp") return tcpInput(this.node, p);
     if (p.proto === "ospf6") { if (this.node.ospf6) this.node.ospf6.receive(iface, p); return; }
     if (p.proto === "udp") { if (p.udp.dport === RIPNG_PORT && this.node.ripng) this.node.ripng.receive(iface, p); return; }
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.echoRequest) {

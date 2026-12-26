@@ -383,6 +383,10 @@ export const SHOWS = {
     return {json: rows, text: rows.length ? table(["Code", "Network", "Next hop", "Metric", "Interface"], rows.map(r => [r.type, r.network, r.type === "C" ? "-" : r.nextHop, r.metric, r.iface ?? "-"])) : "The RIP table is empty"};
   },
 
+  "show.ssh": ctx => {
+    const rows = ctx.session.connections(ctx.device).filter(r => r.localPort === 22 || r.remotePort === 22);
+    return {json: rows, text: rows.map(r => `${r.localAddress} to ${r.remoteAddress}  ${r.state}`).join("\n") || "No open SSH connections"};
+  },
   "show.ipv6-route": ctx => {
     const rows = ctx.state().routes6;
     if (!rows) return {json: [], text: "IPv6 is not configured on this device (give an interface an address with ipv6 address)"};

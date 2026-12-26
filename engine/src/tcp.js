@@ -32,7 +32,8 @@ import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
 import {tlsClient, tlsServer} from "./tls.js";
 
-const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
+const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
+const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
@@ -177,9 +178,9 @@ export function tcpInput(node, p) {
   }
   if (t.flags.includes("R")) return;                                  // never answer a reset
   if (t.flags === "S") { node.log("tcp", `nothing listens on TCP ${t.dport}: RST+ACK`);
-    return node.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "RA", seq: 0, ack: t.seq + 1, len: 0}}); }
+    return sendSegment(node, {src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "RA", seq: 0, ack: t.seq + 1, len: 0}}); }
   node.log("tcp", `segment for no connection: RST`);
-  node.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "R", seq: t.ack, ack: 0, len: 0}});
+  sendSegment(node, {src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "R", seq: t.ack, ack: 0, len: 0}});
 }
 
 /** Send the SYN+ACK and keep the half-open connection only as long as Linux does (SYNACK_RETRIES, doubling from 1 s). */
@@ -397,8 +398,11 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   const plain = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst, via));
   const req = tls ? null : plain; if (req) size = req.length;
   if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
-  const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
-  const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
+  const v6 = dst.includes(":");
+  const route = v6 ? node.v6?.route(dst) : node.route(dst); if (!route) return {ok: false, error: "no route"};
+  const laddr = v6 ? node.v6.sourceAddress(route.iface, dst) : node.ifaces[route.iface].ip;
+  if (v6 && !laddr) return {ok: false, error: "no route"};
+  const lport = node.nextPort++;
   const conn = newConn(node, laddr, lport, dst, port, "SYN_SENT");
   const requestKey = key(lport, dst, port);
   if (exchange) (net.managementRequests ||= new Map()).set(requestKey, exchange);
@@ -539,14 +543,16 @@ function managementServer(conn, request, line) {
   };
 }
 
+import {normIp6} from "./addr6.js";
 export function managementAction(net, a) {
+  if (a.dst.includes(":")) a = {...a, dst: normIp6(a.dst)};
   if (a.readyAt > net.time) net.run(a.readyAt);
   const device = net.node(a.src), stack = device.kind === "switch" ? device.l3 : device;
   if (!stack) return {ok: false, error: "no IP interface"};
   const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
     a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.sealed === undefined ? a.password : revealPassword(a.sealed)}\r\n`;
   // A login may wait through several silent servers before the device answers.
-  const lport = stack.nextPort, laddr = stack.ifaces[stack.route(a.dst)?.iface]?.ip;   // the connection's own end, for `netstat`
+  const lport = stack.nextPort, laddr = a.dst.includes(":") ? stack.v6?.sourceAddress(stack.v6.route(a.dst)?.iface, a.dst) : stack.ifaces[stack.route(a.dst)?.iface]?.ip;   // the connection's own end, for `netstat`
   const r = tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});
   return r.ok && a.stage === "authenticate" ? {...r, laddr, lport} : r;
 }

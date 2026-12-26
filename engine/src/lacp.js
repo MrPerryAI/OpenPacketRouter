@@ -24,7 +24,12 @@ const bytes = m => m.split(":").map(x => parseInt(x, 16));
 /** Kernel bond xmit_hash_policy layer2 (bond_eth_hash): last byte of the destination MAC xor last byte of the source MAC
  *  xor the EtherType, modulo the number of distributing members. Checked against the kernel for unicast, broadcast,
  *  IPv4 and ARP frames (validate/lacp). */
-export function hashLayer2(f, n) {
+export function hashLayer2(f, n, mode) {
+  if (mode) {
+    const ip = mode.endsWith("-ip") && (f.ip || f.ip6);
+    const value = key => ip ? parseInt(ip[key].split(/[.:]/).at(-1) || "0", f.ip6 ? 16 : 10) : bytes(f[key])[5];
+    return ((mode.includes("src") ? value("src") : 0) ^ (mode.includes("dst") ? value("dst") : 0)) % n;
+  }
   const proto = {ipv4: 0x0800, arp: 0x0806, lacpdu: 0x8809}[f.type] ?? 0;
   return (bytes(f.dst)[5] ^ bytes(f.src)[5] ^ proto) % n;
 }
@@ -209,7 +214,7 @@ export class Channel {
   /** Send a frame out the channel: one member, by the transmit hash over the distributing members. */
   transmit(f) {
     const up = this.distributing(); if (!up.length) return false;
-    this.sw.send(up[hashLayer2(f, up.length)].name, f); return true;
+    this.sw.send(up[hashLayer2(f, up.length, this.balance)].name, f); return true;
   }
   /** Can a data frame arriving on member `p` be accepted? Only collecting members deliver. */
   collecting(p) { const m = this.byName.get(p); return !!(m && m.up && (m.actor & COLL)); }

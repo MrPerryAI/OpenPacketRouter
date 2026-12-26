@@ -63,3 +63,9 @@ test("renderers say they cannot render the cable settings", () => {
     assert.doesNotMatch(out.stdout, /opr-cli|clock/);
   }
 });
+
+test("the DTE explains which end supplies the clock", () => {
+  const {s} = sess("serial-wan", "R2", "config");
+  s.exec("interface s0/0/0");
+  assert.match(s.exec("clock rate 128000").output, /DTE.*DCE/);
+});

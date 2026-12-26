@@ -139,3 +139,9 @@ test("static channels use local carrier without exchanging LACPDUs", () => {
     assert.equal(ping(net, "A", "10.0.0.2").ok, mode === "on");
   }
 });
+
+test("member selection by source or destination", () => {
+  const f = {type:"ipv4", src:"00:00:00:00:00:01", dst:"00:00:00:00:00:02", ip:{src:"192.0.2.3",dst:"192.0.2.4"}};
+  assert.equal(hashLayer2(f, 8, "src-mac"), 1);
+  assert.equal(hashLayer2(f, 8, "dst-ip"), 4);
+});

@@ -121,7 +121,7 @@ function loadServices(m, n) {
     if (sv.syslog) out.syslog = true;
     if (n.telephony) out.telephony = clone(n.telephony);
     if (n.lldp) out.lldp = {...n.lldp};
-    if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
+    if (n.vrrp || n.pendingVrrp) out.vrrp = [...(n.vrrp || []), ...(n.pendingVrrp || [])].map(g => ({...g}));
     if (n.hsrp) { out.hsrp = n.hsrp.map(g => ({...g, ...(g.track ? {track: g.track.map(t => ({...t}))} : {})})); for (const g of n.hsrp) if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2; }
     for (const g of n.pendingHsrp || []) {
       if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2;
@@ -152,7 +152,7 @@ function loadServices(m, n) {
       for (const [ifn, o] of Object.entries(interfaces || {})) { const ifc = M.iface(m, ifn); if (o.bandwidth !== undefined) ifc["openpacketrouter:bandwidth"] = o.bandwidth; if (o.hello !== undefined || o.hold !== undefined) ifc["openpacketrouter:eigrp"] = {asn: n.eigrp.asn, ...(o.hello !== undefined ? {hello: o.hello} : {}), ...(o.hold !== undefined ? {hold: o.hold} : {})}; }
     }
     if (n.bgp) out.bgp = JSON.parse(JSON.stringify({networks: [], ...n.bgp, neighbors: n.bgp.neighbors.map(x => ({...x}))}));
-    if (n.ospf6) { out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
+    if (n.ospf6) { out.ospf6 = {...(n.ospf6.defaultOriginate ? {defaultOriginate: n.ospf6.defaultOriginate} : {}), ...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
       const pas = Object.entries(out.ospf6.interfaces).filter(([, c]) => c.passive).map(([ifn]) => ifn); for (const ifn of pas) delete out.ospf6.interfaces[ifn].passive; if (pas.length) out.ospf6.passive = pas; }
     if (n.pendingOspf6) out.ospf6 = {...clone(n.pendingOspf6), interfaces: {}};
     const ospf = n.ospf ?? n.pendingOspf;
@@ -347,6 +347,11 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (typeof l[1] === "string" && l[1].startsWith(device + ":") && o.lossBack) M.iface(m, l[1].split(":")[1])["openpacketrouter:loss"] = {...o.lossBack};
     if (typeof l[2] === "number" && l[2] !== 1) for (const e of [0, 1]) if (typeof l[e] === "string" && l[e].startsWith(device + ":")) M.iface(m, l[e].split(":")[1])["openpacketrouter:delay"] = l[2];
   });
+  for (const [prefix, via, label] of n.routeNames || []) {
+    const h = M.statics(m)[prefix]?.["next-hops"]["next-hop"][via];
+    if (h) h.config.label = label;
+  }
+  if (n.channelBalance) m.channelBalance = n.channelBalance;
   return m;
 }
 
@@ -413,6 +418,7 @@ function saveServices(m, n, ifs) {
       if (version === 2 && ![...(n.hsrp || []), ...(n.pendingHsrp || [])].some(g => g.iface === iface))
         (n.pendingHsrp ||= []).push({iface, version});
     }
+    if (s.vrrp?.some(g => !g.ip)) n.pendingVrrp = s.vrrp.filter(g => !g.ip).map(g => ({...g}));
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
     if (s.ospf6 && !Object.keys(s.ospf6.interfaces).length) { const {interfaces, ...o6} = clone(s.ospf6); if (!o6.passive?.length) delete o6.passive; n.pendingOspf6 = o6; }
@@ -488,8 +494,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (i < 0) throw new Error(`No device named ${device}`);
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
+  if (m.channelBalance) n.channelBalance = m.channelBalance;
+  for (const r of M.staticList(m)) if (r.label) (n.routeNames ||= []).push([r.prefix, r.nextHop, r.label]);
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "routeNames", "pendingVrrp", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -741,7 +749,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (n.kind !== "switch") {
     const relay = n.services?.dhcpRelay, groups = [...(n.pendingHsrp || []), ...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface);
     const natPorts = new Set([...(n.nat?.inside || []), ...(n.nat?.outside || [])]);
-    const named = [...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...natPorts, ...Object.keys(n.acl?.bind || {}),
+    const named = [...Object.keys(n.ospfInterfaces || {}), ...Object.keys(n.ospf?.interfaces || {}), ...(n.pendingVrrp || []).map(g => g.iface), ...Object.keys(n.descriptions || {}), ...(n.shutdown || []), ...natPorts, ...Object.keys(n.acl?.bind || {}),
       ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []), ...groups, ...Object.keys(n.ra || {}),
       ...Object.keys(n.firewall?.zones || {})];
     for (const p of named) if ((/^[^.]+\.\d+$/.test(p) || natPorts.has(p)) && !n.ifaces6?.[p] && !n.linkLocal6?.[p] && !n.ipv6Enable?.includes(p)) (n.ifaces ||= {})[p] ??= null;

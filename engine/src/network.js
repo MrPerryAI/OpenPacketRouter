@@ -223,7 +223,7 @@ export class Switch extends Device {
   /** Bundle cabled ports into a port-channel (LACP, lacp.js): call after the cables exist. The channel is a port named `name`. */
   addChannel(name, ports, opts = {}) {
     for (const p of ports) { if (!this.ifaces[p]) throw new Error(`${this.name}: channel ${name}: no port ${p} (cable it first)`); if (this.memberOf.has(p)) throw new Error(`${this.name}: port ${p} is already in a channel`); }
-    const ch = new (PAGP_MODES.includes(opts.mode) ? Pagp : Channel)(this, name, ports, opts); this.channels.set(name, ch); for (const p of ports) this.memberOf.set(p, ch);
+    const ch = new (PAGP_MODES.includes(opts.mode) ? Pagp : Channel)(this, name, ports, opts); ch.balance = opts.balance; this.channels.set(name, ch); for (const p of ports) this.memberOf.set(p, ch);
     // a port-channel with no settings of its own takes them from its members when they all agree, as a new one copies its first port's
     const first = this.vlans?.[ports[0]];
     if (first && !this.vlans[name] && ports.every(p => this.vlans[p] && bundleCompatible(this.vlans[p], first, this.defaultMode))) { this.vlans = {...this.vlans, [name]: first}; this._vc.clear(); }
@@ -1387,7 +1387,7 @@ export class Network {
     }
     applyModems(net, spec);
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
-    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) if (c.ports.length) net.node(n.name).addChannel(name, c.ports, {rate: c.rate, mode: c.mode, nonSilent: c.nonSilent});   // (an interface port-channel with no members yet has nothing to run)
+    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) if (c.ports.length) net.node(n.name).addChannel(name, c.ports, {balance: n.channelBalance, rate: c.rate, mode: c.mode, nonSilent: c.nonSilent});   // (an interface port-channel with no members yet has nothing to run)
     // shutdown: an SVI or a router/host/server interface is administratively down; a port-channel drops everything (as a blocked port does)
     for (const n of spec.nodes) for (const name of n.shutdown || []) {
       const d = net.node(n.name);

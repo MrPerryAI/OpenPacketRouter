@@ -29,7 +29,7 @@ import {intToIp6, ip6ToInt, parseCidr6, maskOf6} from "./addr6.js";
 export const OSPF6_ALL_SPF = "ff02::5", OSPF6_ALL_SPF_MAC = "33:33:00:00:00:05";
 export const OSPF6_ALL_DR = "ff02::6", OSPF6_ALL_DR_MAC = "33:33:00:00:00:06";
 export const OSPF6_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
-const T_ROUTER = 0x2001, T_NETWORK = 0x2002, T_LINK = 0x0008, T_INP = 0x2009;
+const T_ROUTER = 0x2001, T_NETWORK = 0x2002, T_LINK = 0x0008, T_EXTERNAL = 0x4005, T_INP = 0x2009;
 const OPTIONS = 0x13;                                       // V6, E, R
 const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, ACK_DELAY = 3, MAXAGE_KEEP = 60, REFRESH = 1800, INITIAL_SEQ = 0x80000001, MAX_DD_HEADERS = 80;
 const SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, LS_INFINITY = 0xffff;
@@ -48,6 +48,7 @@ export class Ospf6 {
   /** cfg: {routerId, interfaces: {ifname: {passive?, priority?, cost?, hello?, dead?, retransmit?}}}   (only the listed interfaces run OSPFv3, in area 0.0.0.0) */
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
+    this.defaultOriginate = cfg.defaultOriginate;
     this.cfgRouterId = cfg.routerId; this.processId = cfg.processId;
     this.rid = cfg.routerId; this.area = "0.0.0.0";   // without one in the settings, chosen at start and kept
     this.opts = cfg.interfaces || {};
@@ -85,6 +86,8 @@ export class Ospf6 {
     if (next.cfgRouterId !== this.cfgRouterId || next.processId !== this.processId) return false;
     const was = this.opts;
     this.opts = next.opts;
+    this.defaultOriginate = next.defaultOriginate;
+    this._lsas();
     if (this.waiting) this.start();
     if (!this.started) return true;
     for (const i of [...this.ifs.values()]) {
@@ -344,6 +347,7 @@ export class Ospf6 {
   _lsaSize(l) { return 20 + this._bodySize(l); }
   _bodySize(l) {
     const b = l.body, plen = len => 4 * Math.ceil(len / 32);
+    if (l.type === T_EXTERNAL) return 8;
     if (l.type === T_ROUTER) return 4 + 16 * b.links.length;
     if (l.type === T_NETWORK) return 4 + 4 * b.attached.length;
     if (l.type === T_LINK) return 24 + b.prefixes.reduce((s, p) => s + 4 + plen(p.len), 0);
@@ -454,7 +458,7 @@ export class Ospf6 {
   _age(l) { return l.maxAge ? MAX_AGE : Math.min(MAX_AGE, Math.floor(l.age0 + (this.net.time - l.t0))); }
   _isMaxAge(l) { return l.maxAge || this._age(l) >= MAX_AGE; }
   _name(l) {
-    const t = {[T_ROUTER]: "router LSA", [T_NETWORK]: "network LSA", [T_LINK]: "link LSA", [T_INP]: "intra-area-prefix LSA"}[l.type];
+    const t = {[T_EXTERNAL]: "external default LSA", [T_ROUTER]: "router LSA", [T_NETWORK]: "network LSA", [T_LINK]: "link LSA", [T_INP]: "intra-area-prefix LSA"}[l.type];
     return `${t} ${l.id} of ${l.adv}`;
   }
   _cmp(a, b) {
@@ -482,6 +486,7 @@ export class Ospf6 {
     got.self = true; this._emit(got.type, got.id, want, Math.max(got.seq + 1, r.seq + 1), got.iface);
   }
   _wantBody(l) {
+    if (l.type === T_EXTERNAL) return this._defaultBody();
     if (l.type === T_ROUTER) return this._routerBody();
     if (l.type === T_NETWORK) return this._networkBody(l.id);
     if (l.type === T_LINK) { const i = [...this.ifs.values()].find(x => x.ifid === +l.id.split(".")[3]); return i ? this._linkBody(i) : null; }
@@ -492,12 +497,23 @@ export class Ospf6 {
   // ----- originating our LSAs -----
   /** Something happened that changes what we originate: one pass, at once. A new instance appears exactly when the contents changed. */
   _lsas() { if (!this.started) return; if (this.lsaPass) return; this.lsaPass = this._after(0, () => { this.lsaPass = null; this._originateAll(); }); }
+  _defaultBody() {
+    if (!this.defaultOriginate) return null;
+    if (this.defaultOriginate !== "always" && !this.v6.routes.some(r => r.prefix === 0 && (r.iface || this.v6.route(r.via)?.iface))) return null;
+    return {metric: 1, type2: true};
+  }
   _originateAll() {
     for (const i of [...this.ifs.values()].sort((a, b) => a.ifid - b.ifid)) this._originate(T_LINK, ifidName(i.ifid), this._linkBody(i), i.name);
     this._originate(T_ROUTER, "0.0.0.0", this._routerBody(), null);
     const seen = new Set();
     for (const i of this.ifs.values()) { const b = this._networkBody(ifidName(i.ifid)); if (b) { seen.add(ifidName(i.ifid)); this._originate(T_NETWORK, ifidName(i.ifid), b, null); } }
     for (const l of [...this.lsdb.values()]) if (l.type === T_NETWORK && l.adv === this.rid && !seen.has(l.id) && !l.maxAge) this._flushOwn(l, "no longer the DR with neighbors");
+    const external = this._defaultBody();
+    if (external) this._originate(T_EXTERNAL, "0.0.0.0", external, null);
+    else {
+      const old = this.lsdb.get(key(T_EXTERNAL, "0.0.0.0", this.rid));
+      if (old && !old.maxAge) this._flushOwn(old, "default route withdrawn");
+    }
     const inp = this._inpRouterBody();
     if (inp.prefixes.length) this._originate(T_INP, "0.0.0.0", inp, null);
     else { const l = this.lsdb.get(key(T_INP, "0.0.0.0", this.rid)); if (l && !l.maxAge) this._flushOwn(l, "no prefixes left"); }
@@ -528,7 +544,7 @@ export class Ospf6 {
         if (t) links.push({metric: i.cost, ...t});
       }
     }
-    return {flags: 0, options: OPTIONS, links};
+    return {flags: this.defaultOriginate ? 2 : 0, options: OPTIONS, links};
   }
   _networkBody(id) {
     const i = [...this.ifs.values()].find(x => ifidName(x.ifid) === id);
@@ -654,6 +670,15 @@ export class Ospf6 {
         routes.set(k, {cidr: `${intToIp6(p.net)}/${p.len}`, net: p.net, len: p.len, mask: maskOf6(p.len), cost, hops: [...v.hops]});
       }
     }
+    // An external type 2 default uses its advertised metric. Internal cost breaks ties.
+    let nearest = Infinity;
+    for (const l of this.lsdb.values()) {
+      if (l.type !== T_EXTERNAL || this._isMaxAge(l) || l.adv === this.rid) continue;
+      const v = dist.get(vk("r", l.adv));
+      if (!v?.hops.length || v.dist >= nearest || v.hops.some(h => !h.gw)) continue;
+      nearest = v.dist;
+      routes.set("0/0", {cidr: "::/0", net: 0n, len: 0, mask: 0n, cost: l.body.metric, hops: [...v.hops]});
+    }
     const out = [...routes.values()].map(r => ({...r, hops: [...r.hops].sort((a, b) => (a.gw < b.gw ? -1 : a.gw > b.gw ? 1 : 0) || a.iface.localeCompare(b.iface))}))
       .sort((a, b) => (a.net < b.net ? -1 : a.net > b.net ? 1 : 0) || a.len - b.len);
     const before = sj(this.routes.map(r => [r.cidr, r.cost, r.hops]));
@@ -686,10 +711,11 @@ export class Ospf6 {
   describe() { return this.routes.map(r => ({network: r.cidr, cost: r.cost, via: r.hops.map(h => ({gw: h.gw, iface: h.iface}))})); }
   /** The link state database without MaxAge entries: [{type, id, adv, iface?, ...contents}] with interface IDs as numbers. */
   database() {
-    const T = {[T_ROUTER]: "router", [T_NETWORK]: "network", [T_LINK]: "link", [T_INP]: "intra-area-prefix"};
+    const T = {[T_EXTERNAL]: "as-external", [T_ROUTER]: "router", [T_NETWORK]: "network", [T_LINK]: "link", [T_INP]: "intra-area-prefix"};
     const pf = ps => ps.map(p => ({prefix: `${intToIp6(p.net)}/${p.len}`, ...(p.metric !== undefined ? {metric: p.metric} : {})}));
     return [...this.lsdb.values()].filter(l => !this._isMaxAge(l)).sort((a, b) => a.type - b.type || cmpRid(a.id, b.id) || cmpRid(a.adv, b.adv)).map(l => {
       const base = {type: T[l.type], id: +l.id.split(".")[3], adv: l.adv, seq: l.seq};
+      if (l.type === T_EXTERNAL) return {...base, prefix: "::/0", metric: l.body.metric};
       if (l.type === T_ROUTER) return {...base, links: l.body.links.map(x => ({...x}))};
       if (l.type === T_NETWORK) return {...base, attached: [...l.body.attached]};
       if (l.type === T_LINK) return {...base, iface: l.iface, ll: l.body.ll, prefixes: pf(l.body.prefixes)};

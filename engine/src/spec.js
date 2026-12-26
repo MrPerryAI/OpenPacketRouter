@@ -71,9 +71,10 @@ const NODE_KEYS = {
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
-for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf"]);
+for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf", "pendingVrrp"]);
+registerNodeKeys("switch", ["channelBalance"]);
 registerNodeKeys("router", ["pendingOspf6", "pendingHsrp"]);
-for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools"]);
+for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools", "routeNames"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "pendingHsrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
@@ -626,7 +627,7 @@ function checkLldp(n, p, err) {
   if (l.description !== undefined && typeof l.description !== "string") err(`${p}.lldp.description`, `node "${n.name}": description is text`);
 }
 const VRRP_KEYS = ["iface", "vrid", "ip", "priority", "interval", "preempt", "virtualMac"];
-function checkVrrp(n, p, err) {
+function checkVrrp(n, p, err, pending = false) {
   const v = n.vrrp, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!Array.isArray(v)) return err(`${p}.vrrp`, `node "${n.name}": vrrp is a list of groups like [{"iface": "eth0", "vrid": 1, "ip": "10.0.0.254", "priority": 100}]`);
   const seen = new Set();
@@ -639,7 +640,8 @@ function checkVrrp(n, p, err) {
     if (seen.has(`${g.iface}/${g.vrid}`)) err(`${q}.vrid`, `node "${n.name}": vrid ${g.vrid} is used twice on ${g.iface}`);
     seen.add(`${g.iface}/${g.vrid}`);
     const own = isObj(n.ifaces) && typeof n.ifaces[g.iface] === "string" && isCidr(n.ifaces[g.iface]) ? parseCidr(n.ifaces[g.iface]) : null;
-    if (!isIp(g.ip)) err(`${q}.ip`, `node "${n.name}": ip is the shared virtual address, like "10.0.0.254"`);
+    if (pending) { if (g.ip !== undefined) err(q, "A waiting group has no virtual address."); }
+    else if (!isIp(g.ip)) err(`${q}.ip`, `node "${n.name}": ip is the shared virtual address, like "10.0.0.254"`);
     else if (own && !inSubnet(g.ip, own.net, own.mask)) err(`${q}.ip`, `node "${n.name}": ${g.ip} is not in the subnet of ${g.iface} (${n.ifaces[g.iface]})`);
     else if (own && g.ip === own.ip && g.priority !== 255 && g.priority !== undefined) err(`${q}.ip`, `node "${n.name}": ${g.ip} is the address of ${g.iface} itself; only priority 255 may own it`);
     if (g.priority !== undefined && !(Number.isInteger(g.priority) && g.priority >= 1 && g.priority <= 255)) err(`${q}.priority`, `node "${n.name}": priority is a whole number from 1 to 255`);
@@ -752,7 +754,7 @@ function checkEigrp(n, p, err) {
 function checkOspf6(n, p, err) {
   const o = n.ospf6, names = [...new Set([...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(linkLocalsOf(n) || {})])];   // a link-local address is enough
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
-  for (const k of Object.keys(o)) if (!["routerId", "processId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
+  for (const k of Object.keys(o)) if (!["routerId", "processId", "defaultOriginate", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
   if (o.routerId != null && !isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 routerId is like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
   if (!isObj(o.interfaces) || !Object.keys(o.interfaces).length) return err(`${p}.ospf6.interfaces`, `node "${n.name}": ospf6.interfaces maps IPv6 interface names to {passive, priority, cost, hello, dead, retransmit}`);
@@ -769,7 +771,7 @@ function checkOspf6(n, p, err) {
 /** An OSPFv3 process no interface uses yet: what was typed under `ipv6 router ospf`. */
 function checkPendingOspf6(n, p, err) {
   const o = n.pendingOspf6, bad = () => err(`${p}.pendingOspf6`, `node "${n.name}": pendingOspf6 is like {"processId": 1, "routerId": "1.1.1.1", "passive": ["eth0"]}`);
-  if (!isObj(o) || Object.keys(o).some(k => !["routerId", "processId", "passive"].includes(k))) return bad();
+  if (!isObj(o) || Object.keys(o).some(k => !["routerId", "processId", "defaultOriginate", "passive"].includes(k))) return bad();
   if (o.routerId !== undefined && !isIp(o.routerId) || o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535) ||
     o.passive !== undefined && !(Array.isArray(o.passive) && o.passive.every(x => typeof x === "string" && x))) bad();
 }
@@ -1367,7 +1369,7 @@ export function validateSpec(spec) {
     const reachable = via => nets.some(c => inSubnet(via, c.net, c.mask));
     if (n.gw !== undefined && n.gw !== null) {
       if (!isIp(n.gw)) err(`${p}.gw`, `node "${n.name}": gateway "${n.gw}" is not an IPv4 address`);
-      else if (nets.length && !reachable(n.gw)) (n.kind === "router" || (n.kind === "switch" && n.ipRouting) ? warn : err)(`${p}.gw`, `node "${n.name}": gateway ${n.gw} is not on any of its subnets`);
+      else if (nets.length && !reachable(n.gw)) (n.kind === "router" || n.kind === "switch" ? warn : err)(`${p}.gw`, `node "${n.name}": gateway ${n.gw} is not on any of its subnets`);
     }
     if (n.routes !== undefined) {
       if (!Array.isArray(n.routes)) err(`${p}.routes`, `node "${n.name}": routes must be a list of ["dst/len", "via"]`);
@@ -1398,6 +1400,9 @@ export function validateSpec(spec) {
       checkOspf({...n, ospf: n.pendingOspf}, p, err, true);
     }
     if (n.ospf !== undefined) checkOspf(n, p, err);
+    if (n.routeNames !== undefined && !(Array.isArray(n.routeNames) && n.routeNames.every(r => Array.isArray(r) && r.length === 3 && r.every(x => typeof x === "string" && /^\S+$/.test(x))))) err(p, "Each route label needs a prefix, next hop and one word.");
+    if (n.channelBalance !== undefined && !/^(src|dst|src-dst)-(mac|ip)$/.test(n.channelBalance)) err(p, "Choose source, destination or both addresses.");
+    for (const o of [n.ospf6, n.pendingOspf6]) if (o?.defaultOriginate !== undefined && !["always", "conditional"].includes(o.defaultOriginate)) err(p, "Choose always or conditional for default route advertisements.");
     if (n.pendingOspf6 !== undefined) {
       if (n.ospf6 !== undefined) err(p, "Only one OSPFv3 process can be configured.");
       checkPendingOspf6(n, p, err);
@@ -1422,6 +1427,7 @@ export function validateSpec(spec) {
     if (n.lldpPorts !== undefined && (!isObj(n.lldpPorts) || Object.entries(n.lldpPorts).some(([port,v]) => !hasPort(port) || !Array.isArray(v) || v.some(d => !["transmit","receive"].includes(d))))) err(p+".lldpPorts","LLDP sending and receiving are turned off on single cabled ports (not on a port-channel)");
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.cdp !== undefined) checkCdp(n, p, err);
+    if (n.pendingVrrp !== undefined) checkVrrp({...n, vrrp: n.pendingVrrp}, p, err, true);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.pendingHsrp !== undefined) checkHsrp(n, p, err, true);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
@@ -1736,7 +1742,7 @@ export function validateActions(actions, spec = null) {
     if (spec && a.src !== undefined && !names.has(a.src)) errors.push({path: `${p}.src`, message: `no node named "${a.src}"`});
     const sn = spec && Array.isArray(spec.nodes) && spec.nodes.find(n => n && n.name === a.src);
     if (sn && sn.kind === "switch" && !isObj(sn.ifaces) && a.do !== "reload" && a.do !== "aaa") errors.push({path: `${p}.src`, message: `${a.src} is a switch with no IP interfaces: a VLAN interface needs an address first`});
-    if (a.do === "management" && (!["ssh", "telnet"].includes(a.protocol) || !["probe", "authenticate"].includes(a.stage) || !isIp(a.dst)))
+    if (a.do === "management" && (!["ssh", "telnet"].includes(a.protocol) || !["probe", "authenticate"].includes(a.stage) || (!isIp(a.dst) && !(a.protocol === "ssh" && isIp6(a.dst)))))
       errors.push({path: p, message: "management needs an IPv4 destination, protocol ssh or telnet, and stage probe or authenticate"});
     if (a.do === "management" && a.readyAt !== undefined && !(Number.isFinite(a.readyAt) && a.readyAt >= 0))
       errors.push({path: p + ".readyAt", message: "expected a nonnegative simulation time"});
