@@ -1,0 +1,113 @@
+{
+ "version": 1,
+ "name": "vlans",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.10.1/24"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.10.2/24"
+   }
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.20.1/24"
+   }
+  },
+  {
+   "name": "D",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.20.2/24"
+   }
+  },
+  {
+   "name": "S",
+   "kind": "switch",
+   "vlans": {
+    "p1": {
+     "access": 10
+    },
+    "p2": {
+     "access": 10
+    },
+    "p3": {
+     "access": 20
+    },
+    "p4": {
+     "access": 20
+    },
+    "pq": {
+     "trunk": [
+      10,
+      20
+     ]
+    }
+   },
+   "igmp": {
+    "queryInterval": 3600,
+    "queryResponseInterval": 1,
+    "membershipInterval": 3600,
+    "querierInterval": 3600,
+    "lastMemberInterval": 1,
+    "lastMemberCount": 1,
+    "startupQueryCount": 1,
+    "startupQueryInterval": 1
+   }
+  },
+  {
+   "name": "Q",
+   "kind": "switch",
+   "vlans": {
+    "q0": {
+     "trunk": [
+      10,
+      20
+     ]
+    }
+   },
+   "igmp": {
+    "queryInterval": 3600,
+    "queryResponseInterval": 1,
+    "membershipInterval": 3600,
+    "querierInterval": 3600,
+    "lastMemberInterval": 1,
+    "lastMemberCount": 1,
+    "startupQueryCount": 1,
+    "startupQueryInterval": 1,
+    "querier": true
+   }
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "S:p1"
+  ],
+  [
+   "B:eth0",
+   "S:p2"
+  ],
+  [
+   "C:eth0",
+   "S:p3"
+  ],
+  [
+   "D:eth0",
+   "S:p4"
+  ],
+  [
+   "S:pq",
+   "Q:q0"
+  ]
+ ]
+}

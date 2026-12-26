@@ -1,0 +1,84 @@
+[
+ {
+  "do": "wait",
+  "seconds": 3
+ },
+ {
+  "do": "igmpJoin",
+  "src": "B",
+  "group": "239.1.1.1"
+ },
+ {
+  "do": "wait",
+  "seconds": 1
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ },
+ {
+  "do": "multicast",
+  "src": "A",
+  "group": "239.1.1.1",
+  "port": 9000,
+  "count": 3
+ },
+ {
+  "do": "multicast",
+  "src": "C",
+  "group": "239.1.1.1",
+  "port": 9000,
+  "count": 3
+ },
+ {
+  "do": "igmpJoin",
+  "src": "D",
+  "group": "239.1.1.1"
+ },
+ {
+  "do": "wait",
+  "seconds": 1
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ },
+ {
+  "do": "multicast",
+  "src": "C",
+  "group": "239.1.1.1",
+  "port": 9000,
+  "count": 3
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "Q"
+ },
+ {
+  "do": "igmpLeave",
+  "src": "B",
+  "group": "239.1.1.1"
+ },
+ {
+  "do": "wait",
+  "seconds": 3
+ },
+ {
+  "do": "igmpSnooping",
+  "switch": "S"
+ },
+ {
+  "do": "multicast",
+  "src": "A",
+  "group": "239.1.1.1",
+  "port": 9000,
+  "count": 3
+ },
+ {
+  "do": "multicast",
+  "src": "C",
+  "group": "239.1.1.1",
+  "port": 9000,
+  "count": 3
+ }
+]
