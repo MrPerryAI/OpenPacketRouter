@@ -53,7 +53,7 @@ node cli/bin/opr-cli.mjs examples/srwe-21-dhcpv6/spec.json DEVICE
 3. **Stateful pool for the press room.** On R1, create the pool PRESS with the prefix 2001:db8:21:2::/64 and the same DNS server. Serve it on the link to R2.
 4. **Relay.** On R2's press-room interface, set the managed address flag and send DHCPv6 requests to R1's address on the link between the routers.
    Hint: `ipv6 dhcp relay destination 2001:db8:21:12::1`
-5. **Set up the PCs.** On each PC's FastEthernet0, enable `ipv6 address autoconfig` and `ipv6 dhcp client`. Use `show ipv6 dhcp` to see what each one received.
+5. **Set up the PCs.** On each PC's FastEthernet0, enable `ipv6 address autoconfig` and `ipv6 dhcp client`. On each PC, use `show ipv6 dhcp` to see what it received.
 
 ## Check your work
 

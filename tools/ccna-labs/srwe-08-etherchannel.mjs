@@ -102,7 +102,7 @@ export default {
     "A member shown with (s) is suspended: its VLAN settings differ from the port-channel's. Set them on `interface port-channel 1`, which copies them to the members.",
   ],
   further: [
-    "Plug the cable back into Fa0/7 and watch it rejoin in `show etherchannel summary`.",
+    "Plug the cable back into Fa0/7 and watch it rejoin in `show etherchannel summary` on RECV.",
     "Change the native VLAN on Fa0/8 only, look at the summary, then repair it from `interface port-channel 1`.",
     "Try the other protocol, PAgP. On both switches, enter `no channel-group` under `interface range fa0/7-8`, then `channel-group 1 mode desirable` on RECV and `channel-group 1 mode auto` on PACK. After a few seconds `show etherchannel summary` shows PAgP with both ports marked (P), and `show pagp neighbor` names the other switch. Return both switches to `mode active` the same way before you check your work again.",
   ],

@@ -129,7 +129,7 @@ You should see: ANA does not hold the price list. Each source serves only its ow
 ## If a check fails
 
 - If a connection is refused, check that FTP is on. If sign-in fails, check the user and password in the plan. ANA and SRV use different accounts.
-- If a file is unavailable, check its name on the device that serves it with `show running-config`.
+- If a file is unavailable, check the file names with `show running-config` on both ANA and SRV.
 
 ## Go further
 

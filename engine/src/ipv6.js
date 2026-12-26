@@ -192,6 +192,11 @@ export class Ip6 {
     return e;
   }
   neighborState(iface, ip) { const e = this.cache.get(`${iface}|${ip}`); return e && nudState(this.node.net, e); }
+  /** TCP acknowledged new data from `ip`: the next hop works. Routers check their IPv6 neighbors too, so this is for every device. */
+  confirmNeighbor(ip) {
+    const r = this.route(ip), e = r && this.cache.get(`${r.iface}|${r.nextHop}`);
+    if (e) e.confirmed = this.node.net.time;
+  }
   /** Something was sent to this entry: check it if it is old, asking that address only (neigh.js). */
   used(e, src) {
     const key = `${e.iface}|${e.ip}`;

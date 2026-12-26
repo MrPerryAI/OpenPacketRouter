@@ -178,7 +178,7 @@ export default {
     "The state stops at MM_NO_STATE: the two ISAKMP policies have nothing in common. It stops at MM_KEY_EXCH: the pre-shared keys differ.",
     "The state is QM_IDLE but `show crypto ipsec sa` has no security association: the transform sets differ, or the two access lists are not mirror images. `debug crypto ipsec` says which.",
     "The same picture for less than a minute, and then `show crypto isakmp sa` is empty: the other router has forgotten this association, for example because it was reloaded. It is given up after three tries, and the next ping negotiates again.",
-    "After the other router reloads, traffic may go only one way. While you ping, check `show crypto ipsec sa` here. If encaps rise but decaps stay flat, look for an unknown SPI in `show logging` on the reloaded router. Run `clear crypto sa` and `clear crypto isakmp` here, then ping again. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.",
+    "After the other router reloads, traffic may go only one way. While you ping, check `show crypto ipsec sa` here. If encaps rise but decaps stay flat, look for an unknown SPI in `show logging` on both routers: the router that reloaded reports it. Run `clear crypto sa` and `clear crypto isakmp` here, then ping again. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.",
   ],
   further: [
     "Turn on `debug crypto isakmp`, run `clear crypto isakmp` and `clear crypto sa` on HQ, and ping again. Match each line with a step of the negotiation.",

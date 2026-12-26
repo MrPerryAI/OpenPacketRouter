@@ -1,6 +1,6 @@
 // The IPv6 half of a router's DHCP page: pools, what each interface does with DHCPv6, and relay.
 import {useState} from "react";
-import {pool6Commands, relay6Commands, serveCommands} from "../../dhcp6-forms.js";
+import {keptChoice, pool6Commands, relay6Commands, serveCommands} from "../../dhcp6-forms.js";
 import {Why} from "./Config.jsx";
 
 const EMPTY = {name: "", prefix: "", dns: "", domain: ""};
@@ -46,7 +46,8 @@ function Ports({sv, run}) {
   if (!port) return null;
   const inline = port.serves?.mode === "address" || port.serves?.mode === "information";
   // until something is chosen, the form shows what the interface has now
-  const shown = changed || {pool: inline ? null : port.serves?.pool || "", managed: port.managed, other: port.other};
+  const now = {pool: inline ? null : port.serves?.pool || "", managed: port.managed, other: port.other};
+  const shown = keptChoice(changed, now, sv.pools);
   const choose = next => setChanged({...shown, ...next});
   const choosePool = value => {
     const pool = value === "keep" ? null : value, found = sv.pools.find(p => p.name === pool);

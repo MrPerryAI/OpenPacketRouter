@@ -109,6 +109,20 @@ test("a PC signs in by SSH to an IPv6 address, and show ssh lists the session on
   assert.match(s.exec("show ssh").output, /2001:db8::2/);
 });
 
+for (const kind of ["host", "router"]) test(`SSH to an IPv6 address also works from a ${kind} that has an IPv4 address`, () => {
+  const b = engineBackend({format: "openpacketrouter.spec/1", name: "dual", nodes: [
+    {name: "PC", kind, ifaces: {eth0: "10.0.0.2/24"}, ifaces6: {eth0: "2001:db8::2/64"}},
+    {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, ifaces6: {eth0: "2001:db8::1/64"}}], links: [["PC:eth0", "R1:eth0"]]});
+  sshd(b);
+  for (const to of ["2001:db8::1", "10.0.0.1"]) {
+    const s = createSession(b, "PC");
+    if (kind === "router") s.exec("enable");
+    assert.doesNotMatch(s.exec(`ssh -l test ${to}`).output, /^%/);
+    assert.doesNotMatch(s.exec("sample").output, /^%/);
+    assert.match(s.prompt(), /Edge/);
+  }
+});
+
 test("show ssh does not list the sessions a device itself opened", () => {
   const b = six(); sshd(b);
   const s = createSession(b, "PC");

@@ -1,3 +1,4 @@
+import {readFileSync, readdirSync} from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderGuide } from "../../studio/src/guide.js";
@@ -77,4 +78,64 @@ test("desktop shows every bundled Studio picture with links disabled", async () 
   assert.ok(pictures.length >= 8);
   assert.deepEqual([...main.innerHTML.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]), pictures);
   assert.doesNotMatch(main.innerHTML, /<a /);
+});
+
+test("each command uses its own source, including an explicit group", () => {
+  const html = renderGuide("On A run `show vlan`, then run `ping x` from B. Try `ping y` from both PCs. On A read `show ports`.", ["A", "B"], "A");
+  assert.deepEqual([...html.matchAll(/data-device="(.*?)"/g)].map(m => m[1]), ["A","B","A"]);
+});
+
+
+function* guides() {
+  const root = new URL("../../", import.meta.url);
+  const read = file => readFileSync(new URL(file, root), "utf8");
+  for (const file of readdirSync(new URL("docs/labs/", root)).sort()) {
+    if (!file.endsWith(".md") || ["README.md", "task-coverage.md"].includes(file)) continue;
+    const lab = file.slice(0, -3);
+    const spec = JSON.parse(read(`examples/${lab}/spec.json`));
+    const {nodes} = spec;
+    const first = nodes.find(n => n.kind === "router") ?? nodes.find(n => n.kind !== "switch");
+    const html = renderGuide(read("docs/labs/" + file), nodes.map(n => n.name), first?.name);
+    yield {lab, spec, html};
+  }
+}
+
+test("student command buttons across all lab guides match the reviewed devices", () => {
+  const actual = {};
+  for (const {lab, html} of guides()) {
+    // In reading order, including commands with no button (null) and buttons in code blocks.
+    const commands = html.matchAll(/<code>(?:show|ping|traceroute) [^<]*<\/code>(?: <button [^>]*data-device="([^"]+)")?|<button [^>]*data-device="([^"]+)"/g);
+    actual[lab] = Array.from(commands, ([,inline,block]) => inline ?? block ?? null);
+  }
+  assert.deepEqual(actual, JSON.parse(readFileSync(new URL("./guide-buttons.json", import.meta.url), "utf8")));
+});
+
+test("every guide button runs a command its device recognizes", async () => {
+  const {loadDefs, freshBackend, applyAnswer, applyConfig} = await import("../../tools/ccna-labs/lib.mjs");
+  const {engineBackend} = await import("../../cli/src/backends/engine.js");
+  const {createSession} = await import("../../cli/src/index.js");
+  const defs = new Map((await loadDefs()).map(def => [def.id, def]));
+  const failures = [];
+  for (const {lab, spec, html} of guides()) {
+    const buttons = [...html.matchAll(/data-device="([^"]+)" data-cmd="([^"]+)"/g)];
+    if (!buttons.length) continue;
+    const def = defs.get(lab);
+    const backend = def ? freshBackend(def) : engineBackend(spec);
+    if (def) assert.deepEqual(applyAnswer(def, backend).refused, [], lab);
+    if (def?.finish) assert.deepEqual(applyConfig(def.finish, backend).refused, [], lab);
+    // Dispatch probes as in a live console. Recognition is immediate, even
+    // when waiting for a reply would run a broadcast storm (loop-no-stp).
+    backend.setRealtime(true);
+    backend.network();
+    for (const [, device, command] of buttons) {
+      const session = createSession(backend, device);
+      session.onMessage(() => {});
+      session.exec("enable");
+      const {output} = session.exec(command);
+      session.abort();
+      session.close();
+      if (/Invalid input|unknown command/i.test(output)) failures.push({lab, device, command});
+    }
+  }
+  assert.deepEqual(failures, []);
 });

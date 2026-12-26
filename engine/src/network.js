@@ -855,6 +855,7 @@ export class IpNode extends Device {
   }
   /** Something above ARP showed the way to `ip` still works (TCP acknowledged new data; Linux dst_confirm). */
   confirmNeighbor(ip) {
+    if (ip.includes(":")) { this.v6?.confirmNeighbor(ip); return; }
     if (this.kind === "router") return;
     const r = this.route(ip), e = r && this.arp.get(r.nextHop);
     if (e && e.iface === r.iface) e.confirmed = this.net.time;

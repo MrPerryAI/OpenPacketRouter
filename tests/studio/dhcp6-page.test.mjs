@@ -1,8 +1,8 @@
 // Studio: the IPv6 half of a router's DHCP page. Its forms make CLI commands; a PC gets its settings from them.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {configureDevice, fastForward, fileToProject, getState, load, projectToFile, runCli, servicesOf, setMode, specJson} from "../../studio/src/store.js";
-import {pool6Commands, relay6Commands, serveCommands} from "../../studio/src/dhcp6-forms.js";
+import {configureDevice, fastForward, fileToProject, getState, load, moveNode, projectToFile, runCli, servicesOf, setMode, specJson} from "../../studio/src/store.js";
+import {keptChoice, pool6Commands, relay6Commands, serveCommands} from "../../studio/src/dhcp6-forms.js";
 
 setMode("sim");
 const spec = {version: 1, name: "v6", nodes: [{name: "R1", kind: "router", model: "R2"}, {name: "PC", kind: "host", model: "PC"}],
@@ -129,4 +129,19 @@ test("a pool's prefix and DNS server must be addresses a computer can use", () =
   for (const prefix of ["::/0", "fe80::/64", "ff02::/64"]) assert.match(pool6Commands({...LAN, prefix}, [], null, []).problem || "", /^Type .*2001:db8/, prefix);
   for (const dns of ["::", "ff02::1"]) assert.match(pool6Commands({...LAN, dns}, [], null, []).problem || "", /^Type .*2001:db8/, dns);
   assert.equal(pool6Commands({...LAN, prefix: "fd00:1::/64"}, [], null, []).problem, undefined);
+});
+
+test("a flag ticked before the pool was renamed is applied with the pool's new name", () => {
+  const changed = {pool: "LAN", managed: true, other: true}, now = {pool: "STAFF", managed: true, other: false};
+  assert.deepEqual(keptChoice(changed, now, [{name: "STAFF"}]), {pool: "STAFF", managed: true, other: true});
+  assert.deepEqual(keptChoice(changed, now, [{name: "LAN"}]), changed);
+  assert.deepEqual(keptChoice({...changed, pool: ""}, now, []), {...changed, pool: ""});
+  assert.deepEqual(keptChoice(null, now, []), now);
+});
+
+test("moving a device makes the map one that someone arranged", () => {
+  start();
+  assert.equal(getState().savedPositions, false);
+  moveNode("PC", {x: 300, y: 300});
+  assert.equal(getState().savedPositions, true);
 });

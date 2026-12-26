@@ -51,7 +51,7 @@ node cli/bin/opr-cli.mjs examples/srwe-03-trunks/spec.json DEVICE
 ## Tasks
 
 1. **Set up the access ports.** On both switches, use access VLAN 20 on Fa0/1 and access VLAN 30 on Fa0/2. Create VLAN 99 on both switches. Address the PCs from the plan, with no default gateway.
-2. **Compare DTP modes.** Set Gi0/1 at both ends to dynamic auto and look for the link in `show interfaces trunk`. Then set LOWER Gi0/1 to dynamic desirable, leave UPPER in auto and check both switches again.
+2. **Compare DTP modes.** Set Gi0/1 at both ends to dynamic auto and look for the link in `show interfaces trunk` on LOWER. Then set LOWER Gi0/1 to dynamic desirable, leave UPPER in auto and check both switches again.
 3. **Set a static trunk.** Put Gi0/1 at both ends in trunk mode. Set native VLAN 99 and replace the allowed list with VLANs 20, 30 and 99.
 4. **Test both VLANs.** Verify the trunk settings at each end and ping the other floor from each department.
 

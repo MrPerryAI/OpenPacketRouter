@@ -83,6 +83,8 @@ export const CHECK_KINDS = {
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
     number("length", "Length of the run in metres, at least", 0.1, 100000, {optional: true, decimal: true}),
     choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax", "coaxial TV", "telephone"], {optional: true}),
+    {key: "unshielded", label: "Use unshielded twisted pair (UTP)", type: "flag"},
+    choice("module", "Transceiver at both ends", ["", ...cableMod.TRANSCEIVERS], {optional: true, format: value => value.toUpperCase()}),
     choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true, format: cableLabel}),
     choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true, format: cableLabel}),
     choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC", "F", "RJ-11", "SC"], {optional: true}),
@@ -149,9 +151,9 @@ export function checkProblem(check, spec) {
     if (connectorMedia && check.media && check.media !== connectorMedia)
       return `Choose a connector that fits a ${check.media} cable.`;
     const media = check.media || connectorMedia;
-    if (check.category && (check.fiber || check.modules || media && media !== "twisted pair"))
-      return "Only twisted pair cables have a category. Clear the category or choose twisted pair without fiber options.";
-    if ((check.fiber || check.modules) && media && media !== "fiber")
+    if ((check.category || check.unshielded) && (check.fiber || check.module || check.modules || media && media !== "twisted pair"))
+      return "Only twisted pair cables have a category. Choose twisted pair for UTP or a cable category.";
+    if ((check.fiber || check.module || check.modules) && media && media !== "fiber")
       return "Choose fiber for a fiber type or a transceiver at each end.";
     if (check.named && media && !["fiber", "twisted pair"].includes(media))
       return "Only twisted pair and fiber cables have a category or fiber type.";
@@ -574,6 +576,9 @@ const TESTS = {
       : wants.some(w => matches(l, w)));
     const where = under => blank(under) ? "" : ` under ${under}`;
     const verdict = (block, under) => has(block) === !k.absent ? ""
+      : k.absent && want === "no ip routing" ? `IP forwarding is off on ${k.device}.`
+      : k.absent && want === "balancer sticky" ? `${k.device} sends the same client back to the same copy every time.`
+      : !k.absent && /^balancer server [\d.]+$/.test(want) ? `${want.split(" ")[2]} is missing from the server pool on ${k.device}.`
       : k.absent ? `The setting is still in ${k.device}'s configuration${where(under)}.` : `The setting is not in ${k.device}'s configuration${where(under)}.`;
     const exclude = /^ip dhcp excluded-address ([\d.]+) ([\d.]+)$/.exec(want);
     if (exclude && !k.exact && !k.absent) {
@@ -633,16 +638,19 @@ function cableProblem(c, k, l, status, between) {
   if (want("media") && made !== k.media) return `${the} is ${made}, not ${k.media}.`;
   if (want("length") && o.length === undefined) return `${the} has no length yet. ${set}`;
   if (want("length") && o.length < +k.length) return `${the} is set to ${o.length} m, and this run is ${+k.length} m.`;
-  if (want("category") && made !== "twisted pair") return `${the} is ${made}, not twisted pair.`;
-  if ((want("fiber") || k.modules) && made !== "fiber") return `${the} is ${made}, not fiber.`;
+  if ((want("category") || k.unshielded) && made !== "twisted pair") return `${the} is ${made}, not twisted pair.`;
+  if ((want("fiber") || k.module || k.modules) && made !== "fiber") return `${the} is ${made}, not fiber.`;
   if (k.named && !["twisted pair", "fiber"].includes(made)) return `${the} is ${made}. Choose twisted pair or fiber.`;
   if (k.named && made === "twisted pair" && !o.category) return `${the} has no category yet. ${set}`;
   if (k.named && made === "fiber" && !o.fiber) return `${the} has no fiber type yet. ${set}`;
-  if (k.modules && !(o.transceivers?.[0] && o.transceivers[1])) return `${the} needs a transceiver given at both ends. ${set}`;
+  if (k.unshielded && o.shielded) return `${the} is shielded. The plan calls for unshielded twisted pair (UTP).`;
+  if ((k.module || k.modules) && !(o.transceivers?.[0] && o.transceivers[1])) return `${the} needs a transceiver given at both ends. ${set}`;
   // the reason without the two port names in front of it: the sentence names the devices already
   if (!status.up) return `${the} is down${status.reason ? `: ${status.reason.replace(/^\S+–\S+: /, "")}` : ""}.`;
   for (const [key, label] of [["category", "category"], ["fiber", "fiber type"]])
     if (want(key) && o[key] !== k[key]) return o[key] ? `${the} is ${cableLabel(o[key])}, not ${cableLabel(k[key])}.` : `${the} has no ${label} yet. ${set}`;
+  if (k.module && o.transceivers.some(t => t !== k.module))
+    return `${the} needs ${k.module.toUpperCase()} modules at both ends. Check them under Type and length.`;
   return want("connector") && info.facts.connector !== k.connector ? `${the} has ${info.facts.connector} connectors, not ${k.connector}.` : "";
 }
 

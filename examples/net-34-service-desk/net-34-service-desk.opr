@@ -1,0 +1,241 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Pick the right device for two service tickets",
+    "about": "Trace two failures at a ticket office. Choose where to restore network access and where to share web requests.",
+    "nodes": [
+      {
+        "name": "HALL",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "L3-24",
+        "ipRouting": false,
+        "vlans": {
+          "GigabitEthernet1/0/1": {
+            "mode": "access",
+            "access": 10
+          },
+          "GigabitEthernet1/0/2": {
+            "mode": "access",
+            "access": 20
+          },
+          "GigabitEthernet1/0/3": {
+            "mode": "access",
+            "access": 20
+          },
+          "GigabitEthernet1/0/4": {
+            "mode": "access",
+            "access": 20
+          },
+          "GigabitEthernet1/0/5": {
+            "mode": "access",
+            "access": 20
+          }
+        },
+        "vlanDb": {
+          "10": {},
+          "20": {}
+        },
+        "stp": {
+          "mode": "pvst"
+        }
+      },
+      {
+        "name": "DESK",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.34.10.8/24"
+        },
+        "gw": "10.34.10.1"
+      },
+      {
+        "name": "LOCAL",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.34.20.8/24"
+        },
+        "gw": "10.34.20.1"
+      },
+      {
+        "name": "ENTRY",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.34.20.10/24"
+        },
+        "gw": "10.34.20.1"
+      },
+      {
+        "name": "RED",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.34.20.11/24"
+        },
+        "gw": "10.34.20.1",
+        "services": {
+          "tcp": {
+            "80": "http"
+          },
+          "http": {
+            "/": "RED"
+          }
+        }
+      },
+      {
+        "name": "GOLD",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.34.20.12/24"
+        },
+        "gw": "10.34.20.1",
+        "services": {
+          "tcp": {
+            "80": "http"
+          },
+          "http": {
+            "/": "GOLD"
+          }
+        }
+      }
+    ],
+    "links": [
+      [
+        "DESK:FastEthernet0",
+        "HALL:GigabitEthernet1/0/1"
+      ],
+      [
+        "LOCAL:FastEthernet0",
+        "HALL:GigabitEthernet1/0/2"
+      ],
+      [
+        "ENTRY:GigabitEthernet0",
+        "HALL:GigabitEthernet1/0/3"
+      ],
+      [
+        "RED:GigabitEthernet0",
+        "HALL:GigabitEthernet1/0/4"
+      ],
+      [
+        "GOLD:GigabitEthernet0",
+        "HALL:GigabitEthernet1/0/5"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "address",
+        "task": 1,
+        "device": "HALL",
+        "port": "vlan10",
+        "address": "10.34.10.1/24",
+        "text": "VLAN 10 has its planned gateway",
+        "hint": "Compare the gateway column with the list of interfaces."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "device": "HALL",
+        "port": "vlan20",
+        "address": "10.34.20.1/24",
+        "text": "VLAN 20 has its planned gateway",
+        "hint": "Compare the gateway column with the list of interfaces."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "device": "HALL",
+        "line": "no ip routing",
+        "absent": true,
+        "exact": true,
+        "text": "Forwarding between networks is on",
+        "hint": "Giving a device two addresses does not tell it to forward packets."
+      },
+      {
+        "type": "ping",
+        "task": 1,
+        "from": "DESK",
+        "to": "10.34.20.11",
+        "text": "DESK reaches RED",
+        "hint": "Check the return path through the server VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "device": "ENTRY",
+        "line": "balancer server 10.34.20.11",
+        "exact": true,
+        "text": "RED can receive shared requests",
+        "hint": "Compare the list of destinations with the page addresses."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "device": "ENTRY",
+        "line": "balancer server 10.34.20.12",
+        "exact": true,
+        "text": "GOLD can receive shared requests",
+        "hint": "Compare the list of destinations with the page addresses."
+      },
+      {
+        "type": "web",
+        "task": 2,
+        "from": "LOCAL",
+        "url": "10.34.20.10",
+        "result": "the page loads",
+        "text": "LOCAL gets a page at the shared address",
+        "hint": "Test each copy directly before trying the shared number."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "device": "ENTRY",
+        "line": "balancer sticky",
+        "absent": true,
+        "exact": true,
+        "text": "Requests from one desk can reach both copies",
+        "hint": "Check whether the service keeps each client on one server."
+      },
+      {
+        "type": "web",
+        "task": 3,
+        "from": "DESK",
+        "url": "10.34.20.10",
+        "result": "the page loads",
+        "text": "DESK gets a page at the shared address",
+        "hint": "Check whether DESK can reach the advertised address by ping."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "HALL": {
+      "x": 450,
+      "y": 259
+    },
+    "DESK": {
+      "x": 578,
+      "y": 83
+    },
+    "LOCAL": {
+      "x": 657,
+      "y": 326
+    },
+    "ENTRY": {
+      "x": 450,
+      "y": 477
+    },
+    "RED": {
+      "x": 243,
+      "y": 326
+    },
+    "GOLD": {
+      "x": 322,
+      "y": 83
+    }
+  }
+}
