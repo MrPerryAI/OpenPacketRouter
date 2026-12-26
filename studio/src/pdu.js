@@ -118,6 +118,7 @@ export function decodeStep(st, spec) {
     if (ip.ospf6) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPFv3 ${ospf6Name(ip.ospf6)}`, rows: [["Carried in", "IPv6 next header 89"], ...rowsOf(ip.ospf6)]});
     else if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
     else if (ip.hsrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · HSRP ${ip.hsrp.op}, UDP port 1985`, rows: [["Carried in", `UDP 1985 to ${ip.dst}, TTL ${ip.ttl}`], ...rowsOf(ip.hsrp)]});
+    else if (ip.igmp) out.push({layer: 3, id: "ippay", title: `Layer 3 · IGMPv2 ${ip.igmp.type}, carried directly in IP`, rows: [["Carried in", "IP protocol 2 (no TCP or UDP)"], ["Group", ip.igmp.group === "0.0.0.0" ? "every group" : ip.igmp.group], ...(ip.igmp.maxResp !== undefined ? [["Answer within", `${ip.igmp.maxResp / 10} s`]] : [])]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
       if (kind === "ap-join") {

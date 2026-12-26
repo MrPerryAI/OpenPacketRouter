@@ -10,6 +10,7 @@
 // and if the backend refuses, the old configuration stays and the reason is printed.
 
 import {monitoringTools} from "./monitoring.js";
+import {igmpTools} from "./igmp.js";
 import {dot1xExec} from "./dot1x.js";
 import {phoneSummary} from "./cdp.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
@@ -884,6 +885,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out: r.status ? `HTTP ${r.status}${tls ? ` (certificate: ${r.certificate})` : ""}\n${r.body}` : `Could not open the page: ${why[r.error] ?? (r.error ? pduMod.errorWords(r.error) : "no web page came back")}`, changed: "actions", json: r};
     },
     ...monitoringTools(backend, () => s.device),
+    ...igmpTools(backend, () => s.device),
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: `% ipconfig /${what} is not available in this session.`};

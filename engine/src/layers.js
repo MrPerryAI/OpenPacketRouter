@@ -36,6 +36,7 @@ function inner(f) {
     return {name: `UDP ${p.udp.sport} → ${p.udp.dport}`, l4: "udp", app, p};
   }
   if (p.proto === "gre") return {name: "GRE", l4: "gre", p};
+  if (p.proto === "igmp") return {name: "IGMP", l4: "igmp", p};
   if (p.proto === "esp") return {name: "ESP", l4: "esp", p};
   return {name: p.proto, l4: p.proto, p};
 }
@@ -69,6 +70,11 @@ function appLines(i, side) {
 function l4Lines(i, side) {
   if (!i) return [];
   const p = i.p;
+  if (i.l4 === "igmp") {   // IGMP rides directly in IP: there is no port number
+    const m = p.igmp;
+    if (m.type === "query") return [`IGMP ${m.group === "0.0.0.0" ? "general query: which groups is anyone here in?" : `query: is anyone here still in ${m.group}?`}`];
+    return [m.type === "report" ? `IGMP report: ${p.src} is a member of ${m.group}.` : `IGMP leave: ${p.src} no longer wants ${m.group}.`];
+  }
   if (i.l4 === "gre") {
     const inside = p.gre.inner, size = 4 + (p.gre.key !== undefined ? 4 : 0);
     if (!inside || inside.proto === "gre") return [side === "out" ? `GRE keepalive (${size}-byte header): it holds the reply, which the far router only has to route back.` : "GRE keepalive: the far router takes it apart and routes the reply back; its return tells the sender the tunnel works."];
@@ -93,6 +99,9 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   }
   const out = [], inn = [];
   const i = f ? inner(f) : null;
+  // a multicast group that is not one of the link-local ones (224.0.0.x): IGMP snooping decides where it goes
+  const groupFrame = !!(f?.type === "ipv4" && f.ip && /^01:00:5e:/i.test(f.dst) && !f.ip.dst.startsWith("224.0.0."));
+  const snoopText = "A switch floods a group's frame to every port of the VLAN, unless IGMP snooping and a querier are on: then it goes only toward the querier and, for data, to the ports that joined.";
   const eth = f && f.type !== "hdlc" && f.type !== "ppp";
   const kindName = k => ({switch: "switch", router: "router", host: "host", server: "server"})[k] || "device";
 
@@ -119,7 +128,7 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   } else if (eth && fromKind === "switch" && f.type !== "arp") {
     // a switch passes frames on: it does not build the IP packet inside, so it has nothing to say about layers 3 to 7
     out.push(L(2, "Layer 2 · Data link", [`The switch sends the frame on unchanged (source ${f.src}, destination ${f.dst}${f.dst === BCAST ? ", broadcast" : isMulticast(f.dst) ? ", multicast" : ""}).`,
-      f.dst === BCAST || isMulticast(f.dst) ? "A broadcast or multicast is flooded out every other forwarding port in the VLAN." : "The port was chosen from the MAC table (destination learned there), or the frame is being flooded because the destination is unknown.",
+      groupFrame ? snoopText : f.dst === BCAST || isMulticast(f.dst) ? "A broadcast or multicast is flooded out every other forwarding port in the VLAN." : "The port was chosen from the MAC table (destination learned there), or the frame is being flooded because the destination is unknown.",
       f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else if (eth) {
     out.push(L(2, "Layer 2 · Data link", [`Ethernet header: source ${f.src}, destination ${f.dst}${f.dst === BCAST ? " (broadcast)" : isMulticast(f.dst) ? " (multicast)" : ""}.`,
@@ -163,13 +172,14 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     inn.push(L(2, "Layer 2 · Data link", toKind === "switch" ? [`The switch learns ${f.src} on ${toIf || "this port"}, then ${f.dst === BCAST ? "floods the broadcast out every other port in the VLAN" : "forwards it out the port where the destination MAC was learned"}. It does not read the ARP payload.`]
       : [f.dst === BCAST ? "Broadcast: every NIC on the LAN accepts it." : "Addressed to this NIC: accepted.", f.arp.op === "request" ? (toKind === "switch" ? "" : `ARP: if ${f.arp.tpa} is mine, I answer and remember ${f.arp.spa} → ${f.arp.sha}; if not, I stay silent.`) : `ARP: ${f.arp.spa} → ${f.arp.sha} is stored in the ARP cache, and the packets that were waiting are sent.`]));
   } else if (eth) {
-    if (toKind === "switch") inn.push(L(2, "Layer 2 · Data link", [`The switch learns that ${f.src} is reachable through ${toIf || "this port"}.`, f.dst === BCAST ? "Broadcast: flooded out every other port in the VLAN." : "It looks the destination MAC up: a known port gets the frame alone, an unknown one makes the switch flood it.", "A switch decides here, at layer 2: it never looks at the IP header (unless the frame is for its own address)."]));
+    if (toKind === "switch") inn.push(L(2, "Layer 2 · Data link", [`The switch learns that ${f.src} is reachable through ${toIf || "this port"}.`, groupFrame ? snoopText : f.dst === BCAST ? "Broadcast: flooded out every other port in the VLAN." : "It looks the destination MAC up: a known port gets the frame alone, an unknown one makes the switch flood it.", "A switch decides here, at layer 2: it never looks at the IP header (unless the frame is for its own address)."]));
     else inn.push(L(2, "Layer 2 · Data link", [`The NIC compares the destination MAC ${f.dst} with its own address${f.dst === BCAST ? ": a broadcast is always accepted" : ""}.`, "Accepted frames go up to the next layer; others are dropped here."]));
   } else inn.push(L(2, "Layer 2 · Data link", [f.ppp ? (f.ppp.code === "Echo-Request" ? "The serial interface answers the echo with a reply." : "The reply arrived, so the line protocol stays up.") : "The serial interface strips the framing and hands the IP packet up."]));
   if ((f.type === "ipv4" || f.type === "hdlc" && f.ip || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && toKind !== "switch") {
     const p = f.ip;
     const group = /^224\.0\.0\./.test(p.dst);
     inn.push(L(3, "Layer 3 · Network", group ? [`${p.dst} is a link-local multicast group: it is never routed (TTL ${p.ttl}). A ${toKind} that runs a protocol listening to that group hands it up, any other device ignores it.`]
+      : groupFrame ? [`${p.dst} is a multicast group: a ${toKind} takes the packet only if it has joined that group. Routers here do not forward multicast to another network.`]
       : toKind === "router" ? [`The router checks ${p.dst}: if it is one of its own addresses the packet goes up, otherwise it looks the destination up in the routing table, decrements TTL (${p.ttl} → ${p.ttl - 1}) and forwards it; at TTL 1 it answers ICMP time exceeded; with no route, ICMP destination unreachable.`]
       : [`The host checks that ${p.dst} is its own address${p.dst === "255.255.255.255" ? " or the limited broadcast" : ""}: if so, the packet goes up; otherwise a host drops it.`]));
     inn.push(L(4, "Layer 4 · Transport", toKind === "router" && !["ospf", "rip", "gre", "esp", "ike"].includes(i?.app || i?.l4) ? ["A router that only forwards does not open the layer 4 header (unless it is the destination, or applies an ACL or NAT)."] : l4Lines(i, "in")));

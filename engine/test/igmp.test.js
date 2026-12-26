@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Network, validateSpec, runActions, applySpec, frameBytes} from "../src/index.js";
+import {Network, validateSpec, runActions, applySpec, frameBytes, processing} from "../src/index.js";
+import {encodeFrame, wireLength} from "../src/pcap.js";
 
 const PIN = {queryResponseInterval: 1, startupQueryCount: 1, startupQueryInterval: 1, queryInterval: 3600, membershipInterval: 3600, querierInterval: 3600, lastMemberInterval: 1, lastMemberCount: 1};
 const host = (name, ip, extra = {}) => ({name, kind: "host", ifaces: {eth0: `${ip}/24`}, ...extra});
@@ -160,4 +161,26 @@ test("igmp: spec validation", () => {
 });
 test("igmp: an IGMP frame is 46 bytes on the wire", () => {
   assert.equal(frameBytes({type: "ipv4", ip: {proto: "igmp", igmp: {type: "report"}}}), 46);
+});
+
+test("igmp: a saved capture holds real IGMPv2 messages", () => {
+  const f = {src: "02:00:00:00:00:01", dst: "01:00:5e:01:01:01", type: "ipv4", ip: {src: "10.0.0.2", dst: G, ttl: 1, proto: "igmp", igmp: {type: "report", group: G}}};
+  const b = [...encodeFrame(f)];
+  assert.equal(b.length, 46); assert.equal(wireLength(f), 46);
+  assert.equal(b[14], 0x46); assert.equal(b[23], 2);   // a 24-byte IPv4 header, protocol 2
+  assert.deepEqual(b.slice(34, 38), [0x94, 4, 0, 0]);   // router alert
+  assert.deepEqual([b[38], b[39]], [0x16, 0]); assert.deepEqual(b.slice(42), [239, 1, 1, 1]);
+  const sum = part => { let s = 0; for (let i = 0; i < part.length; i += 2) s += (part[i] << 8) + part[i + 1]; while (s >> 16) s = (s & 0xffff) + (s >> 16); return s; };
+  assert.equal(sum(b.slice(14, 38)), 0xffff); assert.equal(sum(b.slice(38)), 0xffff);
+  const q = [...encodeFrame({...f, ip: {...f.ip, igmp: {type: "query", group: "0.0.0.0", maxResp: 100}}})];
+  assert.deepEqual([q[38], q[39]], [0x11, 100]);
+});
+test("igmp: the frame explanation does not say a switch floods a group frame when it may not", () => {
+  const data = {src: "02:00:00:00:00:01", dst: "01:00:5e:01:01:01", type: "ipv4", ip: {src: "10.0.0.1", dst: G, ttl: 1, proto: "udp", udp: {sport: 1, dport: 9, size: 20}}};
+  const text = r => JSON.stringify(r);
+  assert.match(text(processing(data, {fromKind: "switch", toKind: "host"})), /IGMP snooping/);
+  assert.match(text(processing(data, {fromKind: "host", toKind: "switch"})), /IGMP snooping/);
+  assert.match(text(processing(data, {fromKind: "switch", toKind: "host"})), /joined/);
+  const report = {...data, ip: {src: "10.0.0.2", dst: G, ttl: 1, proto: "igmp", igmp: {type: "report", group: G}}};
+  assert.match(text(processing(report, {fromKind: "host", toKind: "switch"})), /member of 239\.1\.1\.1/);
 });

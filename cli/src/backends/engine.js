@@ -87,7 +87,7 @@ const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref
 /** The services, routing protocols and backup gateways of a router, host, server or Layer 3 switch -> the model. */
 function loadServices(m, n) {
     const sv = n.services || {}, out = M.services(m);
-    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic"]) if (sv[key]) out[key] = clone(sv[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic", "multicast"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}, ...(sv.dnsRecords ? {records: clone(sv.dnsRecords)} : {})};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpPing !== undefined) out.dhcpPing = sv.dhcpPing;
@@ -229,6 +229,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.agingTime !== undefined) M.fdb(m)["mac-aging-time"] = n.agingTime;
     if (n.staticMacs) M.fdb(m)["openpacketrouter:static"] = n.staticMacs.map(e => ({...e}));
     if (n.forwardLldp) M.services(m).forwardLldp = true;
+    if (n.igmp) M.services(m).igmp = clone(n.igmp);
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
@@ -406,7 +407,7 @@ function saveServices(m, n, ifs) {
     if (s.http) svc.http = {...s.http};
     if (s.certificate) svc.certificate = s.certificate;
     if (s.ntp) svc.ntp = s.ntp;
-    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic"]) if (s[key]) svc[key] = clone(s[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic", "multicast"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
     if (s.telephony) n.telephony = clone(s.telephony);
     if (s.lldp) n.lldp = {...s.lldp};
@@ -501,7 +502,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (name !== device) n.hostname = name;
   const gateway = old.kind === "switch" && Object.values(M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}).find(h => h.config.gateway);
   if (gateway) n.defaultGateway = gateway.config["next-hop"];
-  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -591,6 +592,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.fdb(m)["mac-aging-time"] !== undefined) n.agingTime = M.fdb(m)["mac-aging-time"];
     if (M.fdb(m)["openpacketrouter:static"]?.length) n.staticMacs = clone(M.fdb(m)["openpacketrouter:static"]);
     if (M.services(m).forwardLldp) n.forwardLldp = true;
+    if (M.services(m).igmp) n.igmp = clone(M.services(m).igmp);
     if (Object.keys(M.monitor(m, false)).length) n.monitor = JSON.parse(JSON.stringify(M.monitor(m, false)));
     const snoop = snoopingSpec(m, ports, ifs); if (snoop) n.dhcpSnooping = snoop;
     const channels = {};   // members in cable order; the channel's rate is slow unless `lacp rate fast`
@@ -932,6 +934,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       stp: n.stp && n.stp.started ? n.stp.describe() : null,
       lacp: [...n.channels.values()].map(c => c.describe()),
       dhcpSnooping: n.dhcpSnoopingState(),
+      igmp: n.igmp ? n.igmp.describe() : null,
       dtp: n.dtp ? n.dtp.describe() : [],
       ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
       ...(n.cdp ? {cdp: n.cdp.describe()} : {}),

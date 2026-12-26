@@ -1309,7 +1309,7 @@ export function monitoringState(name) {
   const node = live.net?.node(name), stack = node?.l3 || node, data = stack?.monitorData;
   const traps = {};
   if (stack) for (const address of Object.keys(data?.devices || {})) { const t = lastTrap(stack, address); if (t) traps[address] = `${trapText(t)}, at ${Math.round(t.t)} s`; }
-  return {data, traps, top: stack?.flowData?.top, sent: stack?.trafficSent};
+  return {data, traps, top: stack?.flowData?.top, sent: stack?.trafficSent, received: stack?.groupReceived};
 }
 /** Save the recorded frames as a capture file for Wireshark: the chosen cable's, or every cable's (a frame once per cable it crossed). */
 export function saveCapture() {
@@ -1500,7 +1500,7 @@ export function servicesOf(name) {
     }),
   } : null;
   return {dhcp6, pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, records: [...((s.dns && s.dns.records) || [])], tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, certificate: s.certificate, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
+    http: {...(s.http || {})}, certificate: s.certificate, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic, multicast: s.multicast};
 }
 
 function disposeConsole(c) {

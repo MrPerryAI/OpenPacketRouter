@@ -150,6 +150,7 @@ function ospfNoNet(ctx, p) {
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {MONITORING_HANDLERS} from "./monitoring.js";
+import {IGMP_HANDLERS} from "./igmp.js";
 import {AAA_HANDLERS} from "./aaa.js";
 import {UNDO_HANDLERS} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
@@ -260,7 +261,7 @@ export const HANDLERS = {
     need(tftp && Object.hasOwn(tftp.files || {}, name), "File not found");
     delete tftp.files[name];
   },
-  ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS,
+  ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS, ...IGMP_HANDLERS,
   ...AAA_HANDLERS,
   ...TUNNEL_HANDLERS,
   ...WAN_HANDLERS,

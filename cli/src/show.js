@@ -6,6 +6,7 @@ import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
 import {WAN_SHOWS, DIALER, isDialerName} from "./wan.js";
 import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
+import {IGMP_SHOWS} from "./igmp.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {configLines, runningConfig, ruleText6} from "./render.js";
@@ -168,6 +169,7 @@ export const SHOWS = {
   ...MANAGEMENT_SHOWS,
   ...Object.fromEntries(Object.entries(MONITORING_SHOWS).map(([name, show]) => [name, ctx => show({...ctx, table})])),
   ...AAA_SHOWS,
+  ...Object.fromEntries(Object.entries(IGMP_SHOWS).map(([name, show]) => [name, ctx => show({...ctx, table})])),
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,

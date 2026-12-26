@@ -13,6 +13,7 @@ import {formatVlanList, networkOf, prefixToMask, ipToInt, intToIp, maskToPrefix}
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
 import {flowInterfaceLines, monitoringServiceLines} from "./monitoring.js";
+import {igmpSwitchLines, igmpHostLines} from "./igmp.js";
 import {tacacsServiceLines} from "./aaa.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
@@ -58,6 +59,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   const snooping = sw ? [...(M.services(model).dhcpSnooping ? ["ip dhcp snooping"] : []), ...l2secGlobalLines(model)] : [];
   if (snooping.length) out.push(...snooping, "!");
+  if (sw) out.push(...igmpSwitchLines(M.services(model).igmp));
   if (sw && M.services(model).errdisable) {
     const e = M.services(model).errdisable;
     for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
@@ -467,6 +469,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   if (s.ntp) out.push(`ntp master ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
   out.push(...monitoringServiceLines(s));
+  out.push(...igmpHostLines(s));
   out.push(...tacacsServiceLines(s));
   // after the interfaces: a session may name a port-channel, which has to exist first
   if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {

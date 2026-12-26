@@ -1,4 +1,4 @@
-// The monitoring server and the steady traffic generator of a PC or server: the settings are CLI commands; what is shown comes from the
+// The monitoring server, the steady traffic generator and the multicast groups of a PC or server: the settings are CLI commands; what is shown comes from the
 // running network.
 import {useState} from "react";
 import {servicesOf, monitoringState, useStore} from "../../store.js";
@@ -89,5 +89,29 @@ export function Traffic({n, run}) {
         <td><button type="button" onClick={() => run(`no traffic ${t.to}`)}>Stop</button></td></tr>)}</tbody></table>
       : <p className="dw-note">No stream is running. Packets go out while the network runs.</p>}
     <p className="dw-note">In Simulation mode, the event list and a saved capture show one of these packets a second on each cable. Interface counters count every packet.</p>
+  </>;
+}
+
+export function Multicast({n, run}) {
+  useStore(S => S.clock?.t);
+  const groups = servicesOf(n.name).multicast || [], {received} = monitoringState(n.name);
+  const [join, setJoin] = useState(""), [to, setTo] = useState(""), [count, setCount] = useState("3");
+  const add = e => { e.preventDefault(); if (run(`multicast join ${join.trim()}`)) setJoin(""); };
+  const send = e => { e.preventDefault(); run(`multicast send ${to.trim()} count ${count}`); };
+  return <>
+    <form className="dw-form row" onSubmit={add}>
+      <label>Group address<input value={join} onChange={e => setJoin(e.target.value)} placeholder="239.1.1.1" required/></label>
+      <button type="submit">Join group</button>
+    </form>
+    {groups.length ? <table className="dw-table" aria-label="Groups this computer is in"><thead><tr><th>Group</th><th>Datagrams received</th><th/></tr></thead>
+      <tbody>{groups.map(g => <tr key={g}><td>{g}</td><td>{received?.[g] ?? 0}</td><td><button type="button" onClick={() => run(`no multicast join ${g}`)}>Leave</button></td></tr>)}</tbody></table>
+      : <p className="dw-note">Not in any group.</p>}
+    <h4 className="dw-sub">Send to a group</h4>
+    <form className="dw-form row" onSubmit={send}>
+      <label>Group address<input value={to} onChange={e => setTo(e.target.value)} placeholder="239.1.1.1" required/></label>
+      <label>Datagrams<input type="number" min="1" max="100" value={count} onChange={e => setCount(e.target.value)} required/></label>
+      <button type="submit">Send</button>
+    </form>
+    <p className="dw-note">For a steady stream, give the group address on the Traffic page.</p>
   </>;
 }

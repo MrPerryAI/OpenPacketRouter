@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {blankDevice} from "./helpers.js";
+
+const G = "239.1.1.1";
+const host = (name, ip, extra = {}) => ({name, kind: "host", ifaces: {eth0: `${ip}/24`}, ...extra});
+const lab = () => ({version: 1, nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2"), host("C", "10.0.0.3"), {name: "S", kind: "switch"}, {name: "Q", kind: "switch"}],
+  links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"], ["C:eth0", "S:p3"], ["S:p4", "Q:p1"]]});
+const open = (spec = lab()) => {
+  const b = engineBackend(spec), sessions = {};
+  const on = (dev, ...lines) => { const s = sessions[dev] ||= createSession(b, dev, {mode: "priv"}); return lines.map(l => s.exec(l).output).join("\n"); };
+  const node = name => b.spec().nodes.find(n => n.name === name);
+  return {b, on, node};
+};
+const config = (l, dev, ...lines) => { const out = l.on(dev, "configure terminal", ...lines, "end"); assert.ok(!out.includes("%"), out); return out; };
+const running = (l, dev) => l.on(dev, "show running-config");
+/** Replaying the running configuration on a blank copy gives the same node. */
+function pasteBack(l, dev) {
+  const text = running(l, dev), b = engineBackend(blankDevice(l.b.spec(), dev)), s = createSession(b, dev, {mode: "config"});
+  for (const line of text.split("\n")) if (!/^\s*(!|end$)/.test(line)) assert.ok(!s.exec(line.trim()).output.startsWith("%"), line);
+  assert.deepEqual(b.spec().nodes.find(n => n.name === dev), l.node(dev));
+}
+
+test("igmp: the switch commands write the settings and paste back", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "no ip igmp snooping vlan 20,30", "ip igmp snooping vlan 30", "ip igmp snooping querier", "ip igmp snooping querier query-interval 60",
+    "ip igmp snooping querier max-response-time 5", "ip igmp snooping querier timer expiry 150", "ip igmp snooping querier startup-query count 3",
+    "ip igmp snooping querier startup-query interval 8", "ip igmp snooping last-member-query-count 3", "ip igmp snooping last-member-query-interval 500", "ip igmp snooping membership-interval 200");
+  assert.deepEqual(l.node("S").igmp, {querier: true, vlansOff: [20], queryInterval: 60, queryResponseInterval: 5, querierInterval: 150, startupQueryCount: 3,
+    startupQueryInterval: 8, lastMemberCount: 3, lastMemberInterval: 0.5, membershipInterval: 200});
+  assert.match(running(l, "S"), /^ip igmp snooping\nno ip igmp snooping vlan 20\nip igmp snooping querier\nip igmp snooping querier query-interval 60\n/m);
+  pasteBack(l, "S");
+  config(l, "S", "no ip igmp snooping querier query-interval", "no ip igmp snooping querier max-response-time", "no ip igmp snooping querier timer expiry",
+    "no ip igmp snooping querier startup-query count", "no ip igmp snooping querier startup-query interval", "no ip igmp snooping last-member-query-count",
+    "no ip igmp snooping last-member-query-interval", "no ip igmp snooping membership-interval", "no ip igmp snooping querier", "ip igmp snooping vlan 20");
+  assert.deepEqual(l.node("S").igmp, {});
+  config(l, "S", "no ip igmp snooping");
+  assert.equal(l.node("S").igmp, undefined);
+  assert.doesNotMatch(running(l, "S"), /igmp/);
+});
+
+test("igmp: settings typed while snooping is off are kept and say they wait", () => {
+  const l = open();
+  assert.match(config(l, "S", "ip igmp snooping querier"), /ip igmp snooping/);
+  assert.deepEqual(l.node("S").igmp, {off: true, querier: true});
+  pasteBack(l, "S");
+  config(l, "S", "ip igmp snooping");
+  assert.deepEqual(l.node("S").igmp, {querier: true});
+  config(l, "S", "no ip igmp snooping");
+  assert.deepEqual(l.node("S").igmp, {off: true, querier: true});
+});
+
+test("igmp: join, send, leave and the show commands, on the running network", () => {
+  const l = open();
+  assert.match(l.on("S", "show ip igmp snooping"), /off on this switch/);
+  assert.match(l.on("S", "show ip igmp snooping groups"), /off on this switch/);
+  config(l, "S", "ip igmp snooping");
+  assert.match(l.on("S", "show ip igmp snooping querier"), /no querier/i);
+  assert.match(l.on("S", "show ip igmp snooping"), /flooded/);
+  config(l, "Q", "ip igmp snooping", "ip igmp snooping querier");
+  assert.equal(l.on("B", `multicast join ${G}`), "");
+  assert.deepEqual(l.node("B").services.multicast, [G]);
+  l.on("B", "wait 15");
+  assert.match(l.on("S", "show ip igmp snooping groups"), /1\s+239\.1\.1\.1\s+p2/);
+  assert.match(l.on("S", "show ip igmp snooping mrouter"), /1\s+p4/);
+  assert.match(l.on("S", "show ip igmp snooping querier"), /1\s+.*p4/);
+  assert.match(l.on("Q", "show ip igmp snooping querier"), /this switch/);
+  assert.match(l.on("A", `multicast send ${G} count 3`), /Sent 3 datagrams/);
+  assert.match(l.on("B", "show multicast"), /239\.1\.1\.1\s+eth0\s+3/);
+  assert.match(l.on("C", "show multicast"), /no group/i);
+  pasteBack(l, "B");
+  assert.equal(l.on("B", `no multicast join ${G}`), "");
+  assert.equal(l.node("B").services?.multicast, undefined);
+  l.on("B", "wait 5");
+  assert.doesNotMatch(l.on("S", "show ip igmp snooping groups"), /239\.1\.1\.1/);
+});
+
+test("igmp: wrong input is answered in plain words", () => {
+  const l = open();
+  assert.match(l.on("B", "multicast join 10.0.0.9"), /% .*not a multicast group/);
+  assert.match(l.on("B", "multicast join 224.0.0.5"), /% .*reserved/);
+  assert.match(l.on("B", `no multicast join ${G}`), /% .*not a member/);
+  assert.match(l.on("A", "multicast send 10.0.0.2"), /% .*not a multicast group/);
+  assert.match(l.on("B", "multicast leave 239.9.9.9"), /% .*not a member/);
+});
+
+test("igmp: each VLAN is shown on its own", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "no ip igmp snooping vlan 20", "interface p1", "switchport access vlan 20", "exit", "interface p2", "switchport access vlan 10");
+  const out = l.on("S", "show ip igmp snooping");
+  assert.match(out, /VLAN 10/);
+  assert.match(out, /VLAN 20.*off/);
+});
+
+test("igmp: a steady stream to a group reaches its members", () => {
+  const l = open();
+  l.on("B", `multicast join ${G}`);
+  assert.equal(l.on("A", `traffic ${G} rate 80kbit`), "");
+  l.on("A", "wait 5");
+  assert.match(l.on("B", "show multicast"), /239\.1\.1\.1\s+eth0\s+[1-9]/);
+});
+
+test("igmp: help", () => {
+  const l = open();
+  const s = createSession(l.b, "S", {mode: "config"});
+  assert.match(s.exec("ip igmp snooping ?").output, /querier/);
+});

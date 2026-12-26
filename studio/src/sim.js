@@ -54,6 +54,7 @@ export function frameKind(f) {
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
+  if (p.proto === "igmp") return "igmp";
   if (p.proto === "gre") return "gre";
   if (p.proto === "esp") return "esp";
   if (p.proto === "udp" && p.udp.payload?.ike) return "ike";
@@ -204,6 +205,8 @@ export function describeFrame(f) {
   }
   if (p.proto === "esp") return `ESP ${p.src} → ${p.dst}, SPI ${spiText(p.esp.spi)}, sequence ${p.esp.seq}, encrypted, TTL ${p.ttl}${tag}`;
   if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(onWire(p.udp.payload.ike))}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
+  if (p.proto === "igmp") { const m = p.igmp, what = m.type === "query" ? m.group === "0.0.0.0" ? "query: who is in any group?" : `query: who is still in ${m.group}?` : m.type === "report" ? `report: member of ${m.group}` : `leave: ${m.group}`;
+    return `IGMP ${what}: ${p.src} → ${p.dst}${tag}`; }
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "snmp") { const m = p.udp.payload.snmp, what = {"get-request": "get", "get-next-request": "get next", "get-bulk-request": "get bulk", response: "answer", trap: "trap"}[m.pdu] ?? m.pdu;

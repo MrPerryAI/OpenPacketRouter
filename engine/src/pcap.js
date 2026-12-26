@@ -114,7 +114,13 @@ function tcp(t = {}, pseudo) {
   const bytes = [...be(t.sport, 2), ...be(t.dport, 2), ...be(t.seq, 4), ...be(t.ack, 4), header << 2, flags, ...be(t.win ?? 64240, 2), 0, 0, 0, 0, ...TCP_OPTIONS[header], ...tcpData(t)];
   return put(bytes, 16, checksum([...pseudo(6, bytes.length), ...bytes]));
 }
-const PROTO = {icmp: 1, tcp: 6, udp: 17, gre: 47, esp: 50, eigrp: 88, ospf: 89, vrrp: 112, hsrp: 17};
+const PROTO = {icmp: 1, tcp: 6, udp: 17, gre: 47, esp: 50, eigrp: 88, ospf: 89, vrrp: 112, hsrp: 17, igmp: 2};
+// IGMPv2 (RFC 2236): type, longest answer time in tenths of a second, checksum, group. The IPv4 header around it carries router alert.
+const IGMP_TYPE = {query: 0x11, report: 0x16, leave: 0x17}, ROUTER_ALERT = [0x94, 4, 0, 0];
+function igmp(m = {}) {
+  const bytes = [IGMP_TYPE[m.type] ?? 0x11, (m.maxResp ?? 0) & 255, 0, 0, ...v4(m.group)];
+  return put(bytes, 2, checksum(bytes));
+}
 function icmp(i = {}) {
   const echo = i.type === 0 || i.type === 8, o = i.orig || {};
   const body = echo ? [...be(i.id, 2), ...be(i.seq, 2), ...zeros(i.size ?? 16)]
@@ -122,9 +128,9 @@ function icmp(i = {}) {
   const bytes = [i.type & 255, (i.code ?? 0) & 255, 0, 0, ...body];
   return put(bytes, 2, checksum(bytes));
 }
-function ipv4(ip, proto, length, control = false) {
+function ipv4(ip, proto, length, control = false, options = []) {
   const f = ip.frag, fragment = f ? (f.more ? 0x2000 : 0) | (f.offset >> 3) : ip.df ? 0x4000 : 0;
-  const h = [0x45, ip.dscp !== undefined ? (ip.dscp & 63) << 2 : control ? 0xc0 : 0, ...be(20 + length, 2), ...be(f ? f.id & 0xffff : 0, 2), ...be(fragment, 2), (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst)];
+  const h = [0x45 + options.length / 4, ip.dscp !== undefined ? (ip.dscp & 63) << 2 : control ? 0xc0 : 0, ...be(20 + options.length + length, 2), ...be(f ? f.id & 0xffff : 0, 2), ...be(fragment, 2), (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst), ...options];
   return put(h, 10, checksum(h));
 }
 // What ESP hides: a live packet still holds what was wrapped, a recorded one only how many bytes it took (ipsec.js wireReplacer).
@@ -139,6 +145,7 @@ function packet4(ip = {}, sender) {
   else if (ip.proto === "tcp") body = tcp(ip.tcp, pseudo);
   else if (ip.proto === "ospf" && ip.ospf) body = routing.ospf2(ip.ospf);
   else if (ip.proto === "eigrp" && ip.eigrp) body = routing.eigrp(ip.eigrp);
+  else if (ip.proto === "igmp" && ip.igmp) body = igmp(ip.igmp);
   else if (ip.proto === "vrrp" && ip.vrrp) body = routing.vrrp(ip.vrrp);
   else if (ip.proto === "hsrp" && ip.hsrp) {
     const data = routing.hsrp(ip.hsrp, sender);
@@ -148,7 +155,7 @@ function packet4(ip = {}, sender) {
   else if (ip.proto === "gre" && ip.gre) body = gre(ip.gre, sender);
   else { proto = 253; body = label(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto.toUpperCase() : "IP protocol"); }
   if (ip.frag) body = fit(body.slice(ip.frag.offset, ip.frag.offset + ip.frag.bytes), ip.frag.bytes);   // this piece of the whole datagram
-  return [...ipv4(ip, proto, body.length, ["ospf", "eigrp", "vrrp", "hsrp"].includes(ip.proto)), ...body];
+  return [...ipv4(ip, proto, body.length, ["ospf", "eigrp", "vrrp", "hsrp", "igmp"].includes(ip.proto), ip.proto === "igmp" ? ROUTER_ALERT : []), ...body];
 }
 const linkOption = (type, address) => address ? [type, 1, ...mac(address)] : [];
 function neighbours(i) {   // the bodies of router and neighbor discovery (RFC 4861)
@@ -267,6 +274,7 @@ function packet4Length(ip = {}) {
   if (ip.proto === "icmp") { const i = ip.icmp || {}; return 20 + (i.type === 0 || i.type === 8 ? 8 + zerosLength(i.size ?? 16) : 36); }
   if (ip.proto === "ospf" && ip.ospf) return 20 + routing.ospf2Length(ip.ospf);
   if (ip.proto === "eigrp" && ip.eigrp) return 20 + routing.eigrpLength(ip.eigrp);
+  if (ip.proto === "igmp" && ip.igmp) return 32;
   if (ip.proto === "vrrp" && ip.vrrp) return 20 + routing.vrrpLength(ip.vrrp);
   if (ip.proto === "hsrp" && ip.hsrp) return 28 + routing.hsrpLength(ip.hsrp);
   return 20 + labelLength(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto : "IP protocol");
