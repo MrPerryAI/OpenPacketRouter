@@ -107,3 +107,26 @@ test("wrong input gets one sentence that says what to type, and no command", () 
   assert.match(relay6Commands({iface: G0, server: "10.0.0.1", out: ""}).problem, /2001:db8/);
   assert.match(relay6Commands({iface: G0, server: "fe80::1", out: ""}).problem, /fe80/);
 });
+
+test("a new name in Edit renames the pool, also on the interface that serves it", () => {
+  start();
+  run("R1", ["ipv6 unicast-routing"]);
+  pool(LAN);
+  serve({iface: G0, pool: "LAN", managed: true, other: false});
+  const r = pool6Commands({...LAN, name: "STAFF", domain: ""}, sv().pools, sv().pools[0], sv().ports);
+  assert.equal(r.problem, undefined);
+  run("R1", r.commands);
+  assert.deepEqual(sv().pools.map(p => p.name), ["STAFF"]);
+  assert.equal(sv().pools[0].prefix, LAN.prefix);
+  assert.deepEqual(port().serves, {mode: "pool", pool: "STAFF"});
+  assert.match(pc(), /Address leased\s+2001:db8:1::1000/);
+  pool({name: "INFO", prefix: "", dns: "2001:db8::53", domain: ""});
+  assert.match(pool6Commands({...LAN, name: "INFO"}, sv().pools, sv().pools.find(p => p.name === "STAFF"), sv().ports).problem, /already a pool named INFO/);
+});
+
+test("a pool's prefix and DNS server must be addresses a computer can use", () => {
+  start();
+  for (const prefix of ["::/0", "fe80::/64", "ff02::/64"]) assert.match(pool6Commands({...LAN, prefix}, [], null, []).problem || "", /^Type .*2001:db8/, prefix);
+  for (const dns of ["::", "ff02::1"]) assert.match(pool6Commands({...LAN, dns}, [], null, []).problem || "", /^Type .*2001:db8/, dns);
+  assert.equal(pool6Commands({...LAN, prefix: "fd00:1::/64"}, [], null, []).problem, undefined);
+});

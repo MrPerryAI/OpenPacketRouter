@@ -11,7 +11,7 @@ export default function Dhcp6({sv, run, setError}) {
   const edit = p => { setError(""); setMsg(""); setWas(p); setDraft({name: p.name, prefix: p.prefix || "", dns: p.dns || "", domain: p.domain || ""}); };
   const submit = e => {
     e.preventDefault(); setMsg("");
-    const r = pool6Commands(draft, sv.pools, was);
+    const r = pool6Commands(draft, sv.pools, was, sv.ports);
     if (r.problem) return setMsg(r.problem);
     if (run(...r.commands)) { setDraft(EMPTY); setWas(null); }
   };
@@ -33,7 +33,7 @@ export default function Dhcp6({sv, run, setError}) {
 }
 
 const says = (serves, pools) => !serves ? "none"
-  : serves.mode === "pool" ? `pool ${serves.pool}${pools.some(p => p.name === serves.pool) ? "" : " (not made yet)"}`
+  : serves.mode === "pool" ? `pool ${serves.pool}${pools.some(p => p.name === serves.pool) ? "" : " (no such pool)"}`
   : serves.mode === "relay" ? `relays to ${serves.destination}${serves.out ? ` through ${serves.out}` : ""}`
   : serves.mode === "address" ? `addresses ${serves.start} - ${serves.end}, DNS ${serves.dns}` : `settings only, DNS ${serves.dns}`;
 // ports with an IPv6 address come first: they are the ones a pool is normally served on
@@ -51,7 +51,7 @@ function Ports({sv, run}) {
   const choosePool = value => {
     const pool = value === "keep" ? null : value, found = sv.pools.find(p => p.name === pool);
     if (pool === (port.serves?.pool || "") || !found) return choose({pool, managed: port.managed, other: port.other});
-    choose({pool, managed: !!found.prefix, other: !found.prefix});   // addresses are asked for with one flag, settings with the other
+    choose({pool, managed: !!found.prefix, other: !found.prefix || shown.other});   // addresses are asked for with one flag, settings with the other
   };
   const open = p => { setName(p.name); setChanged(null); };
   const rows = ports.filter(p => p.address || p.serves || p.managed || p.other);
