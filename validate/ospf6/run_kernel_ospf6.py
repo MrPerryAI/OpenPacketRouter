@@ -294,7 +294,7 @@ def parse_kernel(t):
     out = []
     for l in t.splitlines():
         m = re.match(r"^(\S+) .*?via (\S+) dev (\S+) proto ospf", l)
-        if m: out.append({"network": str(ipaddress.IPv6Network(m[1])), "gw": ipaddress.IPv6Address(m[2]).compressed, "iface": m[3]})
+        if m: out.append({"network": str(ipaddress.IPv6Network("::/0" if m[1] == "default" else m[1])), "gw": ipaddress.IPv6Address(m[2]).compressed, "iface": m[3]})   # `ip` prints ::/0 as "default"
     return sorted(out, key=lambda x: x["network"])
 
 
