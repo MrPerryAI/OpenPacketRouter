@@ -534,7 +534,7 @@ export const HANDLERS = {
     }])),
   "ipv6.nd.flag": (ctx, args, flag) => {
     const [key, value] = flag.split("/");
-    if (key === "suppress" && value === "false") delete raSettings(ctx).suppress;
+    if (key === "suppress" && value === "false" && !isSerial(ctx)) delete raSettings(ctx).suppress;
     else raSettings(ctx)[key] = value === "true";
     // nothing left but the flags' defaults: the interface is as if never set
     const v6 = M.ipv6(curIface(ctx));
@@ -584,14 +584,15 @@ export const HANDLERS = {
     need(v6?.["router-advertisement"], "This interface sends no router advertisements");
     delete v6["router-advertisement"];
   },
-  "static6.exit": (ctx, [dst, out], action) => {
+  "static6.exit": (ctx, [dst, out, distance], action) => {
     const hardware = M.services(ctx.model).hardware;
     need(models.MODELS[hardware?.model]?.serialIPv6 && hardware.media[out] === "serial",
       "Give the next-hop IPv6 address after this port");
     const prefix = parseCidr6(dst).cidr;
-    if (action === "add") return M.addStatic6(ctx.model, prefix, null, undefined, out);
+    if (action === "add") return M.addStatic6(ctx.model, prefix, null, distance, out);
     const all = M.statics(ctx.model), hops = all[prefix]?.["next-hops"]["next-hop"];
-    need(hops?.[`null%${out}`], `There is no matching static route to ${prefix}`);
+    const hop = hops?.[`null%${out}`];
+    need(hop && (!distance || (hop.config.distance ?? 1) === +distance), `There is no matching static route to ${prefix}`);
     delete hops[`null%${out}`];
     if (!Object.keys(hops).length) delete all[prefix];
   },

@@ -66,7 +66,7 @@ export function decodeStep(st, spec) {
   if (!f) return out;
   const serial = f.type === "hdlc" || f.type === "ppp";   // a serial line: point-to-point framing, no MAC and no ARP
   const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}${f.pcp !== undefined ? `, priority ${f.pcp}` : ""}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
-  if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ...(f.ppp ? rowsOf(f.ppp) : [["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]])]});
+  if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ...(f.ppp ? rowsOf(f.ppp) : [["Carries", f.ip6 ? "IPv6" : f.proto === "ipv4" ? "IPv4" : String(f.proto)]])]});
   else if (f.type === "pppoed") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE discovery", rows: [...eth, ...rowsOf(f.pppoe)]});
   else if (f.type === "pppoes") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE session", rows: [...eth, ["Session", String(f.pppoe.session)], ...(f.ip ? [["Carries", "IPv4"]] : rowsOf(f.ppp || {}))]});
   else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
@@ -80,7 +80,7 @@ export function decodeStep(st, spec) {
 
   if (f.type === "arp") { const a = f.arp, names = {op: "Operation", sha: "Sender MAC", spa: "Sender IP", tha: "Target MAC", tpa: "Target IP"};
     out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
-  const ip = f.type === "ipv4" || f.type === "pppoes" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
+  const v6 = !!f.ip6, ip = v6 ? f.ip6 : f.type === "ipv4" || f.type === "pppoes" || serial ? f.ip : null;
   const ike = !v6 && ip?.udp?.payload?.ike;
   if (ip?.proto === "esp" && !v6) {
     // what an observer can read: the outer header and the two numbers in front of the encrypted part

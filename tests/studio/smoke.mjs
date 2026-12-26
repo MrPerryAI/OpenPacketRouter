@@ -966,6 +966,23 @@ try {
   const hd = await page.evaluate(() => { const i = window.studio.S.sim.steps.findIndex(x => x.frame && x.frame.type === "hdlc"); if (i >= 0) { window.studio.goto(i); window.studio.openInspector(); } return i; });
   check(hd >= 0 && /HDLC frame/.test(await page.textContent('.pdu .layer[data-layer="2"]')) && /no MAC/.test(await page.textContent('.pdu .layer[data-layer="2"]')), "the inspector shows an HDLC card for a frame on the serial line", String(hd));
   await page.click(".pdu-close");
+  const serialPing = await page.evaluate(() => {
+    const s = window.studio, port = "Serial0/0/0";
+    s.load({version: 1, name: "Serial IPv6", nodes: [1, 2].map(i => ({
+      name: "R" + i, kind: "router", model: "R1941", ifaces6: {[port]: "2001:db8::" + i + "/64"},
+      ...(i === 1 ? {clockRate: {[port]: 64000}} : {})
+    })), links: [["R1:" + port, "R2:" + port, 1, {cable: "serial", dce: "R1:" + port}]]});
+    s.advance(5);
+    s.runCli("R1", "enable");
+    const output = s.runCli("R1", "ping 2001:db8::2").output;
+    const index = s.S.sim.steps.findIndex(x => x.frame?.type === "hdlc" && x.frame.ip6?.icmp?.type === 128);
+    if (index >= 0) { s.goto(index); s.openInspector(); }
+    return {output, index};
+  });
+  check(/100% success/.test(serialPing.output) && serialPing.index >= 0 &&
+    /HDLC frame/.test(await page.textContent('.pdu .layer[data-layer="2"]')) &&
+    /IPv6/.test(await page.textContent('.pdu .layer[data-layer="3"]')), "serial IPv6 ping and frame inspector", JSON.stringify(serialPing));
+  if (serialPing.index >= 0) await page.click(".pdu-close");
   // the adapter: linkState reads the engine's own report of each link
   const cab = await import("../../studio/src/cables.js");
   const lk = (spec, status, cut = false) => cab.linkState(cab.linkView({spec, cut: new Set(cut ? [0] : []), an: {links: [status]}}, 0));
