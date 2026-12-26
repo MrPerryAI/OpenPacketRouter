@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {blankDevice} from "./helpers.js";
+import {linuxCommands} from "../src/backends/linux.js";
+import {uciCommands, uciNotRendered} from "../src/backends/openwrt.js";
 
 const G = "239.1.1.1";
 const host = (name, ip, extra = {}) => ({name, kind: "host", ifaces: {eth0: `${ip}/24`}, ...extra});
@@ -106,4 +108,41 @@ test("igmp: help", () => {
   const l = open();
   const s = createSession(l.b, "S", {mode: "config"});
   assert.match(s.exec("ip igmp snooping ?").output, /querier/);
+});
+
+const exported = (spec, dev, opts = {}) => { const b = engineBackend(spec); return linuxCommands(b.getConfig(dev), {kind: b.kind(dev), ports: b.ports(dev), ...opts}); };
+const swSpec = (igmp, extra = {}) => ({version: 1, nodes: [host("A", "10.0.0.1"), host("B", "10.0.0.2"), {name: "S", kind: "switch", ...(igmp ? {igmp} : {}), ...extra}], links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"]]});
+
+test("igmp: the Linux export sets the bridge's multicast settings, and leaves a switch without them as before", () => {
+  assert.ok(!exported(swSpec(), "S").join("\n").includes("mcast_"));
+  assert.ok(!exported(swSpec({off: true, querier: true}), "S").join("\n").includes("mcast_"));
+  const plain = exported(swSpec({querier: true}), "S");
+  assert.ok(plain.includes("ip link add br0 type bridge stp_state 0 mcast_snooping 1 mcast_querier 1"), plain.join("\n"));
+  assert.ok(plain.lastIndexOf("ip link set br0 up") > plain.indexOf("ip link set p2 master br0"), "a querier starts once its ports are in");
+  const timed = exported(swSpec({querier: true, queryInterval: 60}), "S").join("\n");
+  assert.match(timed, /mcast_query_interval 6000 .*mcast_membership_interval 13000 .*mcast_querier_interval 12500 .*mcast_startup_query_interval 1500/);
+});
+
+test("igmp: the Linux export is per VLAN on a switch with VLANs", () => {
+  const out = exported(swSpec({querier: true, vlansOff: [20]}, {vlans: {p1: {access: 10}, p2: {access: 20}}}), "S");
+  assert.ok(out.includes("ip link add br0 type bridge stp_state 0 vlan_filtering 1 mcast_snooping 1 mcast_vlan_snooping 1"), out.join("\n"));
+  assert.ok(out.includes("bridge vlan global set dev br0 vid 10 mcast_snooping 1 mcast_querier 1"), out.join("\n"));
+  assert.ok(out.includes("bridge vlan global set dev br0 vid 20 mcast_snooping 0"), out.join("\n"));
+});
+
+test("igmp: a PC's groups are joined in the Linux export", () => {
+  const out = exported({version: 1, nodes: [host("A", "10.0.0.1", {services: {multicast: [G]}})], links: []}, "A", {ports: ["eth0"]});
+  assert.ok(out.includes(`ip addr add ${G}/32 dev eth0 autojoin`), out.join("\n"));
+});
+
+test("igmp: OpenWrt gets snooping and the querier, and is told what is left out", () => {
+  const b = engineBackend(swSpec({querier: true, queryInterval: 60, vlansOff: [20]}));
+  const opts = {kind: "switch", ports: b.ports("S")}, out = uciCommands(b.getConfig("S"), opts).join("\n");
+  assert.match(out, /network\.br0\.igmp_snooping='1'/);
+  assert.match(out, /network\.br0\.multicast_querier='1'/);
+  const left = uciNotRendered(b.getConfig("S"), opts).map(x => x.what).join(", ");
+  assert.match(left, /IGMP snooping turned off for single VLANs/);
+  assert.match(left, /IGMP querier and membership timers/);
+  const plain = engineBackend(swSpec());
+  assert.doesNotMatch(uciCommands(plain.getConfig("S"), opts).join("\n"), /igmp|br0/);
 });

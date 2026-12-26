@@ -15,6 +15,7 @@ import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
 import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
 import {dnsrecords, models} from "../engine-modules.js";
+import {linuxSnoopingWords, linuxVlanSnooping} from "../igmp.js";
 
 const centis = s => String(Math.round(s * 100));
 
@@ -76,9 +77,14 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (M.fdb(model)["mac-aging-time"] !== undefined) br.push(`ageing_time ${centis(M.fdb(model)["mac-aging-time"])}`);
     if (M.services(model).forwardLldp) br.push("group_fwd_mask 0x4000");   // let 01:80:c2:00:00:0e through the bridge
     if (vlanAware) br.push("vlan_filtering 1");
+    // IGMP snooping: the bridge's multicast settings, per VLAN when it filters VLANs. A switch without it keeps the export it had.
+    const snoop = M.services(model).igmp?.off ? null : M.services(model).igmp, vids = new Set();
+    if (snoop) br.push(...(vlanAware ? ["mcast_snooping 1", "mcast_vlan_snooping 1"] : (snoop.vlansOff || []).includes(1) ? ["mcast_snooping 0"] : linuxSnoopingWords(snoop)));
+    // a querier asks as soon as the bridge is up, so the bridge comes up once its ports are in
+    const lateUp = !!(snoop?.querier && !stp);
     out.push(br.join(" "));
     if (stp && g["openpacketrouter:bridge-address"]) out.push(`ip link set br0 address ${g["openpacketrouter:bridge-address"]}`);
-    out.push("ip link set br0 up");
+    if (!lateUp) out.push("ip link set br0 up");
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
@@ -122,7 +128,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       }
       pushShaper(out, p, ifc);
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
+      if (snoop && vlanAware && !monDest.has(p)) {
+        const trunk = sv?.["interface-mode"] === "TRUNK";
+        for (const v of trunk ? sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1) : [sv?.["access-vlan"] ?? 1]) vids.add(v);
+      }
     }
+    if (snoop && vlanAware) out.push(...linuxVlanSnooping(snoop, vids));
+    if (lateUp) out.push("ip link set br0 up");
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
     for (const s of Object.values(M.monitor(model, false))) if (s.destination && !unmade.has(s.destination)) for (const [p, d] of Object.entries(s.sources)) {
       if (unmade.has(p)) continue;
@@ -187,6 +199,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   pushAcl(out, model);
   pushNat(out, model);
   const s = M.services(model);
+  // a PC's or server's multicast groups: an address added with `autojoin` makes the kernel a member
+  const member = ports.find(p => ifs[p] && M.addressesOf(ifs[p]).length) ?? ports[0];
+  for (const group of s.multicast || []) out.push(`ip addr add ${group}/32 dev ${member} autojoin`);
   if (s.dns?.enabled) {
     const quote = text => `'${text.replaceAll("'", "'\\''")}'`;
     const option = r => ({AAAA: `--host-record=${r.name},${r.value}`, CNAME: `--cname=${r.name},${r.value}`, MX: `--mx-host=${r.name},${r.value},${r.priority}`,

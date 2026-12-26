@@ -108,6 +108,13 @@ export function uciCommands(model, {kind, ports = Object.keys(M.interfaces(model
     if (bridged.length) out.push("set network.br0=device", "set network.br0.name='br0'", "set network.br0.type='bridge'", ...bridged.map(p => `add_list network.br0.ports='${p}'`));
     for (const [v, members] of carried) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
   }
+  // IGMP snooping and the querier are options of the bridge device (a switch with no VLAN settings needs the device made for them)
+  const snoop = M.services(model).igmp;
+  if (snoop && !snoop.off) {
+    if (!out.includes("set network.br0=device")) out.push("set network.br0=device", "set network.br0.name='br0'", "set network.br0.type='bridge'",
+      ...ports.filter(p => !/^(vlan|Loopback)\d+$/.test(p)).map(p => `add_list network.br0.ports='${p}'`));
+    out.push("set network.br0.igmp_snooping='1'", `set network.br0.multicast_querier='${snoop.querier ? 1 : 0}'`);
+  }
   // DHCP server pools (dnsmasq's UCI `dhcp` sections). `start` is the offset of the first address from the subnet's network address, `limit` how
   // many addresses. A section holds one unbroken range, so a pool with excluded addresses is one section per range left. dnsmasq's init script
   // makes a dhcp-range of each and tags it with the interface name; the options go by that tag, and each section repeats them.
@@ -229,6 +236,9 @@ const SKIPPED = [
   [/^monitor session\b/, "port mirroring (SPAN)"],
   [/^mac address-table\b/, "MAC address table settings"],
   [/^ip dhcp snooping\b/, "DHCP snooping"],
+  [/^no ip igmp snooping vlan\b/, "IGMP snooping turned off for single VLANs", "OpenWrt sets it for the whole bridge: render it with --render linux"],
+  [/^ip igmp snooping (?:querier .|last-member|membership)/, "IGMP querier and membership timers", "render them with --render linux"],
+  [/^multicast join\b/, "multicast group membership"],
   [/^ip helper-address\b/, "DHCP relay"],
   [/^ip (dns|host)\b/, "DNS names and servers"],
   [/^service (?!tcp-echo)(ntp|syslog)\b/, "NTP and syslog services"],

@@ -63,6 +63,27 @@ export function igmpSwitchLines(g) {
 }
 export const igmpHostLines = s => s.multicast?.length ? [...s.multicast.map(g => `multicast join ${g}`), "!"] : [];
 
+// ---------------------------------------------------------------- Linux bridge settings (times in hundredths of a second)
+const ATTRS = [["queryInterval", "mcast_query_interval", 100], ["queryResponseInterval", "mcast_query_response_interval", 100], ["membershipInterval", "mcast_membership_interval", 100],
+  ["querierInterval", "mcast_querier_interval", 100], ["lastMemberInterval", "mcast_last_member_interval", 100], ["lastMemberCount", "mcast_last_member_count", 1],
+  ["startupQueryCount", "mcast_startup_query_count", 1], ["startupQueryInterval", "mcast_startup_query_interval", 100]];
+/** `mcast_snooping 1 mcast_querier N ...`: the kernel does not work the other times out from the query interval, so they are given with it. */
+export function linuxSnoopingWords(g) {
+  const qi = g.queryInterval ?? 125, qri = g.queryResponseInterval ?? 10;
+  const derived = g.queryInterval !== undefined || g.queryResponseInterval !== undefined
+    ? {membershipInterval: 2 * qi + qri, querierInterval: 2 * qi + qri / 2, startupQueryInterval: qi / 4} : {};
+  const all = {...derived, ...g};
+  return ["mcast_snooping 1", `mcast_querier ${g.querier ? 1 : 0}`, ...ATTRS.filter(([k]) => all[k] !== undefined).map(([k, word, unit]) => `${word} ${Math.round(all[k] * unit)}`)];
+}
+/** 1,2,3,7 -> ["1-3", "7"] */
+const ranges = list => [...list].sort((a, b) => a - b).reduce((out, v) => { const last = out.at(-1); if (last && v === last[1] + 1) last[1] = v; else out.push([v, v]); return out; }, []).map(([a, b]) => a === b ? `${a}` : `${a}-${b}`);
+/** Per-VLAN settings, for the VLANs the bridge ports carry. */
+export function linuxVlanSnooping(g, vids) {
+  const off = new Set(g.vlansOff || []);
+  return [...ranges([...vids].filter(v => !off.has(v))).map(r => `bridge vlan global set dev br0 vid ${r} ${linuxSnoopingWords(g).join(" ")}`),
+    ...ranges([...vids].filter(v => off.has(v))).map(r => `bridge vlan global set dev br0 vid ${r} mcast_snooping 0`)];
+}
+
 /** The VLANs of the running switch, each with its state, plus the ones snooping was turned off for. */
 function vlansOf(ctx) {
   const state = ctx.state().igmp;
