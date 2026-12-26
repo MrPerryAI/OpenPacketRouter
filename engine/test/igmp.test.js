@@ -184,3 +184,15 @@ test("igmp: the frame explanation does not say a switch floods a group frame whe
   const report = {...data, ip: {src: "10.0.0.2", dst: G, ttl: 1, proto: "igmp", igmp: {type: "report", group: G}}};
   assert.match(text(processing(report, {fromKind: "host", toKind: "switch"})), /member of 239\.1\.1\.1/);
 });
+test("igmp: going back to the earlier description (undo) removes the settings and the membership", () => {
+  const plain = edit(edit(spec, "S", n => delete n.igmp), "Q", n => delete n.igmp);
+  const net = Network.fromSpec(plain); at(net, 1);
+  const changed = edit(spec, "B", n => n.services = {multicast: [G]});
+  assert.ok(applySpec(net, changed).ok); at(net, 5);
+  assert.ok(net.node("S").igmp);
+  assert.ok(applySpec(net, plain).ok); at(net, 5);
+  assert.equal(net.node("S").igmp, null);
+  assert.equal(net.node("Q").igmp, null);
+  assert.equal(net.node("B").igmpHost?.groups.size ?? 0, 0);
+  assert.equal(sent(net, () => net.node("A").sendGroup("eth0", G, {port: 9000}))["S:pc>C:eth0"], 1);
+});

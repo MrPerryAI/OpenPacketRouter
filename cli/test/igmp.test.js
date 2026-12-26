@@ -146,3 +146,33 @@ test("igmp: OpenWrt gets snooping and the querier, and is told what is left out"
   const plain = engineBackend(swSpec());
   assert.doesNotMatch(uciCommands(plain.getConfig("S"), opts).join("\n"), /igmp|br0/);
 });
+
+const reload = (l, dev) => { let out = l.on(dev, "reload"); if (/modified/.test(out)) out = l.on(dev, "no"); l.on(dev, ""); };
+
+test("igmp: settings are saved with write and come back after reload; unsaved ones do not", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "ip igmp snooping querier");
+  l.on("S", "write memory");
+  const saved = structuredClone(l.node("S").igmp);
+  config(l, "S", "ip igmp snooping querier query-interval 30");
+  reload(l, "S");
+  assert.deepEqual(l.node("S").igmp, saved);
+  assert.match(l.on("S", "show ip igmp snooping querier"), /this switch/);
+});
+
+test("igmp: turning snooping on and off does not restart the switch", () => {
+  const l = open(), macs = () => l.on("S", "show mac address-table");
+  l.on("A", "ping 10.0.0.2");
+  const before = macs();
+  assert.match(before, /p1/);
+  config(l, "S", "ip igmp snooping", "ip igmp snooping querier");
+  assert.equal(macs(), before);
+  l.on("B", `multicast join ${G}`);
+  l.on("A", `multicast send ${G} count 2`);
+  l.on("C", "wait 1");
+  config(l, "S", "no ip igmp snooping");
+  assert.match(macs(), /p1/);
+  assert.match(l.on("S", "show ip igmp snooping"), /off on this switch/);
+  l.on("A", `multicast send ${G} count 2`);
+  assert.match(l.on("B", "show multicast"), /239\.1\.1\.1\s+eth0\s+4/);
+});
