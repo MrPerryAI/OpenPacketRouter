@@ -40,7 +40,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Translate inside hosts with a NAT pool** in the Lab list, or open `examples/ensa-11-dynamic-nat-pool/ensa-11-dynamic-nat-pool.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Translate inside hosts with a NAT pool** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

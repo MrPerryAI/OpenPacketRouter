@@ -49,7 +49,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Connect a home and a branch to a provider** in the Lab list, or open `examples/net-26-internet-connections/net-26-internet-connections.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Connect a home and a branch to a provider** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

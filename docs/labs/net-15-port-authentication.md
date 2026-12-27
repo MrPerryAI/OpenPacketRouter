@@ -44,7 +44,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Let only known devices use a switch port** in the Lab list, or open `examples/net-15-port-authentication/net-15-port-authentication.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Let only known devices use a switch port** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

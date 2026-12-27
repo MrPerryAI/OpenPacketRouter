@@ -35,7 +35,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Recover a router whose passwords are lost** in the Lab list, or open `examples/net-23-password-recovery/net-23-password-recovery.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Recover a router whose passwords are lost** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

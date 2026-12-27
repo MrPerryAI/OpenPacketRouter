@@ -43,7 +43,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Route IPv6 with single-area OSPFv3** in the Lab list, or open `examples/ensa-12-ospfv3/ensa-12-ospfv3.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Route IPv6 with single-area OSPFv3** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

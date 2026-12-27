@@ -9,7 +9,6 @@
       {
         "name": "FW",
         "kind": "router",
-        "hostname": "Router",
         "model": "FW",
         "shutdown": [
           "GigabitEthernet0/0",

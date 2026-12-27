@@ -44,7 +44,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Power phones and access points from a switch** in the Lab list, or open `examples/srwe-19-poe-and-vlans/srwe-19-poe-and-vlans.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Power phones and access points from a switch** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Connect two IPv4 LANs** in the Lab list, or open `examples/itn-03-ipv4-addressing/itn-03-ipv4-addressing.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Connect two IPv4 LANs** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

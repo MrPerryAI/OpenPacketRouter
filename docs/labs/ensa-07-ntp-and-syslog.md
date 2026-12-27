@@ -34,7 +34,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Answer time queries and collect event logs** in the Lab list, or open `examples/ensa-07-ntp-and-syslog/ensa-07-ntp-and-syslog.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Answer time queries and collect event logs** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

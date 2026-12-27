@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Secure an access port with sticky MAC learning** in the Lab list, or open `examples/srwe-13-port-security/srwe-13-port-security.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Secure an access port with sticky MAC learning** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

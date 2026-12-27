@@ -35,7 +35,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Transfer a file and deliver email** in the Lab list, or open `examples/itn-10-file-transfer-and-email/itn-10-file-transfer-and-email.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Transfer a file and deliver email** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

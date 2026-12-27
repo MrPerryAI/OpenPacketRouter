@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Check router logins on a server** in the Lab list, or open `examples/net-14-server-logins/net-14-server-logins.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Check router logins on a server** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

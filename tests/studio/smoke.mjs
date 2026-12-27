@@ -3,6 +3,9 @@
 // Builds first (npm run studio:build) unless STUDIO_PREBUILT=1 says dist/ is already fresh (CI builds in its own step).
 // Needs the `playwright` package, a Chromium it can launch, and `npm ci --prefix studio` done once.
 import firstSteps from "./first-steps.mjs";
+import studentLabs from "./student-labs.mjs";
+import tcpLab from "../../tools/ccna-labs/itn-11-tcp-window.mjs";
+import {freshBackend, applyAnswer} from "../../tools/ccna-labs/lib.mjs";
 import {createRequire} from "node:module";
 import http from "node:http";
 import fs from "node:fs";
@@ -109,6 +112,9 @@ try {
     await p.close();
   }
   await firstSteps({browser, BASE, check, serve});
+  const finished = freshBackend(tcpLab);
+  applyAnswer(tcpLab, finished);
+  await studentLabs({browser, BASE, check, serve, spec: [finished.exportSpec(), tcpLab.actions]});
   await serve(page);
   const errors = [];
   const watch = p => {

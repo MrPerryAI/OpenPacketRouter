@@ -52,7 +52,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Predict the path from the routing table** in the Lab list, or open `examples/net-06-routing-table-and-path/net-06-routing-table-and-path.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Predict the path from the routing table** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

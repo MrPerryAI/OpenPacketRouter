@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Restore a branch office WAN link** in the Lab list, or open `examples/net-04-fix-wan-faults/net-04-fix-wan-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Restore a branch office WAN link** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

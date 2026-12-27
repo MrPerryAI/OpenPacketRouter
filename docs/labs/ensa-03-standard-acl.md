@@ -44,7 +44,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Filter source addresses near the destination** in the Lab list, or open `examples/ensa-03-standard-acl/ensa-03-standard-acl.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Filter source addresses near the destination** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

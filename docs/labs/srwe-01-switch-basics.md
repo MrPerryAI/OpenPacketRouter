@@ -38,7 +38,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Set up a switch for remote management** in the Lab list, or open `examples/srwe-01-switch-basics/srwe-01-switch-basics.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Set up a switch for remote management** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

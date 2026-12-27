@@ -28,7 +28,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Divide a /24 into four /26 subnets** in the Lab list, or open `examples/itn-04-subnetting/itn-04-subnetting.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Divide a /24 into four /26 subnets** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

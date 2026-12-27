@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Build a DMZ with a stateful firewall** in the Lab list, or open `examples/net-11-dmz-stateful-firewall/net-11-dmz-stateful-firewall.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Build a DMZ with a stateful firewall** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

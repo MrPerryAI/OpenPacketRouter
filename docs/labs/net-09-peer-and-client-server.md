@@ -40,7 +40,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Share files peer to peer and from a server** in the Lab list, or open `examples/net-09-peer-and-client-server/net-09-peer-and-client-server.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Share files peer to peer and from a server** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

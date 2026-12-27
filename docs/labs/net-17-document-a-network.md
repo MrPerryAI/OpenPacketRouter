@@ -29,7 +29,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Document a network from CDP** in the Lab list, or open `examples/net-17-document-a-network/net-17-document-a-network.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Document a network from CDP** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

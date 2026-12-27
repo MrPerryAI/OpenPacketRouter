@@ -61,7 +61,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Check an office network against its records** in the Lab list, or open `examples/net-29-check-the-records/net-29-check-the-records.opr` with Open project. Every device is cabled and configured. Some of it does not match the records.
+In Studio, choose **Check an office network against its records** in the Lab list. Every device is cabled and configured. Some of it does not match the records.
 
 ## Run it from a terminal
 

@@ -46,7 +46,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Join two offices with a GRE tunnel** in the Lab list, or open `examples/ensa-14-gre-tunnel/ensa-14-gre-tunnel.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Join two offices with a GRE tunnel** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

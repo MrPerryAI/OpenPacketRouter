@@ -36,7 +36,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Set up IP phones and make a call** in the Lab list, or open `examples/net-19-ip-phones/net-19-ip-phones.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Set up IP phones and make a call** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

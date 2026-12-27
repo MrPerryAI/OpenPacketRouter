@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Harden a routed office network** in the Lab list, or open `examples/ensa-08-device-hardening/ensa-08-device-hardening.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Harden a routed office network** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Hand out IPv6 settings with DHCPv6** in the Lab list, or open `examples/srwe-21-dhcpv6/srwe-21-dhcpv6.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Hand out IPv6 settings with DHCPv6** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

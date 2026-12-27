@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Find each layer of the OSI model in one request** in the Lab list, or open `examples/net-10-osi-layers/net-10-osi-layers.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Find each layer of the OSI model in one request** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

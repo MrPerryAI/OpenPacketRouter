@@ -68,6 +68,7 @@ export default {
        network 10.28.10.0 255.255.255.0
        default-router 10.28.10.1`,
     SW1: `
+      hostname SW1
       vlan 10
        name CLINIC
       ${access(1)}

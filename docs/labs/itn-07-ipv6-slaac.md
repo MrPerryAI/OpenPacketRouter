@@ -35,7 +35,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Learn an IPv6 address with SLAAC** in the Lab list, or open `examples/itn-07-ipv6-slaac/itn-07-ipv6-slaac.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Learn an IPv6 address with SLAAC** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

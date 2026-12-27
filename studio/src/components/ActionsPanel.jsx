@@ -1,8 +1,8 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
-import {actionLabel} from "../sim.js";
+import {actionLabel, failedRun} from "../sim.js";
 import {memo, useEffect, useRef, useState} from "react";
 import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt, actionNumber,
-  startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
+  startupWait, retryTest, restartSimulation, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {actionId} from "../live/identity.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {lostText} from "../pdu.js";
@@ -134,6 +134,10 @@ export function Actions() {
     <h2>Actions</h2>
     {showActionsHint(S) && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
     {(!sim || (!listed.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
+    {failedRun(listed) && <div className="run-again">
+      <button type="button" id="runAgain" onClick={restartSimulation}>Run the actions again</button>
+      <p className="hint">The network starts again from 0 s with your settings.</p>
+    </div>}
     <ol id="actions" className="actions" role="list">
       {listed.map(a => {   // an action keeps its number: the frame details and playback use it too
         const k = a.k;

@@ -53,7 +53,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Two layer 3 switches that back each other up** in the Lab list, or open `examples/srwe-20-layer3-switch-gateways/srwe-20-layer3-switch-gateways.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Two layer 3 switches that back each other up** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

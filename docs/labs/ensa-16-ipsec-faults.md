@@ -45,7 +45,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Repair a broken IPsec VPN** in the Lab list, or open `examples/ensa-16-ipsec-faults/ensa-16-ipsec-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Repair a broken IPsec VPN** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

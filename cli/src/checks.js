@@ -60,7 +60,7 @@ export const CHECK_KINDS = {
   ping: {label: "Ping", fields: [device("from", "From"), toField, reach]},
   call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone"), text("number", "Line number the second phone must have", {optional: true})]},
   connect: {label: "Connection to a port", fields: [device("from", "From"), toField, number("port", "TCP port", 1, 65535), reach, {key: "refusal", label: "A refusal also counts as reached", type: "flag"}]},
-  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com", {names: "url"}), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
+  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com", {names: "url"}), choice("result", "Expected result", ["the page loads", "the web filter blocks it", "two visits get different pages"]), text("contains", "Text on the page", {optional: true})]},
   device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
   topic: {label: "Message on an MQTT broker", fields: [device("device", "Broker"), text("topic", "Topic"), text("value", "Last message"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
   lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true, names: "device"})]},
@@ -380,6 +380,11 @@ const TESTS = {
     if (k.result === "the web filter blocks it") return blocked ? "" : `${k.url} is not blocked.`;
     if (blocked) return `The web filter blocks ${k.url}.`;
     if (r.status !== 200) return `${k.url} answered with error ${r.status}.`;
+    if (k.result === "two visits get different pages") {
+      const again = act(c.net, {do: "tcp", src: k.from, dst: url[2], port, http: url[4] || "/", body: true, ...(tls ? {tls: true} : {})});
+      if (again.status !== 200) return `${k.from} could not open ${k.url} a second time${because(again)}.`;
+      if (again.body === r.body) return `${k.from} got the same page twice from ${k.url}: the same copy answered both visits.`;
+    }
     return !k.contains || r.body.includes(k.contains) ? "" : `${k.url} loads, but it does not say "${k.contains}".`;
   },
   connect(c, k) {
@@ -392,7 +397,7 @@ const TESTS = {
     const r = scan(c.net, t.to), found = r.ok ? r.results[0].state : "";
     if (positive) {
       if (!r.ok) return `Could not reach ${t.to} (${pduMod.errorWords(r.error)}).`;
-      return found === "open" ? "" : found === "closed" ? `${t.to} refused the connection on port ${number}.` : `No answer from ${t.to} on port ${number}.`;
+      return found === "open" || found === "closed" && k.refusal ? "" : found === "closed" ? `${t.to} refused the connection on port ${number}.` : `No answer from ${t.to} on port ${number}.`;
     }
     if (found === "open") return `${t.shown} accepted the connection on port ${number}.`;
     // A refusal comes from the far end, so the path to it works.

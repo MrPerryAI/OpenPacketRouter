@@ -45,7 +45,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Share a default gateway with HSRP** in the Lab list, or open `examples/srwe-17-hsrp/srwe-17-hsrp.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Share a default gateway with HSRP** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

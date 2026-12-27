@@ -42,7 +42,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Relay DHCP to a server on another subnet** in the Lab list, or open `examples/srwe-11-dhcpv4-relay/srwe-11-dhcpv4-relay.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Relay DHCP to a server on another subnet** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

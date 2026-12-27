@@ -43,6 +43,7 @@ export default {
   },
   start: {
     HQ: `
+      hostname HQ
       interface g0/0
        ip address 10.16.1.1 255.255.255.0
        ip nat inside
@@ -80,6 +81,7 @@ export default {
        ip address 198.51.100.2 255.255.255.252
        no shutdown`,
     BRANCH: `
+      hostname BRANCH
       interface g0/0
        ip address 10.16.2.1 255.255.255.0
        ip nat inside

@@ -10,7 +10,6 @@
         "name": "CORE",
         "kind": "switch",
         "model": "L3-24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },

@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Detect a port scan** in the Lab list, or open `examples/net-12-detect-port-scan/net-12-detect-port-scan.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Detect a port scan** in the Lab list. Every device is cabled. Nothing is configured except the name of FW.
 
 ## Run it from a terminal
 
@@ -48,6 +48,7 @@ node cli/bin/opr-cli.mjs examples/net-12-detect-port-scan/spec.json DEVICE
 ## Tasks
 
 1. **Set up the firewall and the server.** Address the devices from the plan. Put Gi0/1 in zone outside and Gi0/2 in zone dmz. On WEB start a web service on port 80 and an echo service on port 22. Permit TCP from outside to the web server's ports 20 to 90.
+   Hint: On FW, in configuration mode: `policy outside to dmz permit tcp any 10.60.2.10:20-90`. Type ? after a word to see what can follow.
 2. **Turn on the detector.** On FW turn on the intrusion detector and set it to raise an alert when one source tries 8 different ports of a host within the default 10 seconds.
    Hint: `ids`, then `ids threshold 8`.
 3. **Scan the server.** On SCANNER, scan ports 20 to 90 of the web server and read the result. Open ports accepted a connection, closed ports refused it and filtered ports gave no answer.
@@ -90,7 +91,7 @@ closed   20-21,23-79,81-90
 FW> show ids alerts
 ```
 
-You should see: The firewall raised a port-scan alert against 198.51.100.50 when it had counted 8 ports.
+You should see: The firewall raised a port-scan alert against 198.51.100.50 when it had counted 8 ports. Your time will differ: it is the network's clock when the scan ran.
 
 ```text
 Detector on: 8 different ports or hosts within 10 s raises an alert; mode alert

@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Watch ARP and MAC addresses relearn** in the Lab list, or open `examples/itn-05-arp-and-mac/itn-05-arp-and-mac.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Watch ARP and MAC addresses relearn** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

@@ -32,7 +32,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Find a busy port and a failing link with SNMP** in the Lab list, or open `examples/net-20-network-monitoring/net-20-network-monitoring.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Find a busy port and a failing link with SNMP** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

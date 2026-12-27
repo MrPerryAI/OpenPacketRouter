@@ -31,7 +31,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Back up a router and load an image with TFTP** in the Lab list, or open `examples/ensa-10-tftp-backup/ensa-10-tftp-backup.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Back up a router and load an image with TFTP** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

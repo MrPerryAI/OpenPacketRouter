@@ -6,6 +6,7 @@ import {fileURLToPath} from "node:url";
 import {createSession} from "../../cli/src/index.js";
 import {engineBackend} from "../../cli/src/backends/engine.js";
 import {startPdu} from "../../engine/src/pdu.js";
+import {factoryNode} from "../../engine/src/management.js";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const COURSES = {
@@ -54,6 +55,9 @@ export function startSpec(def) {
     // It also writes down every MAC address; a lab leaves them out, so that they follow the order of its devices (engine/src/macs.js).
     base.nodes = done.nodes.map(({startupConfig, macs, ...n}) => n); base.links = done.links;
   }
+  // `named`: devices that open under their own name, so that the prompts are the ones the guide shows. Everything else stays as it
+  // leaves the factory: a device with a name of its own no longer gets the factory settings by itself (a router's ports start shut).
+  base.nodes = base.nodes.map(n => def.named?.includes(n.name) ? {...factoryNode(n, base.links), hostname: n.name} : n);
   // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js). In a fault-finding lab they say only done or not yet.
   if (def.practice) base.checks = structuredClone(def.practice).map(c => def.faultFinding ? {...c, quiet: true} : c);
   starts.set(def, base);

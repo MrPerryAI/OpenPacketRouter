@@ -35,7 +35,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Publish a server with static NAT** in the Lab list, or open `examples/ensa-05-static-nat/ensa-05-static-nat.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Publish a server with static NAT** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

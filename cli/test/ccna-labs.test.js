@@ -7,6 +7,7 @@ import path from "node:path";
 import {execFileSync} from "node:child_process";
 import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyConfig, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
 import {validateSpec} from "../../engine/src/spec.js";
+import {factoryNode} from "../../engine/src/management.js";
 import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
@@ -42,7 +43,11 @@ for (const def of defs) {
     assert.ok(def.checks.length >= 2 && def.checks.every(c => c.device && c.command && c.expect && c.says), "checks");
     const spec = startSpec(def), names = new Set(spec.nodes.map(n => n.name));
     assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
-    if (!def.start) for (const n of spec.nodes) for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
+    if (!def.start) for (const n of spec.nodes) {
+      // A named device is exactly as it leaves the factory, apart from its name.
+      if (def.named?.includes(n.name)) assert.deepEqual(n, {...factoryNode(def.nodes.find(x => x.name === n.name), def.links), hostname: n.name});
+      else for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
+    }
     for (const l of spec.links) for (const e of l.slice(0, 2)) assert.ok(names.has(e.split(":")[0]), `cable end ${e}`);
     for (const d of Object.keys(def.answer)) assert.ok(names.has(d), `answer device ${d}`);
     if (def.start) {   // a broken-start lab lists its faults, and every start device exists

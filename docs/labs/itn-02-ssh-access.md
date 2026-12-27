@@ -34,7 +34,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Manage a router over SSH** in the Lab list, or open `examples/itn-02-ssh-access/itn-02-ssh-access.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Manage a router over SSH** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 
