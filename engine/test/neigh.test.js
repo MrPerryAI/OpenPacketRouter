@@ -123,12 +123,13 @@ for (const v6 of [false, true]) test(`a server confirms a client's ${v6 ? "IPv6 
 });
 
 test("a server that has sent nothing since the handshake checks the client's ARP entry after 5 seconds", () => {
-  const checks = size => {
+  const checks = says => {
     const spec = lan(); Object.assign(spec.nodes[1], {kind: "server", services: {tcp: {9: "quickack"}}});
     const net = Network.fromSpec(spec), seen = arps(net);
-    assert.ok(tcpAction(net, {src: "A", dst: "10.0.0.2", port: 9, size, discard: true, pause: 7, timeout: 10}).ok);
+    assert.ok(tcpAction(net, {src: "A", dst: "10.0.0.2", port: 9, ...says, discard: true, pause: 7, timeout: 10}).ok);
     return seen.filter(([node]) => node === "B").length;
   };
-  assert.equal(checks(0), 1);
-  assert.equal(checks(100), 0);
+  assert.equal(checks({size: 0}), 1);
+  assert.equal(checks({size: 0, size2: 100, gap: 1}), 0);
+  assert.equal(checks({size: 100}), 1, "an answer in the first moments is more than 5 seconds old when the timer looks");
 });

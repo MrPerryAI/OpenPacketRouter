@@ -10,7 +10,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - More lab consoles open under their map names. The cabling and plant labs explain when to press +60 s before testing.
 - The port list in Studio puts the ports the cable does not fit at the end. The Actions list of a course lab starts empty.
-- A server whose client connects and stays silent asks for the client's MAC address again after 5 seconds, as Linux does. Once the server answers, it does not ask.
+- A server asks for its client's MAC address again about 5 seconds after a connection starts, as Linux does, unless it answered the client in the meantime. An answer in the first tenth of a second does not count.
 - `?` describes a command by what it does, not by the last word of another command. For example `ssh`, `login`, `logging`, `ntp` and `vlan` were described wrongly.
 - TCP now measures how long replies take, so a slow cable alone no longer causes unnecessary resends.
 - Switches reject a lower broadcast limit above the upper limit in packets per second.
