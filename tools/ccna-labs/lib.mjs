@@ -57,7 +57,8 @@ export function startSpec(def) {
   }
   // `named`: devices that open under their own name, so that the prompts are the ones the guide shows. Everything else stays as it
   // leaves the factory: a device with a name of its own no longer gets the factory settings by itself (a router's ports start shut).
-  base.nodes = base.nodes.map(n => def.named?.includes(n.name) ? {...factoryNode(n, base.links), hostname: n.name} : n);
+  // A device without a hostname shows its own name, so the factory's "Router" or "Switch" is left out.
+  base.nodes = base.nodes.map(n => { if (!def.named?.includes(n.name)) return n; const {hostname, ...factory} = factoryNode(n, base.links); return factory; });
   // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js). In a fault-finding lab they say only done or not yet.
   if (def.practice) base.checks = structuredClone(def.practice).map(c => def.faultFinding ? {...c, quiet: true} : c);
   starts.set(def, base);

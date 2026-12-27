@@ -8,6 +8,8 @@ import {execFileSync} from "node:child_process";
 import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyConfig, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
 import {validateSpec} from "../../engine/src/spec.js";
 import {factoryNode} from "../../engine/src/management.js";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
 import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
@@ -45,7 +47,11 @@ for (const def of defs) {
     assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
     if (!def.start) for (const n of spec.nodes) {
       // A named device is exactly as it leaves the factory, apart from its name.
-      if (def.named?.includes(n.name)) assert.deepEqual(n, {...factoryNode(def.nodes.find(x => x.name === n.name), def.links), hostname: n.name});
+      if (def.named?.includes(n.name)) {
+        const {hostname, ...factory} = factoryNode(def.nodes.find(x => x.name === n.name), def.links);
+        assert.deepEqual(n, factory);
+        assert.ok(createSession(engineBackend(spec), n.name, {mode: "priv"}).exec("show running-config").output.startsWith(`hostname ${n.name}\n`), `${n.name} opens under its own name`);
+      }
       else for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
     }
     for (const l of spec.links) for (const e of l.slice(0, 2)) assert.ok(names.has(e.split(":")[0]), `cable end ${e}`);
