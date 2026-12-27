@@ -7,16 +7,16 @@ hostname FW
 ! hardware model FW (fixed ports; not a command)
 !
 interface GigabitEthernet0/0
- no shutdown
+ shutdown
 !
 interface GigabitEthernet0/1
- no shutdown
+ shutdown
 !
 interface GigabitEthernet0/2
- no shutdown
+ shutdown
 !
 interface GigabitEthernet0/3
- no shutdown
+ shutdown
 !
 end
 
