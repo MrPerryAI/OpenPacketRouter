@@ -65,8 +65,11 @@ export default {
   practice: [
     {type: "connect", task: 1, text: "The scanner can reach port 80 of the web server", from: "SCANNER", to: "10.60.2.10", port: 80, hint: "Permit the listed range from outside to the DMZ."},
     {type: "connect", task: 1, text: "The scanner can reach port 22 of the web server", from: "SCANNER", to: "10.60.2.10", port: 22, hint: "The listed range includes port 22."},
+    {type: "connect", task: 1, text: "The firewall lets port 20 through to the web server", from: "SCANNER", to: "10.60.2.10", port: 20, refusal: true, hint: "Permit the whole listed range, also the ports where nothing is running."},
     {type: "connect", task: 1, text: "The firewall lets port 90 through to the web server", from: "SCANNER", to: "10.60.2.10", port: 90, refusal: true, hint: "Permit the whole listed range, also the ports where nothing is running."},
-    {type: "connect", task: 5, text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, hint: "The policy covers only the range in the task."},
+    {type: "connect", task: 5, text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, refusal: true, hint: "The policy covers only the range in the task."},
+    {type: "connect", task: 1, text: "Port 19, just below the range, is blocked", from: "SCANNER", to: "10.60.2.10", port: 19, reach: false, refusal: true, hint: "The range in the task starts at port 20."},
+    {type: "connect", task: 1, text: "Port 91, just above the range, is blocked", from: "SCANNER", to: "10.60.2.10", port: 91, reach: false, refusal: true, hint: "The range in the task ends at port 90."},
     {type: "ping", task: 5, text: "Ping to the web server is blocked", from: "SCANNER", to: "10.60.2.10", reach: false, hint: "The policy permits only TCP."},
     {type: "config", task: 2, text: "The firewall watches for port scans", device: "FW", line: "ids", hint: "Turn detection on."},
     {type: "config", task: 2, text: "The alert comes after 8 ports", device: "FW", line: "ids threshold 8", hint: "Set the threshold."},

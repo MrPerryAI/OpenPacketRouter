@@ -95,3 +95,12 @@ test("guides use a student's words", () => {
   assert.doesNotMatch(igmp, /`show multicast` on B counts/);
   assert.doesNotMatch(igmp, /The timers are short so the lab runs in seconds/);
 });
+
+for (const ports of ["", ":20-443", ":22-90", ":20-91", ":1-442", ":19-90"]) test(`the port scan lab: a rule for ports "${ports}" is not the one asked for`, () => {
+  const def = lab("net-12-detect-port-scan"), backend = freshBackend(def);
+  const answer = {...def.answer, FW: def.answer.FW.replace("10.60.2.10:20-90", "10.60.2.10" + ports)};
+  assert.notEqual(answer.FW, def.answer.FW);
+  assert.deepEqual(applyConfig(answer, backend).refused, []);
+  const open = runPracticeChecks(backend.exportSpec()).filter(r => r.status === "no");
+  assert.ok(open.some(r => /[Pp]ort (19|20|91|443)\b/.test(r.text)), JSON.stringify(open));
+});
