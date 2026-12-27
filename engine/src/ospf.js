@@ -60,7 +60,7 @@ export class Ospf {
     // networks: an interface name or prefix (area 0), or {network, area}
     this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: /^\d+\./.test(m) ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
-    this.spfDelay = 0;   // FRR 8.4 starts an idle SPF on the next event, with no initial delay
+
     this.maximumPaths = cfg.maximumPaths ?? 4;
     this.areaConfig = new Map(Object.entries(cfg.areas || {}).map(([a,c]) => [normArea(a),c]));
     this.authConfigured = [...this.areaConfig.values(), ...Object.values(this.opts)].some(c => c.authentication && c.authentication !== "null");
@@ -175,10 +175,9 @@ export class Ospf {
     if (i.type === "loopback") i.state = "Loopback";          // no neighbors, no designated router
     else if (i.type === "point-to-point") i.state = "Point-To-Point";
     else if (i.priority === 0) i.state = "DROther";
-    else if (i.passive) i.state = "Waiting";                 // nobody to wait for: the election below needs no timer
     else { i.state = "Waiting"; i.tWait = this._after(i.dead, () => { i.tWait = null; this.log("ospf", `${ifname}: wait timer over, electing the DR`); this._elect(i); }); }
     this.log("ospf", `${ifname} (${i.ip}/${i.prefix}) starts OSPF as ${i.type}: ${i.state}, cost ${i.cost}, hello ${i.hello} s, dead ${i.dead} s`);
-    if (i.passive) { this.log("ospf", `${ifname} is passive: its subnet is advertised, but no Hellos are sent or accepted`); if (i.state === "Waiting") this._elect(i); return; }
+    if (i.passive) { this.log("ospf", `${ifname} is passive: its subnet is advertised, but no Hellos are sent or accepted`); return; }
     this._helloTick(i);                      // the first Hello goes out at once
   }
   _ifDown(i) {
@@ -479,7 +478,9 @@ export class Ospf {
   _unrequest(n, k) {
     n.reqList.delete(k);
     if (n.reqLast === k) n.reqLast = null;
-    if (n.state === "Loading") this._after(0, () => this._checkLoading(n));
+    if (n.state === "Loading" && !n.loadingCheck) {
+      n.loadingCheck = this._after(0, () => { n.loadingCheck = null; this._checkLoading(n); });
+    }
   }
   _checkLoading(n) {
     if (n.state !== "Loading" || n.i.nbrs.get(n.ip) !== n) return;
@@ -663,9 +664,9 @@ export class Ospf {
     if (old && old.tRefresh) old.tRefresh = this._off(old.tRefresh);
     this.lsdb.set(k, l);
     if (self && !l.maxAge) l.tRefresh = this._after(REFRESH, () => { l.tRefresh = null; this._reoriginate(l, true); });
-    // ospfd schedules no SPF when a copy of one of its own summary LSAs comes back: the ABR task looks after those (_fightBack)
-    const ownSummaryBack = !self && (l.type === 3 || l.type === 4) && this._isSelf(l);
-    if (!ownSummaryBack && (!old || JSON.stringify(old.body) !== JSON.stringify(l.body) || old.maxAge !== l.maxAge)) this._spf();
+    // The ABR task owns our summaries, including returned copies (ospf_lsa.c:2691,2713).
+    const ownSummary = (l.type === 3 || l.type === 4) && this._isSelf(l);
+    if (!ownSummary && (!old || JSON.stringify(old.body) !== JSON.stringify(l.body) || old.maxAge !== l.maxAge)) this._spf();
     if (l.maxAge) this._gcMaxAge();
     return l;
   }
@@ -721,17 +722,12 @@ export class Ospf {
       this.log("ospf-lsa", `${this._name(l)}: no longer the DR with neighbors: flushing it`);
       if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
-    // Reconcile summaries only after SPF has incorporated the new links.
-    if (this.isAbr() || this.summaries?.size || this.asbrSummaries.size) {
-      this.abrPending = true;
-      this._spf();
-    }
+
     if (this.defaultOriginate || this.redist.length || this.externals.size) this._originateExternals();
     this._gcMaxAge();
   }
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
   _originateSummaries() {
-    this.abrPending = false;
     this.discards = [];
     if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
     const want = new Map(), wantAsbr = new Map();
@@ -765,16 +761,18 @@ export class Ospf {
     // interval of the router LSAs that carry the route. (ospfd's separate 7 s ABR timer, OSPF_ABR_TASK_DELAY, is also armed by area-range, virtual-link and NSSA events, not
     // modelled, and by a returned copy of one of its own summary LSAs: _abrLater.)
     // Queue each interface's floods together for this ABR pass. _sendLsu splits at the MTU.
-    this.summaryFloods = new Map();
-    for (const [k, body] of want) { const [area, id] = k.split("|"); this._originate(3, id, body, false, area); }
-    for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); this._originate(4, id, body, false, area); }
-    for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
-      if (l.maxAge) { this._flood(l, null); continue; }
-      this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
-      if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
+    const floods = this.summaryFloods = new Map();
+    try {
+      for (const [k, body] of want) { const [area, id] = k.split("|"); this._originate(3, id, body, false, area); }
+      for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); this._originate(4, id, body, false, area); }
+      for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
+        if (l.maxAge) { this._flush(l); continue; }
+        this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
+        if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l);
+      }
+    } finally {
+      this.summaryFloods = null;
     }
-    const floods = this.summaryFloods;
-    this.summaryFloods = null;
     for (const [i, lsas] of floods) this._sendLsu(i, this._group(i), lsas);
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
@@ -850,18 +848,24 @@ export class Ospf {
   }
 
   // ----- SPF (16) -----
-  /** SPF throttle (the usual router behaviour): a change schedules the SPF after the initial delay; if the previous SPF ran less than
-   *  `spfHold` ago the run waits for the hold to end and the hold doubles (up to SPF_HOLD_MAX); after a quiet hold it falls back to SPF_HOLD_INIT. */
+  /** Idle SPF runs immediately. Each busy hold grows by one initial interval (ospf_spf.c:1999-2012). */
   _spf() {
     if (this.spfTimer || !this.started) return;
     const now = this.net.time, hold = this.spfHold ?? SPF_HOLD_INIT;
     const wait = this.spfLast != null && now - this.spfLast < hold;
     if (!wait) this.spfHold = SPF_HOLD_INIT;
-    this.spfTimer = this._after(wait ? this.spfLast + hold - now : this.spfDelay, () => {
+    const run = () => {
+      // Drain same-time adjacency and LSA work before the timer, including a
+      // router LSA queued by a neighbor finishing Loading.
+      if (this.lsaPass || [...this.ifs.values()].some(i => [...i.nbrs.values()].some(n => n.loadingCheck))) {
+        this.spfTimer = this._after(0, run);
+        return;
+      }
       this.spfTimer = null;
-      if (wait) this.spfHold = Math.min(hold * 2, SPF_HOLD_MAX);
+      if (wait) this.spfHold = Math.min(hold + SPF_HOLD_INIT, SPF_HOLD_MAX);
       this.spfLast = this.net.time; this._runSpf();
-    });
+    };
+    this.spfTimer = this._after(wait ? this.spfLast + hold - now : 0, run);
   }
   /** Dijkstra over one area's router and network LSAs. Returns {routes: Map "net/mask" -> route, routers: Map routerId -> {dist, hops}}. */
   _spfArea(area) {
@@ -965,13 +969,12 @@ export class Ospf {
       const len = [...r.mask.split(".")].reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
       return {cidr: `${r.net}/${len}`, net: ipToInt(r.net), len, mask: ipToInt(r.mask), cost: r.cost, hops: r.hops, kind: r.kind, area: r.area, dist: r.dist};
     }).sort((a, b) => a.net - b.net || a.len - b.len);
-    const sig = t => JSON.stringify(t.map(r => [r.net, r.mask, r.cost, r.dist, r.kind, r.area, r.direct, r.hops]));
-    const tableChanged = sig(this.table || []) !== sig(all);
+
     this.table = all;
     const before = JSON.stringify(this.routes.map(r => [r.cidr, r.cost, r.hops]));
     this.routes = out;
     if (before !== JSON.stringify(out.map(r => [r.cidr, r.cost, r.hops]))) this.log("ospf-spf", `SPF: ${out.length} route(s): ${out.map(r => `${r.cidr} ${{inter: "IA ", e1: "E1 ", e2: "E2 "}[r.kind] || ""}via ${r.hops.map(h => h.gw).join("/")} cost ${r.cost}`).join(", ") || "none"}`);
-    if ((tableChanged || this.abrPending) && (this.isAbr() || this.summaries?.size || this.asbrSummaries.size)) this._originateSummaries();
+    if (this.isAbr() || this.summaries?.size || this.asbrSummaries.size) this._originateSummaries();
   }
 
   // ----- views -----

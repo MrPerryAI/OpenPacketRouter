@@ -70,12 +70,12 @@ You should see: The serial line protocol is up and DISPATCH uses HDLC at 64000 b
 ```text
 Serial0/1/0 is up, line protocol is up
   Serial line, point-to-point: no MAC address, no ARP
-  Frames on the cable: 16 sent, 15 received
-  30 second input rate 59 bits/sec, 0 packets/sec
-  30 second output rate 59 bits/sec, 0 packets/sec
-  15 packets input, 1182 bytes, 0 input drops
+  Frames on the cable: 18 sent, 17 received
+  30 second input rate 108 bits/sec, 0 packets/sec
+  30 second output rate 108 bits/sec, 0 packets/sec
+  17 packets input, 1366 bytes, 0 input drops
   0 input errors, 0 CRC, 0 runts, 0 giants
-  16 packets output, 1240 bytes, 0 output drops
+  18 packets output, 1424 bytes, 0 output drops
   IPv4 address 10.19.12.1/30
   Encapsulation HDLC, clock rate 64000 bit/s (this end is the DCE: it supplies the clock)
 ```

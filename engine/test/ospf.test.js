@@ -131,7 +131,7 @@ test("passive interfaces: their subnet is advertised, but they send and accept n
   at(net, 22);
   assert.ok(!seen.includes("R1:eth2") && !seen.includes("R3:eth2"));
   const i = net.node("R1").ospf.interfaces().find(x => x.iface === "eth2");
-  assert.deepEqual([i.passive, i.state, i.dr], [true, "DR", "10.1.0.1"]);       // a lone broadcast interface elects itself at once
+  assert.deepEqual([i.passive, i.state, i.dr], [true, "DR", "10.1.0.1"]);       // a lone broadcast interface elects itself after the wait
   assert.ok(routes(net, "R3").includes("10.1.0.0/24 cost 30 via 10.23.0.2"));   // R1's passive LAN is in everyone's table
   assert.equal(ping(net, "H1", "10.3.0.10").ok, true);
 });
@@ -206,20 +206,17 @@ test("the spec check catches bad redistribute settings", () => {
   for (const p of ["[0].source", "[1].metricType", "[1].metric", "[1].x"]) assert.ok(paths.includes(`$.nodes[2].ospf.redistribute${p}`), p);
 });
 
-test("SPF throttle: 50 ms delay, a run inside the hold waits for it and the hold doubles, a quiet hold resets it", () => {
+test("SPF throttle: idle runs immediately, successive holds grow by 50 ms and quiet resets them", () => {
   const net = Network.fromSpec(load("ospf-p2p"));
   at(net, 60);                                      // let the network settle so the node's own SPFs are done
   const o = net.node("R1").ospf, runs = [];
   o._runSpf = () => runs.push(+net.time.toFixed(3));
   o.spfLast = null; o.spfHold = null;
-  o.spfDelay = 0.05; // exercise the 50 ms throttle independently of the idle default
-  const poke = t => { at(net, t); o._spf(); };
-  poke(100);  at(net, 100.06);   // a lone change: runs after the 50 ms delay (100.05)
-  poke(100.06); at(net, 100.11); // 10 ms after a run, inside the 50 ms hold: waits for it (100.10); the hold doubles to 100 ms
-  poke(100.12); at(net, 100.21); // inside the 100 ms hold: waits (100.20); the hold doubles to 200 ms
-  poke(100.25); at(net, 100.5);  // inside the 200 ms hold: waits (100.40); the hold doubles to 400 ms
-  poke(110);    at(net, 112);    // long quiet: back to the plain delay
-  assert.deepEqual(runs, [100.05, 100.1, 100.2, 100.4, 110.05]);
+  for (const t of [100, 100.01, 100.06, 100.16, 110, 110.01]) {
+    at(net, t); o._spf();
+  }
+  at(net, 111);
+  assert.deepEqual(runs, [100, 100.05, 100.15, 100.3, 110, 110.05]);
 });
 test("area range: the ABR advertises one summary for the prefix at the largest cost inside it, and withdraws it with the last route", () => {
   const net = Network.fromSpec(load("ospf-ranges"));
@@ -489,4 +486,61 @@ test("an idle ABR refreshes the connected summary in its first SPF after link-up
   assert.deepEqual(updates, [[["10.12.0.0", 2], ["10.1.0.0", 1]]]);
   at(net, 51.5);
   assert.deepEqual(updates.slice(1), [[["10.1.0.0", 1]]]);
+});
+
+test("a static route cannot send SPF ahead of the ABR's new links", () => {
+  const spec = load("ospf-areas");
+  spec.nodes.find(n => n.name === "R2").routes = [["192.168.99.0/24", "10.0.0.3"]];
+  const net = Network.fromSpec(spec);
+  at(net, 30);
+  net.setLink("R1:eth0", false);
+  at(net, 50);
+  net.setLink("R1:eth0", true);
+  at(net, 50.01);
+  assert.ok([...net.node("R2").ospf.lsdb.values()].some(l => l.type === 3 && l.id === "10.12.0.0" && !l.maxAge));
+});
+
+test("an unchanged router LSA skips SPF on an ABR", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 30);
+  net.setLink("R1:eth0", false);
+  at(net, 50);
+  const o = net.node("R2").ospf, last = o.spfLast;
+  o._lsas();
+  at(net, 51);
+  assert.equal(o.spfLast, last);
+});
+
+test("a peer withdrawal triggers another flood even with no change to the ABR routes", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 30);
+  net.setLink("R1:eth0", false);
+  at(net, 50);
+  const o = net.node("R2").ospf;
+  const withdrawn = [...o.lsdb.values()].find(l => l.type === 3 && l.id === "10.1.0.0" && l.maxAge);
+  // A second ABR's summary in a non-backbone area cannot change our routes.
+  const peer = {type: 3, area: "0.0.0.1", adv: "9.9.9.9", id: withdrawn.id, seq: withdrawn.seq, body: withdrawn.body};
+  o._install({...peer, age: 1}, false);
+  at(net, 52);
+  const before = o.describe(), sent = [];
+  net.taps.add((n, i, f) => {
+    const p = f.ip?.ospf;
+    if (n.name === "R2" && p?.type === "lsu" && p.lsas.some(l => l.id === withdrawn.id && l.age === 3600)) sent.push(net.time);
+  });
+  o._install({...peer, age: 3600}, false);
+  at(net, 53);
+  assert.deepEqual(o.describe(), before);
+  assert.deepEqual(sent, [52]);
+  assert.equal(withdrawn.rcvd, 52);
+});
+
+test("a passive broadcast interface waits one dead interval before electing itself", () => {
+  const spec = load("ospf-p2p");
+  delete spec.nodes.find(n => n.name === "R1").ospf.interfaces.eth2;
+  const net = Network.fromSpec(spec);
+  const state = () => net.node("R1").ospf.interfaces().find(i => i.iface === "eth2").state;
+  at(net, 25);
+  assert.equal(state(), "Waiting");
+  at(net, 41);
+  assert.equal(state(), "DR");
 });
