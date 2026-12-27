@@ -21,6 +21,8 @@ import * as ed from "./editor.js";
 import {newHomeRouter, applySetup, homeRouterParts, isHomeRouter, snapParts, homeRouterOfPart} from "./homeRouter.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
+import {say as announce} from "./announce.js";
+import {actionSummary} from "./sim.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
 import {isPlainBox} from "../../engine/src/models.js";
@@ -148,15 +150,26 @@ async function loadExample(ex, index, initial = false) {
 
 /** The lab's student guide in the side panel: the full guide docs/labs/<id>.md when there is one, else the README next to
  *  spec.json; hidden when there is neither. */
-async function showGuide(ex, spec, revision) {
+async function showGuide(ex, spec, revision, lab = spec) {
   try {
     const urls = [new URL(`../docs/labs/${ex.id}.md`, dataBase()), new URL("README.md", new URL(ex.spec, document.baseURI))];
     let text = null;
     for (const u of urls) { const r = await fetch(u).catch(() => null); if (r && r.ok && !/^text\/html/.test(r.headers.get("content-type") || "")) { text = await r.text(); break; } }
     if (text === null || revision !== loadRevision) return;
-    const names = spec.nodes.map(n => n.name), first = (spec.nodes.find(n => n.kind === "router") || spec.nodes.find(n => n.kind !== "switch") || {}).name || null;
-    set({guide: renderGuide(text, names, first)});
+    // The guide is read with the lab's own device names; a button for a device that is gone or renamed is left out.
+    const names = lab.nodes.map(n => n.name), first = (lab.nodes.find(n => n.kind === "router") || lab.nodes.find(n => n.kind !== "switch") || {}).name || null;
+    set({guide: renderGuide(text, names, first, lab === spec ? {} : {present: spec.nodes.map(n => n.name)})});
   } catch { /* no guide: nothing to show */ }
+}
+
+/** A lab's project id is "lab:NAME", or "lab:NAME:OWN" for a copy that came in a share link. The id is read from a file anyone can
+ *  edit, so it only counts when it names a lab in the Lab list, and nothing is built from it. */
+const labOf = id => state.examples.find(ex => id === `lab:${ex.id}` || id?.startsWith(`lab:${ex.id}:`));
+
+/** A project that came from a lab gets the lab's guide again. Nothing else of the lab is loaded. */
+async function restoreGuide(spec, revision) {
+  const ex = !spec.instructions && labOf(projectId);
+  if (ex) await showGuide(ex, spec, revision, await fetchJson(ex.spec).catch(() => spec));
 }
 
 export const showErrors = list => set({errors: list});
@@ -210,6 +223,8 @@ export function load(spec, actions = [], name = "", options = {}) {
   set({past: [], future: []});
   savedProject = projectToFile(currentProject());
   loading = false;
+  awaited.clear();
+  if (options.labValue === undefined) restoreGuide(spec, loadRevision);
   if (!options.keepHash) clearShareHash();
   reportLoaded(options.fromFile);
   return true;
@@ -309,7 +324,10 @@ export async function saveProject() {
 }
 
 function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
-  const {spec, actions, layout, id, annotations, capture} = fileToProject(text, {includeId: true});
+  let project;
+  try { project = fileToProject(text, {includeId: true}); }
+  catch (error) { throw /\.opr$/i.test(name) && error.message.startsWith(fileTypeHelp) ? new Error(fileTypeHelp) : error; }
+  const {spec, actions, layout, id, annotations, capture} = project;
   let script = actions;
   if (actionsText != null) {   // a plain spec opened together with the actions file that sits beside it
     try { script = JSON.parse(actionsText); }
@@ -338,7 +356,7 @@ export async function openDesktopProject() {
 // ---------------------------------------------------------------- browser recovery
 
 const LEGACY_AUTOSAVE = "studio-autosave", AUTOSAVE_PREFIX = "studio-recovery:", RECOVERY_LIMIT = 5;
-const newProjectId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+const newProjectId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;   // the second for plain http; only characters fileToProject accepts
 
 function readHistory(id) {
   try {
@@ -461,7 +479,7 @@ const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 /** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
 export async function shareHash() {
-  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos, ...(state.annotations.length ? {annotations: cleanAnnotations(state.annotations)} : {}), ...(hasCapture(currentCapture()) ? {capture: currentCapture()} : {})}));
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos, ...(labOf(projectId) ? {lab: labOf(projectId).id} : {}), ...(state.annotations.length ? {annotations: cleanAnnotations(state.annotations)} : {}), ...(hasCapture(currentCapture()) ? {capture: currentCapture()} : {})}));
   return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
 }
 /** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
@@ -469,8 +487,10 @@ export async function loadShareHash(hash) {
   try {
     const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
     if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
+    // its own id, so that changes to it do not push out the recovery copies of the opener's own work on that lab
+    const lab = state.examples.find(ex => ex.id === a.lab);
     return load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared",
-      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null, annotations: a.annotations, capture: a.capture});
+      {keepHash: true, id: lab && `lab:${lab.id}:${newProjectId()}`, layout: validLayout(a.pos, a.spec) ? a.pos : null, annotations: a.annotations, capture: a.capture});
   } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
 }
 export async function shareLink() {
@@ -541,6 +561,11 @@ const manualClock = typeof window !== "undefined" && !!window.__oprManualClock; 
 const warmStart = () => typeof window !== "undefined" && !!window.__oprWarmStart;
 const live = new Live({manual: manualClock, onChange: () => syncLive()});
 let lastAnalysis = 0;
+const awaited = new Set();   // actions whose result is still to be read out
+function announceResults() {
+  if (!awaited.size) return;
+  for (const record of live.sim.actions) if (!record.pending && awaited.delete(record.action)) announce(actionSummary(record));
+}
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
 function syncLive(force = false) {
   if (!live.net || !live.sim) return;
@@ -549,6 +574,7 @@ function syncLive(force = false) {
   if (state.mode === "realtime" || live.failed) patch.playing = live.running;
   if (state.follow && state.mode === "realtime") { const n = newestShown(live.sim.steps); if (n !== state.step) patch.step = n; }
   set(patch);
+  announceResults();
 }
 const newestShown = steps => { for (let i = steps.length - 1; i >= 0; i--) if (shown(state, steps[i])) return i; return -1; };
 live.onTrim(({trimmed}) => {   // older frames were dropped from the ring: every index moves down
@@ -569,6 +595,7 @@ function rebuildLive(actions = state.actions) {
   try { live.build(state.spec, actions, state.cut, {warm: warmStart(), layout: radioLayout(state.pos)}); }
   catch (e) { showErrors([String(e.message || e)]); return false; }
   abortRebuiltProbes();   // any console probe belonged to the old network
+  awaited.clear();
   live.setScript(actions);
   set({actions, step: -1, inspect: null, follow: false, followedTest: null, onlyTest: false});
   syncLive(true);
@@ -1537,18 +1564,28 @@ function armConsoleIdle(c) {
     armConsoleIdle(c);
   }, Math.min(0x7fffffff, Math.max(0, c.cli.idleRemaining)));
 }
-function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
+/** Add to a console's log without reading it out: the greeting, and the line the person typed themselves. */
+function addQuietly(c, text) { c.quiet = true; c.log += text; c.quiet = false; }
+function greet(c) { if (c.cli.greeting) addQuietly(c, c.cli.greeting + "\n"); }
+/** Is this device's console on screen: the console window on its tab, or a device window showing it? */
+const consoleShown = name => () => state.console === name ||
+  [...globalThis.document?.querySelectorAll("[data-session]") ?? []].some(e => e.dataset.session === name && e.getClientRects().length > 0);
 /** The console's log. While the last line came from the Command Prompt, what is added belongs to that window too, also the replies
  *  that arrive later (a ping over telnet). */
-function keepLog(c) {
+function keepLog(c, name) {
   let log = "";
   c.promptText = "";
-  Object.defineProperty(c, "log", {enumerable: true, get: () => log, set: text => { if (c.atPrompt) c.promptText += text.slice(log.length); log = text; }});
+  Object.defineProperty(c, "log", {enumerable: true, get: () => log, set: text => {
+    const added = text.slice(log.length);
+    if (c.atPrompt) c.promptText += added;
+    if (!c.quiet) announce(added, consoleShown(name));
+    log = text;
+  }});
 }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
     const c = {cli: deviceCli(name, {console: true}), at: 0};
-    keepLog(c);
+    keepLog(c, name);
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
@@ -1592,6 +1629,12 @@ function moreKey(c, line) { if (line.trim().toLowerCase() === "q") c.more = null
 export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) : "";
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
 export function consoleEnter(line, name = state.console, fromPrompt = false) {
+  const result = enterLine(line, name, fromPrompt), c = state.sessions.get(name);
+  // A question (a password, [yes/no], --More--) stands in the prompt, not in the output: say it. An ordinary prompt is not news.
+  if (c && !c.cli.closed && !c.cli.busy && !/[>#$]\s*$/.test(consolePrompt(c))) announce(consolePrompt(c).trim(), consoleShown(name));
+  return result;
+}
+function enterLine(line, name, fromPrompt) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
     c.atPrompt = fromPrompt;
@@ -1604,7 +1647,7 @@ export function consoleEnter(line, name = state.console, fromPrompt = false) {
   if (c.more) { moreKey(c, line); touch(); return; }
   // Away from ftp's and nslookup's prompts (however one ended), whatever a Console line opens belongs to the Console.
   if (!fromPrompt && !c.cli.atClientPrompt) c.held = false;
-  c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
+  addQuietly(c, `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`);
   const device = c.cli.device;
   // the line may restart the device (the answer to reload's questions, or the power switch): keep what it held, for Undo
   const losing = (c.cli.authenticating || /^\s*power\s+off\s*$/i.test(line)) && managed(device) && backend.unsaved(device) ? beforeLoss() : null;
@@ -1672,13 +1715,14 @@ export function consoleAbort(name = state.console) {
 export function consoleComplete(value, name = state.console, fromPrompt = false) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return value;
   const r = c.cli.complete(value);
-  if (r.options.length > 1 && r.line === value) { c.atPrompt = fromPrompt; c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
+  if (r.options.length > 1 && r.line === value) { c.atPrompt = fromPrompt; addQuietly(c, `${c.cli.prompt()}${value}\n`); c.log += `${r.options.join("  ")}\n`; touch(); }
   return r.line;
 }
 export function consoleHelp(value, name = state.console, fromPrompt = false) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.cli.closed || c.more) return;
   c.atPrompt = fromPrompt;
-  c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
+  addQuietly(c, `${c.cli.prompt()}${value}?\n`);
+  c.log += `${c.cli.help(value + "?")}\n`; touch();
 }
 /** ↑ / ↓: the history entry to show. */
 export function consoleHistory(dir, name = state.console) {
@@ -1734,9 +1778,10 @@ export function appendAction(action, test = null) {
     try { record = live.inject(action); }
     catch (e) { showErrors([String(e.message || e)]); return false; }
     if (test) record.test = test;
+    awaited.add(action);
     set({actions: [...state.actions, action]}); live.setScript(state.actions);
     syncLive(true); autosave();
-  } else runActionsLive([action]);
+  } else { awaited.add(action); runActionsLive([action]); }
   const a = record || live.actions.at(-1);
   if (a && a.last >= a.first && !state.follow) goto(a.first);
   return true;
@@ -1819,6 +1864,7 @@ export function addEvent({kind, end, at, seconds}) {
   list.push({do: "link", end, up: kind === "up"});
   for (const a of list) if (!validateActions([a], state.spec).ok) { showErrors(["That event is not valid for this network."]); return false; }
   showErrors([]);
+  awaited.add(list.at(-1));
   runActionsLive(list);
   return true;
 }

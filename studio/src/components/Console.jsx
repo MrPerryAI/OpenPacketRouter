@@ -7,6 +7,8 @@ export function ConsoleBanner({id, device}) {
   return <>{device}{">  "}<span id={id}>Type ? for help. Ctrl+Space completes commands.</span>{"\n\n"}</>;
 }
 
+const tabId = name => `consoleTab-${encodeURIComponent(name)}`;   // aria-owns separates ids with spaces
+
 export default function Console() {
   const S = useStore(), c = consoleSession(), open = S.console !== null;
   const [value, setValue] = useState("");
@@ -62,13 +64,15 @@ export default function Console() {
       closeConsole();
     }}>
     <div className="console-head" onPointerDown={drag}><span id="consoleTitle">{c ? `Console: ${c.cli.device}` : "Console"}</span><button id="consoleClose" aria-label="Close the console" onClick={closeConsole}>✕</button></div>
-    <div id="consoleTabs" className="console-tabs" role="tablist" aria-label="Open consoles" onKeyDown={e => { tabKeys.current = !!arrowKeys(e, '[role="tab"]'); }} onKeyUp={() => { tabKeys.current = false; }} onPointerDown={() => { tabKeys.current = false; }}>
+    <div id="consoleTabs" className="console-tabs" onKeyDown={e => { tabKeys.current = !!arrowKeys(e, '[role="tab"]'); }} onKeyUp={() => { tabKeys.current = false; }} onPointerDown={() => { tabKeys.current = false; }}>
+      {/* the list owns the tabs only: a close button beside each is not a tab */}
+      <span className="sr-only" role="tablist" aria-label="Open consoles" aria-owns={[...S.sessions.keys()].map(tabId).join(" ")} />
       {[...S.sessions.keys()].map(name => <div key={name} role="presentation" className={`tab${name === S.console ? " on" : ""}`} data-tab={name}>
-        <button role="tab" id={`consoleTab-${name}`} aria-controls="consoleOut" aria-selected={name === S.console} tabIndex={name === S.console ? 0 : -1} onClick={() => switchTab(name)}><span>{name}</span></button>
+        <button role="tab" id={tabId(name)} aria-controls="consoleOut" aria-selected={name === S.console} tabIndex={name === S.console ? 0 : -1} onClick={() => switchTab(name)}><span>{name}</span></button>
         <button title="Close this console" aria-label={`Close console ${name}`} onClick={() => { closeTab(name); input.current?.focus(); }}>✕</button>
       </div>)}
     </div>
-    <pre id="consoleOut" className="console-out" ref={out} role="tabpanel" aria-labelledby={S.console ? `consoleTab-${S.console}` : undefined}>{c && <><ConsoleBanner id="consoleCompleteHint" device={c.cli.device} />{c.log}</>}</pre>
+    <pre id="consoleOut" className="console-out" ref={out} role="tabpanel" aria-labelledby={S.console ? tabId(S.console) : undefined}>{c && <><ConsoleBanner id="consoleCompleteHint" device={c.cli.device} />{c.log}</>}</pre>
     <div className="console-in"><span id="consolePrompt">{c?.cli.busy ? "" : consolePrompt(c)}</span>
       <input onPaste={e => pasteCommands(e, setValue)} id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" aria-describedby="consoleCompleteHint" aria-keyshortcuts="Control+Space" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
       <button className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>

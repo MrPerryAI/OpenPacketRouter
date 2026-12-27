@@ -28,7 +28,7 @@ function Card({c}) {
 export default function Inspector() {
   const S = useStore(), ref = useRef(null), [pos, setPos] = useState(null), open = !!S.inspect;
   useEffect(() => {
-    const key = e => { if (e.key === "Escape" && getState().inspect && !(e.target.closest && e.target.closest("input, textarea"))) closeInspector(); };
+    const key = e => { if (e.key === "Escape" && getState().inspect && !(e.target.closest && e.target.closest("input, textarea"))) { e.preventDefault(); closeInspector(); } };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);

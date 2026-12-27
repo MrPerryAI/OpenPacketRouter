@@ -10,6 +10,13 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - Fit serial and copper Gigabit modules on course routers in Studio or in a project file.
 - Switches explain that quality of service is not simulated when students enter `mls qos` or `mls qos trust cos` or `dscp`.
 - Use `ipv6 nd prefix PREFIX no-autoconfig` to keep hosts from making their own addresses from an advertised network.
+- Studio: the lab guide can be scrolled with the keyboard.
+- Studio: a lab that you saved, shared or restored shows its guide again.
+- Studio: printing the page prints the whole lab guide or the instructions, without the map and controls.
+- Studio: screen readers read console and Command Prompt output, the questions a command asks, and the result of a test packet.
+- Studio: a device's spoken name includes the address written under it, and screen readers find only tabs in the console's tab list.
+- Studio: Escape closes the front device window from the controls behind it too.
+- Studio: a damaged project file is refused with a short message.
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - With two border routers between the same areas, the route to a cut network can stay for 5 to 10 seconds before every router drops it. Real OSPF routers do the same.
 - A passive OSPF port on a LAN shows Waiting for 40 seconds after it comes up. Its network is advertised from the start.

@@ -505,3 +505,15 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
 export const actionLabel = a => a.do === "aaa" ? `sign-in check on ${a.src}` : a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}`
   : a.do === "igmpJoin" ? `${a.src} joins ${a.group}` : a.do === "igmpLeave" ? `${a.src} leaves ${a.group}` : a.do === "multicast" ? `${a.src} sends ${a.count ?? 1} to ${a.group}`
   : a.do === "igmpSnooping" ? `IGMP snooping table of ${a.switch}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;
+
+// Completed summaries already describe the outcome. Give in-flight actions the same wording in both lists.
+export function actionSummary(a) {
+  if (a.pending) return `${actionLabel(a.action)} · In progress`;
+  if ((a.action.do === "ping" || a.action.do === "tcp") && a.result?.error === "timeout") {
+    return `${actionLabel(a.action)} · Timed out`;
+  }
+  if (a.action.do === "ping" && a.result?.ok && a.result.from && a.result.rtt_ms !== undefined) {
+    return `${actionLabel(a.action)} · Reply from ${a.result.from} in ${a.result.rtt_ms} ms`;
+  }
+  return a.summary;
+}

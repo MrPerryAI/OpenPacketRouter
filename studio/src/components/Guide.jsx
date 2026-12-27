@@ -1,5 +1,5 @@
 import {renderInstructions} from "../guide.js";
-import {useMemo} from "react";
+import {useEffect, useMemo, useRef} from "react";
 // The student guide (rendered by guide.js) and the lab's Linux comparisons.
 import {useStore, runInConsole} from "../store.js";
 
@@ -20,9 +20,16 @@ export function Guide() {
   const S = useStore();
   const text = !S.labValue && typeof S.spec?.instructions === "string" ? S.spec.instructions : "";
   const html = useMemo(() => text ? renderInstructions(text, S.spec.nodes) : S.guide, [text, S.spec, S.guide]);
+  const label = text ? "Instructions" : "Student guide", box = useRef(null);
+  useEffect(() => {   // a guide closed on screen still prints
+    let closed = false;
+    const open = () => { closed = !box.current.open; box.current.open = true; }, restore = () => { if (closed) box.current.open = false; };
+    addEventListener("beforeprint", open); addEventListener("afterprint", restore);
+    return () => { removeEventListener("beforeprint", open); removeEventListener("afterprint", restore); };
+  }, []);
   return <section id="guideBox" hidden={html === null}>
-    <details id="guide" open><summary>{text ? "Instructions" : "Student guide"}</summary>
-      <div id="guideBody" className="guide" dangerouslySetInnerHTML={{__html: html || ""}}
+    <details id="guide" ref={box} open><summary>{label}</summary>
+      <div id="guideBody" className="guide" tabIndex={0} role="region" aria-label={label} dangerouslySetInnerHTML={{__html: html || ""}}
         onClick={e => { const b = e.target.closest && e.target.closest(".run-cmd"); if (b) runInConsole(b.dataset.device, b.dataset.cmd); }} />
     </details>
   </section>;

@@ -170,6 +170,12 @@ Open **Student guide** beside the map for the lab’s exercises. Use the run but
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
+A lab that you saved, shared or restored shows its guide again when you open it. A share link made with an older Studio opens without one. There is a run button only for a device that
+still has its name. The guide stays with that work even after large changes; **New** starts a project without one.
+
+To read the guide with the keyboard, Tab to it and use the arrow keys, Page Down or Space. Printing the page from the
+browser prints the whole guide or instructions, without the map and controls. **Files → Print map** still prints the map.
+
 ## 6b. Check your work (students)
 
 A lab with practice checks has a **Checks** list at the top of the right side. Choose **Check my work**. Each line then says:
@@ -192,7 +198,8 @@ Open your finished network and choose **Files → Instructions and checks**. Wri
 review the preview. You can use headings, lists, emphasis and backticks. For example,
 “On PC1, try `ping 10.0.2.1`” gives the student a command to run. Use a separate paragraph for each device.
 Links and pictures
-appear as plain text. A built-in lab keeps its guide until you open the saved project file.
+appear as plain text. A saved copy of a built-in lab shows the lab’s guide again, unless you wrote instructions of your own:
+those are shown in its place.
 
 Choose **Suggest checks**. Review the ticks, then choose **Add selected**. With up to 20
 suggestions, pings start ticked. Edit the sentences and try the checks. Choose **Save**,
@@ -264,6 +271,10 @@ Colour is never the only signal. A blocked or down port light carries a cross, a
 legend says so; the focus ring is dark with a white inner ring so it shows on any surface. A refused edit in the side panel is marked
 invalid and explained next to its field, and error messages are announced. While auto-play runs the frame counter and step text stay
 silent for screen readers; one line says where it stopped.
+
+A screen reader reads what a console or Command Prompt prints, and the result of a test packet you send. Long output is
+shortened; read the whole of it in the window. **Escape** closes the front device window, also from the controls behind it,
+except in a list, a text field or a menu, which use Escape themselves.
 
 Floating windows manage focus. Opening a device window, the console, the frame inspector or the port picker moves focus into it, and
 closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation
