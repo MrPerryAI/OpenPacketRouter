@@ -109,20 +109,18 @@ export class Channel {
     this._prioritize();
     this._notifyTree();
   }
-  // Priority settings opt into an eight-link active set. Both ends use the
-  // lower system ID's port numbers, even when the cables cross.
+  // At most eight members carry traffic; the rest are hot standby. Both ends rank by the port priorities and numbers
+  // of the end with the lower system ID, so they choose the same cables even when these cross.
   _prioritize() {
     if (this.members.length <= 8) return;
     const selected = this.members.filter(m => m.selected && m.up && !m.suspended &&
       m.partner.sys === this.agg?.sys && m.partner.key === this.agg.key);
-    const configured = this.sw.lacpPriority || selected.some(m => this.sw.portOptions?.[m.name]?.portPriority ||
-      m.partner.sysPrio !== SYS_PRIO || m.partner.portPrio !== PORT_PRIO);
     const rank = m => {
       const a = this._actorInfo(m), b = m.partner;
       return a.sysPrio < b.sysPrio || a.sysPrio === b.sysPrio && a.sys < b.sys ? a : b;
     };
     selected.sort((a,b) => rank(a).portPrio - rank(b).portPrio || rank(a).port - rank(b).port);
-    selected.forEach((m,i) => { m.standby = !!configured && i >= 8; });
+    selected.forEach((m,i) => { m.standby = i >= 8; });
   }
   /** The channel is one port to spanning tree: it comes up when its first member starts distributing and goes down when the last stops (a member failing while others carry on changes nothing). */
   _notifyTree() {
@@ -233,7 +231,9 @@ export class Channel {
   }
   /** Can a data frame arriving on member `p` be accepted? Only collecting members deliver. */
   collecting(p) { const m = this.byName.get(p); return !!(m && m.up && (m.actor & COLL)); }
+  /** A member that could be bundled but is the ninth or later. */
+  _hot(m) { return m.up && m.standby && !m.suspended && m.partner.sys === this.agg?.sys && m.partner.key === this.agg.key; }
   describe() {
-    return {name: this.name, rate: this.rate, mode: this.mode, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST), standby: !!m.standby, ...(m.suspended ? {suspended: true} : {}), heardAgo: m.heardAt === undefined ? null : Math.round((this.net.time - m.heardAt) * 10) / 10}))};
+    return {name: this.name, rate: this.rate, mode: this.mode, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST), standby: !!m.standby, ...(this._hot(m) ? {hotStandby: true} : {}), ...(m.suspended ? {suspended: true} : {}), heardAgo: m.heardAt === undefined ? null : Math.round((this.net.time - m.heardAt) * 10) / 10}))};
   }
 }

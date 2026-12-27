@@ -50,7 +50,7 @@ function Bundles({S, n}) {
     <h3>Port-channels</h3>
     <dl>{channels.map(([name, c]) => {
       const state = live.find(x => x.name === name);
-      const member = port => { const m = state?.members.find(x => x.port === port); return `${port} ${!m ? "" : m.suspended ? "suspended" : !m.up ? "down" : m.aggregated ? "bundled" : "not bundled"}`.trim(); };
+      const member = port => { const m = state?.members.find(x => x.port === port); return `${port} ${!m ? "" : m.suspended ? "suspended" : !m.up ? "down" : m.aggregated ? "bundled" : m.hotStandby ? "hot standby" : "not bundled"}`.trim(); };
       return [<dt key={name}>{name}</dt>, <dd key={name+"-settings"}>
         {vlanLabel(n.vlans?.[name])}{n.shutdown?.includes(name) ? ", shut down" : ""}{n.descriptions?.[name] ? `, ${n.descriptions[name]}` : ""}
         <br />{c.ports.length ? c.ports.map(member).join(", ") : "no member ports"}
@@ -108,7 +108,8 @@ function PhoneStatus({S, n}) {
 }
 function ModelPhysical({S, n}) {
   const m = MODELS[n.model];
-  const d = (currentState(S) || {})[n.name], bad = new Set((d?.secure || []).filter(x => x.errdisabled).map(x => x.port));
+  const d = (currentState(S) || {})[n.name], bad = new Map((d?.secure || []).filter(x => x.errdisabled).map(x => [x.port, "psecure-violation"]));
+  for (const x of d?.errdisabled || []) if (x.cause === "storm-control") bad.set(x.port, x.cause);
   const rows = portsOf(n, S.spec, {cut: S.cut, shut: S.shut, portState: p => portState(S, n.name, p), errDisabled: bad, unpowered: unpoweredNames(currentState(S))});
   const [sel, setSel] = useState(() => (rows.find(r => r.linkedTo) || {}).name ?? null);   // opens on the first cabled port, so the details are never empty
   const row = rows.find(r => r.name === sel) ?? null;

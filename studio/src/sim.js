@@ -346,7 +346,8 @@ export function snapshotDevices(net, again) {
       out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
         channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null,
         ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
-        ...(n.portSec.size ? {secure: n.portSecurity()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
+        ...(n.portSec.size ? {secure: n.portSecurity()} : {}),
+        ...(n.errdisabled.size ? {errdisabled: n.errdisabledPorts()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
     }
     const ip = n.kind === "switch" ? n.l3 : n;   // a layer 3 switch also has a routing side, with the same tables as a router
     out[n.name] = {...portCounters(n), ...out[n.name], ...(ip ? ipTables(ip) : {})};

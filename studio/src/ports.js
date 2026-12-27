@@ -8,7 +8,7 @@
 //   notconnect    nothing plugged in, a cut cable, or a cable that cannot work (`reason` says why; `fault` is true for the last)
 //   disabled      shut down by the student (a switch port listed in `blocked`, or a router/host/server port with `shutdown`: pass those cable indexes as `shut`); `admin` is true
 //                 (an unplugged cable is `cut` instead)
-//   err-disabled  shut down by port security
+//   err-disabled  shut down by port security or storm control
 //   blocked       connected, but spanning tree is not forwarding on it (blocking, listening or learning)
 // `led` is the link light: "green" connected, "amber" blocked, "red" err-disabled or a wrong cable, "off" notconnect and disabled.
 // A node with a hardware model (engine/src/models.js) lists all its ports, cabled or not, in the model's order. A node without one lists the ports a
@@ -61,7 +61,8 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
     const row = {...(channel ? {channel} : {}), name, short: shortName(name), media: mediaOf(node, name), speed: ratingOf(spec, ref), role: m?.role ?? null, fixed: !!m,
       linkedTo: at ? at.other : null, linkedToShort: at ? `${at.other.split(":")[0]} ${shortName(at.other.split(":").slice(1).join(":"))}` : null, linkIndex: at ? at.index : null,
       cable: at ? (isObj(at.link[3]) && at.link[3].cable) || "auto" : null, status: "notconnect", led: "off", reason: null, fault: false, cut: false, admin, ...serialOf(spec, ref, at)};
-    if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
+    if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: errDisabled.get?.(name) === "storm-control"
+      ? "storm control shut the port down (too many broadcasts)" : "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
     const ends = [node.name, at?.other.split(":")[0]], off = ends.map(x => spec.nodes.find(d => d.name === x)).find(d => d?.powerOff || d?.bootMonitor);
     if (off && (at || row.media === "wireless")) return {...row, reason: off.powerOff ? `${off.name} is turned off` : `${off.name} is in the boot monitor`};

@@ -9,7 +9,7 @@
 // show etherchannel summary flags (what the engine can say): channel S = Layer 2, U = in use (at least one member bundled), D = down;
 // member P = bundled (collecting and distributing), D = down (no link), w = waiting for the aggregator (about 2 s after the partner is heard),
 // s = suspended: the link is up but the member is not bundled (no partner heard, a passive partner on a passive port, or standby) and carries
-// nothing. Not modelled: I (stand-alone: a member that does not bundle keeps working as an ordinary port), H (hot standby), R (Layer 3 channel).
+// nothing; H = hot standby (LACP, ninth member or later). Not modelled: I (stand-alone: a member that does not bundle keeps working as an ordinary port), R (Layer 3 channel).
 import * as M from "./model.js";
 import {models} from "./engine-modules.js";
 import {notMember} from "./switchport.js";
@@ -29,7 +29,7 @@ const short = n => models.shortName(n);
 const ACT = 1, TIMEOUT = 2;
 const PAGP_AUTO = 2;
 const pagpFlags = f => [[1, "S"], [PAGP_AUTO, "A"], [4, "C"]].filter(([bit]) => f & bit).map(([, l]) => l).join("") || "-";
-const memberFlag = m => !m.up ? "D" : m.aggregated ? "P" : m.mux === "waiting" ? "w" : "s";
+const memberFlag = m => !m.up ? "D" : m.aggregated ? "P" : m.hotStandby ? "H" : m.mux === "waiting" ? "w" : "s";
 const poNumber = name => name.replace(/^Po/, "");
 const hex = n => "0x" + n.toString(16).toUpperCase();
 const mac3 = mac => { const h = mac.replace(/:/g, ""); return `${h.slice(0, 4)}.${h.slice(4, 8)}.${h.slice(8, 12)}`; };
@@ -47,13 +47,14 @@ export const L2SEC_SHOWS = {
       return [poNumber(c.name), `${c.name}(${flags})`, c.mode === "on" ? "-" : c.protocol === "pagp" ? "PAgP" : "LACP", (c.mode ?? "active") + (c.nonSilent ? " non-silent" : ""), c.mode === "on" || c.protocol === "pagp" ? "-" : c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
     });
     const json = ch.map(c => ({...c, group: +poNumber(c.name), layer: 2, inUse: c.members.some(m => m.up && m.aggregated), members: c.members.map(m => ({...m, flag: memberFlag(m)}))}));
-    return {json, text: ["Flags (port-channel): S Layer 2, U in use, D down", "Flags (member): P bundled, w waiting to be bundled, s suspended (link up, not bundled, carries nothing), D down",
+    const standby = json.some(c => c.members.some(m => m.flag === "H")) ? ", H hot standby (takes over when a bundled port fails)" : "";
+    return {json, text: ["Flags (port-channel): S Layer 2, U in use, D down", "Flags (member): P bundled, w waiting to be bundled, s suspended (link up, not bundled, carries nothing), D down" + standby,
       `Port-channels in use: ${json.filter(c => c.inUse).length} of ${ch.length}`, "", table(["Group", "Port-channel", "Protocol", "Mode", "Rate", "Ports"], rows)].join("\n")};
   },
   "show.etherchannel-ports": ctx => {
     const channels = L2SEC_SHOWS["show.etherchannel"](ctx).json;
     if (!channels.length) return L2SEC_SHOWS["show.etherchannel"](ctx);
-    const state = {P: "bundled", w: "waiting", s: "suspended", D: "down"};
+    const state = {P: "bundled", H: "hot standby", w: "waiting", s: "suspended", D: "down"};
     const text = channels.map(c => [`Port-channel ${c.name} (${c.inUse ? "in use" : "down"})`,
       c.members.length ? `Protocol: ${c.mode === "on" ? "none" : c.protocol === "pagp" ? "PAgP" : "LACP"}` : "No ports have joined it",
       ...(c.members.length ? [table(["Port", "Mode", "State"], c.members.map(m => [short(m.port), c.mode ?? "active", state[m.flag]]))] : [])].join("\n")).join("\n\n");
