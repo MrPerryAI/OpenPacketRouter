@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "TCP window after a timeout",
+  "about": "C writes 101360 bytes (seventy segments) to a quickack discard service on S over a cable with a 20 ms delay each way; the last data segment is lost (dropOnce), so no duplicate ACK arrives and the retransmission timer resends it. The window was 79, so the threshold is 39 and the window is one segment. One second later C writes 144600 more bytes (100 segments): the bursts double from 2 up to the threshold, then grow by one. The case compares the window and threshold Linux reports (tcp_info) and the bursts, exactly.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "quickack"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      20
+    ]
+  ]
+}

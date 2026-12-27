@@ -6,12 +6,11 @@
 //   - an unanswered SYN+ACK is sent again after 1, 2, 4, 8 and 16 s (tcp_synack_retries = 5); 32 s after the last, the half-open
 //     connection is forgotten. A client that gets the SYN+ACK again acknowledges it again, and any later ACK completes the handshake;
 //   - a segment to a closed port is answered with RST+ACK; the client sees "connection refused";
-//   - every data segment and every FIN is acknowledged at once (Linux "quick ack" mode, which covers the
-//     first segments of a connection); no delayed ACKs, no window or congestion modeling yet;
+//   - one ACK per data segment by default. Interactive streams and limited buffers can delay ACKs;
 //   - teardown: FIN+ACK, FIN+ACK, ACK (the closing peer's ACK of the FIN rides on its own FIN, because its app
 //     closes at once). The side that closes first goes to TIME_WAIT (no frames).
 //   - data is cut into segments of MSS bytes (1448: a 1500-byte MTU less 20+20 and the 12 bytes of timestamp option
-//     Linux adds); every segment but the last of a write is a plain ACK, the last one carries PSH;
+//     Linux adds); PSH ends a write or follows half the largest advertised window;
 //   - data retransmission: every data segment stays on a list until acknowledged. When the oldest unacknowledged
 //     segment is not acknowledged within the RTO (200 ms, Linux's minimum; a LAN round trip is far below it) it is
 //     sent again, and the RTO doubles for each further timeout (0.2, 0.4, 0.8 s ...); an acknowledgment that
@@ -19,9 +18,12 @@
 //   - close(): the FIN waits behind unsent data, counts as one byte of sequence space and is retransmitted like data. After a
 //     timeout the unacknowledged segments count as lost: each advancing ACK sends the next two at once (slow start);
 //   - a segment that is not the next in sequence (a gap, or data already received) is answered with an ACK of what
-//     was received so far (a duplicate ACK) and is not delivered.
-// Not modeled: fast retransmit and SACK, congestion windows (a write is limited to ten segments, Linux's initial
-// window), reordering, out-of-order buffering, simultaneous open/close.
+//     was received so far (a duplicate ACK). Later bytes wait in order until the gap is filled.
+//   - Reno starts at ten segments and grows per ACK until the slow-start threshold, then once per window.
+//     Three duplicate ACKs trigger fast retransmit and halve the window at recovery. A timeout restarts at one.
+//     The peer's advertised byte window also limits sending. Ordinary discard acknowledges each segment.
+//     A window the sender does not fill does not grow, and after a pause longer than the timeout a write starts at ten again.
+// Not modeled: SACK or proportional rate reduction. The timeout is a fixed 200 ms, so a pause is measured against that.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
@@ -34,7 +36,7 @@ import {tlsClient, tlsServer} from "./tls.js";
 import {normIp6} from "./addr6.js";
 
 const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
-const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
+const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; if (len) conn.lastData = conn.node.net.time; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
@@ -51,7 +53,10 @@ function ackData(conn) {
   }, true);
 }
 
-export const MSS = 1448, RTO = 0.2, MAX_WRITE = 10 * MSS;
+export const MSS = 1448, RTO = 0.2, IW = 10, MAX_WRITE = 1024 * MSS;
+// Keep the short-connection display unchanged. A null threshold means no loss yet.
+export const congestionInfo = c => c.sentSegments > IW ? {cwnd: c.cwnd, ssthresh: c.ssthresh ?? null} : {};
+const FLIGHT_GAP = 0.01;
 const SYNACK_RETRIES = 5;
 /** The "slow" service reads nothing for SLOW_DELAY seconds after the connection opens (its receive buffer holds SLOW_BUF bytes), then everything at once. */
 export const SLOW_BUF = 4344, SLOW_WND = 2896, SLOW_DELAY = 1, DELAYED_ACK = 0.04, DUPACK_LIMIT = 0.5;
@@ -62,16 +67,37 @@ const advWindow = conn => { const free = Math.min(conn.rcap - conn.rbuf, SLOW_WN
 /** Queue `total` bytes and send what the peer's advertised window allows. */
 export function sendData(conn, total, payload) {
   if (!total) return;
+  if (!conn.pend && !conn.unacked?.length) restartAfterIdle(conn);
   (conn.writes ||= []).push({remaining: total, offset: 0, payload});
   conn.pend = (conn.pend || 0) + total;
   pump(conn);
 }
+/** Linux tcp_slow_start_after_idle: the window halves for every timeout of silence, down to the initial ten segments. */
+function restartAfterIdle(conn) {
+  let idle = conn.lastData === undefined ? 0 : conn.node.net.time - conn.lastData;
+  if (idle <= RTO || conn.cwnd === undefined) return;
+  if (conn.ssthresh !== undefined && !conn.held) conn.ssthresh = Math.max(conn.ssthresh, (conn.cwnd >> 1) + (conn.cwnd >> 2));
+  const floor = Math.min(IW, conn.cwnd);
+  while ((idle -= RTO) > 0 && conn.cwnd > floor) conn.cwnd >>= 1;
+  conn.cwnd = Math.max(conn.cwnd, floor);
+}
+/** Linux tcp_cwnd_validate: remember whether the window, and not the application or the receiver, was what held the last send back. */
+function noteWindowUse(conn, limited) {
+  const out = conn.unacked.length;
+  if (conn.una >= (conn.usedTo ?? 0) || limited || (!conn.limited && out > conn.maxOut)) { conn.limited = limited; conn.maxOut = out; conn.usedTo = conn.snd; }
+}
+/** Linux tcp_is_cwnd_limited: a window the sender does not use does not grow. */
+const windowUsed = conn => conn.limited || (conn.cwnd < (conn.ssthresh ?? Infinity) && conn.cwnd < 2 * (conn.maxOut ?? 0));
 function pump(conn) {
-  conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length;
+  conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length, from = conn.snd;
+  let full = false;
   while (conn.pend > 0) {
     const write = conn.writes[0];
     const n = Math.min(MSS, write.remaining);
     if (conn.pwnd !== undefined && conn.snd - conn.una + n > conn.pwnd) break;   // the window is full: wait for an update
+    // Measure both limits in bytes. Several short replies can share one MSS of credit.
+    if (conn.snd - conn.una + n > (conn.cwnd ??= IW) * MSS) { full = true; break; }
+    conn.sentSegments = (conn.sentSegments || 0) + 1;
     conn.pend -= n;
     // Linux sets PSH on the last segment of a write and, while the peer's largest window is known, whenever more than half of
     // that window has been written since the last PSH (tcp_sendmsg's forced_push).
@@ -87,6 +113,8 @@ function pump(conn) {
     if (conn.stream && conn.node.net.time - conn.lrcv < ATO) conn.pingpong = true;   // data sent right after data was received
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
+  full ||= conn.unacked.length >= conn.cwnd;
+  if (full || conn.snd > from) noteWindowUse(conn, full);
   if (conn.finQueued && !conn.finSent && !conn.pend) {        // close(): the FIN goes out behind the last data and is retransmitted like data
     conn.finSent = true; seg(conn, "FA"); conn.unacked.push({seq: conn.snd, len: 0, end: conn.snd + 1, flags: "FA"}); conn.snd += 1;
   }
@@ -113,18 +141,36 @@ function armRto(conn, rto) {
     const h = conn.unacked[0];
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${rto} s: retransmitting ${h.len} bytes`);
     conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true;
+    // Linux tcp_enter_loss: one cut per loss, so not again during fast recovery or when the resend is lost too.
+    if (conn.recover === undefined && !conn.timeouts) conn.ssthresh = halfWindow(conn);
+    conn.timeouts = (conn.timeouts || 0) + 1;
+    conn.recover = undefined; conn.held = false; conn.dup = 0;
+    conn.cwnd = 1; conn.cwndCnt = 0;
     conn.lostTo = conn.snd;   // Linux marks everything in flight lost on a timeout and resends it in slow start as ACKs arrive
     seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
   });
+}
+const halfWindow = conn => Math.max(2, Math.floor((conn.cwnd ?? IW) / 2));   // Linux tcp_reno_ssthresh
+/** Reno growth (Linux tcp_slow_start and tcp_reno_cong_avoid): one segment per segment acknowledged up to ssthresh; beyond it
+ *  (congestion avoidance) one segment per cwnd segments acknowledged, i.e. one per round trip. */
+export function growCwnd(conn, acked) {
+  conn.cwnd ??= IW; const ss = conn.ssthresh ?? Infinity;
+  if (conn.cwnd < ss) { const room = ss - conn.cwnd; conn.cwnd += Math.min(acked, room); acked -= Math.min(acked, room); }
+  if (conn.cwnd >= ss && acked > 0) {
+    conn.cwndCnt = (conn.cwndCnt || 0) + acked;
+    while (conn.cwndCnt >= conn.cwnd) { conn.cwndCnt -= conn.cwnd; conn.cwnd++; }
+  }
 }
 /** An ACK number and the window it carries: forget what is covered, restart the timer, send what now fits. */
 function onAck(conn, ack, win, pure) {
   // Fast retransmit (Linux without SACK): the third duplicate ACK (same ack number, no data, no window change) resends the oldest
   // unacknowledged segment before the timer fires; while that recovery lasts, an ACK that advances but stops short of the highest
   // sequence sent is a partial ACK and resends the next hole at once (NewReno).
-  if (pure && conn.unacked && conn.unacked.length && conn.una !== undefined && ack === conn.una && (win === undefined || win === conn.pwnd) && conn.recover === undefined) {
+  if (pure && conn.unacked && conn.unacked.length && conn.una !== undefined && ack === conn.una && (win === undefined || win === conn.pwnd) && conn.recover === undefined && conn.lostTo === undefined) {
     conn.dup = (conn.dup || 0) + 1;
     if (conn.dup === 3) {
+      conn.ssthresh = halfWindow(conn);
+      conn.cwndCnt = 0;
       const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
       conn.node.log("tcp", `three duplicate ACKs for ${ack}: fast retransmit of seq ${h.seq}`);
       seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
@@ -133,11 +179,20 @@ function onAck(conn, ack, win, pure) {
   if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = RTO; }
   if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
   if (conn.unacked && conn.unacked.length) {
-    const n = conn.unacked.length; conn.unacked = conn.unacked.filter(u => u.end > ack);
+    const n = conn.unacked.length;
+    while (conn.unacked.length && conn.unacked[0].end <= ack) conn.unacked.shift();
     if (conn.unacked.length !== n) {
+      const acked = n - conn.unacked.length - (conn.finSent && ack >= conn.snd ? 1 : 0);
+      conn.timeouts = 0;
+      if (conn.held) { conn.held = false; conn.cwnd = conn.ssthresh; }
+      if (conn.recover === undefined && windowUsed(conn)) growCwnd(conn, acked);
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
-        if (ack >= conn.recover) conn.recover = undefined;
+        if (ack >= conn.recover) {
+          // Linux without SACK stays in recovery until something newer than the loss is acknowledged, and only then sets the window.
+          conn.held = ack === conn.recover; conn.recover = undefined; conn.cwnd = conn.ssthresh;
+          if (!conn.held && windowUsed(conn)) growCwnd(conn, acked);
+        }
         else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
       }
       if (conn.lostTo !== undefined && ack >= conn.lostTo) conn.lostTo = undefined;
@@ -246,7 +301,7 @@ function newConn(node, laddr, lport, raddr, rport, state) {
 /** Data that arrived in order reaches the application (or the built-in server). */
 function deliver(conn, t) {
   if (conn.server === "echo") { conn.node.log("tcp", `echo ${t.len} bytes`); sendData(conn, t.len); }
-  else if (conn.server === "discard" || conn.server === "slow") conn.node.log("tcp", `discard ${t.len} bytes`);
+  else if (conn.server === "discard" || conn.server === "quickack" || conn.server === "slow") conn.node.log("tcp", `discard ${t.len} bytes`);
   else if (conn.server === "http") httpServe(conn, t);
   else if (conn.server === "https") httpsServe(conn, t);
   else if (conn.onEvent) conn.onEvent("data", t.len, t.data);
@@ -258,6 +313,7 @@ function finish(conn) {
     conn.finQueued = true;
     pump(conn);
   } else if (conn.state === "ESTABLISHED") {          // the peer closed first: the app sees EOF and closes at once, so our ACK
+    if (conn.server === "quickack") seg(conn, "A");
     setState(conn, "LAST_ACK"); seg(conn, "FA"); conn.snd += 1;                 // rides on our own FIN (Linux does not ACK a FIN on its own here)
   } else {
     seg(conn, "A");
@@ -272,7 +328,7 @@ function onSegment(conn, t) {
     return conn.onEvent && conn.onEvent(was === "SYN_SENT" ? "refused" : "reset"); }
   switch (conn.state) {
     case "SYN_SENT":
-      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
+      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? 65160;   /* typical SYN+ACK window for forced PSH */ conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
       if (f === "S") return seg(conn, "SA");
@@ -386,7 +442,7 @@ function httpsServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, via = null, direct = false, exchange = null, host = null, body = false, tls = false, later = null} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, via = null, direct = false, exchange = null, host = null, body = false, tls = false, later = null, size2 = 0, gap = 0.5, cwnd = false} = {}) {
   const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
   if (!node) return {ok: false, error: "no IP interface"};
   if (tls && node.services.webProxy) return {ok: false, error: "HTTPS through a web proxy is not simulated: remove the web proxy setting to open https:// pages"};
@@ -398,7 +454,9 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   }
   const plain = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst, via));
   const req = tls ? null : plain; if (req) size = req.length;
-  if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
+  if (!Number.isSafeInteger(size2) || size2 < 0 || (size2 && (!Number.isFinite(gap) || gap < 0)))
+    return {ok: false, error: "Use a whole number of bytes for the second write and a delay of zero seconds or more."};
+  if (size > MAX_WRITE || size2 > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes`};
   const v6 = dst.includes(":");
   const route = v6 ? node.v6?.route(dst) : node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = v6 ? node.v6.sourceAddress(route.iface, dst) : node.ifaces[route.iface].ip;
@@ -427,9 +485,10 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
     }
     else if (ev === "connected") {
       sendData(conn, size, req === null ? undefined : req);
-      if (discard) net._after(pause, () => {         // nothing comes back: write, wait `pause` seconds, close
+      if (discard && size2) net._after(gap, () => { if (!conn.dead && !res) sendData(conn, size2); });
+      if (discard) net._after((size2 ? gap : 0) + pause, () => {         // nothing comes back: write, wait `pause` seconds, close
         if (conn.dead || res) return;
-        done({ok: true, from: dst, bytes: size, ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
+        done({ok: true, from: dst, bytes: size + size2, ...(cwnd ? {cwnd: conn.cwnd ?? IW, ssthresh: conn.ssthresh ?? 2147483647} : {}), ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
     }
     else if (exchange && ev === "data") {
       received += n;
@@ -437,7 +496,11 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
     }
     else if (!exchange && req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
     else if (!exchange && req !== null && ev === "eof") done(page(conn.rx || ""));
-    else if (ev === "data") { done({ok: true, from: dst, bytes: n}); closeConn(conn); }
+    else if (ev === "data") {
+      received += n;
+      // Older short probes close on the first reply. Long echoes must wait for all flights.
+      if (size <= IW * MSS || received >= size) { done({ok: true, from: dst, bytes: received}); closeConn(conn); }
+    }
     else if (ev === "refused") done({ok: false, error: "refused", from: dst});
     else if (ev === "reset") done({ok: false, error: "reset", from: dst});
     else if (ev === "icmp") done({ok: false, error: ICMP_ERRNO[n] === 111 ? "refused" : `os error ${ICMP_ERRNO[n]}`});
@@ -462,9 +525,27 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   }
 }
 
+/** Record the client cable for both scripted actions and paused Studio transfers. */
+export function tcpCapture(net, a, wire, flights, inWin) {
+  const client = net.node(a.src);
+  let last;
+  return (node, ifname, f) => {
+    const packet = f.ip6 ?? f.ip;
+    if (packet?.proto !== "tcp") return;
+    const out = node === client, inn = node.ifaces[ifname].peer.node === client;
+    if (a.flights && out && packet.tcp.len) {
+      if (net.time - last <= FLIGHT_GAP) flights[flights.length - 1]++;
+      else flights.push(1);
+      last = net.time;
+    }
+    if (out || inn) wire.push(`${out ? "out" : "in"} ${packet.tcp.flags}${packet.tcp.len ? " " + packet.tcp.len : ""}`);
+    if (inWin && inn && packet.tcp.win !== undefined) inWin.push(packet.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
+  };
+}
+
 /** The `tcp` action: connect, send `size` bytes, read the echo, close (against a `discard` service: wait `pause` s after the write, then close). `wire` lists the TCP segments on the client's cable. */
 export function tcpAction(net, a) {
-  const client = net.node(a.src), wire = [], inWin = [];
+  const client = net.node(a.src), wire = [], inWin = [], flights = [];
   let dst = a.dst, named = {};
   const proxied = a.http != null && !!(client.l3 || client).services.webProxy;   // the proxy looks the name up itself
   if (!proxied && !/^\d{1,3}(\.\d{1,3}){3}$/.test(dst) && !String(dst).includes(":")) {   // a host name: a DNS query first (UDP 53), then the connection to what it answered
@@ -473,16 +554,11 @@ export function tcpAction(net, a) {
     if (r.address.includes(":")) { net.settle(a.settle ?? 1); return {ok: false, error: `${dst} has an IPv6 address, and TCP over IPv6 is not simulated`, wire: [], name: dst, server: r.server}; }
     named = {name: dst, address: r.address, server: r.server}; dst = r.address;
   }
-  const tap = (node, ifname, f) => {
-    if (f.type !== "ipv4" || f.ip.proto !== "tcp") return;
-    const out = node === client, inn = node.ifaces[ifname].peer.node === client;
-    if (out || inn) wire.push(`${out ? "out" : "in"} ${f.ip.tcp.flags}${f.ip.tcp.len ? " " + f.ip.tcp.len : ""}`);
-    if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
-  };
+  const tap = tcpCapture(net, a, wire, flights, inWin);
   (net.taps ||= new Set()).add(tap);
-  const r = tcpRequest(net, a.src, dst, a.port, {host: a.host ?? named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true, tls: a.tls === true});
+  const r = tcpRequest(net, a.src, dst, a.port, {host: a.host ?? named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true, tls: a.tls === true, size2: a.size2, gap: a.gap, cwnd: a.cwnd});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
-  return {...r, ...named, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
+  return {...r, ...named, wire, ...(a.flights ? {flights} : {}), ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
 }
 
 

@@ -1,0 +1,30 @@
+[
+ {
+  "do": "tcp",
+  "src": "PC",
+  "dst": "192.0.2.10",
+  "port": 9,
+  "size": 101360,
+  "discard": true,
+  "pause": 1,
+  "flights": true
+ },
+ {
+  "do": "dropOnce",
+  "cable": "PC:FastEthernet0",
+  "dataSegment": 35
+ },
+ {
+  "do": "tcp",
+  "src": "PC",
+  "dst": "192.0.2.10",
+  "port": 9,
+  "size": 101360,
+  "discard": true,
+  "pause": 1,
+  "flights": true,
+  "size2": 144600,
+  "gap": 1,
+  "cwnd": true
+ }
+]

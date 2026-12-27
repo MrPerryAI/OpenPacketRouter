@@ -385,6 +385,19 @@
    "project": "itn-10-file-transfer-and-email/itn-10-file-transfer-and-email.opr"
   },
   {
+   "id": "itn-11-tcp-window",
+   "name": "Watch TCP slow down after a loss",
+   "about": "Count the segments in each burst of an upload. Repeat it with one segment missing.",
+   "group": "ITN: Transport layer",
+   "tasks": [
+    "tcpip-suite"
+   ],
+   "spec": "itn-11-tcp-window/spec.json",
+   "actions": "itn-11-tcp-window/actions.json",
+   "readme": "itn-11-tcp-window/README.md",
+   "project": "itn-11-tcp-window/itn-11-tcp-window.opr"
+  },
+  {
    "id": "net-01-ports-and-services",
    "name": "Open only the ports a server needs",
    "about": "Start four services on a server, then let a router pass only the TCP and UDP ports those services use.",

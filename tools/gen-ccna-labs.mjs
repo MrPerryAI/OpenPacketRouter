@@ -81,8 +81,8 @@ for (const def of defs) {
   if (failed.length) throw new Error(`${def.id}: checks fail with the answer applied:\n${failed.map(r => `${r.check.device}> ${r.check.command}\n${r.output}`).join("\n")}`);
   const dir = `examples/${def.id}`;
   write(`${dir}/spec.json`, json(spec));
-  write(`${dir}/actions.json`, json(ACTIONS));
-  write(`${dir}/${def.id}.opr`, JSON.stringify({format: "opr-project", version: 1, spec, actions: [], layout: def.layout ?? autoLayout(spec)}, null, 2) + "\n");
+  write(`${dir}/actions.json`, json(def.actions ?? ACTIONS));
+  write(`${dir}/${def.id}.opr`, JSON.stringify({format: "opr-project", version: 1, spec, actions: def.actions ?? [], layout: def.layout ?? autoLayout(spec)}, null, 2) + "\n");
   write(`${dir}/answer.cfg`, answerFile(def));
   write(`${dir}/README.md`, `# ${def.title}\n\nA ${def.course} lab: ${def.about}\n\nStudent guide: [docs/labs/${def.id}.md](../../docs/labs/${def.id}.md). The start file is \`${def.id}.opr\`, the finished configuration \`answer.cfg\`. Both are generated from \`tools/ccna-labs/${def.id}.mjs\` by \`node tools/gen-ccna-labs.mjs\`.\n`);
   write(`docs/labs/${def.id}.md`, guide(def, results));

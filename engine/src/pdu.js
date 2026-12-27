@@ -14,7 +14,7 @@
 
 import {notRunning} from "./poe.js";
 import {ping, udpRequest} from "./apps.js";
-import {tcpRequest} from "./tcp.js";
+import {tcpRequest, tcpCapture} from "./tcp.js";
 import {innerPacket} from "./gre.js";
 
 const V4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -44,17 +44,15 @@ export function startPdu(net, a, onDone) {
       (f.ip.proto === "icmp" && !!f.ip.icmp && !!f.ip.icmp.orig && f.ip.icmp.orig.sport === r.sport));
     else finish(r);
   } else {
-    const wire = [], client = net.node(a.src);
-    const tap = (node, ifname, f) => {   // the segments on the client's cable, as the blocking `tcp` action reports them
-      if (f.type !== "ipv4" || f.ip.proto !== "tcp") return;
-      const out = node === client, inn = node.ifaces[ifname].peer.node === client;
-      if (out || inn) wire.push(`${out ? "out" : "in"} ${f.ip.tcp.flags}${f.ip.tcp.len ? " " + f.ip.tcp.len : ""}`);
-    };
+    const wire = [], flights = [], tap = tcpCapture(net, a, wire, flights);
     (net.taps ||= new Set()).add(tap);
     // like the blocking action: the exchange is over a moment later (the closing handshake), then the tap is removed
-    r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true, tls: a.tls === true,
-      later: res => { net._after(a.settle ?? 1, () => net.taps.delete(tap), true); finish({...res, wire}); }});
-    if (r.pending) h.matches = f => f.type === "ipv4" && !!f.ip && f.ip.proto === "tcp" && pair(f.ip.tcp && {src: f.ip.src, dst: f.ip.dst, sport: f.ip.tcp.sport, dport: f.ip.tcp.dport}, r.lport, r.rport, r.laddr, r.raddr);
+    r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true, tls: a.tls === true, size2: a.size2, gap: a.gap, cwnd: a.cwnd,
+      later: res => { net._after(a.settle ?? 1, () => net.taps.delete(tap), true); finish({...res, wire, ...(a.flights ? {flights} : {})}); }});
+    if (r.pending) h.matches = f => {
+      const ip = f.ip6 ?? f.ip;
+      return ip?.proto === "tcp" && pair(ip.tcp && {src: ip.src, dst: ip.dst, sport: ip.tcp.sport, dport: ip.tcp.dport}, r.lport, r.rport, r.laddr, r.raddr);
+    };
     else { net.taps.delete(tap); finish({...r, wire}); }
   }
   return h;
