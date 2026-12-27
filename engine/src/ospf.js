@@ -101,7 +101,8 @@ export class Ospf {
   areas() { return [...new Set(Object.keys(this.node.ifaces).map(n => this.areaOf(n)).filter(a => a !== null))].sort((a, b) => cmpIp(a, b)); }
   /** An area border router (3): configured in two or more areas, one of them the backbone. */
   isAbr() { const a = this.areas(); return a.length > 1 && a.includes(AREA0); }
-  /** Does the backbone have a Full neighbor? Without one ospfd no longer acts as an ABR: its router LSA drops the B bit and its summary LSAs stay as they are. */
+  /** Does the backbone have a Full neighbor? Without one an ABR advertises only intra-area routes (ospfd: ospf_act_bb_connection), and here its router LSA
+   *  drops the B bit (ospfd keeps the bit while a backbone port is up; setting it that early here moves router LSA sequence numbers away from ospfd's). */
   _backboneActive() { return [...this.ifs.values()].some(i => i.area === AREA0 && [...i.nbrs.values()].some(n => n.state === "Full")); }
   routerId() {
     if (this.rid) return this.rid;
@@ -225,9 +226,12 @@ export class Ospf {
     i.tHello = this._after(i.hello, () => this._helloTick(i));
   }
   _sendHello(i) {
-    const nb = [...i.nbrs.values()].filter(n => ST[n.state] >= ST.Init).map(n => n.rid).sort(cmpIp);
+    const seen = [...i.nbrs.values()].filter(n => ST[n.state] >= ST.Init);
+    const nb = seen.map(n => n.rid).sort(cmpIp);
+    // Let waiting peers start their election when a neighbor reports us in both roles (ospfd ospf_make_hello).
+    const bdr = seen.some(n => n.dr === i.ip && n.bdr === i.ip) ? "0.0.0.0" : i.bdr;
     this._send(i, OSPF_ALL_SPF, {type: "hello", mask: i.mask, helloInterval: i.hello, options: areaOptions(i.areaType), priority: i.priority, deadInterval: i.dead,
-      dr: i.dr, bdr: i.bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
+      dr: i.dr, bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
   }
   _send(i, dst, body, size) {
     // MD5 key rollover: while a neighbor has not used the newest key yet, the packet goes out once with each configured key
@@ -729,7 +733,9 @@ export class Ospf {
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
   _originateSummaries() {
     this.discards = [];
-    if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
+    // ospfd's ABR flag (ospf_check_abr_status, default type "cisco") asks for a backbone port that is up, not for a neighbor. Without the port nothing is originated or flushed.
+    if (this.isAbr() && ![...this.ifs.values()].some(i => i.area === AREA0)) return;
+    const connected = this._backboneActive();
     const want = new Map(), wantAsbr = new Map();
     // may route r (reached by `kind`/`area`, out of `hops`) be advertised into area t?
     const ok = (t, r) => (r.kind === "intra" ? r.area !== t : t !== AREA0 && r.kind === "inter") && !(r.hops?.length && !r.direct && r.hops.every(h => this.ifs.get(h.iface)?.area === t));
@@ -738,7 +744,7 @@ export class Ospf {
       if (settings?.type === "stub") want.set(t+"|0.0.0.0", {mask:"0.0.0.0", metric:1});
       if (!settings?.noSummary) for (const r of this.table || []) {
         if (settings?.type === "stub" && r.mask === "0.0.0.0") continue;
-        if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
+        if (r.cost >= LS_INFINITY || !ok(t, r) || (!connected && r.kind !== "intra")) continue;
         const rng = r.kind === "intra" && this.ranges.find(g => g.area === r.area && (ipToInt(r.net) & g.mask) >>> 0 === g.net >>> 0 && ipToInt(r.mask) >>> 0 >= g.mask >>> 0);
         if (rng) {   // covered by a range: only the range is advertised, at the largest cost of the routes inside it; notAdvertise hides them all
           if (rng.notAdvertise) continue;
@@ -751,7 +757,7 @@ export class Ospf {
         if (!cur || r.cost < cur.metric) { want.set(k, {mask: r.mask, metric: r.cost}) }
       }
       if (settings?.type !== "stub") for (const [rid, r] of this.asbrs) {
-        if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
+        if (r.cost >= LS_INFINITY || !ok(t, r) || (!connected && r.kind !== "intra")) continue;
         wantAsbr.set(`${t}|${rid}`, {mask: "0.0.0.0", metric: r.cost});
       }
     }
