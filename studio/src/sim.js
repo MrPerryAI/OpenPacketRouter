@@ -1,4 +1,4 @@
-import {congestionInfo} from "../../engine/src/tcp.js";
+import {congestionInfo, flagsName} from "../../engine/src/tcp.js";
 import {isPlainBox} from "../../engine/src/models.js";
 import {isTls, tlsSummary} from "../../engine/src/tls.js";
 import {describe} from "../../engine/src/network.js";
@@ -234,6 +234,15 @@ export function describeFrame(f) {
     : `UDP ${p.udp.sport}→${p.udp.dport}${frameKind(f) === "dhcp" ? " (DHCP)" : frameKind(f) === "dns" ? " (DNS)" : frameKind(f) === "ntp" ? " (NTP)" : frameKind(f) === "syslog" ? " (syslog)" : ""}`;
   return `IPv4 ${p.src} → ${p.dst} ${l4}, TTL ${p.ttl}${tag}`;
 }
+
+/** What a TCP frame carries, short enough for a narrow frame row: the data's size, or which bare segment it is. "" for other frames. */
+export function tcpBrief(st) {
+  const t = (st.wire?.ip ?? st.wire?.ip6)?.tcp;
+  return !t ? "" : t.len > 0 ? `${t.len} B` : flagsName(t.flags);
+}
+
+/** Did one of the run's own actions fail? Test packets are left out: they have their own "Retry test". */
+export const failedRun = records => records.some(r => !r.test && r.result?.ok === false);
 
 /**
  * Loss recovery, read off the frames: a data segment (or FIN) whose sequence number is behind the highest one this

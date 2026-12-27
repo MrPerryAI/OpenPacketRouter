@@ -45,7 +45,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Fix the Wi-Fi in a vet clinic** in the Lab list, or open `examples/net-28-clinic-wifi-faults/net-28-clinic-wifi-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Fix the Wi-Fi in a vet clinic** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

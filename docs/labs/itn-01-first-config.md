@@ -33,7 +33,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **First configuration of a switch and a router** in the Lab list, or open `examples/itn-01-first-config/itn-01-first-config.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **First configuration of a switch and a router** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

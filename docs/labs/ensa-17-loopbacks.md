@@ -34,7 +34,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Reach a router by its loopback** in the Lab list, or open `examples/ensa-17-loopbacks/ensa-17-loopbacks.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Reach a router by its loopback** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

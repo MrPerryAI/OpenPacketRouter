@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Find three addressing faults** in the Lab list, or open `examples/net-02-fix-address-faults/net-02-fix-address-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Find three addressing faults** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

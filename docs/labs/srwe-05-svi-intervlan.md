@@ -35,7 +35,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Route between VLANs on a Layer 3 switch** in the Lab list, or open `examples/srwe-05-svi-intervlan/srwe-05-svi-intervlan.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Route between VLANs on a Layer 3 switch** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

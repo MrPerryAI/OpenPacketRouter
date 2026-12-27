@@ -48,9 +48,9 @@ export default {
     "On the cable from CORE Gi1/1/2 to BRANCH Gi0/1, set single-mode OS2, 900 m, and a 1000BASE-LX module at both ends.",
   ],
   faults: ["The annex run is 160 m of twisted pair, which stops at 100 m.", "The run to the other building is 900 m of multimode fiber, which stops at 550 m at 1 Gb/s."],
-  start: Object.fromEntries(Object.entries(addresses).map(([name, [port, host]]) => [name, `
+  start: {CORE: "hostname CORE", ...Object.fromEntries(Object.entries(addresses).map(([name, [port, host]]) => [name, `
       interface ${port}
-       ip address 192.168.14.${host} 255.255.255.0`])),
+       ip address 192.168.14.${host} 255.255.255.0`]))},
   answer: {},
   plan: {
     columns: ["Device", "Address"],

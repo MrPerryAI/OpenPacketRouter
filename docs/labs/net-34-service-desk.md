@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Pick the right device for two service tickets** in the Lab list, or open `examples/net-34-service-desk/net-34-service-desk.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Pick the right device for two service tickets** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

@@ -31,7 +31,7 @@ Cables:
 - TEST:FastEthernet0 to CORE:GigabitEthernet1/0/1 (Cat 6 twisted pair, straight-through, RJ-45, 4 m)
 - A:FastEthernet0 to EAST:FastEthernet0/1 (Cat 6 twisted pair, straight-through, shielded, RJ-45, 4 m)
 - B:FastEthernet0 to WEST:FastEthernet0/1
-- MODEM:Line0 to ISP:Coax1 (catv cable)
+- MODEM:Line0 to ISP:Coax1 (coaxial TV cable)
 - CORE:GigabitEthernet1/1/1 to EAST:GigabitEthernet0/1 (Multimode fiber (OM3), SC, 30 m)
 - CORE:GigabitEthernet1/1/2 to WEST:GigabitEthernet0/1 (Single-mode fiber (OS2), LC, 30 m)
 - C:FastEthernet0 to AUX:FastEthernet0/1
@@ -47,7 +47,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Finish one run and repair two dark links** in the Lab list, or open `examples/net-33-patch-room/net-33-patch-room.opr` with Open project. The PCs are ready. One uplink is missing and two need repairs. Use Studio for cable changes.
+In Studio, choose **Finish one run and repair two dark links** in the Lab list. The PCs are ready. One uplink is missing and two need repairs. Use Studio for cable changes.
 
 ## Run it from a terminal
 

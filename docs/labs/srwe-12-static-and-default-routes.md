@@ -45,7 +45,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Set primary, backup and default routes** in the Lab list, or open `examples/srwe-12-static-and-default-routes/srwe-12-static-and-default-routes.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Set primary, backup and default routes** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

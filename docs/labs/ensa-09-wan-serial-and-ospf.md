@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Route between sites over a serial WAN** in the Lab list, or open `examples/ensa-09-wan-serial-and-ospf/ensa-09-wan-serial-and-ospf.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Route between sites over a serial WAN** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

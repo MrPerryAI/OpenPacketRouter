@@ -36,7 +36,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Open only the ports a server needs** in the Lab list, or open `examples/net-01-ports-and-services/net-01-ports-and-services.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Open only the ports a server needs** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

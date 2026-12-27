@@ -49,6 +49,7 @@ export default {
   },
   start: {
     FW: `
+      hostname FW
       interface g0/1
        ip address 198.51.100.1 255.255.255.0
        zone outside

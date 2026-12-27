@@ -43,7 +43,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Route between sites with single-area OSPF** in the Lab list, or open `examples/ensa-01-ospf-single-area/ensa-01-ospf-single-area.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Route between sites with single-area OSPF** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

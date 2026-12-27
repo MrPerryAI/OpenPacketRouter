@@ -29,7 +29,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Compare a hub with a switch** in the Lab list, or open `examples/net-16-hub-and-switch/net-16-hub-and-switch.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Compare a hub with a switch** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

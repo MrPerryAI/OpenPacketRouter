@@ -26,7 +26,7 @@ export default {
   nodes: [{name: "HALL", kind: "switch", model: "L3-24"}, ...hosts.map((name,i) => ({name, kind: i < 2 ? "host" : "server", model: i < 2 ? "PC" : "SERVER"}))],
   links: hosts.map((name,i) => [name+":"+port(i), "HALL:GigabitEthernet1/0/"+(i+1)]),
   faults: ["The VLAN gateways and routing are missing.", "The shared address has no servers assigned."],
-  start: {HALL: "no ip routing\nvlan 10\nvlan 20\n"+access, ...Object.fromEntries(settings)},
+  start: {HALL: "hostname HALL\nno ip routing\nvlan 10\nvlan 20\n"+access, ...Object.fromEntries(settings)},
   answer: {HALL: `ip routing
     interface vlan10
      ip address 10.34.10.1 255.255.255.0
@@ -44,7 +44,7 @@ export default {
     {type: "ping", task: 1, from: "DESK", to: ip[3], text: "DESK reaches RED", hint: "Check the return path through the server VLAN."},
     ...members.map((line,i) => ({type: "config", task: 2, device: "ENTRY", line, exact: true, text: hosts[i+3]+" can receive shared requests", hint: "Compare the list of destinations with the page addresses."})),
     {type: "web", task: 2, from: "LOCAL", url: ip[2], result: "the page loads", text: "LOCAL gets a page at the shared address", hint: "Test each copy directly before trying the shared number."},
-    {type: "config", task: 3, device: "ENTRY", line: "balancer sticky", absent: true, exact: true, text: "Requests from one desk can reach both copies", hint: "Check whether the service keeps each client on one server."},
+    {type: "web", task: 3, from: "DESK", url: ip[2], result: "two visits get different pages", text: "Requests from one desk can reach both copies", hint: "Check whether the service keeps each client on one server."},
     {type: "web", task: 3, from: "DESK", url: ip[2], result: "the page loads", text: "DESK gets a page at the shared address", hint: "Check whether DESK can reach the advertised address by ping."},
   ],
   checks: [{...ping("DESK",ip[3]), wait: 40, sayWait: true}, browse("DESK","RED"), browse("DESK","GOLD")],

@@ -43,7 +43,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Protect an office server with two firewalls** in the Lab list, or open `examples/net-31-office-server-firewalls/net-31-office-server-firewalls.opr` with Open project. Every device is cabled and configured, but nothing yet protects the server.
+In Studio, choose **Protect an office server with two firewalls** in the Lab list. Every device is cabled and configured, but nothing yet protects the server.
 
 ## Run it from a terminal
 

@@ -6,7 +6,6 @@
   {
    "name": "R1",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "GigabitEthernet0/1",

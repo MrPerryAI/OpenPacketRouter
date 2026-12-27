@@ -33,7 +33,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Map direct neighbours with CDP and LLDP** in the Lab list, or open `examples/srwe-09-cdp-lldp/srwe-09-cdp-lldp.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Map direct neighbours with CDP and LLDP** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

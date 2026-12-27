@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Filter web, echo and management traffic** in the Lab list, or open `examples/ensa-04-extended-acl/ensa-04-extended-acl.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Filter web, echo and management traffic** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

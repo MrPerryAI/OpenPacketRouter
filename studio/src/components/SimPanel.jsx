@@ -4,6 +4,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, setCapture, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame, saveCapture, actionNumber} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
+import {tcpBrief} from "../sim.js";
 import {addressProblem} from "../capture.js";
 import {decisions, sendingFallback, lostText} from "../pdu.js";
 
@@ -198,7 +199,7 @@ function EventTable({S}) {
               onClick={() => browse(it.i)}>{it.i + 1}</button></span><span role="cell" className="num">{relMs(it.t0, st)}</span>
             {view.compact ? <span role="cell" className="compact-summary">
               <span>{st.from} → {st.to}</span>
-              <span>{protocol}{isFollowedFrame(S, st) && <TestBadge />}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</span>
+              <span>{protocol}{tcpBrief(st) && ` · ${tcpBrief(st)}`}{isFollowedFrame(S, st) && <TestBadge />}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</span>
             </span> : <>
               <span role="cell" className="dev">{st.from} <small>{st.fromIf}</small></span><span role="cell" className="dev">{st.to} <small>{st.toIf}</small></span>
               <span role="cell">{protocol}</span>

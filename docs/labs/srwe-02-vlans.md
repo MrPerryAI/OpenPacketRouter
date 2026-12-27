@@ -38,7 +38,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Separate access ports into VLANs** in the Lab list, or open `examples/srwe-02-vlans/srwe-02-vlans.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Separate access ports into VLANs** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

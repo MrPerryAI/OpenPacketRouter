@@ -6,7 +6,8 @@
   {
    "name": "FW",
    "kind": "router",
-   "model": "FW"
+   "model": "FW",
+   "hostname": "FW"
   },
   {
    "name": "SCANNER",
@@ -38,6 +39,25 @@
    "to": "10.60.2.10",
    "port": 80,
    "hint": "Permit the listed range from outside to the DMZ."
+  },
+  {
+   "type": "connect",
+   "task": 1,
+   "text": "The scanner can reach port 22 of the web server",
+   "from": "SCANNER",
+   "to": "10.60.2.10",
+   "port": 22,
+   "hint": "The listed range includes port 22."
+  },
+  {
+   "type": "connect",
+   "task": 1,
+   "text": "The firewall lets port 90 through to the web server",
+   "from": "SCANNER",
+   "to": "10.60.2.10",
+   "port": 90,
+   "refusal": true,
+   "hint": "Permit the whole listed range, also the ports where nothing is running."
   },
   {
    "type": "connect",

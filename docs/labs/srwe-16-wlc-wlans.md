@@ -42,7 +42,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Serve two WLANs from a controller** in the Lab list, or open `examples/srwe-16-wlc-wlans/srwe-16-wlc-wlans.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Serve two WLANs from a controller** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

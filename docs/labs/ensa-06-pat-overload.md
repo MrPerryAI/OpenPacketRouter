@@ -39,7 +39,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Share an outside address with PAT** in the Lab list, or open `examples/ensa-06-pat-overload/ensa-06-pat-overload.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Share an outside address with PAT** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

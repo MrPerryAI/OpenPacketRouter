@@ -56,6 +56,7 @@ export default {
        switchport mode access
        switchport access vlan 10`,
     R1: `
+      hostname R1
       interface gi0/0
        no shutdown
       interface gi0/0.10

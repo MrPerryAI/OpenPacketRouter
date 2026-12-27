@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Set per-VLAN roots and protect switch ports** in the Lab list, or open `examples/srwe-07-rapid-pvst/srwe-07-rapid-pvst.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Set per-VLAN roots and protect switch ports** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

@@ -40,7 +40,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Exchange routes between two networks with eBGP** in the Lab list, or open `examples/ensa-13-ebgp-basics/ensa-13-ebgp-basics.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Exchange routes between two networks with eBGP** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

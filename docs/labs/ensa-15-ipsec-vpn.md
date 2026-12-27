@@ -44,7 +44,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Encrypt the link between two offices with IPsec** in the Lab list, or open `examples/ensa-15-ipsec-vpn/ensa-15-ipsec-vpn.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Encrypt the link between two offices with IPsec** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

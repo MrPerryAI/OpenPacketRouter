@@ -1,8 +1,8 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
-import {actionLabel} from "../sim.js";
+import {actionLabel, failedRun} from "../sim.js";
 import {memo, useEffect, useRef, useState} from "react";
 import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt, actionNumber,
-  startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
+  startupWait, retryTest, restartSimulation, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {actionId} from "../live/identity.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {lostText} from "../pdu.js";
@@ -157,6 +157,10 @@ export function Actions() {
         </li>;
       })}
     </ol>
+    {failedRun(listed) && <div className="run-again">
+      <button type="button" id="runAgain" onClick={restartSimulation}>Run the actions again</button>
+      <p className="hint">The network starts again from 0 s with your settings.</p>
+    </div>}
     {sim && sim.scheduled > 0 && <p className="hint waiting-actions" data-scheduled={sim.scheduled}>
       <b>{sim.scheduled} {sim.scheduled === 1 ? "action" : "actions"} waiting to start.</b>
       {sim.waiting.map(w => <span key={w.i}>{actionLabel(w.action)} {w.at !== null ? `at ${secs(w.at)} s` : w.i === 0 ? `at ${secs(sim.scriptStart)} s (after the network settles)` : "after the previous action"}</span>)}

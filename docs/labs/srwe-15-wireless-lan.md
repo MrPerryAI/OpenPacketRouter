@@ -36,7 +36,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Join a laptop to a WPA2 wireless network** in the Lab list, or open `examples/srwe-15-wireless-lan/srwe-15-wireless-lan.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Join a laptop to a WPA2 wireless network** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

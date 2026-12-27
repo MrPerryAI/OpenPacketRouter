@@ -40,7 +40,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Stop a rogue DHCP server and a false gateway claim** in the Lab list, or open `examples/net-07-rogue-dhcp-and-arp/net-07-rogue-dhcp-and-arp.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Stop a rogue DHCP server and a false gateway claim** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

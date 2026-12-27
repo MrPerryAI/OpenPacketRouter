@@ -37,7 +37,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Route between VLANs over one trunk** in the Lab list, or open `examples/srwe-04-router-on-a-stick/srwe-04-router-on-a-stick.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Route between VLANs over one trunk** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

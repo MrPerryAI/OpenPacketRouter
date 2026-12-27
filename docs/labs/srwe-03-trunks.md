@@ -40,7 +40,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Carry two VLANs over one trunk** in the Lab list, or open `examples/srwe-03-trunks/srwe-03-trunks.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Carry two VLANs over one trunk** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

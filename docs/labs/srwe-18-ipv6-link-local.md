@@ -26,7 +26,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Choose the link for an IPv6 default route** in the Lab list, or open `examples/srwe-18-ipv6-link-local/srwe-18-ipv6-link-local.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Choose the link for an IPv6 default route** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

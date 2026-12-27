@@ -42,7 +42,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Bundle two links with LACP** in the Lab list, or open `examples/srwe-08-etherchannel/srwe-08-etherchannel.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Bundle two links with LACP** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

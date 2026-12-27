@@ -36,7 +36,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Lease IPv4 addresses from a branch router** in the Lab list, or open `examples/srwe-10-dhcpv4-server/srwe-10-dhcpv4-server.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Lease IPv4 addresses from a branch router** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

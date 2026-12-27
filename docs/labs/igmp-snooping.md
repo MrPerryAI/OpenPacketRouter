@@ -2,7 +2,7 @@
 
 **What it shows:** A switch normally floods multicast to every port. With IGMP snooping it listens to the computers' join and leave messages and sends a group's traffic only to the ports that asked for it, and to the port that leads to the switch asking who is listening.
 
-**The network:** PCs A, B and C on switch S (`pa`, `pb`, `pc`). S's port `pq` leads to switch Q, which is the querier. A sends to the group 239.1.1.1, B joins it, C never does. The timers are short so the lab runs in seconds.
+**The network:** PCs A, B and C on switch S (`pa`, `pb`, `pc`). S's port `pq` leads to switch Q, which is the querier. A sends to the group 239.1.1.1, B joins it, C never does. Q asks who is listening once, then waits an hour before asking again. Its short waits after a join or a leave are a second or so.
 
 ## On a device console
 
@@ -22,7 +22,7 @@ S> show ip igmp snooping mrouter
 
 The `ip igmp snooping` lines are in the running configuration, which needs privileged mode: type `enable`, then `sh run`.
 
-On **B**, type `multicast join 239.1.1.1`. On **A**, send three datagrams with `multicast send 239.1.1.1 count 3`. Then `show multicast` on B counts what arrived: the count goes up by 3 (B may already show datagrams from the lab's own actions). Type `multicast leave 239.1.1.1` on B to leave the group.
+On **B**, type `multicast join 239.1.1.1`. On **A**, send three datagrams with `multicast send 239.1.1.1 count 3`. Then on B, `show multicast` shows how many arrived: the count goes up by 3 (B may already show datagrams from the lab's own actions). Type `multicast leave 239.1.1.1` on B to leave the group.
 
 To see which ports a datagram goes to, switch to **Simulation** before you send it.
 

@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Build a small IoT network with a rule** in the Lab list, or open `examples/net-24-iot/net-24-iot.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Build a small IoT network with a rule** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

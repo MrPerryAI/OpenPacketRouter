@@ -66,6 +66,7 @@ export default {
       ${phonePort(2, 30)}
       ${phonePort(3, 20)}`,
     R1: `
+      hostname R1
       interface gi0/0
        no shutdown
       interface gi0/0.10

@@ -45,7 +45,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Limit how many MAC addresses a port may use** in the Lab list, or open `examples/net-08-mac-flooding/net-08-mac-flooding.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Limit how many MAC addresses a port may use** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

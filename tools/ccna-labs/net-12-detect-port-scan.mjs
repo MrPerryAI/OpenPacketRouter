@@ -11,6 +11,7 @@ export default {
   goal: "See what a port scan looks like from both sides: the scanner's list of open and filtered ports, and the firewall's alert.",
   scenario: "A web server sits in a DMZ behind a firewall. The firewall permits a wide range of ports to it, more than the server needs. A host on the internet will scan that range. The firewall's detector counts how many different ports one source tries in a few seconds and raises an alert when the count is too high.",
   roles: {FW: "Firewall", SCANNER: "Host on the internet", WEB: "Web server in the DMZ"},
+  named: ["FW"],
   nodes: [
     {name: "FW", kind: "router", model: "FW"},
     {name: "SCANNER", kind: "host", model: "PC"},
@@ -30,7 +31,7 @@ export default {
     ],
   },
   tasks: [
-    {title: "Set up the firewall and the server", text: "Address the devices from the plan. Put Gi0/1 in zone outside and Gi0/2 in zone dmz. On WEB start a web service on port 80 and an echo service on port 22. Permit TCP from outside to the web server's ports 20 to 90."},
+    {title: "Set up the firewall and the server", text: "Address the devices from the plan. Put Gi0/1 in zone outside and Gi0/2 in zone dmz. On WEB start a web service on port 80 and an echo service on port 22. Permit TCP from outside to the web server's ports 20 to 90.", hint: "On FW, in configuration mode: `policy outside to dmz permit tcp any 10.60.2.10:20-90`. Type ? after a word to see what can follow."},
     {title: "Turn on the detector", text: "On FW turn on the intrusion detector and set it to raise an alert when one source tries 8 different ports of a host within the default 10 seconds.", hint: "`ids`, then `ids threshold 8`."},
     {title: "Scan the server", text: "On SCANNER, scan ports 20 to 90 of the web server and read the result. Open ports accepted a connection, closed ports refused it and filtered ports gave no answer.", hint: "`portscan 10.60.2.10 20-90`."},
     {title: "Read the alert", text: "On FW show the alerts. Find the source, the target and how many ports the detector had counted when it fired."},
@@ -63,6 +64,8 @@ export default {
   },
   practice: [
     {type: "connect", task: 1, text: "The scanner can reach port 80 of the web server", from: "SCANNER", to: "10.60.2.10", port: 80, hint: "Permit the listed range from outside to the DMZ."},
+    {type: "connect", task: 1, text: "The scanner can reach port 22 of the web server", from: "SCANNER", to: "10.60.2.10", port: 22, hint: "The listed range includes port 22."},
+    {type: "connect", task: 1, text: "The firewall lets port 90 through to the web server", from: "SCANNER", to: "10.60.2.10", port: 90, refusal: true, hint: "Permit the whole listed range, also the ports where nothing is running."},
     {type: "connect", task: 5, text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, hint: "The policy covers only the range in the task."},
     {type: "ping", task: 5, text: "Ping to the web server is blocked", from: "SCANNER", to: "10.60.2.10", reach: false, hint: "The policy permits only TCP."},
     {type: "config", task: 2, text: "The firewall watches for port scans", device: "FW", line: "ids", hint: "Turn detection on."},
@@ -73,7 +76,7 @@ export default {
   checks: [
     {device: "FW", command: "show ids alerts", expect: [/No alerts/, /Detector on: 8 different/], says: "The detector is on and has seen nothing yet."},
     {device: "SCANNER", command: "portscan 10.60.2.10 20-90", expect: [/open\s+22,80/, /closed\s+20-21,23-79,81-90/], says: "Ports 22 and 80 are open and every other port from 20 to 90 is closed.", sample: true},
-    {device: "FW", command: "show ids alerts", expect: [/port-scan\s+198\.51\.100\.50\s+10\.60\.2\.10\s+8\s+alert/], says: "The firewall raised a port-scan alert against 198.51.100.50 when it had counted 8 ports."},
+    {device: "FW", command: "show ids alerts", expect: [/port-scan\s+198\.51\.100\.50\s+10\.60\.2\.10\s+8\s+alert/], says: "The firewall raised a port-scan alert against 198.51.100.50 when it had counted 8 ports. Your time will differ: it is the network's clock when the scan ran."},
     {device: "SCANNER", command: "portscan 10.60.2.10 443", expect: [/filtered\s+443/, /Nothing answered/], says: "Port 443 is not permitted by the policy, so the firewall drops the connection and the scanner hears nothing."},
     noPing("SCANNER", "10.60.2.10", "The policy permits only TCP, so a ping to the web server gets no answer."),
   ],

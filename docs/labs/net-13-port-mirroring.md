@@ -31,7 +31,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Watch a ping across a trunk** in the Lab list, or open `examples/net-13-port-mirroring/net-13-port-mirroring.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Watch a ping across a trunk** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

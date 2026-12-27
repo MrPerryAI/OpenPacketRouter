@@ -44,7 +44,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Trace an IPv4 path through three routers** in the Lab list, or open `examples/itn-08-ping-and-traceroute/itn-08-ping-and-traceroute.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Trace an IPv4 path through three routers** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 

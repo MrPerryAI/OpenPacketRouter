@@ -38,7 +38,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Get a restaurant's phones working** in the Lab list, or open `examples/net-30-phone-faults/net-30-phone-faults.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Get a restaurant's phones working** in the Lab list. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 

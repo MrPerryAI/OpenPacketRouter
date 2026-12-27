@@ -23,7 +23,7 @@ Cables:
 
 ## Start
 
-In Studio, choose **Watch TCP slow down after a loss** in the Lab list, or open `examples/itn-11-tcp-window/itn-11-tcp-window.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Watch TCP slow down after a loss** in the Lab list. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 
@@ -35,7 +35,7 @@ node cli/bin/opr-cli.mjs examples/itn-11-tcp-window/spec.json DEVICE
 
 1. **Set up the sender.** Give PC 192.0.2.20/24. Each full segment carries 1,448 bytes. How many segments make up 101,360 bytes?
 2. **Connect the receiver.** Give SERVER 192.0.2.10/24. Ping it from PC. How long does a round trip take?
-3. **Run both uploads.** In configuration mode on SERVER enter `service tcp-discard 9`. The server acknowledges the data without sending a copy back. In Simulation play the first upload. Count only data leaving PC before the first acknowledgment returns. Predict the next two counts if each acknowledgment frees one place and adds another. Check for bursts of 10, 20 and 40. The next upload loses segment 35. Step through the repeated acknowledgments and find the resend. Open TCP connections on PC. When the resend is acknowledged, compare the congestion window with its size before the loss. After the one-second pause PC sends more on the same connection. Count the bursts now: the first is 10 again, because TCP starts carefully after a pause. The second goes up to the slow-start threshold of 22. By how much does each burst after that grow?
+3. **Run both uploads.** In configuration mode on SERVER enter `service tcp-discard 9`. The server acknowledges the data without sending a copy back. The two uploads under Actions ran when the lab opened, before PC had an address, so they failed. Select Simulation, then **Run the actions again** under Actions: the network starts again with your settings. Step through the first upload. Count only data leaving PC before the first acknowledgment returns (a data frame shows 1448 B, a bare acknowledgment shows ACK). Predict the next two counts if each acknowledgment frees one place and adds another. Check for bursts of 10, 20 and 40. The next upload loses segment 35. Step through the repeated acknowledgments and find the resend. Now click PC and scroll the right column down to **TCP congestion window**. The table is there only while a connection is open, so select a frame of the upload first. Select data frames before the loss: the window reads 40, then more. Select the resend: the window reads 44 and the Slow-start threshold 22, half of it. The window itself drops to 22 when the resend is acknowledged. After the one-second pause PC sends more on the same connection. Count the bursts now: the first is 10 again, because TCP starts carefully after a pause. The second goes up to the threshold of 22. By how much does each burst after that grow?
 
 ## Check your work
 

@@ -6,7 +6,6 @@
   {
    "name": "HQ",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "Serial0/1/0",
@@ -97,7 +96,6 @@
   {
    "name": "BRANCH",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "Serial0/1/0",
