@@ -2,7 +2,7 @@
 //   node --test tests/studio/ports.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import {portsOf, linkAt, cableFault} from "../../studio/src/ports.js";
+import {portsOf, linkAt, cableFault, reasonText} from "../../studio/src/ports.js";
 import * as ed from "../../studio/src/editor.js";
 import {loadSpec, validateSpec} from "../../engine/src/spec.js";
 
@@ -180,4 +180,12 @@ test("the older course routers: every port in the picker, Auto picks gigabit to 
     assert.deepEqual(validateSpec(s).errors, []);
     assert.equal(s.links.at(-1)[3].dce, `${a}:Serial0/0/0`);
   }
+});
+
+test("the cable card's reason starts with a capital, but a device keeps its own name", () => {
+  const net = {nodes: [{name: "sw1"}, {name: "sw"}]};
+  assert.equal(reasonText(net, "sw1:p1–sw:p1: single-mode fiber is plugged into the SX transceiver"), "Single-mode fiber is plugged into the SX transceiver");
+  assert.equal(reasonText(net, "no signal"), "No signal");
+  assert.equal(reasonText(net, "sw1:Gi0/1 has an SX transceiver"), "sw1:Gi0/1 has an SX transceiver");
+  assert.equal(reasonText(net, "sw has no power"), "sw has no power");
 });

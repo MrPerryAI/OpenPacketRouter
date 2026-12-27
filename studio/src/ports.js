@@ -84,3 +84,8 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
     return {...row, speed: sp ?? row.speed, status: ok ? "connected" : "blocked", led: ok ? "green" : "amber", reason: ok ? null : `spanning tree: ${stp}`};
   });
 }
+/** Why a cable is down, for its card: without the cable's own name, and with a capital unless it starts with a device's name. */
+export function reasonText(spec, reason) {
+  const text = reason.replace(/^\S+–\S+: /, "");
+  return spec.nodes.some(n => text === n.name || text.startsWith(n.name + " ") || text.startsWith(n.name + ":")) ? text : text.charAt(0).toUpperCase() + text.slice(1);
+}
