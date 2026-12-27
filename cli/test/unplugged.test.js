@@ -78,3 +78,13 @@ test("a check that a host is out of reach is not passed by a storm", () => {
   const results = runPracticeChecks(spec);
   for (const r of results) assert.ok(r.status === "no" && /loop/i.test(r.seen), JSON.stringify(r));
 });
+
+test("the settings of a port-channel stay after a reload: it is no port without a cable", () => {
+  const p = project({version: 1, nodes: [{name: "SW1", kind: "switch", dhcpSnooping: {vlans: [1], trusted: ["Po1"]}, stp: {mode: "rstp", rootGuard: {Po1: true}}, channels: {Po1: {ports: ["p1", "p2"]}}, descriptions: {Po1: "uplink"}},
+    {name: "SW2", kind: "switch", stp: {mode: "rstp"}, channels: {Po1: {ports: ["p1", "p2"]}}}], links: [["SW1:p1", "SW2:p1"], ["SW1:p2", "SW2:p2"]]});
+  assert.ok(validateSpec(p.spec).ok, validateSpec(p.spec).errors[0]?.message);
+  const before = configured(p);
+  assert.match(before, /description uplink/);
+  p.write(); p.reload();
+  assert.equal(configured(p), before);
+});

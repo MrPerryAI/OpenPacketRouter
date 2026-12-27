@@ -146,7 +146,7 @@ export function fitCables(spec, name) {
     ...Object.values(n.monitor || {}).flatMap(m => [...Object.keys(m.sources || {}), ...(m.destination === undefined ? [] : [m.destination])]),
   ]);
   let out = clone(spec);
-  putAside(out, [...ports].filter(p => !NOT_A_PORT.test(p)).map(p => `${name}:${p}`));
+  putAside(out, [...ports].filter(p => !NOT_A_PORT.test(p) && !Object.hasOwn(n.channels || {}, p)).map(p => `${name}:${p}`));
   for (const port of Object.keys(out.nodes.find(x => x.name === name).unplugged || {})) if (cabled(out, `${name}:${port}`)) out = plugBack(out, `${name}:${port}`);
   return out;
 }
