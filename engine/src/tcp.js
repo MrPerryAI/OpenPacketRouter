@@ -12,9 +12,8 @@
 //   - data is cut into segments of MSS bytes (1448: a 1500-byte MTU less 20+20 and the 12 bytes of timestamp option
 //     Linux adds); PSH ends a write or follows half the largest advertised window;
 //   - data retransmission: every data segment stays on a list until acknowledged. When the oldest unacknowledged
-//     segment is not acknowledged within the RTO (200 ms, Linux's minimum; a LAN round trip is far below it) it is
-//     sent again, and the RTO doubles for each further timeout (0.2, 0.4, 0.8 s ...); an acknowledgment that
-//     advances restarts the timer at 200 ms;
+//     segment times out, send it again and double the timeout. Measure round trips from the handshake
+//     and ACKs of original sends. Add at least 200 ms to the smoothed round trip for variation.
 //   - close(): the FIN waits behind unsent data, counts as one byte of sequence space and is retransmitted like data. After a
 //     timeout the unacknowledged segments count as lost: each advancing ACK sends the next two at once (slow start);
 //   - a segment that is not the next in sequence (a gap, or data already received) is answered with an ACK of what
@@ -36,7 +35,11 @@ import {tlsClient, tlsServer} from "./tls.js";
 import {normIp6} from "./addr6.js";
 
 const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
-const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; if (len) conn.lastData = conn.node.net.time; return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
+const seg = (conn, flags, len = 0, extra = {}) => {
+  conn.ackPending = null;
+  if (flags === "S" || flags === "SA") conn.synSent = conn.synSent === undefined ? conn.node.net.time : null;
+  if (len) conn.lastData = conn.node.net.time;
+  return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
@@ -57,6 +60,32 @@ export const MSS = 1448, RTO = 0.2, IW = 10, MAX_WRITE = 1024 * MSS;
 // Keep the short-connection display unchanged. A null threshold means no loss yet.
 export const congestionInfo = c => c.sentSegments > IW ? {cwnd: c.cwnd, ssthresh: c.ssthresh ?? null} : {};
 const FLIGHT_GAP = 0.01;
+// Linux tcp_rtt_estimator in seconds. Both deviation and margin include the factor of four.
+// A spike raises the margin immediately. It can shrink only once per flight.
+function sampleRtt(conn, sent, ack) {
+  if (sent == null) return; // Karn: a retransmission makes the ACK ambiguous
+  const sample = conn.node.net.time - sent;
+  if (conn.srtt === undefined) {
+    conn.srtt = sample;
+    conn.deviation = 2 * sample;
+    conn.margin = conn.peak = Math.max(RTO, conn.deviation);
+    conn.roundEnd = conn.snd;
+  } else {
+    const error = sample - conn.srtt;
+    conn.srtt += error / 8;
+    const change = Math.abs(error) - conn.deviation / 4;
+    conn.deviation += error < 0 && change > 0 ? change / 8 : change;
+    conn.peak = Math.max(conn.peak, conn.deviation);
+    conn.margin = Math.max(conn.margin, conn.peak);
+    if (ack > conn.roundEnd) {
+      conn.margin += (conn.peak - conn.margin) / 4;
+      conn.roundEnd = conn.snd;
+      conn.peak = RTO;
+    }
+  }
+  conn.rto = Math.min(120, conn.srtt + conn.margin);
+}
+
 const SYNACK_RETRIES = 5;
 /** The "slow" service reads nothing for SLOW_DELAY seconds after the connection opens (its receive buffer holds SLOW_BUF bytes), then everything at once. */
 export const SLOW_BUF = 4344, SLOW_WND = 2896, SLOW_DELAY = 1, DELAYED_ACK = 0.04, DUPACK_LIMIT = 0.5;
@@ -75,10 +104,10 @@ export function sendData(conn, total, payload) {
 /** Linux tcp_slow_start_after_idle: the window halves for every timeout of silence, down to the initial ten segments. */
 function restartAfterIdle(conn) {
   let idle = conn.lastData === undefined ? 0 : conn.node.net.time - conn.lastData;
-  if (idle <= RTO || conn.cwnd === undefined) return;
+  if (idle <= conn.rto || conn.cwnd === undefined) return;
   if (conn.ssthresh !== undefined && !conn.held) conn.ssthresh = Math.max(conn.ssthresh, (conn.cwnd >> 1) + (conn.cwnd >> 2));
   const floor = Math.min(IW, conn.cwnd);
-  while ((idle -= RTO) > 0 && conn.cwnd > floor) conn.cwnd >>= 1;
+  while ((idle -= conn.rto) > 0 && conn.cwnd > floor) conn.cwnd >>= 1;
   conn.cwnd = Math.max(conn.cwnd, floor);
 }
 /** Linux tcp_cwnd_validate: remember whether the window, and not the application or the receiver, was what held the last send back. */
@@ -111,16 +140,16 @@ function pump(conn) {
     write.offset += n;
     if (!write.remaining) conn.writes.shift();
     if (conn.stream && conn.node.net.time - conn.lrcv < ATO) conn.pingpong = true;   // data sent right after data was received
-    seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
+    seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({sent: conn.node.net.time, seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
   full ||= conn.unacked.length >= conn.cwnd;
   if (full || conn.snd > from) noteWindowUse(conn, full);
   if (conn.finQueued && !conn.finSent && !conn.pend) {        // close(): the FIN goes out behind the last data and is retransmitted like data
-    conn.finSent = true; seg(conn, "FA"); conn.unacked.push({seq: conn.snd, len: 0, end: conn.snd + 1, flags: "FA"}); conn.snd += 1;
+    conn.finSent = true; seg(conn, "FA"); conn.unacked.push({sent: conn.node.net.time, seq: conn.snd, len: 0, end: conn.snd + 1, flags: "FA"}); conn.snd += 1;
   }
   // Linux arms the retransmission timer only when nothing was in flight: a new segment or the FIN does not restart the backoff
-  if (conn.unacked.length) { conn.persist = (conn.persist || 0) + 1; if (wasEmpty || !conn.rtoTimer) armRto(conn, conn.rto0 || RTO); }
-  else if (conn.pend > 0) armPersist(conn, conn.persistRto || RTO);
+  if (conn.unacked.length) { conn.persist = (conn.persist || 0) + 1; if (wasEmpty || !conn.rtoTimer) armRto(conn, conn.rto); }
+  else if (conn.pend > 0) armPersist(conn, conn.persistRto || conn.rto);
 }
 /** The application closes: queued data still goes out first, then the FIN (kept until acknowledged). */
 export function closeConn(conn) { setState(conn, "FIN_WAIT_1"); conn.finQueued = true; pump(conn); }
@@ -130,7 +159,7 @@ function armPersist(conn, rto) {
   conn.node.net._after(rto, () => {
     if (conn.dead || conn.persist !== gen || !conn.pend || conn.unacked.length) return;
     conn.node.log("tcp", `window closed with ${conn.pend} bytes waiting: probing after ${rto} s`);
-    seg(conn, "A", 0, {seq: conn.snd - 1}); armPersist(conn, rto * 2);
+    seg(conn, "A", 0, {seq: conn.snd - 1}); armPersist(conn, Math.min(120, rto * 2));
   });
 }
 function armRto(conn, rto) {
@@ -147,7 +176,7 @@ function armRto(conn, rto) {
     conn.recover = undefined; conn.held = false; conn.dup = 0;
     conn.cwnd = 1; conn.cwndCnt = 0;
     conn.lostTo = conn.snd;   // Linux marks everything in flight lost on a timeout and resends it in slow start as ACKs arrive
-    seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
+    seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, Math.min(120, rto * 2));
   });
 }
 const halfWindow = conn => Math.max(2, Math.floor((conn.cwnd ?? IW) / 2));   // Linux tcp_reno_ssthresh
@@ -176,17 +205,21 @@ function onAck(conn, ack, win, pure) {
       seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
     }
   } else if (ack > (conn.una ?? ack)) conn.dup = 0;
-  if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = RTO; }
+  if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = undefined; }
   if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length;
-    while (conn.unacked.length && conn.unacked[0].end <= ack) conn.unacked.shift();
+    let sent = conn.unacked[0]?.sent;
+    while (conn.unacked.length && conn.unacked[0].end <= ack) {
+      if (conn.unacked.shift().resent) sent = null;
+    }
     if (conn.unacked.length !== n) {
       const acked = n - conn.unacked.length - (conn.finSent && ack >= conn.snd ? 1 : 0);
       conn.timeouts = 0;
       if (conn.held) { conn.held = false; conn.cwnd = conn.ssthresh; }
       if (conn.recover === undefined && windowUsed(conn)) growCwnd(conn, acked);
-      armRto(conn, RTO);
+      sampleRtt(conn, sent, ack);
+      armRto(conn, conn.rto);
       if (conn.recover !== undefined) {
         if (ack >= conn.recover) {
           // Linux without SACK stays in recovery until something newer than the loss is acknowledged, and only then sets the window.
@@ -322,18 +355,24 @@ function finish(conn) {
     else drop(conn);
   }       // our FIN was already out
 }
+function establish(conn, ack) {
+  conn.rto = 3; // Linux fallback until an unambiguous sample after a retried handshake
+  sampleRtt(conn, conn.synSent, ack);
+  setState(conn, "ESTABLISHED");
+}
+
 function onSegment(conn, t) {
   const f = t.flags;
   if (f.includes("R")) { const was = conn.state; drop(conn); conn.node.log("tcp", `reset received in ${was}`);
     return conn.onEvent && conn.onEvent(was === "SYN_SENT" ? "refused" : "reset"); }
   switch (conn.state) {
     case "SYN_SENT":
-      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? 65160;   /* typical SYN+ACK window for forced PSH */ conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
+      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? 65160;   /* typical SYN+ACK window for forced PSH */ conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; establish(conn, t.ack); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
       if (f === "S") return seg(conn, "SA");
       if (f.includes("A") && !f.includes("S")) {   // any ACK completes the handshake, also one that carries data or a FIN
-        conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected");
+        conn.snd += 1; establish(conn, t.ack); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected");
         if ((t.len > 0 || f.includes("F")) && !conn.dead) onSegment(conn, t);
       }
       return;

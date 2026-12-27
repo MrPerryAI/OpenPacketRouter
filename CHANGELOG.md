@@ -7,6 +7,10 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- TCP now measures how long replies take, so a slow cable alone no longer causes unnecessary resends.
+- Switches reject a lower broadcast limit above the upper limit in packets per second.
+- Switches stop at eight ports when you build a channel in on, desirable or auto mode. Existing projects with larger channels still work.
+
 - At most eight cables of an LACP port-channel carry traffic, as on a real switch. The others wait as hot standby (`H` in `show etherchannel summary`) and take over when one fails.
 - Removing a cable from a switch with no model no longer leaves a project that cannot be opened because of settings on that port.
 - The map and the front panel say when storm control shut a port.

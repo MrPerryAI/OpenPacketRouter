@@ -18,9 +18,9 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack"]
-WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut", "tcp-cwndrto"]
+WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut", "tcp-cwndrto", "tcp-slowlink"]
 SPECS.extend(WINDOW_CASES)
-WINDOW_NAMES = ("TCP congestion window", "TCP window cut on loss", "TCP window after a timeout")
+WINDOW_NAMES = ("TCP congestion window", "TCP window cut on loss", "TCP window after a timeout", "TCP on a slow link")
 
 
 class TcpNet(l3.KernelNet):
@@ -140,7 +140,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-cwndrto", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-cwnd", "tcp-cwndcut", "tcp-dialog"}
+PER_DIRECTION = {"tcp-slowlink", "tcp-cwndrto", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-cwnd", "tcp-cwndcut", "tcp-dialog"}
 
 
 def comparable(r, name=None):

@@ -1233,7 +1233,8 @@ export class Network {
     if (this.taps) for (const t of this.taps) t(node, ifname, frame, undefined, tx);
     if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
-      if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
+      const packet = frame.ip6 ?? frame.ip;
+      if (r && packet?.proto === "tcp" && packet.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
     if (this.dropSynAck?.has(`${node.name}:${ifname}`) && frame.ip?.proto === "tcp" && frame.ip.tcp.flags === "SA") {   // the `dropSynAck` action: every one is lost the same way
       this.log(i.peer.node.name, "drop-synack", `TCP SYN+ACK from ${node.name}:${ifname} dropped on arrival`); return;

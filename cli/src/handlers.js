@@ -728,6 +728,8 @@ export const HANDLERS = {
     const theirs = others[0] && (others[0]["openpacketrouter:channel-mode"] ?? "active");
     need(!others.length || protocolOf(theirs) === protocolOf(mode), `The other members of ${id} use mode ${theirs}: every port of a channel uses one protocol`);
     need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode && !!i["openpacketrouter:channel-non-silent"] === quiet), `The other members of ${id} use mode ${theirs}${others[0]?.["openpacketrouter:channel-non-silent"] ? " non-silent" : ""}: every member of a channel must use the same mode`);
+    if (ctx.kind === "switch" && protocolOf(mode) !== "lacp" && M.lagOf(ifc) !== id)
+      need(others.length < 8, `${id} already has eight ports, the limit for mode ${mode}.`);
     if (mode !== "active") ifc["openpacketrouter:channel-mode"] = mode; else delete ifc["openpacketrouter:channel-mode"];
     if (quiet) ifc["openpacketrouter:channel-non-silent"] = true; else delete ifc["openpacketrouter:channel-non-silent"];
     const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": {on: "STATIC", pagp: "PAGP"}[protocolOf(mode)] ?? "LACP"}};
@@ -776,7 +778,8 @@ export const HANDLERS = {
   "storm.level": (ctx, [value, low], pps) => {
     onPhysicalPort(ctx);
     const valid = v => /^\d+(?:\.\d{1,2})?$/.test(v) && +v <= 100;
-    need(pps || valid(value) && (low === undefined || valid(low) && +low <= +value), "Use a percentage from 0 to 100 and a lower limit no higher than the first");
+    if (pps) need(low === undefined || +low <= +value, "Use a lower limit no higher than the first packet rate");
+    else need(valid(value) && (low === undefined || valid(low) && +low <= +value), "Use a percentage from 0 to 100 and a lower limit no higher than the first");
     curIface(ctx)["openpacketrouter:storm-control"] = {broadcast: pps ? {pps:value} : {percent:+value}};
     if (low !== undefined) return {out:"Only the upper limit applies. A separate lower threshold is not simulated."};
   },

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "TCP on a slow link",
+  "about": "Send forty segments over a link with 120 ms of delay each way. Repeat with the last segment lost. Only the second transfer should need a resend.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "quickack"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      120
+    ]
+  ]
+}
