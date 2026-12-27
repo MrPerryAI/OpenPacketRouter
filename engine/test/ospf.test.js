@@ -176,9 +176,14 @@ test("three areas: ABRs summarize each area into the others, inter-area routes c
 
 test("an ABR that loses the backbone stops being one: its summaries stay in the database but give no routes", () => {
   const net = Network.fromSpec(load("ospf-areas"));
-  at(net, 25); net.setLink("SW:p3", false); at(net, 50);
+  at(net, 25);
+  const before = net.node("R4").ospf.database().filter(l => l.type === "summary" && l.area === "0.0.0.2" && l.adv === "4.4.4.4").map(l => l.id).sort();
+  net.setLink("SW:p3", false); at(net, 50);
   assert.deepEqual(routes(net, "R1"), ["10.0.0.0/24 cost 25 via 10.12.0.2", "10.3.0.0/24 cost 35 via 10.12.0.2"]);
   assert.deepEqual(routes(net, "R5"), []);
+  const left = net.node("R4").ospf.database().filter(l => l.type === "summary" && l.area === "0.0.0.2" && l.adv === "4.4.4.4");
+  assert.deepEqual(left.map(l => l.id).sort(), before);   // no backbone port: nothing is flushed
+  assert.ok(before.includes("10.0.0.0"), before.join());
   net.setLink("SW:p3", true); at(net, 75);
   assert.equal(ping(net, "H1", "10.5.0.10").ok, true);
 });
