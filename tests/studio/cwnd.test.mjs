@@ -62,8 +62,10 @@ test("only a lab whose own uploads could not be sent offers to run them again", 
     if (!fs.existsSync(file)) continue;
     const live = new Live({manual: true});
     live.build(JSON.parse(fs.readFileSync(new URL(`${d}/spec.json`, root))), JSON.parse(fs.readFileSync(file)));
+    let seen = false;   // at any moment, not only at the end
+    live.listeners.add(() => { seen ||= failedRun(live.actions, live.sim?.scheduled); });
     live.advance((live.sim.scriptStart || 0) + 20);
-    if (failedRun(live.actions)) offered.push(d);
+    if (seen || failedRun(live.actions, live.sim.scheduled)) offered.push(d);
   }
   assert.deepEqual(offered, ["itn-11-tcp-window"], "failures that are the lesson of an example are left alone");
 });

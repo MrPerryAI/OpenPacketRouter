@@ -241,11 +241,11 @@ export function tcpBrief(st) {
   return !t ? "" : t.len > 0 ? `${t.len} B` : flagsName(t.flags);
 }
 
-/** Has none of the project's own transfers worked yet? What a student types at a console or sends as a test does not count. One failure
- *  among others that worked is often what an example shows. */
-export const failedRun = records => {
-  const own = records.filter(r => r.scripted && typeof r.result?.ok === "boolean");
-  return own.length > 0 && own.every(r => !r.result.ok);
+/** The project's own uploads are over and none of them worked? Then its settings came too late for them. Pings do not count (one that
+ *  fails is often what an example shows), nor does what a student types at a console or sends as a test. */
+export const failedRun = (records, waiting = 0) => {
+  const own = records.filter(r => r.scripted && r.action.do === "tcp");
+  return !waiting && own.length > 0 && own.every(r => r.result?.ok === false);
 };
 
 /**

@@ -134,7 +134,7 @@ export function Actions() {
     <h2>Actions</h2>
     {showActionsHint(S) && <p className="hint">These actions run automatically as network time passes. You can watch them here without typing any commands.</p>}
     {(!sim || (!listed.length && !sim.scheduled)) && <p className="hint">No actions yet. Send a test packet or open an actions file.</p>}
-    {failedRun(listed) && <div className="run-again">
+    {failedRun(listed, sim?.scheduled) && <div className="run-again">
       <button type="button" id="runAgain" onClick={restartSimulation}>Run the actions again</button>
       <p className="hint">The network starts again from 0 s with your settings.</p>
     </div>}
