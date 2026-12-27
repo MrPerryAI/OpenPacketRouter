@@ -55,7 +55,7 @@ node cli/bin/opr-cli.mjs examples/net-18-cables-and-connectors/spec.json DEVICE
 
 ## Tasks
 
-1. **Read the four runs.** Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.
+1. **Read the four runs.** Press +60 s below the map because the switch ports take about 30 seconds to start. Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.
    Hint: A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set.
 2. **Replace the annex run.** Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Wait half a minute in Realtime for the ports to start, then ping the server from ANNEXPC.
    Hint: Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber.

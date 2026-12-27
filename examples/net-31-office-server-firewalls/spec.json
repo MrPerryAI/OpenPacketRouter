@@ -46,7 +46,6 @@
    "name": "SW1",
    "kind": "switch",
    "model": "S8",
-   "hostname": "Switch",
    "stp": {
     "mode": "pvst"
    },

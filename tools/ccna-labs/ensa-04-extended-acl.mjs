@@ -1,6 +1,7 @@
 import {noPing, ping} from "./lib.mjs";
 
 export default {
+  named: ["SW"],
   id: "ensa-04-extended-acl",
   course: "ENSA",
   topic: "IPv4 access lists",

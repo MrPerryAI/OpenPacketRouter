@@ -21,7 +21,7 @@ interface Serial0/1/1
 end
 
 ! ===== SW (switch) =====
-hostname Switch
+hostname SW
 ! hardware model S8 (fixed ports; not a command)
 !
 interface FastEthernet0/1

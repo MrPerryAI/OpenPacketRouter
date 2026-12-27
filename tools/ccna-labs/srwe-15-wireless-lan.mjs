@@ -1,6 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
+  named: ["R1", "SW1"],
   id: "srwe-15-wireless-lan",
   course: "SRWE",
   topic: "Wireless LANs",

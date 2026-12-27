@@ -30,6 +30,7 @@ export default {
       ["AP-WEST", "", "can run 802.11a, b, g, n, ac or ax"], ["AP-EAST", "", "can run 802.11a, b, g, n, ac or ax"]],
   },
   start: {
+    SW: "hostname SW",
     SRV: `
       interface g0
        ip address 10.25.0.10 255.255.255.0

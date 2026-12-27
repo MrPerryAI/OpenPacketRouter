@@ -1,6 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
+  named: ["SW1"],
   id: "itn-09-dns-and-dhcp-client",
   course: "ITN",
   topic: "Network services",

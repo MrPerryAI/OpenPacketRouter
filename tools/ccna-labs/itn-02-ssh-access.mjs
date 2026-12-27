@@ -1,6 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
+  named: ["SW1"],
   id: "itn-02-ssh-access",
   course: "ITN",
   topic: "Basic device configuration",

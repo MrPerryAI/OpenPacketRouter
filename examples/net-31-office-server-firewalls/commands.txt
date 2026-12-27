@@ -28,7 +28,7 @@ policy outside to inside permit ip any any
 end
 
 ! ===== SW1 (switch) =====
-hostname Switch
+hostname SW1
 ! hardware model S8 (fixed ports; not a command)
 !
 interface FastEthernet0/1

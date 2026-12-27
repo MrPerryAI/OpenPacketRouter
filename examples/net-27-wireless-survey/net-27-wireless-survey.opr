@@ -10,7 +10,6 @@
         "name": "SW",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },

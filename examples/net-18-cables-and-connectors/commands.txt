@@ -65,7 +65,7 @@ interface GigabitEthernet1/1/4
 end
 
 ! ===== RACK (switch) =====
-hostname Switch
+hostname RACK
 ! hardware model S24 (fixed ports; not a command)
 !
 interface FastEthernet0/1
@@ -123,7 +123,7 @@ interface GigabitEthernet0/2
 end
 
 ! ===== ANNEX (switch) =====
-hostname Switch
+hostname ANNEX
 ! hardware model S24 (fixed ports; not a command)
 !
 interface FastEthernet0/1
@@ -181,7 +181,7 @@ interface GigabitEthernet0/2
 end
 
 ! ===== BRANCH (switch) =====
-hostname Switch
+hostname BRANCH
 ! hardware model S24 (fixed ports; not a command)
 !
 interface FastEthernet0/1

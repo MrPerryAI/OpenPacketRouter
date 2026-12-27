@@ -3,7 +3,7 @@ import {ping} from "./lib.mjs";
 const PASS = "paws-and-claws-26";
 const ap = name => ({name, kind: "host", model: "AP", powerAdapter: false});
 const laptop = name => ({name, kind: "host", model: "WLAPTOP"});
-const layout = {R1: {x: 80, y: 220}, SW1: {x: 230, y: 220}, RECORDS: {x: 230, y: 80}, AP1: {x: 400, y: 120}, LT1: {x: 450, y: 170}, LT2: {x: 520, y: 70}, AP2: {x: 400, y: 370}, LT3: {x: 510, y: 370}};
+const layout = {R1: {x: 60, y: 310}, SW1: {x: 330, y: 310}, RECORDS: {x: 330, y: 50}, AP1: {x: 620, y: 120}, LT1: {x: 670, y: 170}, LT2: {x: 740, y: 70}, AP2: {x: 620, y: 370}, LT3: {x: 730, y: 370}};
 // Signal range is measured in metres: four map units to the metre.
 const placed = node => ({...node, pos: [layout[node.name].x / 4, layout[node.name].y / 4]});
 const onAir = `
@@ -60,6 +60,7 @@ export default {
   },
   start: {
     R1: `
+      hostname R1
       interface gi0/0
        ip address 10.28.10.1 255.255.255.0
        no shutdown

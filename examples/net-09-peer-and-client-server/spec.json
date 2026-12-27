@@ -6,7 +6,11 @@
   {
    "name": "SW1",
    "kind": "switch",
-   "model": "S8"
+   "model": "S8",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
   },
   {
    "name": "ANA",

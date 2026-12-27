@@ -38,7 +38,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Manage two routers with Telnet and SSH** in the Lab list. Every device is cabled and has no configuration.
+In Studio, choose **Manage two routers with Telnet and SSH** in the Lab list. Every device is cabled. Nothing is configured except the name of SW1.
 
 ## Run it from a terminal
 

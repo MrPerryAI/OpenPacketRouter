@@ -39,6 +39,7 @@ const practice = [
 const browse = (site, expect, says) => ({device: "PC1", command: `browse ${site}.example.com`, expect, says});
 
 export default {
+  named: ["SW1"],
   id: "net-22-web-services",
   course: "NET",
   topic: "Web services",

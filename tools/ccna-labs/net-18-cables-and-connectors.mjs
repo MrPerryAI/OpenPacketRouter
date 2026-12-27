@@ -48,7 +48,12 @@ export default {
     "On the cable from CORE Gi1/1/2 to BRANCH Gi0/1, set single-mode OS2, 900 m, and a 1000BASE-LX module at both ends.",
   ],
   faults: ["The annex run is 160 m of twisted pair, which stops at 100 m.", "The run to the other building is 900 m of multimode fiber, which stops at 550 m at 1 Gb/s."],
-  start: {CORE: "hostname CORE", ...Object.fromEntries(Object.entries(addresses).map(([name, [port, host]]) => [name, `
+  start: {
+    BRANCH: "hostname BRANCH",
+    ANNEX: "hostname ANNEX",
+    RACK: "hostname RACK",
+    CORE: "hostname CORE",
+    ...Object.fromEntries(Object.entries(addresses).map(([name, [port, host]]) => [name, `
       interface ${port}
        ip address 192.168.14.${host} 255.255.255.0`]))},
   answer: {},
@@ -57,7 +62,7 @@ export default {
     rows: Object.entries(addresses).map(([name, [, host]]) => [name, `192.168.14.${host}/24`]),
   },
   tasks: [
-    {title: "Read the four runs", text: "Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.", hint: "A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set."},
+    {title: "Read the four runs", text: "Press +60 s below the map because the switch ports take about 30 seconds to start. Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.", hint: "A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set."},
     {title: "Replace the annex run", text: "Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Wait half a minute in Realtime for the ports to start, then ping the server from ANNEXPC.", hint: "Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber."},
     {title: "Fix the run to the other building", text: "Choose fiber and modules that reach 900 m, and set them under Type and length, keeping the length of the run. Ping the server from BRANCHPC.", hint: "Put the same kind of module at both ends. An SX module works only on multimode fiber; LX works on both, within the fiber's reach."},
   ],

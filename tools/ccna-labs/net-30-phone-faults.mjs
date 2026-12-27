@@ -54,6 +54,7 @@ export default {
   },
   start: {
     SW1: `
+      hostname SW1
       vlan 10
        name DATA
       vlan 20

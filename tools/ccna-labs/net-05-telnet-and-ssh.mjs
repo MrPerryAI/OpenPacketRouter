@@ -1,6 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
+  named: ["SW1"],
   id: "net-05-telnet-and-ssh",
   course: "NET",
   topic: "Remote management",

@@ -19,7 +19,6 @@
         "name": "RACK",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },
@@ -29,7 +28,6 @@
         "name": "ANNEX",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },
@@ -39,7 +37,6 @@
         "name": "BRANCH",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },

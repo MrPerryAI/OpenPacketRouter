@@ -14,7 +14,11 @@
       {
         "name": "SW",
         "kind": "switch",
-        "model": "S8"
+        "model": "S8",
+        "stp": {
+          "mode": "pvst"
+        },
+        "vlanDb": {}
       },
       {
         "name": "ADMIN",

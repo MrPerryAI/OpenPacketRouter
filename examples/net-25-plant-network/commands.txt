@@ -29,7 +29,7 @@ interface GigabitEthernet0/0.20
 end
 
 ! ===== SW1 (switch) =====
-hostname Switch
+hostname SW1
 ! hardware model S8 (fixed ports; not a command)
 !
 vlan 10

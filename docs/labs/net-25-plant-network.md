@@ -49,7 +49,7 @@ node cli/bin/opr-cli.mjs examples/net-25-plant-network/spec.json DEVICE
 
 ## Tasks
 
-1. **See the problem.** From OFFICE, read the PLC's outputs with `modbus read 10.25.20.10 coils 0 4`. No password is asked for. Then look at HMI1's values.
+1. **See the problem.** Press +60 s below the map because the switch ports take about 30 seconds to start. From OFFICE, read the PLC's outputs with `modbus read 10.25.20.10 coils 0 4`. No password is asked for. Then look at HMI1's values.
 2. **Repair the operator panel.** Find why HMI1 cannot read the PLC and correct it.
    Hint: `show device` on HMI1 says which address it asks.
 3. **Close the path from the office.** On R1 use an access list so that the office VLAN cannot reach the plant VLAN, while other office traffic is still forwarded.

@@ -10,7 +10,6 @@
         "name": "CORE",
         "kind": "switch",
         "model": "L3-24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },
@@ -20,7 +19,6 @@
         "name": "EAST",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },
@@ -30,7 +28,6 @@
         "name": "WEST",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },
@@ -40,7 +37,6 @@
         "name": "AUX",
         "kind": "switch",
         "model": "S24",
-        "hostname": "Switch",
         "stp": {
           "mode": "pvst"
         },

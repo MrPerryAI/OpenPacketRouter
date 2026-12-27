@@ -131,6 +131,8 @@ async function loadExample(ex, index, initial = false) {
     spec = await fetchJson(ex.spec);
     actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
     const start = ex.project ? await fetchJson(ex.project).catch(() => null) : null;   // a lab's start project places its devices (wireless labs need the radios in range)
+    // Course labs without a script ship a one-second wait for the terminal runner.
+    if (start?.actions?.length === 0 && actions.length === 1 && actions[0]?.do === "wait" && actions[0].seconds === 1) actions = [];
     layout = start?.layout; annotations = start?.annotations; capture = start?.capture;
   } catch (error) {
     if (request === replacementRequest) throw error;

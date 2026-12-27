@@ -59,13 +59,13 @@ export function PortPicker() {
   const row = (r, extra) => <li key={r.name} role="none"><button type="button" role="menuitem" data-port={r.name} data-peer={r.peer || undefined} aria-disabled={r.disabled || undefined}
     className={`pp-row${r.disabled ? " off" : ""}${r.peer ? " used" : ""}`} title={r.reason || `Plug the cable into ${r.name}`}
     onClick={() => !r.disabled && pickPort(r.name)} onMouseEnter={() => setTip(r.reason)} onFocus={() => setTip(r.reason)} onMouseLeave={() => setTip("")}>
-    <i className={`pp-light ${r.peer ? "used" : "free"}`} aria-hidden="true" />
+    <i className={`pp-light ${r.disabled ? "used" : "free"}`} aria-hidden="true" />
     <b title={r.name}>{r.short || r.name}</b><em className={`pp-media ${r.media}`}>{r.media}</em>
     <span className="pp-peer">{r.peer ? `→ ${r.peer}` : r.disabled ? "" : "free"}</span>{extra}</button></li>;
   return <div ref={ref} className="portpick" role="menu" aria-label={`Ports of ${pk.node}`} style={pos ? {left: pos.left, top: pos.top} : {left: -9999, top: 0}} onKeyDown={key}>
     <header><img src={cableIcon(cable.id)} alt="" width={30} height={20} /><div><b>{pk.node}</b><small>{kindWord(n.kind)} · {cable.label} · end {pk.end} of 2</small></div></header>
     <ul>
-      {rows.map(r => row(r))}
+      {rows.sort((a, b) => Number(a.disabled) - Number(b.disabled)).map(r => row(r))}
     </ul>
     {add && <div className="pp-addwrap"><button type="button" role="menuitem" className="pp-row add" data-add-port={add.name} title={n.kind === "switch" ? "Switch ports are created when you cable them" : `Make a new ${add.media} interface`}
         onClick={() => pickPort(add.name)} onMouseEnter={() => setTip("")}><i className="pp-plus" aria-hidden="true">+</i><b>Add {add.media === "copper" ? "" : add.media + " "}{n.kind === "switch" ? "port" : "interface"}</b><span className="pp-peer">{add.name}</span></button></div>}
@@ -169,7 +169,7 @@ export function CableCard({tf, wrap}) {
     <header><img src={cableIcon(cur)} alt="" width={34} height={22} /><div><b>{l[0]} – {l[1]}</b><small>{cableName(v)}</small></div><button className="cc-x" aria-label="Close" onClick={clearCable}>×</button></header>
     <div className="cc-body">
     <dl>
-      <dt className="cc-state">State</dt><dd className={"cc-state " + (st.up ? "ok" : st.admin ? "warn" : "bad")}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "")}</span>}</dd>
+      <dt className="cc-state">State</dt><dd className={"cc-state " + (st.up ? "ok" : st.admin ? "warn" : "bad")}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "").replace(/^[a-z]/, c => c.toUpperCase())}</span>}</dd>
       <dt>Cable</dt><dd data-fact="type">{facts ? facts.type : cableName(v)}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
       {facts && <><dt>Connector</dt><dd><span data-fact="connector">{facts.connector}</span>, length <span data-fact="length">{facts.length === null ? "not set" : `${facts.length} m`}</span></dd>
         {facts.speed !== undefined && <><dt>Speed</dt><dd data-fact="speed">{facts.speed === null ? "none" : speedText(facts.speed * 1e6)}{facts.speed && facts.best > facts.speed * 1e6 ? `, cable rated to ${speedText(facts.best)}` : ""}</dd></>}</>}

@@ -82,7 +82,6 @@
   {
    "name": "ISP",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "Serial0/1/0",

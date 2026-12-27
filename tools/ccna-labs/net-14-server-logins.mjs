@@ -1,6 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
+  named: ["SW1"],
   id: "net-14-server-logins",
   course: "NET",
   topic: "Authentication servers",

@@ -34,7 +34,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Compare HTTP and HTTPS in a capture** in the Lab list. Every device is cabled and has no configuration.
+In Studio, choose **Compare HTTP and HTTPS in a capture** in the Lab list. Every device is cabled. Nothing is configured except the name of SW1.
 
 ## Run it from a terminal
 

@@ -41,7 +41,13 @@ export default {
     ["CORE:GigabitEthernet1/0/2", "AUX:FastEthernet0/2", 1, {category: "cat6", length: 6}]],
   cableFixes: ["Join CORE Gi1/0/2 to AUX Fa0/2 with 6 m of Cat 6 UTP.", "Change EAST's uplink connector to LC.", "Fit LX at WEST Gi0/1."],
   faults: ["AUX has no uplink.", "SC does not fit the EAST link.", "WEST has SX opposite LX on single-mode fiber."],
-  start: Object.fromEntries(["TEST","A","B","C"].map((name,i) => [name, "interface FastEthernet0\nip address " + address(i+1) + " 255.255.255.0"])),
+  start: {
+    AUX: "hostname AUX",
+    WEST: "hostname WEST",
+    EAST: "hostname EAST",
+    CORE: "hostname CORE",
+    ...Object.fromEntries(["TEST","A","B","C"].map((name,i) => [name, "interface FastEthernet0\nip address " + address(i+1) + " 255.255.255.0"])),
+  },
   answer: {},
   plan: {columns: ["PC", "Address", "Switch run to CORE"], rows: [
     ["TEST", address(1)+"/24", "4 m Cat 6 UTP"], ["A", address(2)+"/24", "EAST, 30 m OM3"],

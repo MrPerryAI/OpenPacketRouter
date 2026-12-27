@@ -36,6 +36,7 @@ export default {
   },
   start: {
     SW1: `
+      hostname SW1
       vlan 10
        name OFFICE
       vlan 20
@@ -92,7 +93,7 @@ export default {
     "R1 forwards office traffic into the plant VLAN, so office computers can reach the PLC.",
   ],
   tasks: [
-    {title: "See the problem", text: "From OFFICE, read the PLC's outputs with `modbus read 10.25.20.10 coils 0 4`. No password is asked for. Then look at HMI1's values."},
+    {title: "See the problem", text: "Press +60 s below the map because the switch ports take about 30 seconds to start. From OFFICE, read the PLC's outputs with `modbus read 10.25.20.10 coils 0 4`. No password is asked for. Then look at HMI1's values."},
     {title: "Repair the operator panel", text: "Find why HMI1 cannot read the PLC and correct it.", hint: "`show device` on HMI1 says which address it asks."},
     {title: "Close the path from the office", text: "On R1 use an access list so that the office VLAN cannot reach the plant VLAN, while other office traffic is still forwarded."},
     {title: "Verify", text: "Check that the panel reads the PLC, that OFFICE can no longer reach it, and that OFFICE still reaches FILES."},

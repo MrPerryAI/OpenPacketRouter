@@ -6,7 +6,6 @@
   {
    "name": "R1",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "GigabitEthernet0/1",
@@ -85,7 +84,7 @@
    },
    "range": 20,
    "pos": [
-    100,
+    155,
     30
    ],
    "powerAdapter": false
@@ -102,7 +101,7 @@
     "ssid": "Clinic"
    },
    "pos": [
-    100,
+    155,
     92.5
    ],
    "powerAdapter": false
@@ -116,7 +115,7 @@
     "psk": "paws-and-claws-25"
    },
    "pos": [
-    112.5,
+    167.5,
     42.5
    ],
    "ifaces": {
@@ -132,7 +131,7 @@
     "psk": "paws-and-claws-26"
    },
    "pos": [
-    130,
+    185,
     17.5
    ],
    "ifaces": {
@@ -148,7 +147,7 @@
     "psk": "paws-and-claws-26"
    },
    "pos": [
-    127.5,
+    182.5,
     92.5
    ],
    "ifaces": {

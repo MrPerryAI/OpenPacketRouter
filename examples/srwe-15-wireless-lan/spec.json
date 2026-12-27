@@ -6,12 +6,22 @@
   {
    "name": "R1",
    "kind": "router",
-   "model": "R2"
+   "model": "R2",
+   "shutdown": [
+    "GigabitEthernet0/0",
+    "GigabitEthernet0/1",
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ]
   },
   {
    "name": "SW1",
    "kind": "switch",
-   "model": "S8"
+   "model": "S8",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
   },
   {
    "name": "AP1",

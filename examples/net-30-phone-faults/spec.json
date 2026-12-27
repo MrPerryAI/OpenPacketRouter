@@ -72,7 +72,6 @@
   {
    "name": "SW1",
    "kind": "switch",
-   "hostname": "Switch",
    "model": "S8-PoE",
    "vlans": {
     "FastEthernet0/1": {

@@ -152,7 +152,7 @@ export class Power {
     return {budget: poe.budget, used: watts(used), remaining: watts(poe.budget * 1000 - used), ports: rows.map(r => ({
       port: r.port, mode: r.mode, max: watts(r.max), status: r.status === "detecting" ? "off" : r.status, watts: watts(r.hold),
       class: r.class, neighbor: r.device, device: r.device ? POWERED[this.net.spec.nodes.find(x => x.name === r.device)?.model]?.label ?? null : null,
-      ...(r.reason ? {reason: r.reason} : {})}))};
+      ...(r.status === "detecting" ? {reason: "Power is reserved while the switch checks the device."} : r.reason ? {reason: r.reason} : {})}))};
   }
 }
 

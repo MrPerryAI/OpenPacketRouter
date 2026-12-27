@@ -20,7 +20,6 @@
   {
    "name": "SW1",
    "kind": "switch",
-   "hostname": "Switch",
    "model": "S8",
    "vlans": {
     "FastEthernet0/1": {

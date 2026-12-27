@@ -3,6 +3,7 @@ import {noPing} from "./lib.mjs";
 const PSK = "bright-porch-24", SIGN_IN = "workshop Lamp-Light-24";
 
 export default {
+  named: ["R1", "SW1"],
   id: "net-24-iot",
   course: "NET",
   topic: "IoT and industrial devices",

@@ -74,6 +74,7 @@ export default {
       interface g0/1
        crypto map VPN`,
     ISP: `
+      hostname ISP
       interface g0/0
        ip address 203.0.113.2 255.255.255.252
        no shutdown

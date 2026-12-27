@@ -3,6 +3,7 @@ import {ping} from "./lib.mjs";
 const encode = text => encodeURIComponent(JSON.stringify(text));
 
 export default {
+  named: ["SW1"],
   id: "net-09-peer-and-client-server",
   course: "NET",
   topic: "Logical topologies",

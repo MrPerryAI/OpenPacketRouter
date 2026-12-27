@@ -41,7 +41,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Build a small IoT network with a rule** in the Lab list. Every device is cabled and has no configuration.
+In Studio, choose **Build a small IoT network with a rule** in the Lab list. Every device is cabled. Nothing is configured except the name of R1 and SW1.
 
 ## Run it from a terminal
 

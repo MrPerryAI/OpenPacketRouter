@@ -5,6 +5,7 @@ const web = (task, url, text, hint, contains) => ({type: "web", task, from: "PC1
 const inConfig = (task, device, line, text, hint) => ({type: "config", task, device, line, exact: true, text, hint});
 
 export default {
+  named: ["SW1"],
   id: "net-32-http-and-https",
   course: "NET",
   topic: "Web services",

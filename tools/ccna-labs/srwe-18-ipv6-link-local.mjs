@@ -14,7 +14,7 @@ export default {
   roles: room.roles, nodes: room.nodes, links: room.links,
   faults: ["PC1 lacks a default route toward Gi0/0.", "PC2 lacks a return route toward Gi0/1."],
   start: {
-    R1: room.answer.R1,
+    R1: "hostname R1\n" + room.answer.R1,
     PC1: "interface fa0\n ipv6 address 2001:db8:60:1::10/64",
     PC2: "interface fa0\n ipv6 address 2001:db8:60:2::10/64",
   },

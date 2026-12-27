@@ -64,7 +64,7 @@ ephone 3
 end
 
 ! ===== SW1 (switch) =====
-hostname Switch
+hostname SW1
 ! hardware model S8-PoE (fixed ports; not a command)
 !
 vlan 10

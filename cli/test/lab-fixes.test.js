@@ -30,7 +30,10 @@ test("every console prompt a guide shows is the one the opening network has", ()
   for (const id of examples) {
     const def = lab(id), spec = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", id, "spec.json"), "utf8"));
     const backend = engineBackend(spec);
-    const shown = new Set([...guide(id).matchAll(/^([A-Za-z][\w-]*)(?:\([\w-]+\))?[>#] /gm)].map(m => m[1]));
+    const content = guide(id), words = new Set(content.split(/[^\w-]+/));
+    const shown = new Set([...content.matchAll(/^([A-Za-z][\w-]*)(?:\([\w-]+\))?[>#] /gm)].map(m => m[1]));
+    // A guide can direct students to a device by name without printing its prompt.
+    if (def) for (const {name} of spec.nodes) if (words.has(name)) shown.add(name);
     for (const name of shown) {
       const node = spec.nodes.find(n => n.name === name);
       if (!node || !["router", "switch"].includes(node.kind)) continue;
@@ -38,7 +41,7 @@ test("every console prompt a guide shows is the one the opening network has", ()
       if (def && answerLines(def.answer[name] ?? "").includes("hostname " + name)) continue;
       const prompt = createSession(backend, name).prompt();
       if (/password|username/i.test(prompt)) continue;
-      if (prompt.startsWith(name)) continue;
+      if (prompt.trim() === name + ">" || prompt.trim() === name + "#") continue;
       if (def && !def.start && !def.named) unnamed.add(id);
       else wrong.push(`${id}: ${name} opens as ${prompt.trim()}`);
     }

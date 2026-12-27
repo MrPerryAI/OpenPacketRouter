@@ -69,6 +69,8 @@ test("never turns a port off at once without restarting the switch; auto powers 
   assert.equal(net.node("SW"), sw, "the switch kept running"); assert.equal(net.node("D2"), ap);
   s = change(net, s, x => { delete x.nodes[0].poe; });
   net.run(net.time + POE_DELAY / 2); assert.equal(up(net, 0), false, "not yet");
+  assert.equal(port(net, 1).status, "off");
+  assert.match(port(net, 1).reason, /Power is reserved/);
   net.run(net.time + POE_DELAY); assert.equal(up(net, 0), true); assert.equal(port(net, 1).status, "on");
 });
 

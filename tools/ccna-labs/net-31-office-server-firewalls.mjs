@@ -48,6 +48,7 @@ export default {
     ],
   },
   start: {
+    SW1: "hostname SW1",
     FW: `
       hostname FW
       interface g0/1
@@ -79,7 +80,7 @@ export default {
   ],
   tasks: [
     {title: "See what is open", text: "A switch port needs about half a minute after the lab opens before it carries traffic: press +60 s below the map first. Then from OUTSIDE run `portscan 10.31.1.10 1-100`, and from STAFF the same. Note which ports are open to each."},
-    {title: "Narrow the network firewall", text: "On FW replace the rule that lets everything in from outside: the internet may reach SERVER's web page and nothing else. Staff must still be able to reach the internet.", hint: "`show firewall policy` lists the rules. `no policy outside to inside` removes the rules in one direction, and a direction with no rule that permits is refused."},
+    {title: "Narrow the network firewall", text: "On FW replace the rule that lets everything in from outside: the internet may reach SERVER's web page and nothing else. Staff must still be able to reach the internet.", hint: "`show firewall policy` lists the rules. `no policy outside to inside` removes all rules for traffic coming in from outside. The firewall then drops all traffic in that direction."},
     {title: "Turn on intrusion prevention", text: "On FW turn on the intrusion detector and have it block a source that scans, not only report it.", hint: "Type `ids ?` in configuration mode."},
     {title: "Give the server its own firewall", text: "FW never sees traffic between two office computers. On SERVER write rules so that any computer may open the web page, only ADMIN may use FTP (in active mode, account `admin`, password `Files-31`), and nothing else gets in, the test service included. Then turn the firewall on.", hint: "Decide what happens to traffic that no rule matches. Type `firewall ?`."},
     {title: "Test from three places", text: "Run `portscan 10.31.1.10 1-100` again from STAFF, then from ADMIN. On ADMIN check that the files can still be listed with `ftp 10.31.1.10 active admin Files-31 ls`. From OUTSIDE scan last, then run **show ids alerts** on FW and try `browse 10.31.1.10` on OUTSIDE. Read the rule counts with `show firewall` on SERVER."},
