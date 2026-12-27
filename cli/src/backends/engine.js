@@ -56,6 +56,18 @@ function ospfIfSpec(all) {
   }
   return out;
 }
+/** spec `secondary` {interface: ["a.b.c.d/len"]} <-> the further addresses of each interface. */
+function secondaryFromSpec(m, n) {
+  if (n.kind !== "router" && n.kind !== "switch") return;
+  for (const [name, list] of Object.entries(n.secondary || {})) M.iface(m, name)[M.SECONDARY] = list.map(c => { const [ip, p] = c.split("/"); return {ip, prefixLength: +p}; });
+}
+/** After the interfaces are written to `n`: an interface with further addresses is listed, with its first address or with none. */
+function secondaryToSpec(ifs, n) {
+  for (const [p, ifc] of Object.entries(ifs)) if (M.secondariesOf(ifc).length) {
+    (n.secondary ||= {})[p] = M.secondariesOf(ifc).map(a => `${a.ip}/${a.prefixLength}`);
+    (n.ifaces ||= {})[p] ??= null;
+  }
+}
 /** services.dhcpRelay -> the model's helper addresses per interface ({server, clients?} or {helpers: {iface: [servers]}}). */
 function relayFromSpec(m, relay, allIfaces) {
   if (relay.helpers) for (const [c, list] of Object.entries(relay.helpers)) for (const s of list) M.relayHelpers(m, c).push(s);
@@ -234,6 +246,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
+    secondaryFromSpec(m, n);
     for (const [name, a] of Object.entries(n.ifaces || {})) {
       if (!/^vlan\d+$/.test(name)) M.iface(m, name)["openpacketrouter:routed"] = true;   // a routed port (`no switchport`)
       if (a === null) continue;
@@ -301,6 +314,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const [p, v] of Object.entries(n.stp.loopGuard || {})) M.stpPort(m, p)["openpacketrouter:loop-guard"] = v;
     }
   } else {
+    secondaryFromSpec(m, n);
     for (const [name, a] of Object.entries(n.ifaces || {})) {
       const v4 = M.ipv4(M.iface(m, name));
       if (a === null) continue;   // exists, no address
@@ -481,7 +495,7 @@ function fitIotPort(spec, device, cut) {
   if (!models.modelOf(node)?.iot) return {spec, cut};
   const wired = models.modelPorts(node.model)[0].name, [port, gone] = node.wifi !== undefined ? ["Wlan0", wired] : [wired, "Wlan0"];
   const n = {...node};
-  for (const key of ["ifaces", "ifaces6", "linkLocal6", "dhcp6", "ra", "descriptions", "ethernet", "media", "autoMdix"]) {
+  for (const key of ["ifaces", "secondary", "ifaces6", "linkLocal6", "dhcp6", "ra", "descriptions", "ethernet", "media", "autoMdix"]) {
     if (!n[key] || typeof n[key] !== "object" || !(gone in n[key])) continue;
     const {[gone]: moved, ...rest} = n[key];
     if (!["ethernet", "media", "autoMdix"].includes(key)) rest[port] ??= moved;   // (speed, duplex and connector belong to a cable's port)
@@ -509,7 +523,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (name !== device) n.hostname = name;
   const gateway = old.kind === "switch" && Object.values(M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}).find(h => h.config.gateway);
   if (gateway) n.defaultGateway = gateway.config["next-hop"];
-  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "vtp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "secondary", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "vtp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -585,6 +599,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [p, ifc] of Object.entries(ifs)) if (/^vlan\d+$/.test(p) && (ifc.config.enabled === false || (p !== "vlan1" && ifc.config.description) ||
       p === "vlan1" && (ifc["openpacketrouter:up"] || ifaces6[p] || linkLocal6[p] || enabled6.includes(p) || slaac.includes(p) || Object.hasOwn(old.ifaces || {}, p)))) svis[p] ??= null;
     if (Object.keys(svis).length) n.ifaces = svis;
+    secondaryToSpec(ifs, n);
     if (relayToSpec(m) && !Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for");
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
@@ -695,6 +710,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (p && !Object.entries(ifs).some(([x, ifc]) => x.startsWith(`${p}.`) && (x in ifaces || M.addressesOf6(ifc).length || M.hasLinkLocal6(ifc))) && linkIndex(spec, device, p) >= 0) ifaces[p] ??= null;
     if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
+    secondaryToSpec(ifs, n);
     // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
     const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
     for (const p of new Set([...Object.keys(old.ifaces6 || {}), ...Object.keys(old.linkLocal6 || {}), ...(old.ipv6Enable || [])])) if (!(p in ifaces6) && !M.hasLinkLocal6(ifs[p] || {}) && !(p in ifaces) && (computer || !old.dhcp6?.[p]) && linkIndex(spec, device, p) >= 0) {

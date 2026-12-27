@@ -1,5 +1,6 @@
 // Authentication, exec authorization and accounting for device logins. A method list is tried in order, and the next method is used only
 // when one cannot answer: no server replies, or there is nothing to check against. A refusal is final.
+import {sourceFor} from "./addr.js";
 import {nonce} from "./wireless-crypto.js";
 import {accountingRequest, accountingResult, radiusAdmin, radiusRequest, radiusResult, RADIUS_PORT, RADIUS_ACCT_PORT} from "./radius.js";
 import {tacacsAccount, tacacsAuthorize, tacacsLogin} from "./tacacs.js";
@@ -22,7 +23,7 @@ export function serversOf(node, type) {
 export function sourceAddress(node, server) {
   const route = node.route?.(server.address);   // a switch without an IP interface can reach no server
   if (!route) return null;
-  return (server.source ? node.ifaces[server.source]?.ip : node.ifaces[route.iface].ip) ?? null;
+  return (server.source ? node.ifaces[server.source]?.ip : sourceFor(node.ifaces[route.iface], route.nextHop)) ?? null;
 }
 function statsOf(node, type, server) {
   const port = type === "radius" ? server.authPort : server.port;

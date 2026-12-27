@@ -219,6 +219,7 @@ export function setAddress(spec, node, iface, text) {
   const s = clone(spec), n = s.nodes.find(x => x.name === node);
   n.ifaces = n.ifaces || {};
   const address = text.trim();
+  if (!address && n.secondary?.[iface]?.length) throw new Error(`${iface} on ${node} has further addresses. Remove them first (Open device, then Interfaces).`);
   if (address || cabledPorts(s, node).includes(iface) || n.shutdown?.includes(iface) ||
       nodeModelPorts(n).some(p => p.name === iface)) n.ifaces[iface] = address || null;
   else delete n.ifaces[iface];

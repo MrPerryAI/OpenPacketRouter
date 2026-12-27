@@ -36,7 +36,7 @@
 //             frame-for-frame with real equipment); the translation of the flows themselves is compared with nftables.
 // Not modelled: translating errors about flows that were destination-translated, hairpin NAT (an inside host reaching
 // another inside host through the outside address), protocols other than TCP, UDP and ICMP.
-import {parseCidr, inSubnet, ipToInt} from "./addr.js";
+import {parseCidr, inSubnet, ipToInt, sourceFor} from "./addr.js";
 
 export const tracked = p => p.proto === "tcp" || p.proto === "udp" || (p.proto === "icmp" && (p.icmp.type === 8 || p.icmp.type === 0));
 const ports = p => p.proto === "tcp" ? [p.tcp.sport, p.tcp.dport] : p.proto === "udp" ? [p.udp.sport, p.udp.dport] : [p.icmp.id, p.icmp.id];
@@ -161,8 +161,8 @@ export class Nat {
     return p;
   }
 
-  /** Postrouting: p left the ACL and routing; `out` is the egress interface. Returns the packet to send. */
-  post(ct, ifname, out, p) {
+  /** Postrouting: p left the ACL and routing; `out` is the egress interface, `nextHop` where it goes there. Returns the packet to send. */
+  post(ct, ifname, out, p, nextHop = p.dst) {
     if (ct) {
       const target = ct.dir === "orig" ? reverse(ct.c.reply) : reverse(ct.c.orig);
       return target.src !== p.src || target.sport !== ports(p)[0] ? rewrite(p, target, "src") : p;
@@ -192,7 +192,7 @@ export class Nat {
     else if (this.overload && (!this.overload.src || inSubnet(p.src, this.overload.src.net, this.overload.src.mask)) &&
       (!this.overload.acl || this.node.acl?.checkList(this.overload.acl, p).permit)) {
       const source = this.node.ifaces[this.overload.interface || out];
-      if (source?.loopback ? this.node.linkUp(source) : source === this.node.ifaces[out]) to = source.ip;
+      if (source?.loopback ? this.node.linkUp(source) : source === this.node.ifaces[out]) to = sourceFor(source, nextHop);   // of several addresses the one in the next hop's subnet (Linux masquerade)
     }
     if (!to) return p;
     const gp = this.freePort(t, to);

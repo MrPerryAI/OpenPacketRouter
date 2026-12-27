@@ -10,6 +10,7 @@ import {storedMacs} from "../../engine/src/macs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {startsClient} from "../../cli/src/client-lines.js";
 import {linesNaming, runningConfig} from "../../cli/src/render.js";
+import {addressList} from "../../engine/src/addr.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
@@ -1839,7 +1840,7 @@ export function addressesOf(name, S = state, source) {
   if (!S.spec?.nodes.some(n => n.name === name)) return [];
   const device = live.net?.nodes.get(name), n = device?.l3 || device;
   if (!n) return [];
-  const addresses = Object.values(n.ifaces).filter(i => i.ip).map(i => ({iface: i.name, ip: i.ip}));
+  const addresses = Object.values(n.ifaces).flatMap(i => addressList(i).map(a => ({iface: i.name, ip: a.ip})));
   if (!n.v6) return addresses;
   const from = live.net.nodes.get(source), sender = from?.l3 || from;
   for (const iface of n.v6.ifaceNames()) {

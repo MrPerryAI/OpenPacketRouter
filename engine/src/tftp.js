@@ -1,4 +1,5 @@
 // RFC 1350. UDP carries the wire bytes as a string with one code unit per octet.
+import {sourceFor} from "./addr.js";
 import {stackOf} from "./apps.js";
 import {fileReader, receivedFile, validFile, validFileName, FLASH_CAPACITY} from "./files.js";
 
@@ -172,7 +173,7 @@ export function startTftpCopy(net, source, dst, name, {file, finish}) {
   catch { return fail("This device has no IP interface"); }
   const route = node.route(dst);
   if (!route) return fail("No route to server");
-  const src = node.ifaces[route.iface].ip, tid = nextTid(node);
+  const src = sourceFor(node.ifaces[route.iface], route.nextHop), tid = nextTid(node);
   const read = file === undefined ? null : fileReader(file);
   return exchange(node, {src, dst, tid, peer: null, read, first: request(read ? WRQ : RRQ, name), interval: 1, client: true, finish});
 }

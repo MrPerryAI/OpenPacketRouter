@@ -60,6 +60,7 @@ YAML too.
 | `nativeSubinterfaces` | On a router, list subinterfaces that send and receive untagged traffic, such as `["eth0.10"]`. Choose at most one per parent. |
 | `subifVlan` | On a router, the VLAN of a subinterface when it is not the number in its name: `{"eth0.10": 20}`. `0` means no encapsulation (`no encapsulation dot1q`): the subinterface carries no traffic until it has a VLAN again. |
 | `ifaces` | Routers/hosts/servers: interface name → `"a.b.c.d/len"`, `"dhcp"` for an interface that gets its address from a DHCP server, or `null` for a cabled interface with no address (CLI: `no ip address`). Switch ports are created by `links`. A name like `eth0.10` is an 802.1Q **subinterface** of `eth0` in VLAN 10 (router on a stick): it shares `eth0`'s MAC and cable and sends and receives frames tagged 10; untagged frames stay with `eth0` unless you select a native subinterface. Cable the parent (`R:eth0`), never the subinterface; `eth0` needs no address of its own. **Layer 3 switch:** on a VLAN-aware switch, `ifaces` holds SVIs named `vlanN` (`{"vlan10": "10.0.10.1/24"}`): the switch routes between its VLANs, like Linux vlan devices on a `vlan_filtering` bridge. A switch with SVIs may also have `gw` and `routes`, and can be the `src` of an action. |
+| `secondary` | Routers and Layer 3 switches: further IPv4 addresses of an interface listed in `ifaces`, as `{"eth0": ["10.1.2.1/24"]}`. CLI: `ip address A M secondary`. See [further addresses](#further-addresses). |
 | `gw` | Default gateway. Must be on one of the node's subnets. |
 | `routes` | Static routes: `[["10.2.0.0/24", "10.0.0.2"], …]`. The next hop must be on one of the node's subnets. |
 | `routes6` | IPv6 static routes: `[["2001:db8:2::/64", "2001:db8::2", distance?, interface?]]`. A host or server needs the next hop on one of its prefixes. A router or routing switch may name a farther one: it is looked up in the other routes (not the default route), and the route stays out of the table until one reaches it. |
@@ -170,6 +171,31 @@ Use names like `eth0` for hosts and routers, and `p1` for switch ports.
 | `ifaces` (switch ports) | On a Layer 3 switch an `ifaces` key that is a cabled port name (not `vlanN`) is a **routed port** (CLI `no switchport`, then `ip address`; `switchport` returns it): an addressed interface with its own MAC, outside the bridge (no VLAN, STP, learning or flooding on it), cannot also appear in `vlans` or a channel. `acl.bind` may name routed ports and SVIs on a switch. Shut one down by listing it in `blocked`. Validated against Linux (`validate/intervlan`, network `routed`). |
 | `ipRouting` | On switches, `false` disables forwarding between SVIs and routed ports. Omit to enable. The switch still bridges frames and responds at its own SVI addresses. |
 | `ethernet.PORT.speed`, `ethernet.PORT.duplex` | Physical Ethernet port settings for the teaching model. Choose 10, 100 or 1000 Mb/s and `"half"` or `"full"`. Omit a setting for auto. A half-duplex end makes its cable a shared one, so frames can collide, and two ends that disagree cause damaged frames under load (see [Hubs and half duplex](#hubs-and-half-duplex)). |
+
+## Further addresses
+
+`secondary` puts more subnets on one interface of a router or Layer 3 switch (a routed port, a VLAN
+interface or a subinterface):
+
+```json
+{"name": "R", "kind": "router", "ifaces": {"eth0": "10.1.1.1/24"}, "secondary": {"eth0": ["10.1.2.1/24"]}}
+```
+
+- The interface answers ARP and ping for every address, has a connected route for each subnet and
+  forwards between them. Its own packets use the address in the target's subnet, otherwise the first one.
+- The further addresses are used only while the interface has its first address.
+- OSPF, EIGRP and RIP advertise a further subnet when a network statement covers it. They form
+  neighbors on the first address only. OSPF needs the statement to put it in the same area as the first
+  address.
+- A DHCP request that arrives without a relay gets an address from the pool of the first subnet only. A relay
+  (`ip helper-address`) passes its first address on, so the same holds for a request through a relay.
+- NAT with overload translates to the address in the next hop's subnet, as Linux does, otherwise to the
+  first one. IPsec peers reach the first address only.
+- An HSRP or VRRP virtual address must be in the subnet of the first address.
+- Not available on loopback, tunnel or dialer interfaces, or on an interface that gets its address by
+  DHCP. A further subnet must not overlap another one on the device.
+- Exports: Linux and OpenWrt configure every address. The FRR export writes them too, but FRR may then
+  run a routing protocol from a further address, which this simulator does not do.
 
 ## Device management
 

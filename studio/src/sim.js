@@ -21,7 +21,7 @@ import {describeTftp} from "../../engine/src/tftp.js";
 import {spiText, ikeName, onWire, wireReplacer} from "../../engine/src/ipsec.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
-import {intToIp, inSubnet} from "../../engine/src/addr.js";
+import {addressList, intToIp, onLink} from "../../engine/src/addr.js";
 import {stateOf} from "../../cli/src/backends/engine.js";
 
 export const dhcp6MessageName = type => ({
@@ -308,7 +308,7 @@ function ipTables(n) {
     ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
     ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),
       ike: [...n.ipsec.isakmpSas().map(x => ({peer: x.dst === x.src ? x.dst : n.owns(x.dst) ? x.src : x.dst, version: "IKEv1", state: x.state})), ...n.ipsec.ikev2Sas().map(x => ({peer: x.remote, version: "IKEv2", state: x.state}))]} : {}),
-    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, native:i.native, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, native:i.native, ip: i.ip ? addressList(i).map(a => `${a.ip}/${a.prefix}`).join(", ") : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
     // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
     nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpBindings(n),
@@ -424,10 +424,10 @@ export function routingTable(node) {
   if (isPlainBox(node.kind)) return [];
   if (node.kind === "switch") { if (!node.l3) return []; node = node.l3; }
   const rows = [];
-  for (const i of Object.values(node.ifaces)) if (i.ip && (!i.tunnel || i.tunnel.up)) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
+  for (const i of Object.values(node.ifaces)) if (i.ip && (!i.tunnel || i.tunnel.up)) for (const a of addressList(i)) rows.push({dst: `${intToIp(a.net)}/${a.prefix}`, via: "connected", iface: i.name});
   for (const r of node.routes) {
     // a route with only an exit interface (`exit`) has no next hop address; one into a tunnel that is down is not in the table
-    const out = r.exit ? node.ifaces[r.exit] : Object.values(node.ifaces).find(i => i.ip && (!i.tunnel || i.tunnel.up) && inSubnet(r.via, i.net, i.mask));
+    const out = r.exit ? node.ifaces[r.exit] : Object.values(node.ifaces).find(i => i.ip && (!i.tunnel || i.tunnel.up) && onLink(i, r.via));
     if (out?.tunnel && !out.tunnel.up) continue;
     rows.push({dst: r.cidr, via: r.exit ? "directly attached" : r.via, iface: out ? out.name : "?"});
   }

@@ -16,7 +16,7 @@
 // arrived on, or by giaddr when relayed), several relay targets per interface, and a client that starts by itself when its
 // interface has carrier (the "dhcp" mode of an interface). The timers follow RFC 2131 (T1 = 1/2, T2 = 7/8 of the lease).
 
-import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet} from "./addr.js";
+import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, addressList} from "./addr.js";
 
 const BCAST_IP = "255.255.255.255";
 const OFFER_HOLD = 10;            // seconds a server keeps an offered address for the client that was offered it
@@ -36,6 +36,14 @@ const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 export const distrustsOption82 = (node, payload, ifname) => node.kind === "router" && !!payload.relayInfo && !payload.giaddr && !node.services?.dhcpRelayTrustAll
   && !(ifname && node.services?.dhcpRelayTrusted?.includes(ifname));
 
+/** The interface, and its address, whose subnet holds the whole range, or undefined. */
+function homeOf(node, range) {
+  for (const iface of Object.values(node.ifaces)) {
+    const address = addressList(iface).find(a => inSubnet(range[0], a.net, a.mask) && inSubnet(range[1], a.net, a.mask));
+    if (address) return {iface, address};
+  }
+}
+
 /**
  * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?, name?, mask?} for the
  * first pool, plus optional `pools: [{range, mask?, router?, dns?, lease?, name?}]`. A pool serves the subnet its range is in:
@@ -45,11 +53,11 @@ export const distrustsOption82 = (node, payload, ifname) => node.kind === "route
  */
 export function dhcpServer(node, cfg, excluded = []) {
   const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
-  const home = r => Object.values(node.ifaces).find(i => i.ip && inSubnet(r[0], i.net, i.mask) && inSubnet(r[1], i.net, i.mask));
+  const home = r => homeOf(node, r);
   // a pool with its own mask may be for a network reached through a relay
   if (!home(cfg.range) && cfg.mask === undefined) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
   const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, name: q.name ?? `POOL${i + 1}`, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
-    mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.mask ?? ipToInt("255.255.255.0"))}));
+    mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.address.mask ?? ipToInt("255.255.255.0"))}));
   const leases = node.dhcpLeases || (node.dhcpLeases = new Map());         // chaddr -> ip (active leases)
   const bindings = node.dhcpBindings || (node.dhcpBindings = new Map());   // chaddr -> {mac, ip, pool, lease, bound, expires}
   const offers = node.dhcpOffers || (node.dhcpOffers = new Map());         // chaddr -> {ip, until}: an address held for a client between OFFER and REQUEST
@@ -126,7 +134,7 @@ export function dhcpServer(node, cfg, excluded = []) {
     if (["offer", "ack", "nak"].includes(payload.dhcp)) return undefined;   // server-to-client messages are not for a server
     if (["discover","request","release","decline","inform"].includes(payload.dhcp)) count(payload.dhcp);
     if (distrustsOption82(node, payload, ifname)) { node.log("dhcp", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all, or ip dhcp relay information trusted on this interface, accepts it)`); return undefined; }
-    const iface = ifname ? node.ifaces[ifname] : home(cfg.range);
+    const iface = ifname ? node.ifaces[ifname] : home(cfg.range)?.iface;
     const q = poolFor(payload, iface);
     if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
     const srv = payload.giaddr && p && node.owns(p.dst) ? p.dst : iface.ip;
@@ -200,10 +208,10 @@ export function dhcpPoolInfo(node) {
   const active = dhcpBindings(node), ex = (node.services.dhcpExcluded || []).map(([a, b]) => [ipToInt(a), ipToInt(b)]);
   return [cfg, ...(cfg.pools || [])].map((q, i) => {
     const name = q.name ?? `POOL${i + 1}`, lo = ipToInt(q.range[0]), hi = ipToInt(q.range[1]);
-    const home = Object.values(node.ifaces).find(x => x.ip && inSubnet(q.range[0], x.net, x.mask) && inSubnet(q.range[1], x.net, x.mask));
-    const mask = q.mask ?? (home ? intToIp(home.mask) : "255.255.255.0"), prefix = maskLen(mask);
+    const home = homeOf(node, q.range);
+    const mask = q.mask ?? (home ? intToIp(home.address.mask) : "255.255.255.0"), prefix = maskLen(mask);
     let size = 0; for (let a = lo; a <= hi; a++) if (!ex.some(([x, y]) => a >= x && a <= y)) size++;
-    return {name, interface: home ? home.name : null, network: `${intToIp((lo & ipToInt(mask)) >>> 0)}/${prefix}`, range: [...q.range], mask, router: q.router ?? null, dns: q.dns ?? null,
+    return {name, interface: home ? home.iface.name : null, network: `${intToIp((lo & ipToInt(mask)) >>> 0)}/${prefix}`, range: [...q.range], mask, router: q.router ?? null, dns: q.dns ?? null,
       lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600, size, leased: active.filter(b => b.pool === name).length};
   });
 }

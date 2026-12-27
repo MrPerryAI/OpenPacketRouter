@@ -26,7 +26,7 @@
 //   - Installed in the forwarding table: the best path of each prefix that is not locally originated, with its next
 //     hop resolved through the other routes (distance 20 for eBGP, 200 for iBGP).
 import {bgpLength} from "./wire-routing.js";
-import {ipToInt, parseCidr, inSubnet} from "./addr.js";
+import {ipToInt, parseCidr, inSubnet, addressList, onLink, sourceFor} from "./addr.js";
 import {tcpListen, tcpConnect, tcpWrite, tcpClose, tcpAbort} from "./tcp.js";
 
 const PORT = 179, ORIGIN = {igp: 0, egp: 1, incomplete: 2};
@@ -115,7 +115,7 @@ export class Bgp {
     if (!this.started) return;
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return;
     for (const p of this.peers.values()) {
-      if (!inSubnet(p.ip, i.net, i.mask)) continue;
+      if (!onLink(i, p.ip)) continue;
       if (up && p.waitingForRoute && this.node.route(p.ip, true)) this._retry(p, 0);
       if (!up && p.ebgp && p.state !== "Idle") {
         this.log("bgp", `${ifname} lost carrier: session with ${p.ip} ends`);
@@ -152,7 +152,7 @@ export class Bgp {
   /** An eBGP neighbor without ebgp-multihop has to be on a connected network (a loopback's own network is not one). */
   _allowed(p) {
     return !p.ebgp || !!p.ebgpMultihop || Object.values(this.node.ifaces).some(i =>
-      !i.loopback && i.ip && this.node.linkUp(i) && (inSubnet(p.ip, i.net, i.mask) || i.ppp?.peer === p.ip));
+      !i.loopback && i.ip && this.node.linkUp(i) && (onLink(i, p.ip) || i.ppp?.peer === p.ip));
   }
   _connect(p) {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
@@ -361,10 +361,10 @@ export class Bgp {
     if (!p.ebgp && b.from !== null && !b.ebgp && this.peers.get(b.from) && !this.peers.get(b.from).ebgp) return null;   // iBGP to iBGP: no
     const r = this.node.route(p.ip, true);
     if (!r && (p.ebgp || !p.cur)) return null;
-    const mine = r && !p.updateSource ? this.node.ifaces[r.iface].ip : p.cur.conn.laddr;   // an iBGP session outlives a cable cut until the hold timer expires: what it was told stays announced, and bgpd keeps using the session's own address
+    const mine = r && !p.updateSource ? sourceFor(this.node.ifaces[r.iface], r.nextHop) : p.cur.conn.laddr;   // an iBGP session outlives a cable cut until the hold timer expires: what it was told stays announced, and bgpd keeps using the session's own address
     const i = r && this.node.ifaces[r.iface];
     if (p.ebgp) {
-      const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && inSubnet(b.nextHop, i.net, i.mask);
+      const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && addressList(i).some(a => inSubnet(p.ip, a.net, a.mask) && inSubnet(b.nextHop, a.net, a.mask));
       return {origin: b.origin, asPath: [this.asn, ...b.asPath], nextHop: third ? b.nextHop : mine, ...(p.med != null ? {med: p.med} : {})};   // MED is not passed on to another AS: only the one a peer's out policy sets
     }
     return {origin: b.origin, asPath: [...b.asPath], nextHop: b.from === null || p.nextHopSelf ? mine : b.nextHop, localPref: b.localPref, ...(p.med != null ? {med: p.med} : b.med ? {med: b.med} : {})};

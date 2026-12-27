@@ -64,6 +64,20 @@ for (const [name, steps] of Object.entries({
   assert.equal(configured(p), before);
 });
 
+test("a further address goes and comes back with its cable", () => {
+  for (const save of [false, true]) {
+    const p = project(start());
+    p.type(...ROUTED, "configure terminal", "interface p2", "ip address 10.9.7.1 255.255.255.0 secondary", "end");
+    const before = configured(p);
+    assert.match(before, /10\.9\.7\.1 255\.255\.255\.0 secondary/);
+    if (save) p.write();
+    p.unplug();
+    if (save) p.reload();
+    p.cable();
+    assert.equal(configured(p), before);
+  }
+});
+
 test("deleting a routed port leaves an access list and a pool that only share its name", () => {
   const p = project(start());
   p.type(...ROUTED.map(l => l.replace("ip dhcp pool LAN", "ip dhcp pool p2")));

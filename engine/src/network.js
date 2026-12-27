@@ -41,7 +41,7 @@ import {Broker} from "./mqtt.js";
 import {Thing, isThing} from "./things.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
-import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
+import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor, addressList, hasAddress, onLink, sourceFor} from "./addr.js";
 import {ARP_TIMEOUT, nudState, nudUsed} from "./neigh.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, hasDetail, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
@@ -644,13 +644,13 @@ export class IpNode extends Device {
     if (this.ospf && this.net.kernelRoutes) {
       const i = this.ifaces[ifname];
       if (!up && i && i.ip && !i.tunnel) {   // (a tunnel going down takes its static routes out of the table, not out of the configuration)
-        const dead = this.routes.filter(r => r.via && inSubnet(r.via, i.net, i.mask) &&
+        const dead = this.routes.filter(r => r.via && onLink(i, r.via) &&
           !(r.prefix === 0 && this.ospf.defaultOriginate) &&
           !this.routes.some(x => x.net === r.net && x.prefix === r.prefix && (x.distance !== undefined || x.exit)));
         this.routes = this.routes.filter(r => !dead.includes(r));
         this.parkedStatic = [...(this.parkedStatic || []), ...dead.filter(r => (this.ospf.table || []).some(o => ipToInt(o.net) === r.net && ipToInt(o.mask) === r.mask))];
       } else if (up && i && i.ip && this.parkedStatic) {
-        const back = this.parkedStatic.filter(r => inSubnet(r.via, i.net, i.mask));
+        const back = this.parkedStatic.filter(r => onLink(i, r.via));
         this.parkedStatic = this.parkedStatic.filter(r => !back.includes(r));
         for (const r of back) if (!this.routes.some(x => x.net === r.net && x.mask === r.mask && x.via === r.via)) this.routes.push(r);
       }
@@ -704,7 +704,7 @@ export class IpNode extends Device {
     this.log("ppp", `LCP ${ppp.code} out ${i.name}`);
     super.send(i.name, {type: "ppp", proto: "lcp", header: {address: "0xff", control: "0x03", protocol: "0xc021"}, ppp});
   }
-  owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip && !i.adminDown) || !!(this.vrrp && this.vrrp.owns(ip)) || !!(this.hsrp && this.hsrp.owns(ip)); }
+  owns(ip) { return Object.values(this.ifaces).some(i => hasAddress(i, ip) && !i.adminDown) || !!(this.vrrp && this.vrrp.owns(ip)) || !!(this.hsrp && this.hsrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
 
   loopbackId() {
@@ -740,7 +740,7 @@ export class IpNode extends Device {
   activeStatic() {
     const out = [];
     for (const r of this.routes) {
-      const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && o.ip && inSubnet(r.via, o.net, o.mask) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && (inSubnet(r.via, i.net, i.mask) || i.ppp?.peer === r.via));
+      const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && onLink(o, r.via) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && (onLink(i, r.via) || i.ppp?.peer === r.via));
       if (i?.ip && this.linkUp(i)) out.push({route: r, iface: i});
     }
     // A router's next hop that is on no connected network is looked up in the other routes (IOS "recursive static route").
@@ -764,7 +764,8 @@ export class IpNode extends Device {
    *  redistributed into another. (FRRouting leaves them to `redistribute connected`; BGP's own networks are not included on either.) */
   subnetsOf(protocol) {
     const p = {ospf: this.ospf, eigrp: this.eigrp, rip: this.rip}[protocol];
-    return p ? Object.values(this.ifaces).filter(i => i.ip && this.linkUp(i) && p.enabled(i.name)) : [];
+    return p ? Object.values(this.ifaces).filter(i => i.ip && this.linkUp(i) && p.enabled(i.name))
+      .flatMap(i => [i, ...(i.secondaries || []).filter(a => p.covers(i.name, a)).map(a => ({...a, name: i.name}))]) : [];
   }
   /** One installed route per prefix. Administrative distance breaks ties between route sources. */
   routingTable(noBgp = false) {
@@ -773,9 +774,10 @@ export class IpNode extends Device {
       if (!routes.has(r.cidr) || r.distance < routes.get(r.cidr).distance) routes.set(r.cidr, r);
     };
     for (const i of Object.values(this.ifaces)) if (i.ip && this.linkUp(i)) {
-      const cidr = `${intToIp(i.net)}/${i.prefix}`;
-      add({cidr, net: i.net, mask: i.mask, prefix: i.prefix, iface: i.name, protocol: "connected", distance: 0,
-        why: `connected ${cidr} on ${i.name}`});
+      for (const {net, mask, prefix} of addressList(i)) {
+        const cidr = `${intToIp(net)}/${prefix}`;
+        add({cidr, net, mask, prefix, iface: i.name, protocol: "connected", distance: 0, why: `connected ${cidr} on ${i.name}`});
+      }
       if (i.ppp?.peer) { const c = parseCidr(`${i.ppp.peer}/32`); add({cidr: `${i.ppp.peer}/32`, net: c.net, mask: c.mask, prefix: 32, iface: i.name, protocol: "connected", distance: 0, why: `the other end of ${i.name}`}); }
     }
     for (const {route: r, iface: i, gw} of this.activeStatic()) {
@@ -843,7 +845,8 @@ export class IpNode extends Device {
   onArp(ifname, a) {
     const i = this.ifaces[ifname];
     if (a.op === "request") {
-      if (a.tpa !== i.ip && this.nat && this.nat.proxies(ifname, a.tpa)) {   // a static outside address: answer as if it were ours (Linux: a secondary address on the interface)
+      const own = hasAddress(i, a.tpa);
+      if (!own && this.nat && this.nat.proxies(ifname, a.tpa)) {   // a static outside address: answer as if it were ours (Linux: a secondary address on the interface)
         this.learn(a.spa, a.sha, ifname);
         this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (NAT static address): answering with ${i.mac}`);
         return this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
@@ -862,11 +865,11 @@ export class IpNode extends Device {
         this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (VRRP virtual address): answering with ${mac}`);
         return this.send(ifname, {src: mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
       }
-      if (a.tpa !== i.ip || a.spa === "0.0.0.0") { if (a.tpa === i.ip) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}}); else if (this.arpGet(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
+      if (!own || a.spa === "0.0.0.0") { if (own) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: a.tpa, tha: a.sha, tpa: a.spa}}); else if (this.arpGet(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
       this.learn(a.spa, a.sha, ifname);
-      this.log("arp-reply", `${a.spa} asked who has ${i.ip}: answering with ${i.mac}`);
-      this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}});
-    } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) {
+      this.log("arp-reply", `${a.spa} asked who has ${a.tpa}: answering with ${i.mac}`);
+      this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
+    } else if (a.op === "reply" && (hasAddress(i, a.tpa) || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) {
       this.dhcpProbes?.get(a.spa)?.(a.sha);   // the DHCP server was asking whether this address is in use (dhcp.js)
       this.learn(a.spa, a.sha, ifname, true);   // an answer to our own request
     }
@@ -943,7 +946,7 @@ export class IpNode extends Device {
       this.log("drop", `${p.src} → ${p.dst}: ${ipLength(p)} bytes do not fit the ${this.pppoe.mtuOf(out)}-byte MTU of ${r.iface} and the packet may not be fragmented`);
       return this.icmpError(p, 3, 4, null, {mtu: this.pppoe.mtuOf(out)});
     }
-    if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
+    if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p, r.nextHop); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
 
@@ -1051,7 +1054,7 @@ export class IpNode extends Device {
   icmpError(orig, type, code, src = null, extra = {}) {
     if (orig.proto === "icmp" && ![0, 8].includes(orig.icmp.type)) return;   // never an error about an error
     const back = this.route(orig.src); if (!back) return;
-    const from = src || this.ifaces[back.iface].ip;
+    const from = src || sourceFor(this.ifaces[back.iface], back.nextHop);
     const error = {src: from, dst: orig.src, ttl: 64, proto: "icmp",
       icmp: {type, code, ...extra, orig: {src: orig.src, dst: orig.dst, proto: orig.proto, id: orig.icmp?.id, seq: orig.icmp?.seq, sport: orig.udp?.sport ?? orig.tcp?.sport, dport: orig.udp?.dport ?? orig.tcp?.dport}}};
     if (this.owns(orig.src)) return this.net._after(0, () => this.deliver(back.iface, error));   // this device sent the packet itself
@@ -1070,7 +1073,7 @@ export class IpNode extends Device {
     }
     const r = this.route(p.dst,false,p);
     if (!r) { this.log("no-route", `no route to ${p.dst}`); return false; }
-    if (!p.src) p = {...p, src: this.ifaces[r.iface].ip};
+    if (!p.src) p = {...p, src: sourceFor(this.ifaces[r.iface], r.nextHop)};
     if (!hostFirewallPasses(this, p, "out")) return true;
     logged(p);
     this.out(r, p, false);
@@ -1081,7 +1084,7 @@ export class IpNode extends Device {
     if (this.ifaces[r.iface].serial || this.ifaces[r.iface].tunnel || this.ifaces[r.iface].ppp) return this.send(r.iface, {type: "ipv4", ip: p});   // point-to-point: no ARP, the other end is the next hop
     // The ARP request names the packet's own source address when it is one of ours (Linux arp_announce 0), else the
     // address of the outgoing interface: a relay sending from its client-side address asks "who-has X tell <that address>".
-    const spa = () => p.src && ((!forwarded && this.owns(p.src)) || (this.nat && this.nat.proxies(r.iface, p.src))) ? p.src : this.ifaces[r.iface].ip;   // a NAT static outside address counts as ours
+    const spa = () => p.src && ((!forwarded && this.owns(p.src)) || (this.nat && this.nat.proxies(r.iface, p.src))) ? p.src : sourceFor(this.ifaces[r.iface], r.nextHop);   // a NAT static outside address counts as ours
     const e = this.arpGet(r.nextHop);
     if (e && e.iface === r.iface) {
       this.frameOut(r.iface, e.mac, p);
@@ -1112,6 +1115,14 @@ export class IpNode extends Device {
     this.net._after(1.0, () => this.arpRequest(ip, q));
   }
   frameOut(ifname, mac, p) { this.send(ifname, {src: this.ifaces[ifname].mac, dst: mac, type: "ipv4", ip: p}); }
+}
+
+/** Give a device's interfaces their further addresses (spec key `secondary`: {interface: ["a.b.c.d/len"]}). */
+export function setSecondaries(node, secondary = {}) {
+  for (const i of Object.values(node.ifaces)) {
+    const list = secondary[i.name]?.map(c => (a => ({ip: a.ip, prefix: a.prefix, net: a.net, mask: a.mask}))(parseCidr(c)));
+    if (list?.length) i.secondaries = list; else delete i.secondaries;
+  }
 }
 
 const Phone = phoneClass(IpNode);   // phone.js
@@ -1434,6 +1445,7 @@ export class Network {
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), modem: () => net.addModem(n.name, {...opts, model: n.model}), cloud: () => net.addCloud(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       (device.l3 || device).dhcpDisabled = n.dhcpDisabled;
+      if (n.secondary && (n.kind === "router" || n.kind === "switch")) setSecondaries(device.l3 || device, n.secondary);
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
       if (isThing(n)) device.thing = new Thing(device, n.model, n.iot, n.name);   // things.js

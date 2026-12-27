@@ -161,7 +161,7 @@ test("interfaces report Ethernet settings and deterministic duplex mismatch", ()
   assert.equal(row.duplex, "half");
   assert.equal(row.operationalSpeed, 100);
   assert.equal(row.duplexMismatch, true);
-  assert.match(s.exec("ip address 10.0.1.3 255.255.255.0 secondary").output, /one IPv4 address/);
+  assert.match(s.exec("ip address 10.0.1.3 255.255.255.0 secondary").output, /a further address needs a network of its own/);
   assert.match(roundTrip(b, "R"), / speed 100/);
   apply(s, "duplex auto", "speed auto");
   assert.equal(s.exec("do show interfaces lan | json").json.duplexMismatch, false);

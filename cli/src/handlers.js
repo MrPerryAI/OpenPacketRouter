@@ -25,6 +25,17 @@ const cidrOf = (args) => {   // [prefix] or [ip, mask]
   if (args.length === 1 || isPrefix(args[0])) { const [ip, p] = args[0].split("/"); return {ip, p: +p, rest: args.slice(1)}; }
   return {ip: args[0], p: maskToPrefix(args[1]), rest: args.slice(2)};
 };
+const overlaps = (ip, p, a) => { const common = Math.min(p, a.prefixLength); return networkOf(ip, common) === networkOf(a.ip, common); };
+/** No address of another interface may share a network with ip/p. */
+function refuseOverlap(ctx, ip, p) {
+  for (const [name, other] of Object.entries(M.interfaces(ctx.model))) if (name !== curIface(ctx).config.name)
+    for (const a of [...M.addressesOf(other), ...M.secondariesOf(other)]) need(!overlaps(ip, p, a), `${ip}/${p} overlaps the network on ${name}`);
+}
+/** The first address stays while there are secondary ones. */
+function needNoSecondary(ctx, what) {
+  const list = M.secondariesOf(curIface(ctx));
+  need(!list.length, `Remove the secondary addresses before ${what}: ${list.map(a => `no ip address ${a.ip} ${prefixToMask(a.prefixLength)} secondary`).join(", ")}`);
+}
 const ospfG = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospf(ctx.model); };
 const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-interval"]);
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
@@ -347,7 +358,7 @@ export const HANDLERS = {
     const first = Object.keys(M.services(ctx.model)["dhcp-server"].pools)[0] === ctx.s.pool;
     if (!first) p.netmask = mask;
     else {
-      const sameSubnet = Object.values(M.interfaces(ctx.model)).flatMap(M.addressesOf)
+      const sameSubnet = Object.values(M.interfaces(ctx.model)).flatMap(M.allAddressesOf)
         .some(a => a.prefixLength === length && ipToInt(networkOf(a.ip, length)) === start);
       // no interface there yet (or a relayed network): the pool keeps its own mask, and serves once a request from that network arrives
       if (!sameSubnet) p.netmask = mask; else delete p.netmask;
@@ -386,7 +397,6 @@ export const HANDLERS = {
     const message = {
       "rip-summary": "RIPv2 automatic classful summarization is unavailable. This engine advertises the subnet masks.",
       "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
-      secondary: "This engine supports one IPv4 address per interface.",
       "acl-proto": "That protocol cannot be matched here: a rule can name ip, icmp, tcp, udp, gre or esp.",
       usb: "There is no USB drive here. Copy to flash: or to a TFTP server.",
       boot: "boot system is not simulated: a device always starts from the image in its flash.",
@@ -461,7 +471,9 @@ export const HANDLERS = {
   // `no` with the value typed: it has to be the value that is configured
   "course.no-address": (ctx, [address, mask]) => {
     const prefix = mask.split(".").reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
+    need(!M.secondariesOf(curIface(ctx)).some(a => a.ip === address && a.prefixLength === prefix), `${address} is a secondary address: no ip address ${address} ${mask} secondary`);
     need(M.addressesOf(curIface(ctx)).some(a => a.ip === address && a.prefixLength === prefix), `${curIface(ctx).config.name} does not have the address ${address} ${mask}`);
+    needNoSecondary(ctx, "removing the first address");
     return HANDLERS["ipv4.address.remove"](ctx, []);
   },
   "course.no-address6": (ctx, [prefix]) => {
@@ -483,19 +495,34 @@ export const HANDLERS = {
   },
   "interface.no-description": ctx => { delete curIface(ctx).config.description; },
 
+  "ipv4.secondary.add": (ctx, [address, mask]) => {
+    const ifc = curIface(ctx), name = ifc.config.name, p = maskToPrefix(mask), shown = `${address}/${p}`;
+    need(!/^Loopback\d+$/.test(name) && !isTunnelName(name) && !isDialerName(name), "Further addresses are not simulated on loopback, tunnel or dialer interfaces");
+    need(ctx.kind !== "switch" || /^vlan\d+$/.test(name) || ifc["openpacketrouter:routed"], `${name} is a switch port: an address goes on a VLAN interface or a routed port (no switchport)`);
+    need(!M.dhcpClientOf(ifc), "This interface gets its address by DHCP: it takes no secondary address");
+    need(p !== null, "That is not a valid network mask");
+    need(p >= 31 || (networkOf(address, p) !== address && ipToInt(address) !== ipToInt(networkOf(address, p)) + 2 ** (32 - p) - 1), `${shown} is the network itself or its broadcast address, not a host address on it`);
+    refuseOverlap(ctx, address, p);
+    const rest = M.secondariesOf(ifc).filter(a => a.ip !== address);
+    for (const a of [...M.addressesOf(ifc), ...rest]) need(!overlaps(address, p, a), `${shown} overlaps ${a.ip}/${a.prefixLength} on this interface: a further address needs a network of its own`);
+    const list = M.secondariesOf(ifc), at = list.findIndex(a => a.ip === address), entry = {ip: address, prefixLength: p};
+    ifc[M.SECONDARY] = at < 0 ? [...list, entry] : list.map((a, i) => i === at ? entry : a);
+    if (!M.addressesOf(ifc).length) return {out: `The address waits: it is used once ${name} has its first address (ip address ADDRESS MASK).`};
+  },
+  "ipv4.secondary.remove": (ctx, [address, mask]) => {
+    const ifc = curIface(ctx), p = maskToPrefix(mask), list = M.secondariesOf(ifc), rest = list.filter(a => !(a.ip === address && a.prefixLength === p));
+    need(rest.length < list.length, `${ifc.config.name} does not have the secondary address ${address} ${mask}`);
+    if (rest.length) ifc[M.SECONDARY] = rest; else delete ifc[M.SECONDARY];
+  },
+
   "ipv4.address.set": (ctx, args) => {
     need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated");
     const {ip, p} = cidrOf(args);
     need(p !== null, "That is not a valid network mask");
     need(networkOf(ip, p) !== ip || p >= 31, `${ip}/${p} is the network itself, not a host address on it`);
     // a router keeps one interface per network
-    if (ctx.kind === "router" || ctx.kind === "switch") for (const [name, other] of Object.entries(M.interfaces(ctx.model))) {
-      if (name === curIface(ctx).config.name) continue;
-      for (const a of M.addressesOf(other)) {
-        const common = Math.min(p, a.prefixLength);
-        need(networkOf(ip, common) !== networkOf(a.ip, common), `${ip}/${p} overlaps the network on ${name}`);
-      }
-    }
+    if (ctx.kind === "router" || ctx.kind === "switch") refuseOverlap(ctx, ip, p);
+    for (const a of M.secondariesOf(curIface(ctx))) need(!overlaps(ip, p, a), `${ip}/${p} overlaps the further address ${a.ip}/${a.prefixLength} of this interface`);
     const v4 = M.ipv4(curIface(ctx));
     v4.addresses.address = {[ip]: {config: {ip, "prefix-length": p}}};
     v4.config["dhcp-client"] = false;
@@ -654,12 +681,13 @@ export const HANDLERS = {
     if (hop) delete hops[index];
     if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
-  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
+  "ipv4.address.dhcp": ctx => { needCable(ctx); need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); needNoSecondary(ctx, "ip address dhcp"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
-    if (!v4) return;   // nothing to remove
-    keepNeededAddress(ctx);
+    if (v4) keepNeededAddress(ctx);
+    delete ifc[M.SECONDARY];   // without a value every address goes, the further ones too
+    if (!v4) return;   // nothing else to remove
     v4.addresses.address = {}; v4.config["dhcp-client"] = false;
   },
 

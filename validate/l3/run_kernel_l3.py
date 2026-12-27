@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SPECS = ["fti-routed", "fti-loop", "fti-noreturn", "classic-static", "loopback"]
+SPECS = ["fti-routed", "fti-loop", "fti-noreturn", "classic-static", "loopback", "secondary"]
 
 
 def sh(*a, check=True):
@@ -100,6 +100,8 @@ class KernelNet:
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
             for ifn, cidr in (n.get("ifaces") or {}).items(): sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)
+            for ifn, more in (n.get("secondary") or {}).items():   # further addresses, after the first
+                for cidr in more: sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)
             for dst, target, *distance in n.get("routes", []):
                 try:
                     ipaddress.IPv4Address(target)

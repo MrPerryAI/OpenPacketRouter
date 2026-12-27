@@ -82,7 +82,8 @@ function interfaceStates(ctx) {
     const up = !shut && l.status === "up" ? "up" : "down";
     const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!addresses.length && l.address) addresses.push(l.address);
-    return {interface: p, status: shut ? "administratively down" : l.tunnel ? "up" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
+    const secondary = addresses.length ? M.secondariesOf(ifc).map(a => `${a.ip}/${a.prefixLength}`) : [];
+    return {interface: p, status: shut ? "administratively down" : l.tunnel ? "up" : up, protocol: up, description: ifc?.config.description ?? "", addresses, ...(secondary.length ? {secondary} : {})};
   });
 }
 
@@ -332,7 +333,7 @@ export const SHOWS = {
   "show.protocols-state": ctx => {
     const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true && !layer2(ctx);
     return {json: rows, text: [`Internet Protocol routing is ${routing ? "enabled" : "disabled"}`, ...rows.flatMap(r => [
-      `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`)])].join("\n")};
+      `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`), ...(r.secondary || []).map(a => `  Secondary address ${a}`)])].join("\n")};
   },
   "show.privilege": ctx => { const level = ctx.session.mode === "user" ? 1 : 15; return {json: {level}, text: `Current privilege level is ${level}`}; },
   "show.transceiver": ctx => {
@@ -612,7 +613,7 @@ export const SHOWS = {
     if (!row) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     const acl = M.iface(ctx.model, name, false)?.["openpacketrouter:acl"] || {}, helpers = M.relayHelpers(ctx.model, name, false);
     const lines = [`${name} is ${row.status}, line protocol is ${row.protocol}`,
-      `  ${row.addresses.length ? `IPv4 address ${row.addresses.join(", ")}` : "No IPv4 address"}`,
+      `  ${row.addresses.length ? `IPv4 address ${row.addresses.join(", ")}` : "No IPv4 address"}`, ...(row.secondary || []).map(a => `  Secondary address ${a}`),
       `  Helper address: ${helpers.join(", ") || "none"}`,
       `  Access list in: ${acl.in ?? "none"}, out: ${acl.out ?? "none"}`];
     return {json: {...row, helpers, accessListIn: acl.in ?? null, accessListOut: acl.out ?? null}, text: lines.join("\n")};
@@ -753,7 +754,7 @@ export const SHOWS = {
       for (const a of v6?.addresses || []) if (!a6.includes(a.address)) a6.push(a.address);   // addresses built from router advertisements are not in the configuration
       const row = {name: p, description: ifc?.config.description ?? null, admin: ifc && ifc.config.enabled === false ? "down" : "up",
         link: live.status ? (live.status === "up" ? "up" : "down") : ifc && M.isLagName(p) ? "down" : "unknown", mac: live.mac ?? null,   // (a port-channel with no members runs nothing: down)
-        ...(live.frames ? {frames: live.frames} : {}), addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
+        ...(live.frames ? {frames: live.frames} : {}), addresses: addrs, ...(addrs.length && M.secondariesOf(ifc).length ? {secondary: M.secondariesOf(ifc).map(a => `${a.ip}/${a.prefixLength}`)} : {}), dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: ifc?.["openpacketrouter:vlan"] ?? +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
@@ -803,6 +804,7 @@ export const SHOWS = {
       ...counterLines(r.errors && r.counters ? {...r.counters, collisions: 0, lateCollisions: 0} : r.counters, !r.errors && r.operationalDuplex === "half"),   // collisions are already above
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, ${r.vlan ? `VLAN ${r.vlan}` : "no encapsulation dot1q: carries no traffic"}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
+      ...(r.secondary || []).map(a => `  Secondary address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),
       ...(r.linkLocal6 ? [`  IPv6 link-local address ${r.linkLocal6}`] : []),
       ...(r.dhcpClient && !r.addresses.length ? ["  IPv4 address from DHCP (none yet)"] : []),

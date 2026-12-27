@@ -20,5 +20,15 @@ export function parseCidr(cidr) {
 }
 export const inSubnet = (ip, net, mask) => ((ipToInt(ip) & mask) >>> 0) === net;
 
+// An interface may have further addresses besides its first (spec key `secondary`): `secondaries` [{ip, prefix, net, mask}],
+// present only when it has some. They count only while the interface has its first address.
+/** Every address of an interface, the first one first. */
+export const addressList = i => !i.ip ? [] : i.secondaries ? [i, ...i.secondaries] : [i];
+export const hasAddress = (i, ip) => i.ip === ip || !!(i.ip && i.secondaries?.some(a => a.ip === ip));
+/** Is `ip` in one of the interface's subnets? */
+export const onLink = (i, ip) => addressList(i).some(a => inSubnet(ip, a.net, a.mask));
+/** The interface's address for talking to `ip`: the one whose subnet holds it, else the first (Linux inet_select_addr). */
+export const sourceFor = (i, ip) => (i.secondaries && addressList(i).find(a => inSubnet(ip, a.net, a.mask))?.ip) || i.ip;
+
 /** Deterministic, locally administered MAC from a counter. */
 export const macFor = n => "02:00:" + [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].map(x => x.toString(16).padStart(2, "0")).join(":");

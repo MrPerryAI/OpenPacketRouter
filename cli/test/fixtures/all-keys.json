@@ -21,6 +21,7 @@
     {"name": "Station", "kind": "host", "wifi": {"standard": "802.11n", "ssid": "Room | 2", "psk": "let me in"}, "ifaces": {"Wlan0": "dhcp"}, "range": 40},
   {
    "name": "SW",
+   "secondary": {"vlan10": ["10.0.11.2/24"]},
    "hostname": "Access-A",
    "lldp": {}, "lldpPorts": {"p2":["receive"]},
    "kind": "switch",
@@ -140,6 +141,7 @@
   },
   {
    "name": "R",
+   "secondary": {"e1": ["10.1.5.1/24"]},
    "hostname": "Edge-R",
    "kind": "router",
       "flash": {"test.bin": {"size": 512}},

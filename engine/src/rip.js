@@ -20,7 +20,7 @@
 // the update jitter (FRR moves each periodic update by up to ±update/4 at random; the engine is exact).
 // Teaching knob, not in FRR: `triggered: false` turns triggered updates off (see count-to-infinity).
 
-import {BROADCAST_MAC, intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
+import {BROADCAST_MAC, intToIp, ipToInt, maskOf, parseCidr, inSubnet, addressList} from "./addr.js";
 
 export const RIP_GROUP = "224.0.0.9", RIP_MAC = "01:00:5e:00:00:09", RIP_PORT = 520, INFINITY = 16, MAX_RTE = 25;
 const RIP_BROADCAST = "255.255.255.255";
@@ -67,6 +67,8 @@ export class Rip {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return false;
     return this.networks.some(n => typeof n === "string" ? n === ifname : i.prefix >= n.prefix && inSubnet(i.ip, n.net, n.mask));
   }
+  /** A further address of an interface is advertised when a `network` statement covers it and RIP runs on the interface. */
+  covers(ifname, a) { return this.networks.some(n => typeof n === "string" ? n === ifname : a.prefix >= n.prefix && inSubnet(a.ip, n.net, n.mask)); }
   /** Is this interface listening on 224.0.0.9? (the NIC and IP layer accept RIP multicast only then) */
   joined(ifname) { const s = this.ifs.get(ifname); return !!(s && s.running); }
   sorted() { return [...this.table.values()].sort((a, b) => a.net - b.net || a.len - b.len); }
@@ -100,6 +102,7 @@ export class Rip {
       if (!s || (!s.running && !s.wake)) this._ifUp(ifname);
       else if (s.running && passive.has(ifname) && !this.passive.has(ifname)) { this._request(ifname); this._output(ifname, null, "all"); }
     }
+    this.syncAddresses();
     if (this.split !== split) this._updateAll("all");
     if (this.timers.update !== update) { this._off(this.tUpdate); this.tUpdate = this._after(this.timers.update, () => this._periodic()); }
     return true;
@@ -109,6 +112,17 @@ export class Rip {
     s.wake = this._after(1, () => { s.wake = null; s.running = true; this._request(ifname); });
     const i = this.node.ifaces[ifname];
     this._connected(ifname, parseCidr(`${i.ip}/${i.prefix}`));
+    for (const a of i.secondaries || []) if (this.covers(ifname, a)) this._connected(ifname, parseCidr(`${a.ip}/${a.prefix}`));
+  }
+  /** The further addresses, or the statements that cover them, changed while RIP runs. */
+  syncAddresses() {
+    if (!this.started) return;
+    for (const ifname of this.ifs.keys()) {
+      const i = this.node.ifaces[ifname]; if (!i?.ip || !this._up(ifname)) continue;
+      const want = [i, ...(i.secondaries || []).filter(a => this.covers(ifname, a))].map(a => parseCidr(`${a.ip}/${a.prefix}`));
+      for (const r of this.sorted()) if (r.type === "connected" && r.iface === ifname && r.metric < INFINITY && !want.some(c => c.net === r.net && c.prefix === r.len)) this._delete(r);
+      for (const c of want) this._connected(ifname, c);
+    }
   }
   linkChange(ifname, up) {
     if (!this.started || !this.enabled(ifname)) return;
@@ -180,7 +194,7 @@ export class Rip {
   /** The routes to send out of `ifname`, after split horizon (rip_output_process). */
   entries(ifname, kind = "all") {
     const i = this.node.ifaces[ifname], out = [], summaries = new Map();
-    const ownSubnet = r => r.type === "connected" && inSubnet(i.ip, r.net, r.mask);
+    const ownSubnet = r => r.type === "connected" && addressList(i).some(a => inSubnet(a.ip, r.net, r.mask));
     for (const r of this.sorted()) {
       if (kind === "changed" && !r.changed && this.version === 2) continue;
       const back = r.type === "rip" && r.iface === ifname;

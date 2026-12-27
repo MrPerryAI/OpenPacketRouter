@@ -24,6 +24,8 @@ Static outside addresses are also added as secondary addresses on the outside in
 
 Router `R` has inside `eth0` (10.1.0.0/24, overloaded) and outside `eth1` (203.0.113.1/24, server `S` at 203.0.113.50). Statics: 10.1.0.10 (`A`) ↔ 203.0.113.10, and tcp 203.0.113.1:8080 → 10.1.0.20:80 (`W`). Actions: pings from `B` and `A` to `S`, from `S` to the static address and to the router's outside address; TCP from `B`, `W` (static host) and `S` (to the static address and to the port forward) including a refused port 81; UDP to 9999; a DNS query; and a traceroute.
 
+`nat-further-lab` (5 actions): `R`'s outside port has a further address in a second subnet. Pings and TCP from `B` leave with the address in the next hop's subnet, as `masquerade` picks it.
+
 ## Compared, per action
 
 - The result (reached or not, replying address, hops).

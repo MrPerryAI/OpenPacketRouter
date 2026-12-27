@@ -15,12 +15,12 @@ import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
-import {Network, IpNode, l3Units, vlanHintsOf} from "./network.js";
+import {Network, IpNode, l3Units, vlanHintsOf, setSecondaries} from "./network.js";
 import {syncGroups} from "./igmp.js";
 import {switchedOff} from "./poe.js";
 import {modelOf} from "./models.js";
 import {isHalf} from "./duplex.js";
-import {inSubnet, parseCidr} from "./addr.js";
+import {inSubnet, parseCidr, onLink} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
 import {syncBroker} from "./mqtt.js";
@@ -66,7 +66,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vtp", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "secondary", "arpTimeout", "igmp", "vlans", "vlanDb", "vtp", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -220,6 +220,7 @@ function patchSettings(device, plan, was, now) {
     if (changed("bandwidth")) ip.bandwidth = target.bandwidth;
     if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
   }
+  if (now.kind === "router" || sw) patchSecondary(ip, now);   // after the interfaces, which may be new
   // before the protocols: a port's speed is part of its cost
   if (sw && (changed("media") || changed("ethernet"))) for (const [port, i] of Object.entries(device.ifaces)) if (plan.ifaces[port] && !i.channel) Object.assign(i, {media: plan.ifaces[port].media, ethernet: plan.ifaces[port].ethernet});
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
@@ -300,6 +301,20 @@ function addL3(device, plan, now) {
   device.l3mac ||= device._mac(":bridge");
   attachManagement(device.l3, now.management, now.acl);
   device.sviStarted = device.net.started;
+}
+
+/** Further addresses come and go without taking the interface down: what was learned in a subnet that left is forgotten, and the routing
+ *  protocols bring their advertisements up to date. */
+function patchSecondary(ip, now) {
+  const touched = Object.values(ip.ifaces).filter(i => !same((i.secondaries || []).map(a => `${a.ip}/${a.prefix}`), now.secondary?.[i.name] || []));
+  if (!touched.length) return;
+  setSecondaries(ip, now.secondary);
+  for (const i of touched) {
+    for (const [a, e] of ip.arp) if (e.iface === i.name && !onLink(i, a)) ip.arp.delete(a);
+    for (const [a, q] of ip.pending) if (q.iface === i.name && !onLink(i, a)) ip.pending.delete(a);
+  }
+  ip._dhcpd = null;   // a pool's mask may have come from one of them
+  if (ip.net.started) for (const p of [ip.ospf, ip.eigrp, ip.rip]) p?.syncAddresses();
 }
 
 const addressOf = i => i.dhcp ? "dhcp" : i.ip ? `${i.ip}/${i.prefix}` : null;

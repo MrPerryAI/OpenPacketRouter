@@ -34,7 +34,7 @@
 
 import {lsaLength, signOspf, verifyOspf} from "./ospf-auth.js";
 import {lsaHeader, copyHeader, newerChecksum} from "./wire-routing.js";
-import {intToIp, ipToInt, parseCidr, inSubnet} from "./addr.js";
+import {intToIp, ipToInt, parseCidr, inSubnet, addressList} from "./addr.js";
 import {ifaceMtu} from "./gre.js";
 
 export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
@@ -98,6 +98,17 @@ export class Ospf {
     return n ? n.area : null;
   }
   enabled(ifname) { return this.areaOf(ifname) !== null; }
+  /** A further address is advertised, never used for a neighbor, when a `network` statement covers it in the area of the interface's first address. */
+  covers(ifname, a) {
+    const n = this.networks.find(n => typeof n.m === "string" ? n.m === ifname : inSubnet(a.ip, n.m.net, n.m.mask));
+    return !!n && n.area === this.areaOf(ifname);
+  }
+  /** The further addresses changed while OSPF runs: the router LSA, the external routes and the routing table follow. */
+  syncAddresses() {
+    if (!this.started) return;
+    this._lsas(); this._spf();
+    if (this.redist.length || this.defaultOriginate) { this._originateExternals(); this._gcMaxAge(); }
+  }
   /** The areas this router is configured in: those of its OSPF interfaces, up or not (ospfd keeps an area, with an empty router LSA, while its cable is down). */
   areas() { return [...new Set(Object.keys(this.node.ifaces).map(n => this.areaOf(n)).filter(a => a !== null))].sort((a, b) => cmpIp(a, b)); }
   /** An area border router (3): configured in two or more areas, one of them the backbone. */
@@ -791,12 +802,13 @@ export class Ospf {
       want.set("0.0.0.0", {mask: "0.0.0.0", eType: 2, metric: 1, fwd: "0.0.0.0", tag: 0});
     for (const r of onlyStub ? [] : this.redist) {
       if (r.source === "connected") {
-        for (const [name, i] of Object.entries(this.node.ifaces)) if (i.ip && this._linkUp(name) && !this.enabled(name)) {
-          const id = intToIp(i.net); if (!want.has(id)) want.set(id, {mask: intToIp(i.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0});
+        for (const [name, i] of Object.entries(this.node.ifaces)) if (i.ip && this._linkUp(name)) for (const a of addressList(i)) {
+          if (this.enabled(name) && (a === i || this.covers(name, a))) continue;
+          const id = intToIp(a.net); if (!want.has(id)) want.set(id, {mask: intToIp(a.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0});
         }
       } else if (r.source === "static" || r.source === "eigrp" || r.source === "rip" || r.source === "bgp") {
         for (const x of this.node.routingTable()) if (x.prefix > 0 && x.protocol === r.source && this._linkUp(x.iface)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
-        for (const x of this.node.subnetsOf(r.source)) { const id = intToIp(x.net); if (!this.enabled(x.name) && !want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
+        for (const x of this.node.subnetsOf(r.source)) { const id = intToIp(x.net); if (!(this.enabled(x.name) && (!x.ip || x.ip === this.node.ifaces[x.name].ip || this.covers(x.name, x))) && !want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
       }
     }
     this.externals = want;
@@ -815,6 +827,7 @@ export class Ospf {
     for (const name of [...this.ifs.keys()].sort()) {
       const i = this.ifs.get(name);
       if (i.state === "Down" || i.area !== area) continue;
+      for (const a of this.node.ifaces[name]?.secondaries || []) if (this.covers(name, a)) links.push({type: "stub", id: intToIp(a.net), data: intToIp(a.mask), metric: i.cost});
       if (i.type === "point-to-point") {
         const n = [...i.nbrs.values()].find(m => m.state === "Full");
         if (n) links.push({type: "p2p", id: n.rid, data: i.ip, metric: i.cost});
@@ -967,7 +980,7 @@ export class Ospf {
     }
     const all = [...table.values()];
     // a static or connected route to the very same prefix has the better administrative distance: OSPF's route is not installed
-    const local = new Set([...this.node.activeStatic().map(({route}) => route).filter(x => (x.distance ?? 1) <= 110).map(x => `${x.net}/${x.prefix}`), ...Object.entries(this.node.ifaces).filter(([n, i]) => i.ip && this._linkUp(n)).map(([, i]) => `${i.net}/${i.prefix}`)]);
+    const local = new Set([...this.node.activeStatic().map(({route}) => route).filter(x => (x.distance ?? 1) <= 110).map(x => `${x.net}/${x.prefix}`), ...Object.entries(this.node.ifaces).filter(([n, i]) => i.ip && this._linkUp(n)).flatMap(([, i]) => addressList(i).map(a => `${a.net}/${a.prefix}`))]);
     const maskLen = m => [...m.split(".")].reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
     // ospfd also installs the host route of its own loopback when the interface's subnet is wider than it; IOS does not (net.frrLoopback)
     const own = r => this.net.frrLoopback && r.direct && r.mask === "255.255.255.255" && [...this.ifs.values()].find(i => i.type === "loopback" && i.ip === r.net && i.prefix < 32);

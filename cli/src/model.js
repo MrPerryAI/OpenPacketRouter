@@ -57,6 +57,11 @@ export const ipv6Enabled = ifc => !!(ifc && ipv6(ifc, false)?.config?.["openpack
 export const hasLinkLocal6 = ifc => !!linkLocal6(ifc) || ipv6Enabled(ifc);
 /** [{ip, prefixLength}] of an interface. */
 export const addressesOf = ifc => Object.values(ipv4(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
+/** Further addresses (`ip address A M secondary`), [{ip, prefixLength}]. They are in use only beside a first address. */
+export const SECONDARY = "openpacketrouter:secondary";
+export const secondariesOf = ifc => ifc?.[SECONDARY] || [];
+/** Every address in use on an interface, the first one first. */
+export const allAddressesOf = ifc => addressesOf(ifc).length ? [...addressesOf(ifc), ...secondariesOf(ifc)] : [];
 export const dhcpClientOf = ifc => !!ipv4(ifc, false)?.config["dhcp-client"];
 export const switchedVlan = (ifc, make = true) => make ? own(own(own(ifc, "ethernet", {}), "switched-vlan", {}), "config", {}) : ifc.ethernet?.["switched-vlan"]?.config || null;
 

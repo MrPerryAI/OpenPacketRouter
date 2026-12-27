@@ -22,7 +22,7 @@ const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
 function dhcpPools(model, ports) {
   if (model.dhcpDisabled) return [];
   const service = M.services(model), excluded = service.dhcpExcluded || [], out = [];
-  const addresses = ports.flatMap(p => M.addressesOf(M.iface(model, p, false) || {}).map(a => [a.ip, a.ip]));
+  const addresses = ports.flatMap(p => M.allAddressesOf(M.iface(model, p, false) || {}).map(a => [a.ip, a.ip]));
   for (const pool of Object.values(service["dhcp-server"]?.pools || {})) {
     if (!pool.range) continue;
     const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
@@ -70,7 +70,8 @@ export function uciCommands(model, {kind, ports = Object.keys(M.interfaces(model
     }
     if (dhcp) out.push(`set network.${sec(p)}.proto='dhcp'`);
     else out.push(`set network.${sec(p)}.proto='static'`);
-    if (a && !dhcp) out.push(`set network.${sec(p)}.ipaddr='${a.ip}'`, `set network.${sec(p)}.netmask='${mask(a.prefixLength)}'`);
+    if (a && !dhcp && M.secondariesOf(ifc).length) out.push(...M.allAddressesOf(ifc).map(x => `add_list network.${sec(p)}.ipaddr='${x.ip}/${x.prefixLength}'`));   // several: UCI takes a list
+    else if (a && !dhcp) out.push(`set network.${sec(p)}.ipaddr='${a.ip}'`, `set network.${sec(p)}.netmask='${mask(a.prefixLength)}'`);
     for (const x of a6) out.push(`add_list network.${sec(p)}.ip6addr='${x.ip}/${x.prefixLength}'`);   // UCI keeps the IPv6 addresses as a list
     if (auto6 && /^vlan\d+$/.test(p)) out.push(`# ${p} has an address of its own, so building one from router advertisements (ipv6 address autoconfig) is left out.`);
     if (ifc.config.enabled === false) out.push(`set network.${sec(p)}.disabled='1'`);

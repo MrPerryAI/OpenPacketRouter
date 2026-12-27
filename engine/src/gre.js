@@ -13,6 +13,7 @@
 // the tunnel's address is in `ifaces` like any other interface's.
 // Not modeled: IPv6 in or around the tunnel, checksum and sequence number fields, path MTU discovery on the outer packet, multipoint tunnels.
 
+import {hasAddress} from "./addr.js";
 import {frameBytes} from "./link.js";
 import {countSent, countReceived, wireOctets} from "./counters.js";
 
@@ -71,7 +72,7 @@ export class Tunnels {
   /** The address the tunnel sends from: the configured one, or the address of the source interface while that is up. Null when neither works. */
   sourceAddress(cfg) {
     const n = this.node;
-    if (/^\d/.test(cfg.source ?? "")) return Object.values(n.ifaces).some(i => !i.tunnel && i.ip === cfg.source && n.linkUp(i)) ? cfg.source : null;
+    if (/^\d/.test(cfg.source ?? "")) return Object.values(n.ifaces).some(i => !i.tunnel && hasAddress(i, cfg.source) && n.linkUp(i)) ? cfg.source : null;
     const i = n.ifaces[cfg.source];
     return i && !i.tunnel && i.ip && n.linkUp(i) ? i.ip : null;
   }

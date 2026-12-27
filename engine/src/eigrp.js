@@ -21,7 +21,7 @@
 // step; no stuck-in-active timer; auto-summary advertises the classful summary but installs no Null0 route; unequal-cost
 // paths (variance) appear in the topology table and `describe()` but forwarding uses the best one.
 
-import {intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
+import {intToIp, ipToInt, maskOf, parseCidr, inSubnet, addressList} from "./addr.js";
 import {ifaceMtu} from "./gre.js";
 import {eigrpLength} from "./wire-routing.js";
 
@@ -85,6 +85,20 @@ export class Eigrp {
     return this.networks.some(n => typeof n === "string" ? n === ifname : ((ipToInt(i.ip) & n.mask) >>> 0) === n.net);
   }
   joined(ifname) { return this.ifs.has(ifname); }
+  /** A further address of an interface is advertised (never used for a neighbor) when a `network` statement covers it. */
+  covers(ifname, a) { return this.networks.some(n => typeof n === "string" ? n === ifname : ((ipToInt(a.ip) & n.mask) >>> 0) === n.net); }
+  _extra(a) { return (a.secondaries || []).filter(x => this.covers(a.name, x)).map(x => ({net: x.net, prefix: x.prefix})); }
+  /** The further addresses, or the statements that cover them, changed while EIGRP runs. */
+  syncAddresses() {
+    if (!this.started) return;
+    for (const i of this.ifs.values()) {
+      const a = this.node.ifaces[i.name]; if (!a) continue;
+      const was = i.extra, now = this._extra(a);
+      i.extra = now;
+      for (const x of [...was, ...now]) this._recompute(key(x.net, x.prefix), {net: x.net, len: x.prefix});
+    }
+    if (this.redist.length) this._scanExternals();
+  }
   dist(v) { return eigrpMetric(v, this.k); }
 
   // ----- lifecycle -----
@@ -104,7 +118,7 @@ export class Eigrp {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {}, d = eigrpInterfaceDefaults(a, a.link);
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     const dd = a.parent ? eigrpInterfaceDefaults(parent, parent.link) : d;
-    return {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
+    return {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, extra: this._extra(a), bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
       hello: o.hello ?? EIGRP_DEFAULTS.hello, hold: o.hold ?? EIGRP_DEFAULTS.hold,
       passive: !!this.node.ifaces[ifname].loopback || this.passive.has(ifname) || !!(this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname))};
   }
@@ -112,14 +126,14 @@ export class Eigrp {
     const i = {...this._params(ifname), nbrs: new Map(), tHello: null};
     this.ifs.set(ifname, i);
     this.log("eigrp", `${ifname} (${i.ip}/${i.prefix}) runs EIGRP ${this.asn}${i.passive ? " as a passive interface: no hellos" : `: hello ${i.hello} s, hold ${i.hold} s`}`);
-    this._recompute(key(i.net, i.prefix), {net: i.net, len: i.prefix});
+    for (const x of [i, ...i.extra]) this._recompute(key(x.net, x.prefix), {net: x.net, len: x.prefix});
     if (!i.passive) { this._hello(i); }
   }
   _ifDown(i) {
     this._off(i.tHello);
     this.ifs.delete(i.name);
     for (const n of [...i.nbrs.values()]) this._nbrDown(i, n, "carrier lost");
-    this._recompute(key(i.net, i.prefix), {net: i.net, len: i.prefix});
+    for (const x of [i, ...i.extra]) this._recompute(key(x.net, x.prefix), {net: x.net, len: x.prefix});
   }
   linkChange(ifname, up) {
     if (!this.started || !this.enabled(ifname)) return;
@@ -151,6 +165,7 @@ export class Eigrp {
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
     if (this.redist.length || this.ext.size) this._scanExternals();
     if (!this.redist.length) this.tScan = this._off(this.tScan);
+    this.syncAddresses();
     for (const t of [...this.topo.values()]) if (!t.dead) this._recompute(t.cidr, t);
     return true;
   }
@@ -289,7 +304,7 @@ export class Eigrp {
       const m = r.metric || this.defaultMetric; if (!m) continue;      // a route with no metric to start from is not redistributed
       const v = {bw: m[0], delay: m[1], hops: 0};
       const add = (net, len) => { const k = key(net, len); if (!want.has(k) && !this._ownInterface(net, len)) want.set(k, {net, len, v, source: r.source}); };
-      if (r.source === "connected") { for (const [name, a] of Object.entries(this.node.ifaces)) if (a.ip && this.node.linkUp(a) && !this.enabled(name)) add(a.net, a.prefix); }
+      if (r.source === "connected") { for (const [name, a] of Object.entries(this.node.ifaces)) if (a.ip && this.node.linkUp(a)) for (const x of addressList(a)) if (!(this.enabled(name) && (x === a || this.covers(name, x)))) add(x.net, x.prefix); }
       else {
         for (const x of table) if (x.protocol === r.source && x.prefix > 0) add(x.net, x.prefix);
         for (const a of this.node.subnetsOf(r.source)) add(a.net, a.prefix);
@@ -302,7 +317,7 @@ export class Eigrp {
     for (const x of changed) this._recompute(key(x.net, x.len), x);
     this._off(this.tScan); this.tScan = this._after(1, () => this._scanExternals());
   }
-  _ownInterface(net, len) { for (const i of this.ifs.values()) if (i.net === net && i.prefix === len) return true; return false; }
+  _ownInterface(net, len) { for (const i of this.ifs.values()) if ([i, ...i.extra].some(x => x.net === net && x.prefix === len)) return true; return false; }
 
   // ----- topology table (DUAL) -----
   _entry(net, len) {
@@ -313,7 +328,7 @@ export class Eigrp {
   }
   /** The connected prefix of an EIGRP interface is a path of our own. */
   _own(t) {
-    for (const i of this.ifs.values()) if (i.net === t.net && i.prefix === t.len) { const v = {bw: i.bw, delay: i.delay, hops: 0}; return {via: null, iface: i.name, v, rd: 0, d: this.dist(v), connected: true}; }
+    for (const i of this.ifs.values()) if ([i, ...i.extra].some(x => x.net === t.net && x.prefix === t.len)) { const v = {bw: i.bw, delay: i.delay, hops: 0}; return {via: null, iface: i.name, v, rd: 0, d: this.dist(v), connected: true}; }
     const x = this.ext.get(t.cidr);
     if (x) return {via: null, iface: null, v: x.v, rd: 0, d: this.dist(x.v), connected: true, ext: x.source ?? true};   // the protocol it came from travels with it (RFC 7868 external protocol ID)
     return null;

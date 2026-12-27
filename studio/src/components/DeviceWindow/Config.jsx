@@ -2,6 +2,7 @@ import {useState} from "react";
 import {maskSecrets} from "../../secrets.js";
 import {configureDevice, getState} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
+import {addressText, furtherCommand, furtherOf, takesFurther, withoutAddress} from "../../further-address.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
@@ -62,6 +63,19 @@ function SwitchPort({n, p, run}) {
     <p className="dw-note">The mode and VLAN settings are applied together: if the switch refuses one, none of them change.</p></form>;
 }
 
+/** The interface's further IPv4 addresses, each with Remove, and a field to add one. */
+function Further({n, port, change}) {
+  const [msg, setMsg] = useState(""), list = furtherOf(n, port), first = n.ifaces?.[port];
+  const send = (text, remove) => { const r = furtherCommand(text, remove); setMsg(r.problem || ""); if (!r.problem) change(r.command); };
+  if (!list.length && !/^\d/.test(first || "")) return null;
+  return <>
+    {!!list.length && <table className="dw-table"><thead><tr><th>Further address</th><th/></tr></thead>
+      <tbody>{list.map(a => <tr key={a}><td><code>{a}</code></td><td><button type="button" onClick={() => send(a, true)}>Remove</button></td></tr>)}</tbody></table>}
+    {!first && <p className="dw-note">These are used once the interface has its first address.</p>}
+    <Field key={list.join()} label="Add another IPv4 address / prefix" name="further" placeholder="10.0.1.1/24" action="Add" apply={v => send(v)}/>
+    <Why>{msg}</Why></>;
+}
+
 function Interface({n, p, run}) {
   const shutdown = n.kind === "switch" ? (n.blocked?.includes(p.name) || (n.shutdown || []).includes(p.name)) : p.state === "admin" || (n.shutdown || []).includes(p.name);
   const isSvi = n.kind === "switch" && p.name in (n.ifaces || {}), switched = n.kind === "switch" && !isSvi;
@@ -73,7 +87,8 @@ function Interface({n, p, run}) {
     {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/>
       {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
       {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
-      <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
+      <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : withoutAddress(n, p.name))}/>
+      {takesFurther(n, p.name) && <Further key={p.name} n={n} port={p.name} change={change}/>}
       {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : noAddress6(n, p.name))}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change(noAddress6(n, p.name))}>Remove</button> : null}/>
         : <p className="dw-note">IPv6 addresses cannot be set on a switch's interfaces here.</p>}
@@ -90,7 +105,7 @@ function Svis({n, run}) {
   return <>
     <p className="dw-note">{isLayer2(n) ? "This switch does not route. A VLAN interface gives the switch itself an address, so you can manage it over the network."
       : "A multilayer switch routes between VLANs through VLAN interfaces (SVIs): one per VLAN, holding the gateway address of that VLAN."}</p>
-    {svis.length ? <table className="dw-table"><thead><tr><th>Interface</th><th>Address</th></tr></thead><tbody>{svis.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{ip}</td></tr>)}</tbody></table> : <p>No VLAN interfaces yet.</p>}
+    {svis.length ? <table className="dw-table"><thead><tr><th>Interface</th><th>Address</th></tr></thead><tbody>{svis.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{addressText(n, name, ip)}</td></tr>)}</tbody></table> : <p>No VLAN interfaces yet.</p>}
     <h4 className="dw-sub">New VLAN interface</h4>
     <form className="dw-form row" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements; setMsg("");
       if (!vlanOk(f.vlan.value.trim())) return setMsg("VLAN id is a number from 1 to 4094.");
@@ -104,7 +119,7 @@ function Subinterfaces({n, ports, run}) {
   const parents = ports.filter(p => !p.name.includes(".") && p.media !== "serial"), subs = Object.entries(n.ifaces || {}).filter(([name]) => name.includes(".")), [msg, setMsg] = useState("");
   return <>
     <p className="dw-note">A subinterface carries one VLAN of a trunk (router on a stick). Its name is the port, a dot and the VLAN id; the switch port it connects to must be a trunk carrying that VLAN.</p>
-    {subs.length ? <table className="dw-table"><thead><tr><th>Subinterface</th><th>VLAN</th><th>Address</th></tr></thead><tbody>{subs.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{name.split(".").pop()}</td><td>{ip}</td></tr>)}</tbody></table> : <p>No subinterfaces yet.</p>}
+    {subs.length ? <table className="dw-table"><thead><tr><th>Subinterface</th><th>VLAN</th><th>Address</th></tr></thead><tbody>{subs.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{name.split(".").pop()}</td><td>{addressText(n, name, ip)}</td></tr>)}</tbody></table> : <p>No subinterfaces yet.</p>}
     <h4 className="dw-sub">New subinterface</h4>
     {parents.length ? <form className="dw-form row" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements; setMsg("");
       if (!vlanOk(f.vlan.value.trim())) return setMsg("VLAN id is a number from 1 to 4094.");

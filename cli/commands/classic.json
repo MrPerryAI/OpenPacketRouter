@@ -164,6 +164,7 @@
     {"modes": ["config-if"], "syntax": "duplex full", "handler": "classic.ethernet:duplex/full", "help": {"duplex": "Set the Ethernet duplex mode", "full": "full"}},
     {"modes": ["config-if"], "syntax": "duplex auto", "handler": "classic.ethernet:duplex/auto", "help": {"duplex": "Set the Ethernet duplex mode", "auto": "Use the automatic setting"}},
     {"modes": ["config-if"], "syntax": "no duplex", "handler": "classic.ethernet:duplex", "help": {"duplex": "Restore the automatic setting"}},
-    {"modes": ["config-if"], "syntax": "ip address ADDRESS MASK secondary", "handler": "classic.refuse:secondary", "help": {"secondary": "Second IPv4 address (unavailable here)"}, "args": {"ADDRESS": "ipv4-address", "MASK": "ipv4-mask"}}
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "ip address ADDRESS MASK secondary", "handler": "ipv4.secondary.add", "help": {"secondary": "A further address on this interface, beside the first"}, "args": {"ADDRESS": "ipv4-address", "MASK": "ipv4-mask"}},
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "no ip address ADDRESS MASK secondary", "handler": "ipv4.secondary.remove", "help": {"no": "Undo a setting", "secondary": "Remove a further address", "ADDRESS": "Address", "MASK": "Subnet mask"}, "args": {"ADDRESS": "ipv4-address", "MASK": "ipv4-mask"}}
   ]
 }
