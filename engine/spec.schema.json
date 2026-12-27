@@ -83,6 +83,7 @@
     "errdisable": {"type": "object", "additionalProperties": false, "properties": {"recovery": {"type": "array", "items": {"enum": ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation", "storm-control"]}}, "interval": {"type": "integer", "minimum": 30, "maximum": 86400}}},
     "stormControl": {"type": "object", "additionalProperties": {"type": "object", "required": ["broadcast"], "additionalProperties": false, "properties": {"broadcast": {"oneOf": [{"type": "object", "required": ["rate", "burst"], "additionalProperties": false, "properties": {"rate": {"type": ["string", "number"]}, "burst": {"type": "number", "exclusiveMinimum": 0}}}, {"type": "object", "required": ["pps"], "properties": {"pps": {"type": "integer", "minimum": 1, "maximum": 1000000000}}, "additionalProperties": false}, {"type": "object", "required": ["percent"], "properties": {"percent": {"type": "number", "minimum": 0, "maximum": 100}}, "additionalProperties": false}]}}}},
     "lldpPorts": {"type": "object", "description": "ports where LLDP sending or receiving is turned off", "additionalProperties": {"type": "array", "items": {"enum": ["transmit", "receive"]}}},
+    "secondary": {"type": "object", "description": "Further IPv4 addresses (ip address A M secondary): interface -> list of address/length, beside the one in ifaces; routers and Layer 3 switch interfaces", "additionalProperties": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cidr"}}},
     "ipNode": {
       "properties": {
         "nameServer": {"$ref": "#/$defs/ipv4"},
@@ -454,6 +455,7 @@
           "vlanNames": {"type": "object", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "string", "minLength": 1}},
           "slaac": {"type": "array", "description": "VLAN interfaces listening for IPv6 router advertisements", "minItems": 1, "items": {"type": "string", "pattern": "^vlan[0-9]{1,4}$"}},
           "ifaces": {"type": "object", "description": "SVIs (vlanN) make a VLAN-aware switch a Layer 3 switch; any other name is a routed port", "propertyNames": {"pattern": "^(vlan[0-9]{1,4}|[A-Za-z][A-Za-z0-9_./-]*)$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
+          "secondary": {"$ref": "#/$defs/secondary"},
           "gw": {"$ref": "#/$defs/ipv4"},
           "routes": {"$ref": "#/$defs/ipNode/properties/routes"}
         }}},
@@ -463,6 +465,7 @@
           "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
           "bandwidth": {"$ref": "#/$defs/bandwidth"},
           "arpTimeout": {"$ref": "#/$defs/arpTimeout"},
+          "secondary": {"$ref": "#/$defs/secondary"},
           "bgp": {"$ref": "#/$defs/bgp"},
           "eigrp": {"$ref": "#/$defs/eigrp"},
           "ospf6": {"$ref": "#/$defs/ospf6"},

@@ -69,7 +69,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const isSvi = p => /^vlan\d+$/.test(p);
   if (kind === "switch") {
     for (const p of loops) {
-      for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+      for (const a of M.allAddressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       for (const a of M.addressesOf6(ifs[p])) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifs[p].config.enabled === false ? "down" : "up"}`);
     }
@@ -111,7 +111,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       const ifc = ifs[p];
       if (ifc?.["openpacketrouter:routed"] && M.addressesOf6(ifc).length) {
         for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
-        for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+        for (const a of M.allAddressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
         pushShaper(out, p, ifc);
         out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
         continue;
@@ -159,7 +159,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       out.push(`bridge vlan add dev br0 vid ${v} self`, `ip link add link br0 name ${p} type vlan id ${v}`);
       if (M.autoconfig6(ifc || {})) out.push(`# ${p} builds an IPv6 address from router advertisements (ipv6 address autoconfig). That is left out.`);
       for (const a of M.addressesOf6(ifc || {})) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}`);
-      for (const a of M.addressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+      for (const a of M.allAddressesOf(ifc || {})) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
       if (labParity) out.push(...parity(p));
       if (labParity && (M.addressesOf6(ifc || {}).length || M.hasLinkLocal6(ifc || {}))) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
@@ -184,12 +184,12 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     const m = sub(p);
     if (m && !ports.includes(m[1]) && !upParents.has(m[1])) { upParents.add(m[1]); out.push(`ip link set ${m[1]} up`); }
     if (m && ifs[p]?.native) {
-      for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
+      for (const a of M.allAddressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
       continue;
     }
     if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${ifs[p]?.["openpacketrouter:vlan"] ?? m[2]}`); if (labParity) out.push(...parity(p)); }
     const ifc = ifs[p]; if (!ifc) continue;
-    for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+    for (const a of M.allAddressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
     for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}${labParity && !M.services(model).dad ? " nodad" : ""}`);
     pushShaper(out, p, ifc);
     out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
@@ -220,7 +220,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   }
   const pools = model.dhcpDisabled ? [] : Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
   if (pools.length) {
-    const first = pools[0], addresses = Object.entries(ifs).flatMap(([name, i]) => M.addressesOf(i).map(a => [name, a]));
+    const first = pools[0], addresses = Object.entries(ifs).flatMap(([name, i]) => M.allAddressesOf(i).map(a => [name, a]));
     const local = p => addresses.find(([, a]) => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
     // A relay can reach us through a different interface. Only restrict listening for local pools.
     const ports = pools.map(p => local(p)?.[0]);
@@ -338,7 +338,7 @@ function pushNat(out, model) {
     "nft 'add chain ip opr_nat post { type nat hook postrouting priority 100; policy accept; }'");
   for (const r of pre) out.push(`nft add rule ip opr_nat pre ${r}`);
   for (const r of post) out.push(`nft add rule ip opr_nat post ${r}`);
-  const own = new Set(Object.values(ifs).flatMap(i => M.addressesOf(i).map(a => a.ip)));
+  const own = new Set(Object.values(ifs).flatMap(i => M.allAddressesOf(i).map(a => a.ip)));
   const plen = M.addressesOf(ifs[outs[0]])[0]?.prefixLength ?? 24;
   const poolIps = (nat.dynamic || []).flatMap(d => { const pl = nat.pools?.[d.pool]; if (!pl) return []; const n = ip => ip.split(".").reduce((a, o) => a * 256 + +o, 0); return Array.from({length: n(pl.end) - n(pl.start) + 1}, (_, i) => { const v = n(pl.start) + i; return [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join("."); }); });
   for (const ip of new Set([...(nat.static || []).map(s => s.outside), ...poolIps])) if (!own.has(ip)) out.push(`ip addr add ${ip}/${plen} dev ${outs[0]}`);

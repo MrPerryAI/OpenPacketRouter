@@ -21,6 +21,7 @@ One namespace per node, one veth pair per cable, one kernel bridge per switch. R
 | `fti-routed` | 8 actions on a four-router network: pings to a router, a host and a remote host, from two sites, a traceroute, a DNS query, a UDP send, and a ping to a nonexistent address |
 | `fti-loop` | `R-ZME`'s route for 172.16.20.0/24 points back at `R-NOC`, so the two routers bounce packets: ping and traceroute to 172.16.20.10 |
 | `fti-noreturn` | `R-ELD` has no default gateway, so requests arrive and replies cannot return: ping and traceroute |
+| `secondary` | Two subnets on one router port: pings between them and to both router addresses, from the router into each, a traceroute, and pings to addresses that do not exist (which address the error comes from) |
 
 (`actions.json` lists the three spec names.)
 

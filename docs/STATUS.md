@@ -133,12 +133,17 @@ subnet-based pools, interface overload selected by an ACL, exit-interface and fl
 VLAN edits, and IPv4 forwarding control on the SVI switch model. It reports routing processes, trunk
 and switchport settings, and Ethernet duplex mismatches. See [the CLI guide](../cli/README.md#classic-configuration).
 
-RIPv2 automatic classful summarization, dynamic NAT pools, physical routed switch ports and secondary
-IPv4 addresses have explicit refusal messages. The engine test suite covers new forwarding behavior,
+RIPv2 automatic classful summarization, dynamic NAT pools and physical routed switch ports
+have explicit refusal messages. The engine test suite covers new forwarding behavior,
 including OSPF default withdrawal, floating-route failover, and DHCP exclusions on local and relayed
 pools. The Linux L3 validator has a link-cut case for classic static routes. The FRR OSPF harness has
 an opt-in `ospf-classic` case for reference bandwidth and default origination. Local Docker runs
 for L3, OSPF, NAT, DHCP, RIP and inter-VLAN routing were blocked by access to the daemon socket.
+
+Further (secondary) IPv4 addresses work on router and Layer 3 switch interfaces
+([spec format](spec-format.md#further-addresses)). The Linux L3 validator compares ARP, ping and
+forwarding with two subnets on one router port. Routing protocols with secondary subnets are covered by
+engine tests only, not compared with FRR.
 
 ## What exists
 

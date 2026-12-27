@@ -59,8 +59,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["modules", "ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "secondary", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["modules", "ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "secondary", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -578,7 +578,7 @@ function checkNat(n, p, err, warn) {
       if (lo > hi) err(pp, `node "${n.name}": pool ${pn}: start is above end`);
       else if (hi - lo >= 65536) err(pp, `node "${n.name}": pool ${pn}: at most 65536 addresses`);
       else if (!inSubnet(pl.end, parseCidr(`${pl.start}/${pl.prefix}`).net, parseCidr(`${pl.start}/${pl.prefix}`).mask)) err(pp, `node "${n.name}": pool ${pn}: start and end are not in one /${pl.prefix} network`);
-      else if (isObj(n.ifaces)) for (const [ifn, c] of Object.entries(n.ifaces)) if (typeof c === "string" && isCidr(c) && ipToInt(c.split("/")[0]) >= lo && ipToInt(c.split("/")[0]) <= hi) err(pp, `node "${n.name}": pool ${pn} contains the address of ${ifn}`);
+      else if (isObj(n.ifaces)) for (const [ifn, c] of [...Object.entries(n.ifaces), ...Object.entries(isObj(n.secondary) ? n.secondary : {}).flatMap(([x, l]) => Array.isArray(l) ? l.map(a => [x, a]) : [])]) if (typeof c === "string" && isCidr(c) && ipToInt(c.split("/")[0]) >= lo && ipToInt(c.split("/")[0]) <= hi) err(pp, `node "${n.name}": pool ${pn} contains the address of ${ifn}`);
     }
   }
   if (a.dynamic !== undefined) {
@@ -651,6 +651,30 @@ function checkVrrp(n, p, err, pending = false) {
     if (g.interval !== undefined && !(typeof g.interval === "number" && g.interval > 0 && g.interval <= 40)) err(`${q}.interval`, `node "${n.name}": interval is seconds, more than 0 and at most 40`);
     for (const k of ["preempt", "virtualMac"]) if (g[k] !== undefined && typeof g[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": ${k} is true or false`);
   });
+}
+/** Further addresses of router and Layer 3 switch interfaces: `secondary` {"eth0": ["10.1.2.1/24"]}. Returns the ones that are in use. */
+function checkSecondary(n, p, err) {
+  const used = [], v = n.secondary, fail = (key, message) => err(`${p}.secondary${key}`, `node "${n.name}": ${message}`);
+  if (n.kind !== "router" && n.kind !== "switch") return used;   // the unknown key is reported for other devices
+  if (!isObj(v)) { fail("", `secondary maps an interface name to a list like ["10.1.2.1/24"]`); return used; }
+  const taken = Object.entries(isObj(n.ifaces) ? n.ifaces : {}).filter(([, c]) => typeof c === "string" && isCidr(c)).map(([name, c]) => ({name, ...parseCidr(c)}));
+  for (const [name, list] of Object.entries(v)) {
+    const key = `.${name}`, first = isObj(n.ifaces) ? n.ifaces[name] : undefined;
+    if (first === undefined) { fail(key, `${name} is not one of its IP interfaces: list it in ifaces, with its first address`); continue; }
+    if (/^(?:Loopback|Tunnel|Dialer)\d+$/.test(name) || isObj(n.tunnels) && name in n.tunnels) { fail(key, `${name}: further addresses are not modeled on loopback, tunnel or dialer interfaces`); continue; }
+    if (first === "dhcp" || first === "negotiated") { fail(key, `${name}: an interface that gets its address by ${first === "dhcp" ? "DHCP" : "negotiation"} takes no further addresses`); continue; }
+    if (!Array.isArray(list) || !list.length) { fail(key, `the further addresses of ${name} are a list like ["10.1.2.1/24"]`); continue; }
+    for (const cidr of list) {
+      if (typeof cidr !== "string" || !isCidr(cidr)) { fail(key, `"${cidr}" is not an address like 10.0.0.1/24`); continue; }
+      const a = parseCidr(cidr), host = ipToInt(a.ip);
+      if (a.prefix < 31 && (host === a.net || host === ((a.net | ~a.mask) >>> 0))) { fail(key, `${cidr} is the network itself or its broadcast address, not an interface address`); continue; }
+      const other = taken.find(b => { const common = Math.min(a.mask, b.mask); return ((host & common) >>> 0) === ((b.net & common) >>> 0); });
+      if (other) { fail(key, `${cidr} on ${name} overlaps ${other.cidr} on ${other.name}`); continue; }
+      taken.push({name, ...a});
+      if (typeof first === "string") used.push(a);
+    }
+  }
+  return used;
 }
 const HSRP_KEYS = ["iface", "group", "ip", "version", "priority", "preempt", "preemptDelay", "hello", "hold", "track", "name"];
 function checkHsrp(n, p, err, pending = false) {
@@ -1400,6 +1424,7 @@ export function validateSpec(spec) {
       if (!isCidr(cidr)) { err(`${p}.ifaces.${ifn}`, `node "${n.name}": "${cidr}" is not an address like 10.0.0.1/24`); continue; }
       nets.push(parseCidr(cidr));
     }
+    if (n.secondary !== undefined) nets.push(...checkSecondary(n, p, err));
     const reachable = via => nets.some(c => inSubnet(via, c.net, c.mask));
     if (n.gw !== undefined && n.gw !== null) {
       if (!isIp(n.gw)) err(`${p}.gw`, `node "${n.name}": gateway "${n.gw}" is not an IPv4 address`);
@@ -1413,7 +1438,7 @@ export function validateSpec(spec) {
         if (r.length >= 3 && !(r[2] === null && r.length === 4) && !(Number.isInteger(r[2]) && r[2] >= 1 && r[2] <= 254)) err(rp, "Route distance must be 1 to 254");
         const isPort = x => Object.hasOwn(n.ifaces || {}, x) || nodeModelPorts(n).some(port => port.name === x);   // it may have no address yet
         if (r.length === 4 && !(isIp(r[1]) && typeof r[3] === "string" && isPort(r[3]))) return err(rp, "A route with an exit interface needs a next hop address and one of the node's interfaces as the fourth entry");
-        if (r.length === 4 && isCidr(n.ifaces?.[r[3]] || "")) { const o = parseCidr(n.ifaces[r[3]]); if (!inSubnet(r[1], o.net, o.mask)) err(rp, `node "${n.name}": next hop ${r[1]} is not on the subnet of ${r[3]}`); }
+        if (r.length === 4 && isCidr(n.ifaces?.[r[3]] || "")) { if (![n.ifaces[r[3]], ...(Array.isArray(n.secondary?.[r[3]]) ? n.secondary[r[3]] : [])].some(c => isCidr(c) && inSubnet(r[1], parseCidr(c).net, parseCidr(c).mask))) err(rp, `node "${n.name}": next hop ${r[1]} is not on the subnet of ${r[3]}`); }
         if (!isCidr(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 10.1.0.0/24`);
         if (!isIp(r[1])) {
           if (typeof r[1] !== "string" || !isPort(r[1])) err(rp, "An exit route needs one of the node's interfaces");

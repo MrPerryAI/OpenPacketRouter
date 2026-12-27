@@ -1,0 +1,14 @@
+[
+  {"do": "ping", "src": "A", "dst": "10.1.2.10"},
+  {"do": "ping", "src": "B", "dst": "10.1.1.10"},
+  {"do": "ping", "src": "A", "dst": "10.1.1.1"},
+  {"do": "ping", "src": "A", "dst": "10.1.2.1"},
+  {"do": "ping", "src": "B", "dst": "10.1.1.1"},
+  {"do": "ping", "src": "R", "dst": "10.1.2.10"},
+  {"do": "ping", "src": "R", "dst": "10.1.1.10"},
+  {"do": "ping", "src": "C", "dst": "10.1.2.10"},
+  {"do": "traceroute", "src": "B", "dst": "10.9.0.10"},
+  {"do": "ping", "src": "A", "dst": "10.1.2.99", "timeout": 5, "settle": 2},
+  {"do": "ping", "src": "B", "dst": "10.1.1.99", "timeout": 5, "settle": 2},
+  {"do": "ping", "src": "B", "dst": "172.16.0.1"}
+]

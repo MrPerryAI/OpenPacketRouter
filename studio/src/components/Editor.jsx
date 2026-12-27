@@ -1,6 +1,6 @@
 import {isPlainBox} from "../../../engine/src/models.js";
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
-import {useEffect, useId, useRef, useState} from "react";
+import {Fragment, useEffect, useId, useRef, useState} from "react";
 import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoLast, redoLast, addWall} from "../store.js";
 import {MAX_ITEMS} from "../annotations.js";
 import {usePhone} from "../phone.js";
@@ -8,6 +8,7 @@ import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
 import {portVlan} from "../vlanview.js";
+import {furtherOf} from "../further-address.js";
 import {LINUX_BRIDGE} from "../constants.js";
 
 /** Undo and Redo: beside Select and Delete, or on a phone with the map's own buttons, so that the map stays on the first screen. */
@@ -117,8 +118,9 @@ export function EditForm({n, spec}) {
         ? [...new Set(cabledPorts(spec, n.name))].map(p => <label key={p}><span>{p}</span>
           <Field field="vlan" name={n.name + p} value={vlanText(p)} data-port={p} placeholder="VLAN 1 (access)" aria-label={`VLAN of ${p}`} onCommit={v => editField(n, "vlan", v, p)} /></label>)
         : <>
-          {Object.entries(n.ifaces || {}).map(([i, ip]) => <label key={i}><span>{i}</span>
-            <Field field="addr" name={n.name + i} value={ip ?? ""} data-iface={i} placeholder="10.0.0.1/24 or dhcp" aria-label={`Address of ${i}`} onCommit={v => editField(n, "addr", v, i)} /></label>)}
+          {Object.entries(n.ifaces || {}).map(([i, ip]) => <Fragment key={i}><label><span>{i}</span>
+            <Field field="addr" name={n.name + i} value={ip ?? ""} data-iface={i} placeholder="10.0.0.1/24 or dhcp" aria-label={`Address of ${i}`} onCommit={v => editField(n, "addr", v, i)} /></label>
+            {furtherOf(n, i).length > 0 && <p className="hint">{i} also has {furtherOf(n, i).join(", ")}</p>}</Fragment>)}
           <label><span>Gateway</span><Field field="gw" name={n.name} value={n.gw || ""} placeholder="10.0.0.1" aria-label="Default gateway" onCommit={v => editField(n, "gw", v)} /></label>
         </>}
       <button className="del" data-f="delete" onClick={() => deleteNode(n.name)}>Delete {n.name}</button>

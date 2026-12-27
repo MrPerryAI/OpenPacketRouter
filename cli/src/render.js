@@ -118,6 +118,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(ifc["openpacketrouter:vlan"] === 0 ? " no encapsulation dot1q" : ` encapsulation dot1q ${ifc["openpacketrouter:vlan"] ?? name.split(".").pop()}${ifc.native ? " native" : ""}`);   // by default the VLAN is the number in the name; the line is what a student trained on IOS looks for
       if (ifc["openpacketrouter:routed"] && !/^Loopback/.test(name)) out.push(" no switchport");
+      for (const a of M.secondariesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)} secondary`);   // further ones first, as devices list them
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       out.push(...tunnelLines(ifc), ...wanLines(ifc));
@@ -332,9 +333,9 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);
     // a pool for a network no interface is on (relayed, or typed before the address) gives its mask first, so the range can be typed back
-    const away = p.netmask && p.range && !Object.values(M.interfaces(model)).flatMap(M.addressesOf)
+    const away = p.netmask && p.range && !Object.values(M.interfaces(model)).flatMap(M.allAddressesOf)
       .some(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
-    const local = p.range && Object.values(M.interfaces(model)).flatMap(M.addressesOf)
+    const local = p.range && Object.values(M.interfaces(model)).flatMap(M.allAddressesOf)
       .find(a => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
     const bits = p.netmask ? maskToPrefix(p.netmask) : local?.prefixLength;
     const start = p.range && bits != null ? ipToInt(networkOf(p.range[0], bits)) : null;

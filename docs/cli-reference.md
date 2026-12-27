@@ -1277,7 +1277,8 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `duplex full` | interface | all devices | Set the Ethernet duplex mode. With `full`: full. |
 | `duplex auto` | interface | all devices | Set the Ethernet duplex mode. With `auto`: Use the automatic setting. |
 | `no duplex` | interface | all devices | Restore the automatic setting |
-| `ip address ADDRESS MASK secondary` | interface | all devices | Network mask, like 255.255.255.0. With `secondary`: Second IPv4 address (unavailable here). |
+| `ip address ADDRESS MASK secondary` | interface | routers, switches | Network mask, like 255.255.255.0. With `secondary`: A further address on this interface, beside the first. |
+| `no ip address ADDRESS MASK secondary` | interface | routers, switches | Remove the interface's address. With `secondary`: Remove a further address. |
 
 ### Management
 

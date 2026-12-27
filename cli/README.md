@@ -123,7 +123,9 @@ switching commands on switches, IP commands on routers, hosts and servers. The f
   rate or 1000 Mb/s when both ends are auto. Two explicit speeds use the lower of the two.
   Auto duplex means full duplex. `show interfaces` warns on an active link with different duplex
   modes at its ends. Frame delivery and timing are independent of these settings.
-  Each interface has one IPv4 address, so the CLI refuses `ip address ADDRESS MASK secondary`.
+- `ip address ADDRESS MASK secondary` gives a router or Layer 3 switch interface a further address, and
+  `no ip address ADDRESS MASK secondary` takes it away. The first address cannot be removed while further
+  ones remain. See [further addresses](../docs/spec-format.md#further-addresses).
 
 ## Device management
 

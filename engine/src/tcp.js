@@ -26,6 +26,7 @@
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
+import {sourceFor} from "./addr.js";
 import {resolve} from "./apps.js";
 import {credentialDigest, lineCredential, loginFailed, loginResult, loginWait, managementPort, matchesCredential, remoteLine, revealPassword, scryptSalt, sshLimits} from "./management.js";
 import {account, authenticate} from "./aaa.js";
@@ -507,7 +508,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   if (size > MAX_WRITE || size2 > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes`};
   const v6 = dst.includes(":");
   const route = v6 ? node.v6?.route(dst) : node.route(dst); if (!route) return {ok: false, error: "no route"};
-  const laddr = v6 ? node.v6.sourceAddress(route.iface, dst) : node.ifaces[route.iface].ip;
+  const laddr = v6 ? node.v6.sourceAddress(route.iface, dst) : sourceFor(node.ifaces[route.iface], route.nextHop);
   if (v6 && !laddr) return {ok: false, error: "no route"};
   const lport = node.nextPort++;
   const conn = newConn(node, laddr, lport, dst, port, "SYN_SENT");
@@ -689,7 +690,7 @@ export function managementAction(net, a) {
   const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
     a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.sealed === undefined ? a.password : revealPassword(a.sealed)}\r\n`;
   // A login may wait through several silent servers before the device answers.
-  const lport = stack.nextPort, laddr = a.dst.includes(":") ? stack.v6?.sourceAddress(stack.v6.route(a.dst)?.iface, a.dst) : stack.ifaces[stack.route(a.dst)?.iface]?.ip;   // the connection's own end, for `netstat`
+  const lport = stack.nextPort, laddr = a.dst.includes(":") ? stack.v6?.sourceAddress(stack.v6.route(a.dst)?.iface, a.dst) : (r => r ? sourceFor(stack.ifaces[r.iface], r.nextHop) : undefined)(stack.route(a.dst));   // the connection's own end, for `netstat`
   const r = tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});
   return r.ok && a.stage === "authenticate" ? {...r, laddr, lport} : r;
 }
@@ -714,7 +715,7 @@ export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set
  *  conn.onEvent(ev, n, data): "connected", "data", "eof", "reset", "refused", "icmp". SYN retransmits like Linux (1, 2, 4 s). */
 export function tcpConnect(node, dst, port, onEvent, source = {}) {
   const route = node.route(dst); if (!route) return null;
-  const conn = newConn(node, source.address ?? node.ifaces[route.iface].ip, source.port ?? node.nextPort++, dst, port, "SYN_SENT");
+  const conn = newConn(node, source.address ?? sourceFor(node.ifaces[route.iface], route.nextHop), source.port ?? node.nextPort++, dst, port, "SYN_SENT");
   conn.onEvent = onEvent; if (source.ttl) conn.ttl = source.ttl; if (source.dscp) conn.dscp = source.dscp;
   const syn = (rto, gen) => {
     if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;

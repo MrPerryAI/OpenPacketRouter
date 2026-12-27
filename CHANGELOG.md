@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Routers and Layer 3 switches take more than one IPv4 address on an interface (`ip address A M secondary`), in the CLI, the project file and Studio.
 - Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings, including a routed port's addresses and routes, come back when the port is cabled again.
 - `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.
 - Redistributing OSPF, EIGRP or RIP into another protocol also carries the connected subnets it runs on, as Cisco routers do.

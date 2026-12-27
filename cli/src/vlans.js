@@ -97,7 +97,7 @@ export const VLAN_HANDLERS = {
       if (!i["openpacketrouter:routed"]) return;
       delete i["openpacketrouter:routed"];
       for (const k of ["openpacketrouter:acl", "openpacketrouter:acl6", "openpacketrouter:nat"]) delete i[k];
-      delete i.subinterfaces;   // its addresses
+      delete i.subinterfaces; delete i[M.SECONDARY];   // its addresses
       const o = M.ospf(ctx.model); if (o) delete o.areas.area["0"].interfaces.interface[name];
     }
   },
