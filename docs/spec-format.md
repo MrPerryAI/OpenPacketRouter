@@ -187,6 +187,8 @@ interface or a subinterface):
   neighbors on the first address only. OSPF needs the statement to put it in the same area as the first
   address.
 - A DHCP request that arrives without a relay gets an address from the pool of the first subnet only.
+- NAT with overload translates to the address in the next hop's subnet, as Linux does, otherwise to the
+  first one. IPsec peers reach the first address only.
 - An HSRP or VRRP virtual address must be in the subnet of the first address.
 - Not available on loopback, tunnel or dialer interfaces, or on an interface that gets its address by
   DHCP. A further subnet must not overlap another one on the device.

@@ -935,7 +935,7 @@ export class IpNode extends Device {
       this.log("drop", `${p.src} → ${p.dst}: ${ipLength(p)} bytes do not fit the ${this.pppoe.mtuOf(out)}-byte MTU of ${r.iface} and the packet may not be fragmented`);
       return this.icmpError(p, 3, 4, null, {mtu: this.pppoe.mtuOf(out)});
     }
-    if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
+    if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p, r.nextHop); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
 

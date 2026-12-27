@@ -2,7 +2,7 @@ import {useState} from "react";
 import {maskSecrets} from "../../secrets.js";
 import {configureDevice, getState} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
-import {addressText, furtherCommand, furtherOf, takesFurther} from "../../further-address.js";
+import {addressText, furtherCommand, furtherOf, takesFurther, withoutAddress} from "../../further-address.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
@@ -87,7 +87,7 @@ function Interface({n, p, run}) {
     {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/>
       {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
       {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
-      <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
+      <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : withoutAddress(n, p.name))}/>
       {takesFurther(n, p.name) && <Further key={p.name} n={n} port={p.name} change={change}/>}
       {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : noAddress6(n, p.name))}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change(noAddress6(n, p.name))}>Remove</button> : null}/>

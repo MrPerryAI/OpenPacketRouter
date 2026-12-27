@@ -19,7 +19,7 @@ import run_kernel_l3 as l3  # noqa: E402
 sys.path.insert(0, str(ROOT / "validate" / "tcp"))
 import run_kernel_tcp as tcpv  # noqa: E402
 
-SPECS = ["nat-lab", "nat-pool-lab"]
+SPECS = ["nat-lab", "nat-pool-lab", "nat-further-lab"]
 
 
 def names(xs):

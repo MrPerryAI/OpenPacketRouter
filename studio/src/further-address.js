@@ -6,6 +6,15 @@ export const takesFurther = (n, iface) => (n.kind === "router" || n.kind === "sw
 /** The interface's addresses as one line of text, the first one first. */
 export const addressText = (n, iface, first = n.ifaces?.[iface]) => [first, ...furtherOf(n, iface)].filter(Boolean).join(", ");
 
+/** The command for an emptied address field. With further addresses it names the first one: the device then says what to remove before,
+ *  instead of dropping them all. */
+export function withoutAddress(n, iface) {
+  const first = n.ifaces?.[iface];
+  if (!furtherOf(n, iface).length || !/^\d/.test(first || "")) return "no ip address";
+  const [ip, prefix] = first.split("/");
+  return `no ip address ${ip} ${intToIp(maskOf(+prefix))}`;
+}
+
 /** The command that adds (or removes) the further address typed as address/prefix, or what is wrong with the text. */
 export function furtherCommand(text, remove = false) {
   const m = /^((?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))\/(3[0-2]|[12]?\d)$/.exec(text.trim());

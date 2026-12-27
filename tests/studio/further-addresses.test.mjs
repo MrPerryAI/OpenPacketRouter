@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {addressesOf, configureDevice, getState, load, setMode} from "../../studio/src/store.js";
-import {addressText, furtherCommand, furtherOf, takesFurther} from "../../studio/src/further-address.js";
+import {addressText, furtherCommand, furtherOf, takesFurther, withoutAddress} from "../../studio/src/further-address.js";
 import {setAddress} from "../../studio/src/editor.js";
 
 setMode("sim");
@@ -40,4 +40,10 @@ test("the first address cannot be cleared while further ones remain", () => {
   const s = spec(); s.nodes[0].secondary = {eth0: ["10.1.2.1/24"]};
   assert.throws(() => setAddress(s, "R", "eth0", ""), /further address/);
   assert.equal(setAddress(s, "R", "eth0", "10.1.1.2/24").nodes[0].ifaces.eth0, "10.1.1.2/24");
+});
+
+test("emptying the address field asks the device to remove the first address only", () => {
+  const n = {ifaces: {eth0: "10.1.1.1/24", eth1: "dhcp"}, secondary: {eth0: ["10.1.2.1/24"]}};
+  assert.equal(withoutAddress(n, "eth0"), "no ip address 10.1.1.1 255.255.255.0");
+  assert.equal(withoutAddress(n, "eth1"), "no ip address");
 });

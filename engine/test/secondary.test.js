@@ -167,3 +167,8 @@ test("adding and removing a further address while routing runs updates the neigh
     assert.equal(seen(), false, key + " removed");
   }
 });
+
+test("NAT overload uses the address in the next hop's subnet", () => {
+  const lab = f => JSON.parse(fs.readFileSync(new URL(`../../validate/nat/nat-further-lab${f}.json`, import.meta.url)));
+  assert.deepEqual(runActions(lab(""), lab(".actions")).map(r => r.result.ok), [true, true, true, true, true]);
+});

@@ -12,12 +12,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const emptied = o => o && !Object.keys(o).length;
 const PORT_MAPS = ["descriptions", "portOptions", "stormControl", "portSecurity", "lldpPorts", "bandwidth", "arpTimeout"], GUARDS = ["bpduGuard", "rootGuard", "loopGuard"];
 /** What a routed port (`no switchport`) takes with it: its addresses, and whatever routing and filtering names it. */
-const ROUTED = ["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac", "ra", "dhcp6", "acl", "acl6", "nat", "ospf", "ospfInterfaces", "ospf6", "eigrp", "rip", "ripng", "hsrp", "vrrp",
+const ROUTED = ["ifaces", "secondary", "ifaces6", "linkLocal6", "ipv6Enable", "slaac", "ra", "dhcp6", "acl", "acl6", "nat", "ospf", "ospfInterfaces", "ospf6", "eigrp", "rip", "ripng", "hsrp", "vrrp",
   "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingVrrp", "services", "routes6", "routes", "gw"];
 const ADDRESSED = ["ifaces", "ifaces6", "linkLocal6"];
 /** Where a port is named: as the key of these objects, as an entry of these lists, or as the interface of an entry. Anything else with the
  *  same text (an access list, a pool, a host name) is left alone. */
-const PORT_KEYED = new Set([...ADDRESSED, "ra", "dhcp6", "ospfInterfaces", "interfaces", "bind", "helpers"]);
+const PORT_KEYED = new Set([...ADDRESSED, "secondary", "ra", "dhcp6", "ospfInterfaces", "interfaces", "bind", "helpers"]);
 const PORT_LISTS = new Set(["ipv6Enable", "slaac", "passive", "networks", "inside", "outside", "clients"]);
 const NOT_A_PORT = /^(vlan|port-channel|tunnel|loopback)\d/i;
 
