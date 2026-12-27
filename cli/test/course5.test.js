@@ -139,3 +139,11 @@ test("exports name what they leave out, and an older storm-control limit exports
   assert.match(exports().linux,/Left out: storm-control/);
   for (const what of ["storm control","spanning-tree link-type","LACP priorities"]) assert.ok(exports().openwrt.includes(what),what);
 });
+
+test("a practice check that two protected ports must not reach each other can pass", async () => {
+  const {runPracticeChecks} = await import("../src/checks.js");
+  const b = engineBackend({nodes:[{name:"S",kind:"switch",portOptions:{p1:{protected:true},p2:{protected:true}}},
+    {name:"A",kind:"host",ifaces:{e:"192.0.2.1/24"}},{name:"B",kind:"host",ifaces:{e:"192.0.2.2/24"}}],links:[["A:e","S:p1"],["B:e","S:p2"]]});
+  const [row] = runPracticeChecks({...b.spec(),checks:[{type:"ping",from:"A",to:"B",reach:false,text:"Keep A and B apart"}]});
+  assert.equal(row.status,"done",JSON.stringify(row));
+});

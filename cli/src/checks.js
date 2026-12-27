@@ -704,6 +704,7 @@ function withoutRules(spec, flat) {
   const open = JSON.parse(JSON.stringify(spec));
   for (const n of open.nodes) {
     for (const key of ["portSecurity", "dhcpSnooping", "dot1x", "errdisable", "stormControl", "monitor"]) delete n[key];
+    for (const opts of Object.values(n.portOptions || {})) delete opts.protected;
     // A firewall forwards nothing without zones, so its ports are all put in one, where traffic passes.
     if (n.services?.hostFirewall) delete n.services.hostFirewall;
     if (n.model === "FW" || n.firewall) n.firewall = {zones: Object.fromEntries(portNames(spec, n.name).map(p => [p, "open"]))};

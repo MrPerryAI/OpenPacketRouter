@@ -450,7 +450,7 @@ export class Switch extends Device {
       }
     }
     const out = f.dst === BROADCAST_MAC ? null : this._lookup(key(f.dst));
-    if (out && isolated(out)) return;
+    if (out && isolated(out)) { this.log("filter", `drop: ${ifname} and ${out} are both protected ports`); return; }
     if (out === ifname) { this.log("filter", `drop: ${f.dst} lives on the port it came in on (${ifname})`); return; }
     const emit = p => this._emit(p, f, vid);
     const vtag = this.vlans ? ` [VLAN ${vid}]` : "";

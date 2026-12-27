@@ -15,6 +15,7 @@ test("protected ports block learned unicast, broadcast and multicast, leaving th
     assert.ok(!outputs.includes("p2"));
   }
   assert.deepEqual(outputs,["p3","p3"]);
+  assert.ok(net.trace.some(e => /both protected ports/.test(JSON.stringify(e))), "the dropped unicast says why");
 });
 
 test("zero percent causes a shutdown, followed by timed recovery", () => {
