@@ -41,7 +41,7 @@ export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
 export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
 const TYPES = ["broadcast", "point-to-point"];
-const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, ABR_TASK_DELAY = 7, INITIAL_SEQ = 0x80000001;
+const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, ABR_TASK_DELAY = 7, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
 const key = (area, type, id, adv) => `${type === 5 ? "-" : area}|${type}|${id}|${adv}`;       // type 5 (AS external) is flooded in every area; the rest belong to one
 const AREA0 = "0.0.0.0", LS_INFINITY = 0xffffff;
@@ -60,6 +60,7 @@ export class Ospf {
     // networks: an interface name or prefix (area 0), or {network, area}
     this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: /^\d+\./.test(m) ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
+    this.spfDelay = 0;   // FRR 8.4 starts an idle SPF on the next event, with no initial delay
     this.maximumPaths = cfg.maximumPaths ?? 4;
     this.areaConfig = new Map(Object.entries(cfg.areas || {}).map(([a,c]) => [normArea(a),c]));
     this.authConfigured = [...this.areaConfig.values(), ...Object.values(this.opts)].some(c => c.authentication && c.authentication !== "null");
@@ -562,7 +563,10 @@ export class Ospf {
       const here = from && from.i === i;
       if (here && (i.dr === from.ip || i.bdr === from.ip)) continue;
       if (here && i.state === "Backup") continue;
-      this._sendLsu(i, this._group(i), [lsa]);
+      if (this.summaryFloods) {
+        if (!this.summaryFloods.has(i)) this.summaryFloods.set(i, []);
+        this.summaryFloods.get(i).push(lsa);
+      } else this._sendLsu(i, this._group(i), [lsa]);
       if (here) back = true;
     }
     return back;
@@ -717,12 +721,17 @@ export class Ospf {
       this.log("ospf-lsa", `${this._name(l)}: no longer the DR with neighbors: flushing it`);
       if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
-    this._originateSummaries();
+    // Reconcile summaries only after SPF has incorporated the new links.
+    if (this.isAbr() || this.summaries?.size || this.asbrSummaries.size) {
+      this.abrPending = true;
+      this._spf();
+    }
     if (this.defaultOriginate || this.redist.length || this.externals.size) this._originateExternals();
     this._gcMaxAge();
   }
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
   _originateSummaries() {
+    this.abrPending = false;
     this.discards = [];
     if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
     const want = new Map(), wantAsbr = new Map();
@@ -751,19 +760,22 @@ export class Ospf {
       }
     }
     this.summaries = want; this.asbrSummaries = wantAsbr;
-    // a summary LSA of ours that is flushed but still in the database is flooded once more by the pass that finds it (ospfd flushes the ones no longer approved),
-    // (ospfd sent no repeat when area 1 was cut off, but did when a later pass found it, R1-R2 restored)
-    for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !l.reflushed && !want.has(`${l.area}|${l.id}`)) { l.reflushed = true; this._flood(l, null); }
     // ospfd runs its ABR task at the end of every SPF run (ospf_spf.c: ospf_abr_task) and originates or refreshes the summary LSAs right then (ospf_abr.c:
     // ospf_abr_announce_network_to_area), with no delay of its own: the 5 s spacing seen between the summaries of learned routes is the retransmission
     // interval of the router LSAs that carry the route. (ospfd's separate 7 s ABR timer, OSPF_ABR_TASK_DELAY, is also armed by area-range, virtual-link and NSSA events, not
     // modelled, and by a returned copy of one of its own summary LSAs: _abrLater.)
+    // Queue each interface's floods together for this ABR pass. _sendLsu splits at the MTU.
+    this.summaryFloods = new Map();
     for (const [k, body] of want) { const [area, id] = k.split("|"); this._originate(3, id, body, false, area); }
     for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); this._originate(4, id, body, false, area); }
-    for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
+    for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
+      if (l.maxAge) { this._flood(l, null); continue; }
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
       if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
+    const floods = this.summaryFloods;
+    this.summaryFloods = null;
+    for (const [i, lsas] of floods) this._sendLsu(i, this._group(i), lsas);
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
    *  (other than the default route). The forwarding address is always 0.0.0.0: traffic comes to this router. */
@@ -838,14 +850,14 @@ export class Ospf {
   }
 
   // ----- SPF (16) -----
-  /** SPF throttle (the usual router behaviour): a change schedules the SPF after a short delay; if the previous SPF ran less than
+  /** SPF throttle (the usual router behaviour): a change schedules the SPF after the initial delay; if the previous SPF ran less than
    *  `spfHold` ago the run waits for the hold to end and the hold doubles (up to SPF_HOLD_MAX); after a quiet hold it falls back to SPF_HOLD_INIT. */
   _spf() {
     if (this.spfTimer || !this.started) return;
     const now = this.net.time, hold = this.spfHold ?? SPF_HOLD_INIT;
     const wait = this.spfLast != null && now - this.spfLast < hold;
     if (!wait) this.spfHold = SPF_HOLD_INIT;
-    this.spfTimer = this._after(wait ? this.spfLast + hold - now : SPF_DELAY, () => {
+    this.spfTimer = this._after(wait ? this.spfLast + hold - now : this.spfDelay, () => {
       this.spfTimer = null;
       if (wait) this.spfHold = Math.min(hold * 2, SPF_HOLD_MAX);
       this.spfLast = this.net.time; this._runSpf();
@@ -959,7 +971,7 @@ export class Ospf {
     const before = JSON.stringify(this.routes.map(r => [r.cidr, r.cost, r.hops]));
     this.routes = out;
     if (before !== JSON.stringify(out.map(r => [r.cidr, r.cost, r.hops]))) this.log("ospf-spf", `SPF: ${out.length} route(s): ${out.map(r => `${r.cidr} ${{inter: "IA ", e1: "E1 ", e2: "E2 "}[r.kind] || ""}via ${r.hops.map(h => h.gw).join("/")} cost ${r.cost}`).join(", ") || "none"}`);
-    if (tableChanged && (this.isAbr() || this.summaries?.size || this.asbrSummaries.size)) this._originateSummaries();
+    if ((tableChanged || this.abrPending) && (this.isAbr() || this.summaries?.size || this.asbrSummaries.size)) this._originateSummaries();
   }
 
   // ----- views -----

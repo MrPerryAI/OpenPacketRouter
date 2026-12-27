@@ -212,6 +212,7 @@ test("SPF throttle: 50 ms delay, a run inside the hold waits for it and the hold
   const o = net.node("R1").ospf, runs = [];
   o._runSpf = () => runs.push(+net.time.toFixed(3));
   o.spfLast = null; o.spfHold = null;
+  o.spfDelay = 0.05; // exercise the 50 ms throttle independently of the idle default
   const poke = t => { at(net, t); o._spf(); };
   poke(100);  at(net, 100.06);   // a lone change: runs after the 50 ms delay (100.05)
   poke(100.06); at(net, 100.11); // 10 ms after a run, inside the 50 ms hold: waits for it (100.10); the hold doubles to 100 ms
@@ -466,4 +467,26 @@ test("a cable of one area that goes and comes back refreshes only that area's ro
   net.setLink("R1:eth0", false); net.run(65); net.setLink("R1:eth0", true); net.run(90);
   assert.equal(own("0.0.0.0"), backbone, "nothing changed in area 0");
   assert.ok(own("0.0.0.1") > one);
+});
+
+test("an idle ABR refreshes the connected summary in its first SPF after link-up", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 30);
+  net.setLink("R1:eth0", false);
+  at(net, 50);
+  const r2 = net.node("R2").ospf;
+  const summary = () => [...r2.lsdb.values()].find(l => l.type === 3 && l.id === "10.12.0.0" && l.adv === "2.2.2.2");
+  const flushed = summary();
+  const updates = [];
+  net.taps.add((n, i, f) => {
+    const o = f.ip?.ospf;
+    if (n.name === "R2" && i === "eth1" && o?.type === "lsu") updates.push(o.lsas.map(l => [l.id, l.seq & 255]));
+  });
+  assert.ok(flushed.maxAge);
+  net.setLink("R1:eth0", true);
+  at(net, 50.01);
+  assert.equal(summary().seq, flushed.seq + 1);
+  assert.deepEqual(updates, [[["10.12.0.0", 2], ["10.1.0.0", 1]]]);
+  at(net, 51.5);
+  assert.deepEqual(updates.slice(1), [[["10.1.0.0", 1]]]);
 });
