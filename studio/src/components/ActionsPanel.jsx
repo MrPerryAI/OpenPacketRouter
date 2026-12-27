@@ -159,7 +159,7 @@ export function Actions() {
     </ol>
     {sim && sim.scheduled > 0 && <p className="hint waiting-actions" data-scheduled={sim.scheduled}>
       <b>{sim.scheduled} {sim.scheduled === 1 ? "action" : "actions"} waiting to start.</b>
-      {sim.waiting.map(w => <span key={w.i}>{label(w.action)} {w.at !== null ? `at ${secs(w.at)} s` : w.i === 0 ? `at ${secs(sim.scriptStart)} s (after the network settles)` : "after the previous action"}</span>)}
+      {sim.waiting.map(w => <span key={w.i}>{actionLabel(w.action)} {w.at !== null ? `at ${secs(w.at)} s` : w.i === 0 ? `at ${secs(sim.scriptStart)} s (after the network settles)` : "after the previous action"}</span>)}
     </p>}
     <StartTimes S={S} />
     <PduControl S={S} />
