@@ -89,6 +89,7 @@ export const VLAN_HANDLERS = {
       need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
       noFixedEntry(ctx.model, name);
       if (i.ethernet) delete i.ethernet["switched-vlan"];
+      delete i.portOptions;
       for (const k of ["openpacketrouter:port-security", "openpacketrouter:storm-control", "openpacketrouter:dhcp-snooping-trust"]) delete i[k];
       if (ctx.model.stp?.interfaces?.interface) delete ctx.model.stp.interfaces.interface[name];
       i["openpacketrouter:routed"] = true;
@@ -277,9 +278,9 @@ export const VLAN_SHOWS = {
   // Per-port administrative and operational mode, VLANs, negotiation (a Catalyst's `show interfaces switchport`, in our words).
   "show.switchports": (ctx, [port]) => {
     const rows = physical(ctx).filter(p => !port || p === port).map(p => portView(ctx, p));
-    const json = rows.map(v => ({port: v.port, status: v.link ? "up" : "down", mode: v.oper, link: v.link ? "up" : "down", administrativeMode: v.adminWord, operationalMode: v.oper === "trunk" ? "trunk" : "static access", encapsulation: "dot1q",
+    const json = rows.map(v => ({port: v.port, protected: !!M.interfaces(ctx.model)[v.port]?.portOptions?.protected, status: v.link ? "up" : "down", mode: v.oper, link: v.link ? "up" : "down", administrativeMode: v.adminWord, operationalMode: v.oper === "trunk" ? "trunk" : "static access", encapsulation: "dot1q",
       negotiation: !v.nonegotiate, accessVlan: v.access, accessVlanStatus: v.accessStatus, nativeVlan: v.native, voiceVlan: v.voice, trunkVlans: v.allowed.length === 4094 ? "ALL" : v.allowed}));
-    const text = rows.map(v => [`Name: ${models.shortName(v.port)}`, "Switchport: Enabled", `Administrative Mode: ${v.adminWord}`, `Operational Mode: ${v.oper === "trunk" ? "trunk" : "static access"}`,
+    const text = rows.map(v => [`Name: ${models.shortName(v.port)}`, "Switchport: Enabled", "Protected: " + (M.interfaces(ctx.model)[v.port]?.portOptions?.protected ? "Yes" : "No"), `Administrative Mode: ${v.adminWord}`, `Operational Mode: ${v.oper === "trunk" ? "trunk" : "static access"}`,
       `Administrative Trunking Encapsulation: dot1q`, `Operational Trunking Encapsulation: ${v.oper === "trunk" ? "dot1q" : "native"}`, `Negotiation of Trunking: ${v.nonegotiate ? "Off" : "On"}`,
       `Access Mode VLAN: ${v.access}${v.accessStatus === "active" ? "" : " (inactive)"}`, `Trunking Native Mode VLAN: ${v.native ?? "none"}`,
       `Voice VLAN: ${v.voice ?? "none"}`, `Trunking VLANs Enabled: ${v.allowed.length === 4094 ? "ALL" : formatVlanList(v.allowed) || "NONE"}`].join("\n")).join("\n\n");

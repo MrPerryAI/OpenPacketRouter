@@ -103,10 +103,10 @@ export const L2SEC_SHOWS = {
       const rows = c.members.map(m => {
         const p = m.partner, heard = m.heardAgo !== null && p.sys !== "00:00:00:00:00:00";
         json.push({channel: c.name, port: m.port, heard, partner: heard ? {system: p.sys, systemPriority: p.sysPrio, key: p.key, port: p.port, portPriority: p.portPrio, state: p.state, active: !!(p.state & ACT), fast: !!(p.state & TIMEOUT)} : null, ageSeconds: heard ? m.heardAgo : null});
-        return heard ? [short(m.port), `${p.state & TIMEOUT ? "F" : "S"}${p.state & ACT ? "A" : "P"}`, p.portPrio, mac3(p.sys), `${Math.floor(m.heardAgo)}s`, hex(p.key), hex(p.port), hex(p.state)]
-          : [short(m.port), "-", "-", "(no partner heard)", "-", "-", "-", "-"];
+        return heard ? [short(m.port), `${p.state & TIMEOUT ? "F" : "S"}${p.state & ACT ? "A" : "P"}`, p.portPrio, mac3(p.sys), `${Math.floor(m.heardAgo)}s`, hex(p.key), hex(p.port), hex(p.state), p.sysPrio]
+          : [short(m.port), "-", "-", "(no partner heard)", "-", "-", "-", "-", "-"];
       });
-      out.push(table(["Port", "Flags", "Port priority", "Partner system", "Age", "Key", "Port number", "State"], rows), "", "Flags: S partner sends slowly (30 s), F fast (1 s); A partner active, P passive");
+      out.push(table(["Port", "Flags", "Port priority", "Partner system", "Age", "Key", "Port number", "State", "System priority"], rows), "", "Flags: S partner sends slowly (30 s), F fast (1 s); A partner active, P passive");
     }
     return {json, text: out.join("\n")};
   },

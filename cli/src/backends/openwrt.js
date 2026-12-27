@@ -20,6 +20,7 @@ const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
  *  A pool is bound to the interface whose subnet holds its whole range; the server only ever uses the first pool of a subnet; a pool
  *  for a remote subnet (served through a relay) has no local interface. The router's own addresses are never handed out, and are cut out too: OpenWrt moves a range that starts on one up by one address and keeps its length, past the end. */
 function dhcpPools(model, ports) {
+  if (model.dhcpDisabled) return [];
   const service = M.services(model), excluded = service.dhcpExcluded || [], out = [];
   const addresses = ports.flatMap(p => M.addressesOf(M.iface(model, p, false) || {}).map(a => [a.ip, a.ip]));
   for (const pool of Object.values(service["dhcp-server"]?.pools || {})) {
@@ -232,6 +233,10 @@ const SKIPPED = [
   [/^vrrp\b/, "VRRP"],
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
+  [/^switchport protected/, "protected ports"],
+  [/^banner exec/, "banner exec"],
+  [/^login (delay|on-)/, "login delay and sign-in logging"],
+  [/^errdisable recovery cause storm-control/, "storm recovery"],
   [/^storm-control\b/, "storm control"],
   [/^monitor session\b/, "port mirroring (SPAN)"],
   [/^mac address-table\b/, "MAC address table settings"],

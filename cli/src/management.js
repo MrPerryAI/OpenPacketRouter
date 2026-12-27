@@ -165,7 +165,7 @@ export function managementLines(model, includeClock = false) {
   const m = management(model), out = [];
   const secret = value => value.startsWith("$9$") ? `secret 9 ${value}` : `secret digest ${value}`;
   const password = value => m.passwordEncryption ? `7 ${obscurePassword(value)}` : value;
-  for (const [key, name] of [["banner", "motd"], ["loginBanner", "login"]]) if (m[key] !== undefined) {
+  for (const [key, name] of [["banner", "motd"], ["loginBanner", "login"], ["execBanner", "exec"]]) if (m[key] !== undefined) {
     const d = [..."^#%~@|$&+=;:*"].find(c => !m[key].includes(c)) ?? "\x03";
     out.push(m[key].includes("\n") ? `banner ${name} ${d}\n${m[key]}\n${d}` : `banner ${name} ${d}${m[key]}${d}`);
   }
@@ -184,6 +184,9 @@ export function managementLines(model, includeClock = false) {
   if (m.trapSource) out.push(`snmp-server trap-source ${m.trapSource}`);
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.ntpUpdateCalendar) out.push("ntp update-calendar");
+  if (m.loginDelay) out.push("login delay " + m.loginDelay);
+  if (m.loginSuccess) out.push("login on-success log");
+  if (m.loginFailure) out.push("login on-failure log");
   if (m.loginBlock) out.push(`login block-for ${m.loginBlock.seconds} attempts ${m.loginBlock.attempts} within ${m.loginBlock.within}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable ${secret(m.enable.secret)}`);
@@ -270,6 +273,7 @@ export const MANAGEMENT_SHOWS = {
   "show.login": ({model, backend, device}) => {
     const m = management(model), rule = m.loginBlock, live = backend.loginState?.(device) || {};
     const lines = [rule ? `Remote sign-in closes for ${rule.seconds} s after ${rule.attempts} failures within ${rule.within} s` : "No limit on failed sign-ins (login block-for sets one)",
+      ...(m.loginDelay ? ["Wait " + m.loginDelay + " s after a failed remote sign-in"] : []),
       `Shortest password accepted: ${m.passwordMinLength ?? "any"}`,
       ...(rule ? [live.blockedFor > 0 ? `Remote sign-in is closed for another ${Math.ceil(live.blockedFor)} s` : `Recent failed sign-ins: ${live.failures || 0}`] : [])];
     return {json: {...(rule ? {blockFor: rule} : {}), passwordMinLength: m.passwordMinLength ?? null, ...live}, text: lines.join("\n")};

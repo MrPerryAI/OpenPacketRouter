@@ -209,3 +209,24 @@ test("VLAN 1 of a switch nobody has configured is in show ip interface and the b
   assert.equal(s.exec("show ip interface brief | json").json.filter(r => r.name === "vlan1").length, 1);
   assert.equal((s.exec("show ip interface").output.match(/^vlan1 is/gm) || []).length, 1);
 });
+
+test("successful sign-in shows the exec banner last and the device logs both outcomes", () => {
+  const l = addressed();
+  l.ok("R1", "conf t", "banner motd #Welcome#", "banner login #Enter your account#", "banner exec #Ready#",
+    "login delay 4", "login on-success log", "login on-failure log", "username lab secret practice",
+    "line console 0", "login local", "line vty 0 4", "login local", "transport input all", "end");
+  const consoleSession = createSession(l.backend, "R1");
+  assert.equal(consoleSession.greeting, "Welcome\nEnter your account");
+  consoleSession.exec("lab");
+  assert.equal(consoleSession.exec("practice").output, "Ready");
+  const pc = l.open("R2");
+  pc.exec("telnet 10.0.0.1"); pc.exec("lab");
+  assert.match(pc.exec("wrong").output, /match|refused/);
+  assert.match(l.run("R1","show logging"), /Remote sign-in failed/);
+  const other = createSession(l.backend,"R2",{mode:"priv"});
+  assert.match(other.exec("telnet 10.0.0.1").output,/connection failed/);
+  l.backend.advance(5);
+  other.exec("telnet 10.0.0.1"); other.exec("lab");
+  assert.match(other.exec("practice").output,/Welcome\nEnter your account\nReady/);
+  assert.match(l.run("R1","show logging"), /Remote sign-in succeeded/);
+});

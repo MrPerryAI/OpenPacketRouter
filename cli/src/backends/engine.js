@@ -352,6 +352,9 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     const h = M.statics(m)[prefix]?.["next-hops"]["next-hop"][via];
     if (h) h.config.label = label;
   }
+  if (n.dhcpDisabled) m.dhcpDisabled = true;
+  if (n.lacpPriority) m.lacpPriority = n.lacpPriority;
+  for (const [port, opts] of Object.entries(n.portOptions || {})) M.iface(m, port).portOptions = {...opts};
   if (n.channelBalance) m.channelBalance = n.channelBalance;
   const gateway = n.defaultGateway !== undefined && M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"][n.defaultGateway];
   if (gateway) gateway.config.gateway = true;
@@ -497,12 +500,15 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (i < 0) throw new Error(`No device named ${device}`);
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
+  if (m.dhcpDisabled) n.dhcpDisabled = true;
+  if (m.lacpPriority) n.lacpPriority = m.lacpPriority;
+  for (const [port, i] of Object.entries(M.interfaces(m))) if (Object.keys(i.portOptions || {}).length) (n.portOptions ||= {})[port] = {...i.portOptions};
   if (m.channelBalance) n.channelBalance = m.channelBalance;
   for (const r of M.staticList(m)) if (r.label) (n.routeNames ||= []).push([r.prefix, r.nextHop, r.label]);
   if (name !== device) n.hostname = name;
   const gateway = old.kind === "switch" && Object.values(M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}).find(h => h.config.gateway);
   if (gateway) n.defaultGateway = gateway.config["next-hop"];
-  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -964,6 +970,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.broker ? {mqtt: n.broker.status()} : {}),
     ...(n.telephony ? {telephony: n.telephony.describe()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
+    dhcpStats: {...n.dhcpStats},
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
       status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.ppp ? (i.ppp.up ? "up" : "down") : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.loopback || i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable

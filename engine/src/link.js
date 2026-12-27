@@ -204,15 +204,37 @@ export function queueStats(net) {
  *  frame takes no tokens. At the tc ingress hook the kernel has already pulled the Ethernet header, so a frame costs its
  *  length without the 14-byte header (`frameBytes(f) - 14`). Used by switch storm control (stormControl spec key). */
 export class Police {
-  constructor({rate, burst}) {
+  constructor({rate, burst, percent, pps}) {
+    this.percent = percent;
+    this.pps = pps;
+    if (pps || percent !== undefined) {
+      this.passed = this.dropped = 0;
+      this.settings();
+      return;
+    }
     this.rate = parseRate(rate); this.burstBytes = burst; this.rateSpec = rate;
     this.buffer = burst * 8 / this.rate; this.tokens = this.buffer; this.tc = 0; this.passed = 0; this.dropped = 0;
   }
   flush() {}
   /** True if the frame conforms. */
-  admit(net, frame) {
-    const len = frameBytes(frame) - 14;
-    const toks = Math.min(this.buffer, this.tokens + (net.time - this.tc)) - len * 8 / this.rate;
+  settings(speed = 1000) {
+    if (!this.pps && this.percent === undefined) return {rate:this.rateSpec, burst:this.burstBytes};
+    this.speed = speed;
+    const rate = this.pps || speed * 10000 * this.percent;
+    const burst = this.pps ? Math.ceil(rate / 10) : Math.max(1500, Math.ceil(rate / 80));
+    if (rate !== this.rate) {
+      this.rate = rate;
+      this.buffer = rate ? burst * (this.pps ? 1 : 8) / rate : 0;
+      this.tokens = this.buffer;
+      this.tc = 0;
+    }
+    return this.pps ? {pps:rate, burst} : {percent:this.percent, rate, burst};
+  }
+  admit(net, frame, speed) {
+    if (this.percent !== undefined && this.speed !== speed) this.settings(speed);
+    if (!this.rate) { this.dropped++; return false; }
+    const cost = this.pps ? 1 : (frameBytes(frame) - 14) * 8;
+    const toks = Math.min(this.buffer, this.tokens + (net.time - this.tc)) - cost / this.rate;
     if (toks < -1e-12) { this.dropped++; return false; }
     this.tokens = Math.max(0, toks); this.tc = net.time; this.passed++; return true;
   }

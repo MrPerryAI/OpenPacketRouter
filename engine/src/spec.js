@@ -71,10 +71,10 @@ const NODE_KEYS = {
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
-export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
+export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation", "storm-control"];
 for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf", "pendingVrrp"]);
-registerNodeKeys("switch", ["channelBalance", "defaultGateway"]);
-registerNodeKeys("router", ["pendingOspf6", "pendingHsrp"]);
+registerNodeKeys("switch", ["channelBalance", "defaultGateway", "portOptions", "lacpPriority"]);
+registerNodeKeys("router", ["pendingOspf6", "pendingHsrp", "dhcpDisabled"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools", "routeNames"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "pendingHsrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
@@ -1291,13 +1291,23 @@ export function validateSpec(spec) {
           if (e.interval !== undefined && !(Number.isInteger(e.interval) && e.interval >= 30 && e.interval <= 86400)) err(q, `node "${n.name}": errdisable.interval is a whole number of seconds from 30 to 86400`);
         }
       }
+      const priority = v => Number.isInteger(v) && v >= 1 && v <= 65535;
+      if (n.lacpPriority !== undefined && !priority(n.lacpPriority)) err(p, "Use an LACP priority between 1 and 65535.");
+      if (n.portOptions !== undefined) {
+        const checks = {protected:v => v === true, portPriority:priority, linkType:v => ["shared","point-to-point"].includes(v), action:v => ["trap","shutdown"].includes(v)};
+        if (!isObj(n.portOptions)) err(p, "Choose settings per switch port.");
+        else for (const [port, opts] of Object.entries(n.portOptions)) {
+          if (!(hasPort(port) || Object.hasOwn(n.channels || {},port)) || !isObj(opts) || Object.entries(opts).some(([k,v]) => !Object.hasOwn(checks,k) || !checks[k](v))) err(p, "Check the switch port settings for " + port);
+        }
+      }
       if (n.stormControl !== undefined) {   // {"p1": {"broadcast": {"rate": "100kbit", "burst": 400}}}; Police in link.js
         if (!isObj(n.stormControl)) err(`${p}.stormControl`, `node "${n.name}": stormControl must be an object like {"p1": {"broadcast": {"rate": "100kbit", "burst": 400}}}`);
         else for (const [pn, c] of Object.entries(n.stormControl)) {
           const q = `${p}.stormControl.${pn}`;
           if (!hasPort(pn)) err(q, `node "${n.name}": stormControl names port "${pn}", which has no cable in the spec`);
           const b = isObj(c) ? c.broadcast : undefined;
-          let okRate = false; try { okRate = isObj(b) && parseRate(b.rate) > 0; } catch {}
+          if (isObj(b) && Object.keys(b).length === 1 && (Number.isInteger(b.pps) && b.pps > 0 && b.pps <= 1e9 || Number.isFinite(b.percent) && b.percent >= 0 && b.percent <= 100)) continue;
+          let okRate = false; try { okRate = isObj(b) && b.percent === undefined && b.pps === undefined && parseRate(b.rate) > 0; } catch {}
           if (!isObj(c) || !isObj(b) || !okRate || !(Number.isFinite(b.burst) && b.burst > 0)) err(q, `node "${n.name}": port ${pn} needs "broadcast": {"rate": "100kbit", "burst": bytes} (rate like 100kbit or bits per second; burst in bytes, above 0)`);
         }
       }
@@ -1413,6 +1423,7 @@ export function validateSpec(spec) {
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.routeNames !== undefined && !(Array.isArray(n.routeNames) && n.routeNames.every(r => Array.isArray(r) && r.length === 3 && r.every(x => typeof x === "string" && /^\S+$/.test(x))))) err(p, "Each route label needs a prefix, next hop and one word.");
     if (n.defaultGateway !== undefined && !isIp(n.defaultGateway)) err(p, "The default gateway is an IPv4 address.");
+    if (n.dhcpDisabled !== undefined && n.dhcpDisabled !== true) err(p, "Use true to turn off DHCP.");
     if (n.channelBalance !== undefined && !/^(src|dst|src-dst)-(mac|ip)$/.test(n.channelBalance)) err(p, "Choose source, destination or both addresses.");
     for (const o of [n.ospf6, n.pendingOspf6]) if (o?.defaultOriginate !== undefined && !["always", "conditional"].includes(o.defaultOriginate)) err(p, "Choose always or conditional for default route advertisements.");
     if (n.pendingOspf6 !== undefined) {

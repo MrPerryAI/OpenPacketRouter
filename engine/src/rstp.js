@@ -57,6 +57,11 @@ export class Rstp {
     this.net._after(1, () => this._tick(), true);
     this._run();
   }
+  _linkType(name) { return (this.sw.sw || this.sw).portOptions?.[name]?.linkType; }
+  _pointToPoint(name) {
+    const type = this._linkType(name);
+    return type ? type === "point-to-point" : !sharedPort(this.sw, name);
+  }
   _up(p) { const i = this.sw.ifaces[p.name]; return !!(i.link && i.link.up); }
   /** A port that appeared on a running switch (see Stp.addPort): it begins disabled, the link-up that follows brings it in. */
   addPort(name) {
@@ -85,7 +90,7 @@ export class Rstp {
     Object.assign(p, {rcvdBpdu: false, rcvdMsg: false, rcvdRSTP: false, rcvdSTP: false, bpdu: null, rcvdTc: false, rcvdTcn: false, rcvdTcAck: false, tcProp: false, tcAck: false,
       proposed: false, proposing: false, agree: false, agreed: false, synced: false, disputed: false, learn: false, forward: false,
       learning: false, forwarding: false, reselect: false, selected: false, updtInfo: false, infoIs: "disabled", rcvdInfo: null, newInfo: false, txCount: 0, fdbFlush: false,
-      sync: true, reRoot: true, operEdge: p.adminEdge, autoEdgeOn: this.autoEdge, mcheck: false, sendRSTP: true, operP2P: !sharedPort(this.sw, p.name),
+      sync: true, reRoot: true, operEdge: p.adminEdge, autoEdgeOn: this.autoEdge, mcheck: false, sendRSTP: true, operP2P: this._pointToPoint(p.name),
       edgeDelayWhile: MIGRATE, fdWhile: this.maxAge, rrWhile: this.forwardDelay, rbWhile: 0, rcvdInfoWhile: 0, tcWhile: 0, helloWhen: 0, mdelayWhile: MIGRATE});
     p.pim = "DISABLED"; p.prx = "DISCARD"; p.ppm = "CHECKING_RSTP"; p.bdm = p.adminEdge ? "EDGE" : "NOT_EDGE"; p.ptx = "TRANSMIT_INIT"; p.prt = "INIT_PORT"; p.pst = "DISCARDING"; p.tcm = "INACTIVE";
     p.role = "disabled"; p.selectedRole = "disabled"; p.newInfo = true;
@@ -95,7 +100,7 @@ export class Rstp {
   linkChange(name, up) {
     if (!this.started) return;
     const p = this.ports.get(name); if (!p) return;
-    p.portEnabled = up; p.operP2P = !sharedPort(this.sw, name); this._run();   // a half-duplex cable is not point-to-point
+    p.portEnabled = up; p.operP2P = this._pointToPoint(name); this._run();   // a half-duplex cable is not point-to-point
   }
 
   // ----- timers: one tick a second -----
@@ -338,7 +343,7 @@ export class Rstp {
         if ((allSynced && !p.agree) || (p.proposed && p.agree)) { p.prt = "ROOT_AGREED"; p.proposed = false; p.sync = false; p.agree = true; p.newInfo = true; return true; }
         if (p.proposed && !p.agree) { p.prt = "ROOT_PROPOSED"; this._syncTree(); p.proposed = false; return true; }
         const reRooted = [...this.ports.values()].every(q => q === p || q.rrWhile === 0);
-        if (p.fdWhile === 0 || (reRooted && p.rbWhile === 0)) {
+        if (p.fdWhile === 0 || (this._linkType(p.name) !== "shared" && reRooted && p.rbWhile === 0)) {
           if (!p.learn) { p.prt = "ROOT_LEARN"; p.fdWhile = fd; p.learn = true; return true; }
           if (!p.forward) { p.prt = "ROOT_FORWARD"; p.fdWhile = 0; p.forward = true; return true; }
         }
@@ -445,7 +450,7 @@ export class Rstp {
   _txRstp(p) {
     if (p.role === "disabled") { p.newInfo = false; return; }
     let flags = ROLE[p.role] << 2;
-    if (p.tcWhile) flags |= 1; if (p.proposing) flags |= 2; if (p.learning) flags |= 0x10; if (p.forwarding) flags |= 0x20; if (p.agree) flags |= 0x40;
+    if (p.tcWhile) flags |= 1; if (this._linkType(p.name) !== "shared" && p.proposing) flags |= 2; if (p.learning) flags |= 0x10; if (p.forwarding) flags |= 0x20; if (this._linkType(p.name) !== "shared" && p.agree) flags |= 0x40;
     this._tx(p, {...this._bpduBase(p), version: 2, flags, tc: !!p.tcWhile, tca: false}); p.tcAck = false;
   }
   _txConfig(p) { this._tx(p, {...this._bpduBase(p), tc: !!p.tcWhile, tca: !!p.tcAck}); p.tcAck = false; }

@@ -755,6 +755,26 @@ export const HANDLERS = {
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },
 
   // ---- storm control (engine/src/link.js Police; stored as an extension on the interface)
+  "course.system": ({model}, [priority]) => { if (priority) model.lacpPriority = priority; else delete model.lacpPriority; },
+  "course.dhcp": ({model}, args, off) => { if (off) model.dhcpDisabled = true; else delete model.dhcpDisabled; },
+  "course.login": ({model}, [seconds], key) => { (model["openpacketrouter:management"] ||= {})[key] = seconds ?? true; },
+  "port.option": (ctx, [priority], option) => {
+    const [key, ...value] = option.split("-");
+    const i = curIface(ctx);
+    need(!/^vlan\d+$/i.test(ctx.s.iface) && !i["openpacketrouter:routed"], "Select a switching port first");
+    if (key === "protected" || key === "linkType") notMember(i);
+    else need(!M.isLagName(ctx.s.iface), "Choose a physical switch port");
+    (i.portOptions ||= {})[key] = priority ?? (value.join("-") || true);
+    if (option === "action-trap") return {out:"Excess broadcasts will be logged locally. SNMP traps are not simulated."};
+  },
+  "port.clear": (ctx, args, key) => { delete curIface(ctx).portOptions?.[key]; },
+  "storm.level": (ctx, [value, low], pps) => {
+    need(!M.isLagName(ctx.s.iface) && !/^vlan\d+$/i.test(ctx.s.iface), "Choose a physical switch port");
+    const valid = v => /^\d+(?:\.\d{1,2})?$/.test(v) && +v <= 100;
+    need(pps || valid(value) && (low === undefined || valid(low) && +low <= +value), "Use a percentage from 0 to 100 and a lower limit no higher than the first");
+    curIface(ctx)["openpacketrouter:storm-control"] = {broadcast: pps ? {pps:value} : {percent:+value}};
+    if (low !== undefined) return {out:"Only the upper limit applies. A separate lower threshold is not simulated."};
+  },
   "storm.broadcast": (ctx, [rate, burst]) => {
     curIface(ctx)["openpacketrouter:storm-control"] = {broadcast: {rate, burst}};
   },

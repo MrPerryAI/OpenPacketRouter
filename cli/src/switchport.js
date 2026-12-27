@@ -50,6 +50,7 @@ export function noFixedEntry(model, port) {
 export function canJoin(ifc, id) {
   const name = ifc.config.name, po = `interface port-channel ${id.slice(2)}`;
   for (const [key, command] of Object.entries(TRUST_KEYS)) if (ifc[key] !== undefined) throw new Error(`${name} has ${command}: remove it first, then set it on ${po}`);
+  if (ifc.portOptions?.protected || ifc.portOptions?.linkType) throw new Error("Remove protection and explicit spanning-tree link type before joining a bundle, then set them on " + po);
   if (ifc["openpacketrouter:ip-verify-source"]) throw new Error(`${name} has ip verify source, which does not work in a port-channel: remove it first (no ip verify source)`);
   if (ifc["openpacketrouter:port-security"]?.enabled) throw new Error(`${name} has port security, which does not work in ${id}: remove it first (no switchport port-security)`);
 }
@@ -63,7 +64,7 @@ export function dropEmptyChannel(model, id) {
     || Object.keys(M.stpPort(model, id, false) || {}).some(k => k !== "name")
     || Object.values(M.monitor(model, false)).some(s => id in (s.sources || {}))
     || Object.values(M.vlanSettings(model)).some(e => e.cost?.[id] !== undefined || e["port-priority"]?.[id] !== undefined);
-  if (named) return;
+  if (named || Object.keys(all[id]?.portOptions || {}).length) return;
   delete all[id]; delete model.stp?.interfaces?.interface?.[id];
   if (model.lacp) delete model.lacp.interfaces.interface[id];
 }

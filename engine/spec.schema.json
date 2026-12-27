@@ -80,8 +80,8 @@
     "dot1x": {"type": "object", "additionalProperties": false, "properties": {"system": {"type": "boolean"}, "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"control": {"enum": ["auto", "force-authorized", "force-unauthorized"]}, "pae": {"const": "authenticator"}, "mab": {"const": true}, "hostMode": {"enum": ["single-host", "multi-host", "multi-domain"]}, "violation": {"enum": ["shutdown", "restrict", "protect"]}, "reauth": {"const": true}, "reauthPeriod": {"type": "integer", "minimum": 1, "maximum": 65535}, "txPeriod": {"type": "integer", "minimum": 1, "maximum": 65535}, "quiet": {"type": "integer", "minimum": 0, "maximum": 65535}, "guestVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "authFailVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "criticalVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "serverAlive": {"const": true}}}}}},
     "supplicant": {"type": "object", "required": ["username", "password"], "additionalProperties": false, "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 253}, "password": {"type": "string", "minLength": 1, "maxLength": 128}}},
     "portSecurity": {"type": "object", "additionalProperties": {"type": "object", "required": ["max"], "additionalProperties": false, "properties": {"max": {"type": "integer", "minimum": 1}, "violation": {"enum": ["protect", "restrict", "shutdown"]}, "enabled": {"type": "boolean"}, "sticky": {"type": "boolean"}, "agingTime": {"type": "integer", "minimum": 1, "maximum": 1440}, "agingType": {"enum": ["absolute", "inactivity"]}, "agingStatic": {"type": "boolean"}, "addresses": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}, "stickyAddresses": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}}}},
-    "errdisable": {"type": "object", "additionalProperties": false, "properties": {"recovery": {"type": "array", "items": {"enum": ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"]}}, "interval": {"type": "integer", "minimum": 30, "maximum": 86400}}},
-    "stormControl": {"type": "object", "additionalProperties": {"type": "object", "required": ["broadcast"], "additionalProperties": false, "properties": {"broadcast": {"type": "object", "required": ["rate", "burst"], "additionalProperties": false, "properties": {"rate": {"type": ["string", "number"]}, "burst": {"type": "number", "exclusiveMinimum": 0}}}}}},
+    "errdisable": {"type": "object", "additionalProperties": false, "properties": {"recovery": {"type": "array", "items": {"enum": ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation", "storm-control"]}}, "interval": {"type": "integer", "minimum": 30, "maximum": 86400}}},
+    "stormControl": {"type": "object", "additionalProperties": {"type": "object", "required": ["broadcast"], "additionalProperties": false, "properties": {"broadcast": {"oneOf": [{"type": "object", "required": ["rate", "burst"], "additionalProperties": false, "properties": {"rate": {"type": ["string", "number"]}, "burst": {"type": "number", "exclusiveMinimum": 0}}}, {"type": "object", "required": ["pps"], "properties": {"pps": {"type": "integer", "minimum": 1, "maximum": 1000000000}}, "additionalProperties": false}, {"type": "object", "required": ["percent"], "properties": {"percent": {"type": "number", "minimum": 0, "maximum": 100}}, "additionalProperties": false}]}}}},
     "lldpPorts": {"type": "object", "description": "ports where LLDP sending or receiving is turned off", "additionalProperties": {"type": "array", "items": {"enum": ["transmit", "receive"]}}},
     "ipNode": {
       "properties": {
@@ -255,7 +255,7 @@
     "management": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "banner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "loginBanner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "clock": {"type": "string", "format": "date-time"},
+        "banner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "loginDelay": {"type":"integer","minimum":1,"maximum":10}, "loginSuccess":{"const":true}, "loginFailure":{"const":true}, "execBanner":{"type":"string","minLength":1}, "loginBanner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "clock": {"type": "string", "format": "date-time"},
         "domainName": {"type": "string", "pattern": "^[A-Za-z][\\w.-]*$"},
         "snmp": {"type": "object", "additionalProperties": false, "properties": {"location": {"type": "string"}, "contact": {"type": "string"},
           "communities": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["name", "access"], "properties": {"name": {"type": "string"}, "access": {"enum": ["ro", "rw"]}, "acl": {"type": "string"}}}},
@@ -398,6 +398,8 @@
           "ra": {"$ref": "#/$defs/ipNode/properties/ra"},
           "ipRouting": {"const": false},
           "defaultGateway": {"$ref": "#/$defs/ipv4"},
+          "lacpPriority": {"type":"integer","minimum":1,"maximum":65535},
+          "portOptions": {"type":"object","additionalProperties":{"type":"object","additionalProperties":false,"properties":{"protected":{"const":true},"linkType":{"enum":["point-to-point","shared"]},"portPriority":{"type":"integer","minimum":1,"maximum":65535},"action":{"enum":["shutdown","trap"]}}}},
           "channelBalance": {"enum": ["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"]},
           "lldp": {"$ref": "#/$defs/ipNode/properties/lldp"},
           "lldpPorts": {"$ref": "#/$defs/lldpPorts"},
@@ -463,6 +465,7 @@
           "eigrp": {"$ref": "#/$defs/eigrp"},
           "ospf6": {"$ref": "#/$defs/ospf6"},
           "pendingHsrp": {"$ref": "#/$defs/pendingHsrp"},
+          "dhcpDisabled": {"const":true},
           "pendingOspf6": {"type": "object", "additionalProperties": false, "properties": {"defaultOriginate": {"enum": ["conditional", "always"]}, "processId": {"type": "integer", "minimum": 1, "maximum": 65535}, "routerId": {"type": "string"}, "passive": {"type": "array", "items": {"type": "string"}}}},
           "vrrp": {"$ref": "#/$defs/vrrp"},
           "hsrp": {"$ref": "#/$defs/hsrp"},

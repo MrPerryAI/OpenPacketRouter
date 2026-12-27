@@ -141,6 +141,7 @@ bpduguard           enabled
 dhcp-rate-limit     disabled
 arp-inspection      disabled
 security-violation  disabled
+storm-control       disabled
 Recovery interval: 60 s
 ```
 

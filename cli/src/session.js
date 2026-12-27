@@ -155,9 +155,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   let s = root, closed = false;
   const settings = () => management(backend.getConfig(s.device));
   const initialSettings = settings();
-  /** What a person sees on connecting: the message of the day, then the login message. */
-  const banners = m => [m.banner, m.loginBanner].filter(Boolean).join("\n");
-  const greeting = banners(initialSettings);
+  /** Show the exec message only once the session can accept commands. */
+  const banners = m => [m.banner, m.loginBanner, !s.auth && m.execBanner].filter(Boolean).join("\n");
   backend.initClock?.(device, initialSettings.clock);
   // Under aaa new-model the method list decides how a line signs in, whatever `login` says.
   const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.newModel ? {...raw, login: "aaa"} : raw; };
@@ -276,6 +275,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } else registry.add(s);
   };
   startConsole(authenticate);
+  const greeting = banners(initialSettings);
   // The sign-in step ("username" or "password") a restart cut off, until the line typed for it has been taken; and whether this line left a sign-in on purpose.
   let interruptedLogin, leftLogin = false, signInRefused = false;
   /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
@@ -993,7 +993,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         s.auth = null;
         registry.add(s);
         signedIn(result, auth.username);
-        return {output: "", changed};
+        return {output: settings().execBanner || "", changed};
       }
       if (result.reason === "not authorized") denied = "You are not authorized to start a command line.";
     } else {
@@ -1006,7 +1006,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = null;
       if (auth.type === "enable") s.mode = "priv";
       else { s.username = auth.username; registry.add(s); }
-      return {output: "", changed};
+      return {output: auth.type === "console" ? settings().execBanner || "" : "", changed};
     }
     const attempts = auth.limits?.attempts ?? 3;   // SSH: ip ssh authentication-retries on the device being signed in to
     if (++auth.tries >= attempts) {

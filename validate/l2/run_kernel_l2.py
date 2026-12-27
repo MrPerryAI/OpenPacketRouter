@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 from run_kernel_l3 import sh, nsx, sysctl, no_ipv6, comparable  # noqa: E402
 import run_kernel_l3 as l3  # noqa: E402
 
-VLAN = ["vlan-trunk", "vlan-native", "vlan-native-pruned"]
+VLAN = ["vlan-trunk", "vlan-native", "vlan-native-pruned", "protected"]
 STP = [("stp-ring", "stp-ring.steps"), ("stp-tiebreak", "stp-tiebreak.steps"), ("stp-bpduguard", "stp-bpduguard.steps"), ("stp-rootguard", "stp-rootguard.steps")]
 
 
@@ -70,6 +70,8 @@ class Net:
                 if bond: sh("ip", "-n", ns, "link", "set", ifn, "master", bond)   # a channel member belongs to the bond, not the bridge
                 elif self.kind[node] == "switch" and ifn not in (self.node[node].get("ifaces") or {}):   # a switch port with an address is a routed port: it stays outside the bridge
                     sh("ip", "-n", ns, "link", "set", ifn, "master", "br0")
+                    if self.node[node].get("portOptions", {}).get(ifn, {}).get("protected"):
+                        sh("ip", "netns", "exec", ns, "bridge", "link", "set", "dev", ifn, "isolated", "on")
                     cost = ((self.node[node].get("stp") or {}).get("cost") or {}).get(ifn, 19)
                     if self.node[node].get("stp"):
                         st = self.node[node]["stp"]   # bpduGuard / rootGuard: the bridge port flags `guard` (BR_BPDU_GUARD) and `root_block` (BR_ROOT_BLOCK)

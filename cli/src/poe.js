@@ -8,7 +8,9 @@ import {models, poe} from "./engine-modules.js";
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const KEY = "openpacketrouter:poe";
 const supplying = model => poe.poePorts(M.services(model).hardware?.model);
+const noPower = "This switch supplies no power over Ethernet, but S8-PoE, S24-PoE and L3-24-PoE do.";
 const port = ctx => {
+  need(supplying(ctx.model).length, noPower);
   need(ctx.s.iface, "No interface selected");
   need(supplying(ctx.model).includes(ctx.s.iface), `${ctx.s.iface} does not supply power`);
   return M.iface(ctx.model, ctx.s.iface);
@@ -60,7 +62,7 @@ const table = rows => {
 export const POE_SHOWS = {
   "show.power-inline": (ctx, [name]) => {
     const live = ctx.state().poe;
-    if (!live) return {json: null, text: "% This switch cannot supply power"};
+    if (!live) return {json: null, text: "% " + noPower};
     const ports = name ? live.ports.filter(p => p.port === name) : live.ports;
     if (name && !ports.length) return {json: null, text: `% ${name} does not supply power`};
     const rows = [["Port", "Setting", "Power", "Watts", "Device", "Class", "Max"],

@@ -1101,6 +1101,33 @@ Classic configuration syntax for routing, filtering, switching and interface set
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `switchport protected` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `protected`: Block traffic between protected ports on this switch. |
+| `no switchport protected` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `protected`: Allow normal forwarding. |
+| `spanning-tree link-type shared` | interface | switches | Set the link type for rapid spanning tree. With `shared`: Wait for the forwarding timers. |
+| `spanning-tree link-type point-to-point` | interface | switches | Set the link type for rapid spanning tree. With `point-to-point`: Allow a rapid handshake. |
+| `no spanning-tree link-type` | interface | switches | Undo a setting. With `link-type`: Detect the link type automatically. |
+| `lacp port-priority PRIORITY` | interface | switches | Prefer a port when there are more than eight cables |
+| `no lacp port-priority` | interface | switches | Undo a setting. With `port-priority`: Restore the LACP port priority. |
+| `storm-control action trap` | interface | switches | Choose what happens when broadcasts exceed the limit. With `trap`: Log a local warning only. |
+| `storm-control action shutdown` | interface | switches | Choose what happens when broadcasts exceed the limit. With `shutdown`: Disable the port until it recovers. |
+| `no storm-control action` | interface | switches | Undo a setting. With `action`: Drop excess broadcasts without another action. |
+| `storm-control broadcast level PERCENT` | interface | switches | Limit broadcasts by link speed or packet count |
+| `storm-control broadcast level PERCENT LOW` | interface | switches | Limit broadcasts by link speed or packet count |
+| `storm-control broadcast level pps COUNT` | interface | switches | Limit broadcasts by link speed or packet count. With `pps`: Packets per second. |
+| `no storm-control broadcast level` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. With `level`: Remove the limit. |
+| `errdisable recovery cause storm-control` | config | switches | Recover after a broadcast storm |
+| `lacp system-priority PRIORITY` | config | switches | Choose which switch sets the port order |
+| `service dhcp` | config | routers | Run the DHCP server and relay |
+| `login delay SECONDS` | config | all devices | Wait after a failed remote sign-in |
+| `login on-failure log` | config | all devices | Failed remote sign-ins. With `log`: Record these attempts in the log. |
+| `login on-success log` | config | all devices | Successful remote sign-ins. With `log`: Record these attempts in the log. |
+| `no errdisable recovery cause storm-control` | config | switches | Undo a setting. With `storm-control`: Stop automatic recovery. |
+| `no lacp system-priority` | config | switches | Undo a setting. With `system-priority`: Restore the LACP system priority. |
+| `no service dhcp` | config | routers | Undo a setting. With `dhcp`: Pause DHCP service and keep the pools. |
+| `no login delay` | config | all devices | Undo a setting. With `delay`: Remove the delay. |
+| `no login on-failure log` | config | all devices | Undo a setting. With `on-failure`: Failed remote sign-ins; `log`: Stop recording these attempts. |
+| `no login on-success log` | config | all devices | Undo a setting. With `on-success`: Successful remote sign-ins; `log`: Stop recording these attempts. |
+| `show ip dhcp server statistics` | user, privileged | routers | Count DHCP pools, bindings and messages |
 | `port-channel load-balance src-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-mac`: Source MAC address. |
 | `port-channel load-balance dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `dst-mac`: Destination MAC address. |
 | `port-channel load-balance src-dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-dst-mac`: Source and destination MAC addresses. |
@@ -1265,7 +1292,9 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `service password-encryption` | config | all devices | Device-wide services. With `password-encryption`: Obscure plain passwords in configuration displays. |
 | `no service password-encryption` | config | all devices | Undo a setting. With `password-encryption`: Show plain passwords in command exports. |
 | `banner login MESSAGE` | config | all devices | Message shown before signing in |
+| `banner exec MESSAGE` | config | all devices | Message shown after signing in |
 | `no banner login` | config | all devices | Undo a setting. With `login`: Remove the message shown before signing in. |
+| `no banner exec` | config | all devices | Undo a setting. With `exec`: Remove the message shown after signing in. |
 | `banner motd MESSAGE` | config | all devices | Set a sign-in message. With `motd`: Message displayed at the start of a session. |
 | `no banner motd` | config | all devices | Undo a setting. With `motd`: Remove the sign-in message. |
 | `line console 0` | config | all devices | Configure a console or remote-access line. With `console`: Local console; `0`: The local console line. |
@@ -1816,14 +1845,14 @@ Power over Ethernet: PoE switch models power IP phones and access points from th
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `power inline auto` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). |
-| `power inline auto max MILLIWATTS` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). With `max`: The most this port may give. |
-| `power inline static` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. |
-| `power inline static max MILLIWATTS` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. With `max`: The power to set aside. |
-| `power inline never` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `never`: Turn power off on this port. |
-| `no power inline` | interface | S8-PoE, S24-PoE, L3-24-PoE | Undo a setting. With `power`: Power over Ethernet; `inline`: Back to auto. |
-| `show power inline` | user, privileged | S8-PoE, S24-PoE, L3-24-PoE | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable. |
-| `show power inline IFNAME` | user, privileged | S8-PoE, S24-PoE, L3-24-PoE | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable |
+| `power inline auto` | interface | switches | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). |
+| `power inline auto max MILLIWATTS` | interface | switches | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). With `max`: The most this port may give. |
+| `power inline static` | interface | switches | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. |
+| `power inline static max MILLIWATTS` | interface | switches | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. With `max`: The power to set aside. |
+| `power inline never` | interface | switches | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `never`: Turn power off on this port. |
+| `no power inline` | interface | switches | Undo a setting. With `power`: Power over Ethernet; `inline`: Back to auto. |
+| `show power inline` | user, privileged | switches | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable. |
+| `show power inline IFNAME` | user, privileged | switches | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable |
 | `power adapter` | config | IP-PHONE, AP, LAP | Where this device gets its power. With `adapter`: Plug in its own power supply. |
 | `no power adapter` | config | IP-PHONE, AP, LAP | Undo a setting. With `power`: Where this device gets its power; `adapter`: Unplug its own supply: it runs on power from the cable. |
 

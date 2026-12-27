@@ -104,7 +104,7 @@ function vlanBlock(ctx, d, vid, t, detail) {
     `  Root ID    priority ${root.priority}, address ${root.address}${t.isRoot ? "  (this switch is the root)" : `, cost ${t.rootCost}, root port ${models.shortName(t.rootPort)}`}`,
     `             hello ${g["hello-time"] ?? 2} s, max age ${g["max-age"] ?? 20} s, forward delay ${g["forwarding-delay"] ?? 15} s`,
     `  Bridge ID  priority ${bridge.priority} (priority ${bridge.base} + VLAN ${vid}), address ${bridge.address}`, ""];
-  const rows = Object.entries(t.ports).map(([p, x]) => [models.shortName(p), ROLE[x.role] ?? x.role, x.inconsistent ? "BKN*" : STATE[x.state] ?? x.state, x.cost, `${portPrio(x, rapid)}.${x.no}`, [rapid && x.edge ? "P2p Edge" : "P2p", guardMark(x)].filter(Boolean).join(" ")]);
+  const rows = Object.entries(t.ports).map(([p, x]) => [models.shortName(p), ROLE[x.role] ?? x.role, x.inconsistent ? "BKN*" : STATE[x.state] ?? x.state, x.cost, `${portPrio(x, rapid)}.${x.no}`, [x.pointToPoint === false ? "Shr" : rapid && x.edge ? "P2p Edge" : "P2p", guardMark(x)].filter(Boolean).join(" ")]);
   lines.push(table(["Interface", "Role", "Sts", "Cost", "Prio.Nbr", "Type"], rows));
   if (detail) for (const [p, x] of Object.entries(t.ports)) {
     const dr = parseId(x.designatedRoot, vid), db = parseId(x.designatedBridge, vid);

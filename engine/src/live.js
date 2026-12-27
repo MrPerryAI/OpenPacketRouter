@@ -65,7 +65,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -200,6 +200,7 @@ function patchVirtual6(device, plan, names) {
 
 function patchSettings(device, plan, was, now) {
   const changed = key => !same(was[key], now[key]);
+  for (const key of ["portOptions","lacpPriority","dhcpDisabled"]) if (changed(key)) device[key] = now[key];
   const sw = !!device.table;
   if (sw && !device.l3 && plan.l3) addL3(device, plan, now);
   const ip = device.l3 || device, target = plan.l3 || (sw && device.l3 ? emptyL3(device, now) : plan);
@@ -437,6 +438,18 @@ function patchSwitch(device, plan, was, now, changed) {
   if (changed("agingTime")) device.setAgingTime(plan.agingTime);
   if (changed("forwardLldp")) device.forwardLldp = plan.forwardLldp;
   if (changed("monitor")) patchMirror(device, now);   // before the tree: a replaced tree must see the new destinations
+  if (changed("lacpPriority") || changed("portOptions")) {
+    for (const ch of device.channels.values()) for (const m of ch.members) {
+      if (changed("lacpPriority") || was.portOptions?.[m.name]?.portPriority !== now.portOptions?.[m.name]?.portPriority) m.ntt = true;
+    }
+    const tree = device.stp;
+    for (const t of tree?.perVlan ? tree.inst.values() : [tree]) if (t?.rstp) {
+      for (const p of t.ports.values()) if (was.portOptions?.[p.name]?.linkType !== now.portOptions?.[p.name]?.linkType) {
+        t.linkChange(p.name, false);
+        t.linkChange(p.name, t._up(p));
+      }
+    }
+  }
   if (changed("stp")) patchTree(device, plan, was, now);
   if (changed("vlans") || changed("vlanDb") || (plan.dot1x && !device.vlans)) patchVlans(device, plan, was, now);
   patchIgmp(device, plan, now, changed);

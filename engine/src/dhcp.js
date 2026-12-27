@@ -104,7 +104,13 @@ export function dhcpServer(node, cfg, excluded = []) {
       bindings.delete(mac); leases.delete(mac); node.log("dhcp", `lease of ${ip} to ${mac} expired: the address is free again`);
     }, true);
   };
+  const count = kind => {
+    const stats = node.dhcpStats ||= {};
+    stats[kind] = (stats[kind] || 0) + 1;
+  };
   const reply = (kind, req, yiaddr, q, srv, iface) => {
+    if (node.dhcpDisabled) return;
+    count(kind);
     const nak = kind === "nak";
     const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: srv, giaddr: req.giaddr ?? null,
       mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease,
@@ -118,6 +124,7 @@ export function dhcpServer(node, cfg, excluded = []) {
   return (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
     if (["offer", "ack", "nak"].includes(payload.dhcp)) return undefined;   // server-to-client messages are not for a server
+    if (["discover","request","release","decline","inform"].includes(payload.dhcp)) count(payload.dhcp);
     if (distrustsOption82(node, payload, ifname)) { node.log("dhcp", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all, or ip dhcp relay information trusted on this interface, accepts it)`); return undefined; }
     const iface = ifname ? node.ifaces[ifname] : home(cfg.range);
     const q = poolFor(payload, iface);

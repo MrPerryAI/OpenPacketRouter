@@ -237,3 +237,13 @@ test("local VTY login permits SSH by default and an explicit transport restricti
   execute(sw, "conf t", "line vty 0 4", "transport input none", "end");
   assert.match(pc.exec("ssh -l student 192.0.2.2").output, /connection failed/);
 });
+
+test("SSH prints the exec banner just before the prompt", () => {
+  const b = engineBackend(lab), pc = createSession(b, "PC1");
+  execute(createSession(b, "SW1", {mode:"config"}), "ip domain-name lab.example", "crypto key generate rsa",
+    "username learner secret practice", "banner motd #Welcome#", "banner login #Sign in#", "banner exec #Ready#",
+    "line vty 0 4", "transport input ssh", "login local", "end");
+  assert.doesNotMatch(pc.exec("ssh -l learner 192.0.2.2").output,/Ready/);
+  assert.match(pc.exec("practice").output,/Welcome\nSign in\nReady$/);
+  assert.equal(pc.prompt(),"SW1>");
+});

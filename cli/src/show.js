@@ -530,7 +530,7 @@ export const SHOWS = {
 
   "show.storm-control": ctx => {
     const rows = ctx.state().stormControl || [];
-    return {json: rows, text: rows.length ? table(["Port", "Type", "Rate", "Burst (bytes)", "Passed", "Dropped"], rows.filter(r => r.broadcast).map(r => [r.port, "broadcast", r.broadcast.rate, r.broadcast.burst, r.broadcast.passed, r.broadcast.dropped])) : "Storm control is not on for any port (storm-control broadcast rate RATE burst BYTES, on a switch port)"};
+    return {json: rows, text: rows.length ? table(["Port", "Type", "Rate", "Burst", "Passed", "Dropped", "Action"], rows.filter(r => r.broadcast).map(({port, broadcast:b}) => [port, "broadcast", b.pps ? b.pps + " pps" : b.percent !== undefined ? b.percent + "% (" + b.rate + " bit/s)" : b.rate, b.burst + (b.pps ? " packets" : " bytes"), b.passed, b.dropped, M.interfaces(ctx.model)[port]?.portOptions?.action || "drop"])) : "Storm control is not on for any port (storm-control broadcast rate RATE burst BYTES, on a switch port)"};
   },
 
   "show.monitor": (ctx, [one]) => {
@@ -551,7 +551,7 @@ export const SHOWS = {
     if (!d.isRoot) lines.push(`Path cost to root ${d.rootCost}, through port ${d.rootPort}`);
     lines.push(`Topology change: ${d.topologyChange ? "in progress" : "none"}${d.topologyChangeDetected ? " (detected by this switch)" : ""}`);
     lines.push(`Priority ${timers.priority}, hello ${timers.helloTime} s, max age ${timers.maxAge} s, forward delay ${timers.forwardDelay} s`);
-    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.inconsistent ? `BKN* ${guardMark(x)}` : x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge ? "yes" : "no"] : [])])));
+    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge", "Type"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.inconsistent ? `BKN* ${guardMark(x)}` : x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge ? "yes" : "no", x.pointToPoint ? "P2p" : "Shr"] : [])])));
     return {json: {...d, mode: d.mode ?? "stp", timers}, text: lines.join("\n")};
   },
 
@@ -890,6 +890,14 @@ export const SHOWS = {
     const leases = (ctx.state().interfaces || []).flatMap(i => i.lease ? [i.lease] : []);
     return {json: leases, text: leases.length ? table(["Interface", "Address", "State", "Server", "Seconds left"],
       leases.map(l => [l.iface, l.ip ?? "-", l.state, l.server ?? "-", l.remaining == null ? "-" : Math.ceil(l.remaining)])) : "No interfaces use DHCP"};
+  },
+  "show.dhcp-stats": ctx => {
+    const st = ctx.state(), stats = st.dhcpStats || {};
+    const totals = keys => Object.fromEntries(keys.map(k => [k, stats[k] || 0]));
+    const json = {pools:st.dhcpPools?.length || 0, bindings:st.dhcpBindings?.length || 0,
+      received:totals(["discover","request","release","decline","inform"]), sent:totals(["offer","ack","nak"])};
+    const lines = group => Object.entries(group).map(([k,v]) => "  DHCP" + k.toUpperCase() + " " + v);
+    return {json, text:["Pools " + json.pools, "Bindings " + json.bindings, "Messages received", ...lines(json.received), "Messages sent", ...lines(json.sent)].join("\n")};
   },
   "show.dhcp-binding": ctx => {
     const st = ctx.state(), rows = st.dhcpBindings || (st.leases || []).map(r => ({...r, pool: null, lease: null, remaining: null}));

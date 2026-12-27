@@ -12,8 +12,7 @@
 // has LACP_Activity clear, its default partner state is passive too, and it never sends a LACPDU until a partner that is active has been heard
 // (802.1AX transmit machine: no transmission when neither side is active). So passive/passive never bundles and active/passive does.
 // Not modeled: partners other than a single peer switch (several aggregators compete only in the simplest way:
-// the first partner heard wins, the rest wait in standby), LACP passive mode, min_links, layer2+3/layer3+4 hashing,
-// per-port LACP priorities other than the default.
+// the first partner heard wins, the rest wait in standby), min_links and layer2+3/layer3+4 hashing.
 
 export const LACP_MAC = "01:80:c2:00:00:02";
 export const ACT = 1, TIMEOUT = 2, AGG = 4, SYNC = 8, COLL = 16, DIST = 32, DEFAULTED = 64, EXPIRED = 128;
@@ -107,7 +106,23 @@ export class Channel {
       if (!m.up) continue;
       this._rxMachine(m, null); this._periodic(m); this._select(m); this._mux(m); this._tx(m);
     }
+    this._prioritize();
     this._notifyTree();
+  }
+  // Priority settings opt into an eight-link active set. Both ends use the
+  // lower system ID's port numbers, even when the cables cross.
+  _prioritize() {
+    if (this.members.length <= 8) return;
+    const selected = this.members.filter(m => m.selected && m.up && !m.suspended &&
+      m.partner.sys === this.agg?.sys && m.partner.key === this.agg.key);
+    const configured = this.sw.lacpPriority || selected.some(m => this.sw.portOptions?.[m.name]?.portPriority ||
+      m.partner.sysPrio !== SYS_PRIO || m.partner.portPrio !== PORT_PRIO);
+    const rank = m => {
+      const a = this._actorInfo(m), b = m.partner;
+      return a.sysPrio < b.sysPrio || a.sysPrio === b.sysPrio && a.sys < b.sys ? a : b;
+    };
+    selected.sort((a,b) => rank(a).portPrio - rank(b).portPrio || rank(a).port - rank(b).port);
+    selected.forEach((m,i) => { m.standby = !!configured && i >= 8; });
   }
   /** The channel is one port to spanning tree: it comes up when its first member starts distributing and goes down when the last stops (a member failing while others carry on changes nothing). */
   _notifyTree() {
@@ -197,7 +212,7 @@ export class Channel {
         break;
     }
   }
-  _actorInfo(m) { return info(SYS_PRIO, this.mac, KEY, PORT_PRIO, m.no, m.actor); }
+  _actorInfo(m) { return info(this.sw.lacpPriority ?? SYS_PRIO, this.mac, KEY, this.sw.portOptions?.[m.name]?.portPriority ?? PORT_PRIO, m.no, m.actor); }
   _tx(m) {
     if (!(m.actor & ACT) && !(m.partner.state & ACT)) return;   // passive and the partner is not active either (or not heard yet): nothing to send
     if (m.txTimer && !--m.txTimer) {

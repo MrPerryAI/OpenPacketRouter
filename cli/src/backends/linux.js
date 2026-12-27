@@ -36,6 +36,13 @@ export const strayNote = r => `# the ${r.prefix === "0.0.0.0/0" ? `default gatew
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
   const out = [];
+  const management = model["openpacketrouter:management"] || {};
+  const interfaces = Object.values(M.interfaces(model));
+  if (management.execBanner) out.push("# Left out: banner exec");
+  if (management.loginDelay || management.loginSuccess || management.loginFailure) out.push("# Left out: login delay and remote sign-in logging");
+  if (model.lacpPriority || interfaces.some(i => i.portOptions?.portPriority)) out.push("# Left out: LACP priorities");
+  if (interfaces.some(i => i.portOptions?.linkType)) out.push("# Left out: spanning-tree link-type");
+  if (M.services(model).errdisable?.recovery?.includes("storm-control") || interfaces.some(i => i.portOptions?.action || i["openpacketrouter:storm-control"])) out.push("# Left out: storm-control");
   ({model, ports} = exportInterfaces(model, ports, out));
   // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop), as is an
   // empty port-channel. No line below may name one of them.
@@ -110,6 +117,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
         continue;
       }
       if (!bonds.includes(p) && !monDest.has(p)) out.push(`ip link set ${p} master br0`);   // a monitor destination leaves the bridge
+      if (!monDest.has(p) && ifs[p]?.portOptions?.protected) out.push(`bridge link set dev ${p} isolated on`);
       const sp = M.stpPort(model, p, false);
       // Always set the cost: the engine's default is 19 (802.1D, 100 Mbit/s), the kernel's depends on the link speed.
       // The kernel's port priority is 6 bits shifted by 10 in the port ID, the model's 8 bits shifted by 8: 128 -> 32.
@@ -210,7 +218,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push(["dnsmasq --no-resolv --no-hosts", ...Object.entries(s.dns.hosts).map(([n, ip]) => `--host-record=${n},${ip}`), ...(s.dns.records ?? []).map(option).filter(Boolean)].join(" "));
     for (const r of s.dns.records ?? []) if (r.type === "NS") out.push(`# dnsmasq has no NS records: ${r.name} ns ${r.value} is left out`);
   }
-  const pools = Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
+  const pools = model.dhcpDisabled ? [] : Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
   if (pools.length) {
     const first = pools[0], addresses = Object.entries(ifs).flatMap(([name, i]) => M.addressesOf(i).map(a => [name, a]));
     const local = p => addresses.find(([, a]) => networkOf(a.ip, a.prefixLength) === networkOf(p.range[0], a.prefixLength));
@@ -231,7 +239,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     });
     if (args.length) out.push(["dnsmasq --port=0 --no-resolv --no-hosts", ...bindings, ...args].join(" "));
   }
-  const relay = Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
+  const relay = model.dhcpDisabled ? [] : Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
   if (relay.length) {
     const args = ["dnsmasq --port=0 --no-resolv --no-hosts"];
     for (const [p, e] of relay) {

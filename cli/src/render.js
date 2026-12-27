@@ -102,6 +102,8 @@ export function configLines(model, {kind, ports, forChecks = false}) {
 
   if (model.ipv6UnicastRouting !== undefined) out.push((model.ipv6UnicastRouting ? "" : "no ") + "ipv6 unicast-routing", "!");
   const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
+  if (model.dhcpDisabled) out.push("no service dhcp", "!");
+  if (model.lacpPriority) out.push("lacp system-priority " + model.lacpPriority, "!");
   if (model.channelBalance) out.push(`port-channel load-balance ${model.channelBalance}`, "!");
   if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.defaultOriginate ? [" default-information originate" + (o6.defaultOriginate === "always" ? " always" : "")] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   out.push(...cryptoLines(model));   // before the interfaces that name a crypto map or profile
@@ -174,7 +176,14 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       out.push(...poeLines(ifc));
       out.push(...dot1xIfaceLines(ifc));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
-      if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
+      const opts = ifc.portOptions;
+      if (opts?.protected) out.push(" switchport protected");
+      if (opts?.linkType) out.push(" spanning-tree link-type " + opts.linkType);
+      if (opts?.portPriority) out.push(" lacp port-priority " + opts.portPriority);
+      if (opts?.action) out.push(" storm-control action " + opts.action);
+      if (sc?.pps) out.push(" storm-control broadcast level pps " + sc.pps);
+      else if (sc?.percent !== undefined) out.push(" storm-control broadcast level " + sc.percent);
+      else if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
       const sp = M.stpPort(model, name, false);
       if (sp && sp.cost !== undefined) out.push(` spanning-tree cost ${sp.cost}`);
       if (sp && sp["port-priority"] !== undefined) out.push(` spanning-tree port-priority ${sp["port-priority"]}`);

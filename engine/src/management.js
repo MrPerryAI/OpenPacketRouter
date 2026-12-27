@@ -110,6 +110,7 @@ export function remoteLineOpen(node, protocol) {
 export function remoteLine(node, protocol, packet) {
   const line = remoteLineOpen(node, protocol);
   if (!line) return null;
+  if (node.management?.loginDelay && node.retryAt > node.net.time) return null;
   if (node.management?.loginBlock && node.loginBlockedUntil > node.net.time) return null;
   if (line.accessClass && !packet.src.includes(":")) {   // an access-class list is IPv4: it does not filter IPv6 sessions
     const match = node.managementAcl?.checkList(line.accessClass, packet);
@@ -120,7 +121,14 @@ export function remoteLine(node, protocol, packet) {
 }
 
 /** login block-for: `attempts` refused remote sign-ins inside `within` seconds close the remote lines for `seconds`. */
+export function loginResult(node, success) {
+  if (success ? node.management?.loginSuccess : node.management?.loginFailure)
+    node.net.logbus?.emit(node.name, {facility:"LOGIN", severity:success ? 5 : 4,
+      mnemonic:success ? "SUCCESS" : "FAILURE", text:success ? "Remote sign-in succeeded" : "Remote sign-in failed"});
+}
 export function loginFailed(node) {
+  loginResult(node, false);
+  if (node.management?.loginDelay) node.retryAt = node.net.time + node.management.loginDelay;
   const rule = node.management?.loginBlock;
   if (!rule) return;
   const now = node.net.time;
@@ -298,7 +306,7 @@ export function managementProblems(value, name) {
   const out = objectProblems(value, {
     ntpSource: portName, loggingSource: portName, trapSource: portName,
     domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
-    banner: message, loginBanner: message, clock: date,
+    banner: message, loginBanner: message, execBanner: message, loginDelay: x => integer(x, 1, 10), loginSuccess: x => x === true, loginFailure: x => x === true, clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
     sshTimeout: v => integer(v, 1, 120), sshRetries: v => integer(v, 0, 5),
