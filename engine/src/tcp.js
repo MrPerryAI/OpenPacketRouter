@@ -22,7 +22,7 @@
 //     Three duplicate ACKs trigger fast retransmit and halve the window at recovery. A timeout restarts at one.
 //     The peer's advertised byte window also limits sending. Ordinary discard acknowledges each segment.
 //     A window the sender does not fill does not grow, and after a pause longer than the timeout a write starts at ten again.
-// Not modeled: SACK or proportional rate reduction.
+// Not modeled: SACK or proportional rate reduction; PAWS, and that Linux ignores the time in a duplicate that ends before its last ACK.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
