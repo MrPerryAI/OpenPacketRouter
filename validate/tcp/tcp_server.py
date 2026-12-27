@@ -66,7 +66,8 @@ def listen(port):
         # then queues arriving segments in the backlog, and Linux coalesces them or sends one ACK for the whole queue (tcp_backlog_ack_defer)
         # instead of the one per segment that `quickack 1` asks for (a race: 38 to 74 ACKs for 70 segments with a reader inside recv(); one ACK
         # for the first burst of ten when accept() and recv() met it). So: accept only when the first write is over (its bursts end at most
-        # 0.5 s after the handshake, over tcp-slowlink's cable; the second write starts after 1 s; the kernel acknowledges without the application), and with SO_RCVLOWAT above
+        # 0.5 s after the handshake, over tcp-slowlink's cable; after a loss single resends may come later, one segment and so one ACK
+        # each; the second write starts after 1 s; the kernel acknowledges without the application), and with SO_RCVLOWAT above
         # everything the client sends, recv() sleeps until the FIN.
         if KINDS.get(str(port)) == "quickack": select.select([s], [], []); time.sleep(0.75)
         c, _ = s.accept()
