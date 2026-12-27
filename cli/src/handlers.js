@@ -473,6 +473,7 @@ export const HANDLERS = {
     const prefix = mask.split(".").reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
     need(!M.secondariesOf(curIface(ctx)).some(a => a.ip === address && a.prefixLength === prefix), `${address} is a secondary address: no ip address ${address} ${mask} secondary`);
     need(M.addressesOf(curIface(ctx)).some(a => a.ip === address && a.prefixLength === prefix), `${curIface(ctx).config.name} does not have the address ${address} ${mask}`);
+    needNoSecondary(ctx, "removing the first address");
     return HANDLERS["ipv4.address.remove"](ctx, []);
   },
   "course.no-address6": (ctx, [prefix]) => {
@@ -684,10 +685,9 @@ export const HANDLERS = {
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
     if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
-    if (!v4 || !M.addressesOf(ifc).length) delete ifc[M.SECONDARY];   // waiting ones go with the rest
-    if (!v4) return;   // nothing to remove
-    needNoSecondary(ctx, "removing the first address");
-    keepNeededAddress(ctx);
+    if (v4) keepNeededAddress(ctx);
+    delete ifc[M.SECONDARY];   // without a value every address goes, the further ones too
+    if (!v4) return;   // nothing else to remove
     v4.addresses.address = {}; v4.config["dhcp-client"] = false;
   },
 

@@ -55,10 +55,16 @@ test("running configuration lists further addresses first and pastes back, also 
   assert.equal(show(blank), text);
 });
 
+test("no ip address without a value takes every address off the interface", () => {
+  const {b, s} = two();
+  assert.ok(!say(s, "no ip address").startsWith("%"));
+  assert.equal(node(b).secondary, undefined);
+  assert.equal(node(b).ifaces.eth0, null);
+});
+
 test("what is refused, in plain words", () => {
   const {b, s} = two();
   const no = (line, why) => { const out = say(s, line); assert.match(out, /^%/, line); assert.match(out, why, `${line}: ${out}`); };
-  no("no ip address", /first.*no ip address 10\.1\.2\.1 255\.255\.255\.0 secondary|no ip address 10\.1\.2\.1 255\.255\.255\.0 secondary.*first/i);
   no("no ip address 10.1.1.1 255.255.255.0", /no ip address 10\.1\.2\.1 255\.255\.255\.0 secondary/);
   no("no ip address 10.1.2.1 255.255.255.0", /secondary/);
   no("no ip address 10.1.3.1 255.255.255.0 secondary", /does not have/);
