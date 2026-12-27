@@ -1,5 +1,6 @@
 // The actions the run is made of, the "lose one segment" control, and the Realtime event list.
-import {actionLabel, failedRun} from "../sim.js";
+import {actionLabel, actionSummary, failedRun} from "../sim.js";
+export {actionSummary};
 import {memo, useEffect, useRef, useState} from "react";
 import {useStore, listedActions, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, showActionsHint, setActionAt, actionNumber,
   startupWait, retryTest, restartSimulation, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
@@ -99,18 +100,6 @@ function EventControl({S}) {
 }
 
 const secs = t => +Number(t).toFixed(2);
-
-// Completed summaries already describe the outcome. Give in-flight actions the same wording in both lists.
-export function actionSummary(a) {
-  if (a.pending) return `${actionLabel(a.action)} · In progress`;
-  if ((a.action.do === "ping" || a.action.do === "tcp") && a.result?.error === "timeout") {
-    return `${actionLabel(a.action)} · Timed out`;
-  }
-  if (a.action.do === "ping" && a.result?.ok && a.result.from && a.result.rtt_ms !== undefined) {
-    return `${actionLabel(a.action)} · Reply from ${a.result.from} in ${a.result.rtt_ms} ms`;
-  }
-  return a.summary;
-}
 
 /** Start times: each action of the script can say when it starts (seconds of network time); empty = after the previous action ends (the first one: once the network has settled). */
 function StartTimes({S}) {

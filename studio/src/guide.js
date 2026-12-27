@@ -72,11 +72,11 @@ function commandDevice(text, start, end, devices, fallback) {
 }
 
 /** Render guide Markdown. `devices`: node names; `fallback`: device used for commands before any device is named. */
-export function renderGuide(md, devices = [], fallback = null, {student = true, headingOffset = 1, links = true, images = true} = {}) {
+export function renderGuide(md, devices = [], fallback = null, {student = true, headingOffset = 1, links = true, images = true, present = null} = {}) {
   let dev = fallback;
   const nameIn = text => [...text.matchAll(/\b[Oo]n (?:`)?([\w-]+)/g)].map(x => x[1]).filter(n => devices.includes(n)).pop()
     || [...text.matchAll(/(?:`|\*\*)([\w-]+)(?:`|\*\*)/g)].map(x => x[1]).filter(n => devices.includes(n)).pop();
-  const button = (cmd, target = dev) => target && !cmd.includes(">") ? ` <button type="button" class="run-cmd" data-device="${esc(target)}" data-cmd="${esc(cmd)}" title="Run on ${esc(target)}">▶ run on ${esc(target)}</button>` : "";
+  const button = (cmd, target = dev) => target && (!present || present.includes(target)) && !cmd.includes(">") ? ` <button type="button" class="run-cmd" data-device="${esc(target)}" data-cmd="${esc(cmd)}" title="Run on ${esc(target)}">▶ run on ${esc(target)}</button>` : "";
   const inline = text => {
     const inherited = dev;
     dev = nameIn(text) || dev;

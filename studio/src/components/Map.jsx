@@ -217,7 +217,7 @@ const Device = memo(function Device({tool, n, compact, labelScale, p, selected, 
   const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
   const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})${compact ? ` scale(${COMPACT_STATION})` : ""}`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : cap ? `, ${cap}` : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
       if (tool === "select") startDrag(e, n.name);
@@ -229,6 +229,7 @@ const Device = memo(function Device({tool, n, compact, labelScale, p, selected, 
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
     <text className="name" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={15}>{deviceLabel(n)}</text>
+    {" " /* so that the two lines are two words, as they look */}
     {(dead || cap) && <text className="sub" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={32}>{dead ? "No power" : cap}</text>}
   </g>;
 });

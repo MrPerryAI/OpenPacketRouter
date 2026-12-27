@@ -12,6 +12,7 @@ import Console from "./components/Console.jsx";
 import {Guide, Badge} from "./components/Guide.jsx";
 import {PortPicker, SerialDialog} from "./components/Cables.jsx";
 import {Checks, CheckEditor} from "./components/Checks.jsx";
+import Announcer from "./components/Announcer.jsx";
 
 /** Space, arrows and Home drive playback unless the keystroke belongs to a field, button, device or cable. Escape closes the console. */
 function useShortcuts() {
@@ -58,12 +59,17 @@ function useShortcuts() {
       if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
+      // The front device window, also from the controls behind it. A dialog, a menu or a field keeps its own Escape.
+      if (e.key === "Escape" && !e.target.closest?.('dialog, [role=dialog], [role=menu], .export-menu[open], textarea, select, input:not([type=checkbox], [type=radio]), [contenteditable]')) {
+        const close = document.querySelector(".dw-window.active > .dw-title button");
+        if (close) { e.preventDefault(); close.click(); return; }
+      }
       if (e.key === "Escape" && onMap) {
         clearSelection();
         device?.setAttribute("data-dropped", "");
         return;
       }
-      if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation")) return;
+      if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation, #guideBody")) return;
       if (!getState().sim) return;
       if (e.key === " ") { e.preventDefault(); togglePlay(); }
       else if (e.key === "ArrowRight") stepForward();
@@ -108,5 +114,6 @@ export default function App() {
     <PortPicker />
     <SerialDialog />
     <CheckEditor />
+    <Announcer />
   </>;
 }

@@ -7,6 +7,13 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Studio: the lab guide can be scrolled with the keyboard.
+- Studio: a lab that you saved, shared or restored shows its guide again.
+- Studio: printing the page prints the whole lab guide or the instructions, without the map and controls.
+- Studio: screen readers read console and Command Prompt output and the result of a test packet.
+- Studio: a device's spoken name includes the address written under it, and screen readers find only tabs in the console's tab list.
+- Studio: Escape closes the front device window from the controls behind it too.
+- Studio: a damaged project file is refused with a short message.
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - More lab consoles open under their map names. The cabling and plant labs explain when to press +60 s before testing.
 - The port list in Studio puts the ports the cable does not fit at the end. The Actions list of a course lab starts empty.

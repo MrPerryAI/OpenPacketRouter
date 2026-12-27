@@ -1064,3 +1064,18 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 @media screen and (min-width: 1400px) {
   body[data-mode="sim"] main { grid-template-columns: minmax(0, 1fr) 600px; }
 }
+
+/* Printing the page: the lab guide or the instructions alone, in full, black on white. Print map has its own page above. */
+@media print {
+  body:not(:has(> #printedMap)):has(#guideBox:not([hidden])) {
+    display: block; min-height: 0; background: #fff;
+    & > :not(#root), #root > :not(main), main > :not(.side), .side > :not(#guideBox), .run-cmd { display: none !important; }
+    main, .side, #guideBox, #guideBox * { max-height: none !important; overflow: visible !important; color: #000 !important; background: transparent !important; box-shadow: none !important; }
+    main, .side, #guideBox { display: block; position: static; width: auto; max-width: none; margin: 0; padding: 0; border: 0; }
+    #guideBody { outline: none !important; box-shadow: none !important; }
+    .guide pre { overflow-wrap: anywhere; }
+    .guide th, .guide td { overflow-wrap: anywhere; border-color: #666; }
+    .guide tr { break-inside: avoid; }
+    .guide h2, .guide h3, .guide h4 { break-after: avoid; }
+  }
+}

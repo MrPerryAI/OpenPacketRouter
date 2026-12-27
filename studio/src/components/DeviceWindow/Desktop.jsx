@@ -5,6 +5,7 @@ import {mayHoldFtpPassword, remoteAttempt} from "../../../../cli/src/client-line
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
+import {say} from "../../announce.js";
 import {consoleAbort, pasteCommands, consoleClient, consoleRemote, promptHeld, promptLog, promptEnter, takePromptLog, useStore, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
@@ -66,6 +67,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
     }
     const reply = promptCommand(n.name, line);
     setHistory(old => old + n.name + "> " + line + "\n" + reply + "\n\n");
+    say(reply);
     return null;
   };
   const issue = () => {
@@ -76,7 +78,7 @@ export function Terminal({n, cli: cliProp = false, label}) {
     setValue("");
   };
   return <div className="dw-terminal"><header>{label || (device ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{(remote || client) && <button type="button" onClick={() => { if (c.cli.atClientPrompt) consoleAbort(n.name); setValue(""); setRemote(false); }}>Back to Command Prompt</button>}</header>
-    <pre ref={out}>{device ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
+    <pre ref={out} data-session={n.name}>{device ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || PC_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input onPaste={e => pasteCommands(e, setValue, n.name, cli ? null : localCommand, !cliProp)} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={device ? "CLI command" : "Prompt command"} aria-describedby={device ? hint : undefined} aria-keyshortcuts={device ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (c?.cli.toolActive && e.ctrlKey && e.key === "c" && !window.getSelection()?.toString()) {
         e.preventDefault(); setValue(""); consoleAbort(n.name); return;
