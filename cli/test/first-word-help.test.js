@@ -12,6 +12,10 @@ test("? describes a command, not another command that ends in the same word", ()
   assert.match(line(priv, "delete"), /Remove a file/); // not "del" on a server
   assert.match(line(config, "login"), /Sign-in/);     // not "banner login"
   assert.match(line(config, "vlan"), /Create a VLAN/); // not "interface vlan"
+  assert.match(line(config, "lacp"), /of this switch/);
+  assert.match(line(ask("switch", "S2960", "config-if", "?"), "lacp"), /of this port/);
+  assert.match(line(ask("host", "PC", "priv", "?"), "mail"), /Send a message/);
+  assert.doesNotMatch(line(ask("server", "SERVER", "config", "?"), "ntp"), /from a network time server/);   // a server only serves time
   assert.match(line(ask("router", "R4331", "priv", "show ?"), "ssh"), /List open SSH/);
 });
 

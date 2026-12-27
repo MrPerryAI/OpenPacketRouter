@@ -227,8 +227,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `channel-protocol lacp` | interface | switches | Limit this port to one negotiation protocol. With `lacp`: Only LACP may be used on this port. |
 | `no channel-protocol` | interface | switches | Undo a setting. With `channel-protocol`: Let this port use either protocol. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
-| `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
-| `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
+| `lacp rate fast` | interface | switches | LACP settings of this port. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
+| `lacp rate slow` | interface | switches | LACP settings of this port. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
 | `spanning-tree` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop |
 | `no spanning-tree` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). |
 | `ip dhcp snooping` | config | switches | IP settings. With `dhcp`: DHCP; `snooping`: Drop DHCP server messages that arrive on ports not marked trusted (stops rogue DHCP servers). |
@@ -414,7 +414,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `ftp HOST MODE USER PASSWORD put NAME DATA` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device |
 | `ftp HOST MODE USER PASSWORD delete NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `delete`: Delete a file on the server. |
 | `ftp HOST MODE USER PASSWORD rename NAME NEWNAME` | user, privileged | hosts, servers | Connect to an FTP server. With `rename`: Rename a file on the server. |
-| `mail send HOST FROM TO SUBJECT BODY` | user, privileged | hosts, servers | Send a message through an SMTP server |
+| `mail send HOST FROM TO SUBJECT BODY` | user, privileged | hosts, servers | Send a message or read a mailbox. With `send`: Send a message through an SMTP server. |
 | `mail receive HOST USER PASSWORD` | user, privileged | hosts, servers | Read messages from a POP3 mailbox |
 
 ### Rip
@@ -1106,7 +1106,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `spanning-tree link-type shared` | interface | switches | Set the link type for rapid spanning tree. With `shared`: Wait for the forwarding timers. |
 | `spanning-tree link-type point-to-point` | interface | switches | Set the link type for rapid spanning tree. With `point-to-point`: Allow a rapid handshake. |
 | `no spanning-tree link-type` | interface | switches | Undo a setting. With `link-type`: Detect the link type automatically. |
-| `lacp port-priority PRIORITY` | interface | switches | Prefer a port when there are more than eight cables |
+| `lacp port-priority PRIORITY` | interface | switches | LACP settings of this port. With `port-priority`: Prefer a port when there are more than eight cables. |
 | `no lacp port-priority` | interface | switches | Undo a setting. With `port-priority`: Restore the LACP port priority. |
 | `no lacp port-priority PRIORITY` | interface | switches | Undo a setting. With `port-priority`: Restore the LACP port priority |
 | `storm-control action trap` | interface | switches | Choose what happens when broadcasts exceed the limit. With `trap`: Log a local warning only. |
@@ -1122,9 +1122,9 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no storm-control broadcast level pps COUNT` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. With `level`: Remove the limit. With `pps`: Packets per second. |
 | `no storm-control broadcast level pps COUNT LOW` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. With `level`: Remove the limit. With `pps`: Packets per second |
 | `errdisable recovery cause storm-control` | config | switches | Recover after a broadcast storm |
-| `lacp system-priority PRIORITY` | config | switches | Choose which switch sets the port order |
+| `lacp system-priority PRIORITY` | config | switches | LACP settings of this switch. With `system-priority`: Choose which switch sets the port order. |
 | `service dhcp` | config | routers, switches | Run the DHCP server and relay |
-| `login delay SECONDS` | config | all devices | Wait after a failed sign-in |
+| `login delay SECONDS` | config | all devices | Sign-in rules. With `delay`: Wait after a failed sign-in. |
 | `login on-failure log` | config | all devices | Failed remote sign-ins. With `log`: Record these attempts in the log. |
 | `login on-success log` | config | all devices | Successful remote sign-ins. With `log`: Record these attempts in the log. |
 | `no errdisable recovery cause storm-control` | config | switches | Undo a setting. With `storm-control`: Stop automatic recovery. |

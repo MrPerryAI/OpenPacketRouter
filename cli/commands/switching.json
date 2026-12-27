@@ -70,9 +70,9 @@
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no channel-group", "handler": "lag.leave",
      "help": {"no": "Undo a setting", "channel-group": "Take this port out of its port-channel"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "lacp rate fast", "handler": "lag.rate:fast",
-     "help": {"lacp": "LACP settings of a port-channel", "rate": "How often the peer should send LACPDUs", "fast": "Every second (default: every 30 seconds)"}},
+     "help": {"lacp": "LACP settings of this port", "rate": "How often the peer should send LACPDUs", "fast": "Every second (default: every 30 seconds)"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "lacp rate slow", "handler": "lag.rate:slow",
-     "help": {"lacp": "LACP settings of a port-channel", "rate": "How often the peer should send LACPDUs", "slow": "Every 30 seconds (the default)"}},
+     "help": {"lacp": "LACP settings of this port", "rate": "How often the peer should send LACPDUs", "slow": "Every 30 seconds (the default)"}},
 
     {"modes": ["config"], "kinds": ["switch"], "syntax": "spanning-tree", "handler": "stp.enable",
      "help": {"spanning-tree": "Spanning tree (802.1D): blocks ports that would make a loop"}},
