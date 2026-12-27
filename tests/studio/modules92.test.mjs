@@ -144,7 +144,7 @@ for (const model of Object.keys(MODELS)) {
     t.type(`interface ${port}`, "no ip address");
     const before = t.store.specJson();
     assert.throws(() => t.store.changeModule("R", t.slot, "empty"),
-      {message:`The saved configuration has settings for ${port}. Clear them and save, or erase the saved configuration, before removing the module.`});
+      {message:`The saved configuration has settings for ${port}: ip address 10.0.0.1 255.255.255.0. Enter write memory, or erase the saved configuration, before removing the module.`});
     assert.equal(t.store.specJson(), before);
     t.save();
     t.change("empty");
@@ -335,4 +335,61 @@ for (const typed of [false, true]) test(`fit then remove leaves the project as i
   t.store.undoLast();
   t.store.redoLast();
   assert.equal(mac(), first);
+});
+
+// ---- the refusal says what to clear (brief 96, fault 1)
+
+const refusal = (t, card = "empty") => { try { t.store.moduleChange("R", t.slot, card); } catch (e) { return e.message; } assert.fail("not refused"); };
+
+/** Two R4321 with a serial cable typed with a clock rate in the cable dialog, then the cable deleted. */
+async function uncabled() {
+  const store = await studio();
+  let spec = editor.addNode({nodes:[],links:[]},"router","R","R4321");
+  spec = editor.addNode(spec,"router","T","R4321");
+  spec = editor.addLink(spec,"R","T","Serial0/1/0","Serial0/1/0",{cable:"serial",dce:"R:Serial0/1/0",clockRate:64000});
+  store.load(spec);
+  store.deleteLink(0);
+  return store;
+}
+
+test("a clock rate left by a deleted cable is named, with write memory, and doing that is enough", async () => {
+  const store = await uncabled(), t = {store, slot:1};
+  assert.equal(refusal(t), "Serial0/1/0 still has settings: clock rate 64000. Remove them on the interface, then enter write memory.");
+  assert.ok(!store.configureDevice("R", ["interface s0/1/0","no clock rate"]).error);
+  assert.equal(refusal(t), "The saved configuration has settings for Serial0/1/0: clock rate 64000. Enter write memory, or erase the saved configuration, before removing the module.");
+  const cli = store.deviceCli("R"); cli.exec("enable"); cli.exec("write memory"); cli.close();
+  assert.ok(store.changeModule("R", 1, "empty"), store.getState().errors.join());
+});
+
+test("with the saved configuration erased, the refusal does not ask for write memory", async () => {
+  const store = await uncabled();
+  const cli = store.deviceCli("R"); cli.exec("enable"); cli.exec("erase startup-config"); cli.exec(""); cli.close();
+  assert.equal(refusal({store, slot:1}), "Serial0/1/0 still has settings: clock rate 64000. Remove them on the interface.");
+});
+
+test("settings never saved are named without write memory", async () => {
+  const t = await router("R2911", "gigabit"), port = portOf("R2911", "gigabit");
+  t.save();
+  t.type(`interface ${port}`, "ip address 10.0.0.1 255.255.255.0");
+  assert.equal(refusal(t), `${port} still has settings: ip address 10.0.0.1 255.255.255.0. Remove them on the interface.`);
+});
+
+test("lines outside the interface are named, both serial ports at once", async () => {
+  const t = await router("R2911", "serial");
+  t.save();
+  t.type("ip route 0.0.0.0 0.0.0.0 Serial0/1/0", "router ospf 1", "passive-interface Serial0/1/1");
+  assert.equal(refusal(t), "Serial0/1/0 still has settings: ip route 0.0.0.0 0.0.0.0 Serial0/1/0. " +
+    "Serial0/1/1 still has settings: passive-interface Serial0/1/1 (under router ospf 1). Remove those lines.");
+});
+
+test("a long list shows three lines and how many more", async () => {
+  const t = await router("R2911", "gigabit"), port = portOf("R2911", "gigabit");
+  t.save();
+  t.type(`interface ${port}`, "description Uplink", "ip address 10.0.0.1 255.255.255.0", "ip nat outside", "ip ospf cost 5", "no cdp enable");
+  assert.match(refusal(t), /^GigabitEthernet0\/1\/0 still has settings: [^;.]+[^;]*; [^;]+; [^;]+; and 2 more\. Remove them on the interface\.$/);
+});
+
+test("without the lines, the refusal stays general and still names write memory where the saved settings have the port", () => {
+  const spec = {nodes:[{name:"R",kind:"router",model:"R4321",clockRate:{"Serial0/1/0":64000},startupConfig:{node:{name:"R",kind:"router",model:"R4321",clockRate:{"Serial0/1/0":64000}}}}],links:[]};
+  assert.throws(() => editor.fitModule(spec,"R",1,"empty"), {message:"Clear the settings for Serial0/1/0, then enter write memory, before removing its module."});
 });

@@ -484,7 +484,7 @@ try {
       specNodes: S.spec.nodes.filter(n => !hidden(n.name)).length, specLinks: S.spec.links.filter(l => group(l[0].split(":")[0]) !== group(l[1].split(":")[0]) || !group(l[0].split(":")[0])).length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
     const blankStart = indexedStart.has(lab);   // the guided CCNA labs start cabled and unconfigured: nothing may be on the wire until the student configures it
-    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && (r.steps > 0 || blankStart) && (!r.errors || ((lab === "cables-lab" || lab === "ensa-09-wan-serial-and-ospf") && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
+    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && (r.steps > 0 || blankStart) && !r.errors,   // a lab with a faulty cable as its exercise opens without saying so
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,

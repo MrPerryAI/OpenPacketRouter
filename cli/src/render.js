@@ -498,6 +498,27 @@ export function ruleText(r) {
 
 export const runningConfig = (model, opts) => configLines(model, opts).join("\n");
 
+/** The lines of a printed configuration that are about `port` or its subinterfaces, for a message that has to name them:
+ *  [{line, under, own}]. `own`: it is in the port's own section. `under`: the other section a line sits in. A section's
+ *  `shutdown` is not listed: every port that was never set has it. */
+export function linesNaming(config, port) {
+  const named = new RegExp(`(?<![\\w-])${port.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d/])`);
+  const out = [];
+  let section = null, own = false;
+  for (const raw of config.split("\n")) {
+    const line = raw.trim();
+    if (!/^\s/.test(raw)) {
+      section = line;
+      own = line.startsWith("interface ") && named.test(line);
+      if (own && line !== `interface ${port}`) out.push({line, own});   // a subinterface has to go as well
+      else if (!own && named.test(line) && !/^(!|banner |hostname )/.test(line)) out.push({line, own});
+    } else if (own) {
+      if (line !== "shutdown" && line !== "no shutdown") out.push({line, own});
+    } else if (named.test(line) && !line.startsWith("description ")) out.push({line, under: section, own});
+  }
+  return out;
+}
+
 export function ruleText6(rule) {
   const label = rule.proto === "icmp6" ? "icmp" : rule.proto && rule.proto !== "ip" ? rule.proto : "ipv6";
   return [rule.action, label, rule.src ?? "any", rule.dst ?? "any",

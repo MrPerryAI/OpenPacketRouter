@@ -307,9 +307,34 @@ function checkNames(check, ports) {
   return words.map(word => resolvePortName(ports, word)).filter(Boolean);
 }
 
+/** "PORT still has settings: a; b; c; and 2 more." `found` are configuration lines as the caller's `lines` gives them. */
+function listed(found) {
+  const text = found.slice(0, 3).map(({line, under}) => under ? `${line} (under ${under})` : line);
+  if (found.length > 3) text.push(`and ${found.length - 3} more`);
+  return text.join("; ");
+}
+
+/** Why the running settings keep a module's ports: everything to clear, said at once. `inRunning` and `inSaved` are the ports
+ *  that go and are used by the running and the saved settings. Without `lines` (or a line for a port) the sentence stays general. */
+function runningRefusal(inRunning, inSaved, gone, lines) {
+  const now = new Map(inRunning.map(port => [port, lines?.(false, port) ?? []]));
+  // without a startupConfig in the spec the device still has a saved configuration: only `lines` knows what is in it
+  const kept = new Map(gone.map(port => [port, lines?.(true, port) ?? []]));
+  const write = inSaved.length > 0 || [...kept.values()].some(found => found.length);
+  const bare = inRunning.filter(port => !now.get(port).length);
+  if (bare.length === inRunning.length)
+    return `Clear the settings for ${inRunning.join(" and ")}${write ? ", then enter write memory," : ""} before removing its module.`;
+  const said = inRunning.map(port => now.get(port).length ? `${port} still has settings: ${listed(now.get(port))}.` : `${port} still has settings.`);
+  for (const port of gone) if (!now.has(port) && kept.get(port).length) said.push(`The saved configuration also has settings for ${port}: ${listed(kept.get(port))}.`);
+  const own = [...now.values()].every(found => found.every(x => x.own));
+  const what = own ? `Remove them on the interface${inRunning.length > 1 ? "s" : ""}` : "Remove those lines";
+  return `${said.join(" ")} ${what}${write ? ", then enter write memory" : ""}.`;
+}
+
 /** `spec` with `card` ("serial", "gigabit" or "empty") in a router's slot. Throws, in words for a person, when a cable, a
- *  setting (running or saved) or a practice check uses a port that would go. */
-export function fitModule(spec, name, slot, card) {
+ *  setting (running or saved) or a practice check uses a port that would go. `lines(saved, port)`, when the caller can print
+ *  configurations, gives the lines of the running or saved one that name the port: [{line, under, own}]. */
+export function fitModule(spec, name, slot, card, {lines} = {}) {
   const next = clone(spec), n = next.nodes.find(x => x.name === name);
   if (!moduleSlots(n.model).includes(slot)) throw new Error("Choose a slot on this router.");
   const from = n.modules && clone(n.modules), bare = isBareModel(n);
@@ -325,10 +350,19 @@ export function fitModule(spec, name, slot, card) {
   if (!bare) movePorts(n, before, after);
   else for (const port of gone) delete n.macs?.[port];
   const {startupConfig, configOld, modules, ...running} = n;
-  for (const port of gone) if (usesPort(running, port)) throw new Error(`Clear the settings for ${port} before removing its module.`);
+  const inRunning = gone.filter(port => usesPort(running, port));
+  let inSaved = [];
   if (startupConfig) {
-    const port = moveSaved(n.startupConfig, n.model, n.modules, before, after);
-    if (port) throw new Error(`The saved configuration has settings for ${port}. Clear them and save, or erase the saved configuration, before removing the module.`);
+    moveSaved(n.startupConfig, n.model, n.modules, before, after);
+    inSaved = gone.filter(port => usesPort(n.startupConfig, port));
+  }
+  if (inRunning.length) throw new Error(runningRefusal(inRunning, inSaved, gone, lines));
+  if (inSaved.length) {
+    const found = inSaved.map(port => [port, lines?.(true, port) ?? []]);
+    if (found.every(([, list]) => !list.length))
+      throw new Error(`The saved configuration has settings for ${inSaved.join(" and ")}. Clear them and save, or erase the saved configuration, before removing the module.`);
+    const said = found.map(([port, list]) => `The saved configuration has settings for ${port}${list.length ? `: ${listed(list)}` : ""}.`);
+    throw new Error(`${said.join(" ")} Enter write memory, or erase the saved configuration, before removing the module.`);
   }
   if (configOld) {
     const port = moveSaved(n.configOld, n.model, n.modules, before, after);

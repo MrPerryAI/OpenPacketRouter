@@ -9,6 +9,7 @@ import {pinMacs} from "../../engine/src/pinmacs.js";
 import {storedMacs} from "../../engine/src/macs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {startsClient} from "../../cli/src/client-lines.js";
+import {linesNaming, runningConfig} from "../../cli/src/render.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
@@ -176,8 +177,23 @@ export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
-const notices = (spec, warnings) => warnings.filter(({path, message}) => { const i = /^\$\.links\[(\d+)\]/.exec(path); return !(i && message.endsWith("stays down)") && hasDetail(spec.links[+i[1]][3])); })
-  .map(w => `Warning: ${w.plain ? w.message : networkProblem(w)}`);
+// Each notice is {text, cable}: `cable` is set for a cable that stays down, as what is wrong without the device names.
+const notices = (spec, warnings) => warnings.flatMap(w => {
+  const link = /^\$\.links\[(\d+)\]/.exec(w.path), l = link && spec.links[+link[1]];
+  if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: w.message.replace(/[^\s–(]+:(?=\S)/g, "")}];
+  if (l && /has no "dce"/.test(w.message)) return [];   // the warning for the same cable staying down says it
+  return [{text: `Warning: ${w.plain ? w.message : networkProblem(w)}`}];
+});
+/** A cable that loads and stays down is something in the network, not a fault of the file: the devices and ports at both ends, and why. */
+function downNotice(link, message) {
+  const [a, b] = link, words = ref => ref.replace(":", " ");
+  let why = message.replace(/ \(the link loads and stays down\)$/, "").replace(/^(line protocol down|wrong cable): /, "");
+  if (why.startsWith("no DCE end chosen")) why = "neither end is set as the DCE, the end that sets the clock";
+  why = why.replace(`${a}–${b} needs `, "it needs ").replaceAll(a, words(a)).replaceAll(b, words(b));
+  return `Warning: The cable from ${words(a)} to ${words(b)} stays down: ${why}.`;
+}
+// A lab's own faulty cables are its exercise: they are not announced when it opens or while it is being worked on.
+let labsOwn = new Set();
 const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
 const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
@@ -199,8 +215,10 @@ export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
   const errs = v.errors.map(networkProblem);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
-  showErrors(errs.concat(notices(spec, v.warnings)));
+  const said = notices(spec, v.warnings), lab = options.labValue !== undefined;
+  showErrors(errs.concat(said.filter(n => !(lab && n.cable)).map(n => n.text)));
   if (!v.ok) return false;
+  labsOwn = new Set(lab ? said.map(n => n.cable).filter(Boolean) : []);
   commitAnnotations();   // a note still being typed belongs to the project that is closing
   spec = pinMacs(spec);   // a project saved before phones kept their address gets the one it had
   stop();
@@ -394,6 +412,10 @@ function migrateAutosave() {
  *  `draft`: text still being typed; each edit owns a separate key so concurrent tabs cannot overwrite it. */
 const DRAFT_LIMIT = 10;
 let draftKey = null, restoredDraft = null;
+// Quick automatic changes (one ping adds an action for each reply) share one recovery copy. A burst lasts this long from its
+// first change, however many follow, so a steady run of them still leaves older copies.
+const BURST_MS = 10_000;
+let burstCopy = null;   // {id, since, time, contents}: the newest copy this tab wrote for the burst
 
 // Another tab may have continued editing since the recovery list was opened.
 export function discardDraft(entry) {
@@ -411,7 +433,7 @@ export function discardDraft(entry) {
   } catch { set({projectMsg: "Could not remove the unfinished note."}); }
 }
 
-function autosave({keepDelete = false, draft = false, finishDraft = false} = {}) {
+function autosave({keepDelete = false, draft = false, finishDraft = false, burst = false} = {}) {
   if (loading || !state.spec) return;
   recordEdit();
   const contents = projectToFile(currentProject());
@@ -432,9 +454,13 @@ function autosave({keepDelete = false, draft = false, finishDraft = false} = {})
       const history = readHistory(projectId);
       if ((history[0]?.draft || history[0]?.contents !== contents) && (dirty || history.length || finishDraft && (draftKey || restoredDraft))) {
         // Keep drafts written by older versions outside the normal history limit.
+        // Within a burst the newest copy is written over, but only while it is still the one this tab wrote for it.
+        const over = burst && burstCopy?.id === projectId && entry.time - burstCopy.since < BURST_MS &&
+          history[0]?.time === burstCopy.time && history[0].contents === burstCopy.contents;
         let count = 1;
-        const kept = history.filter(a => a.draft || ++count <= RECOVERY_LIMIT);
+        const kept = history.slice(over ? 1 : 0).filter(a => a.draft || ++count <= RECOVERY_LIMIT);
         localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...kept]));
+        burstCopy = burst ? {id: projectId, since: over ? burstCopy.since : entry.time, time: entry.time, contents} : null;
       }
       // Only retire unfinished copies after a normal copy is safely stored.
       if (finishDraft) {
@@ -1097,7 +1123,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
-  showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).filter(n => !labsOwn.has(n.cable)).map(n => n.text).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
@@ -1117,7 +1143,14 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
 
 /** The project with `card` in a router's slot. Throws with the reason when it cannot be done. It works on what would be saved, so
  *  the settings from before the first command, which the backend holds, are moved to the new ports with the rest. */
-export const moduleChange = (name, slot, card) => fitModule(backend.exportSpec(), name, slot, card);
+export const moduleChange = (name, slot, card) => fitModule(backend.exportSpec(), name, slot, card, {lines: (saved, port) => portLines(name, saved, port)});
+/** The lines of `show running-config`, or of the saved configuration, that are about a port. None when they cannot be printed. */
+function portLines(name, saved, port) {
+  try {
+    const text = saved ? backend.showStartup(name) : {text: runningConfig(backend.getConfig(name), {kind: backend.kind(name), ports: backend.ports(name)})};
+    return saved && !text.json ? [] : linesNaming(text.text, port);
+  } catch { return []; }
+}
 /** Fit or remove a module. Consoles stay open, actions stay. */
 export const changeModule = (name, slot, card) => edit(moduleChange(name, slot, card), state.actions, true);
 
@@ -1411,20 +1444,20 @@ const backend = engineBackend({
     let rec;
     try { rec = live.inject(action, r => onEnd(r.result)); }
     catch (e) { set({actions: state.actions.slice(0, -1)}); throw e; }
-    syncLive(true); autosave();
+    syncLive(true); autosave({burst: true});
     const a = live.actions.at(-1);
     if (a && a.last >= a.first && !state.follow) goto(a.first);
     // Ctrl-Shift-6 or Stop: the probe still in flight is taken out of the actions list (it would otherwise stay as an action that finishes silently), and its later frames belong to no action
     return {cancel() {
       if (!rec.pending || !live.cancel(rec)) return false;
-      set({actions: state.actions.filter(x => x !== action)}); live.setScript(state.actions); syncLive(true); autosave(); return true;
+      set({actions: state.actions.filter(x => x !== action)}); live.setScript(state.actions); syncLive(true); autosave({burst: true}); return true;
     }};
   },
   /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
   run(action) {
     set({actions: [...state.actions, action]}); live.setScript(state.actions);
     const result = live.run(action);
-    autosave();
+    autosave({burst: true});
     const a = live.actions.at(-1);
     if (a && a.last >= a.first && !state.follow) goto(a.first);
     return result;

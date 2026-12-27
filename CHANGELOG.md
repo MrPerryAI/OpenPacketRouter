@@ -7,6 +7,9 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Studio: when a router module cannot be removed, the message lists the settings to clear and says when to enter `write memory`.
+- Studio: the replies to a ping take one place in Restore autosave, so earlier work stays in the list.
+- Studio: labs with a faulty cable to find open without a warning, and the warning for your own file names the devices and ports in plain words.
 - Fit serial and copper Gigabit modules on course routers in Studio or in a project file.
 - Switches explain that quality of service is not simulated when students enter `mls qos` or `mls qos trust cos` or `dscp`.
 - Use `ipv6 nd prefix PREFIX no-autoconfig` to keep hosts from making their own addresses from an advertised network.
