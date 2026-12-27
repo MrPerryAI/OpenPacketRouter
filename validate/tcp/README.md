@@ -44,7 +44,7 @@ The uploads use Linux Reno and 20 ms delay each way. A gap over 10 ms starts a n
 - `tcp-cwndcut` loses segment 35. After 34 acknowledgments the window is 44. Three duplicate acknowledgments trigger a resend and set the threshold to 22. A second write one second later starts at ten segments, returns to 22 and grows by one per round trip. Compare the final window and threshold with Linux TCP_INFO.
 - `tcp-cwndrto` loses segment 70, the last, so only the timer can resend it. The threshold is half of 79 and the window restarts at one segment.
 
-Only these cases use a route with `quickack 1`, large buffers, one CPU, disabled segmentation and receive offloads, and a reader that sleeps until close. This keeps Linux from combining acknowledgments during a burst. Ordinary simulated discard already acknowledges each segment. Linux's variable delayed ACK pattern is outside this comparison.
+Only these cases use a route with `quickack 1`, large buffers, one CPU, disabled segmentation and receive offloads, and a server that accepts the connection when the first write is over and then sleeps until close. This keeps Linux from combining acknowledgments during a burst: while a program holds the socket, even for one system call, arriving segments wait in a queue and get one ACK together (`tcp_backlog_ack_defer`, on by default since Linux 6.7). Ordinary simulated discard already acknowledges each segment. Linux's variable delayed ACK pattern is outside this comparison.
 
 ## Compared, per action
 
