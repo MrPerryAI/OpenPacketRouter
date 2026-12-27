@@ -36,7 +36,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Join a laptop to a WPA2 wireless network** in the Lab list. Every device is cabled. Nothing is configured except the name of R1 and SW1.
+In Studio, choose **Join a laptop to a WPA2 wireless network** in the Lab list. Every device is cabled. Nothing is configured except the names of R1 and SW1.
 
 ## Run it from a terminal
 

@@ -42,7 +42,7 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Serve two WLANs from a controller** in the Lab list. Every device is cabled. Nothing is configured except the name of R1 and SW1.
+In Studio, choose **Serve two WLANs from a controller** in the Lab list. Every device is cabled. Nothing is configured except the names of R1 and SW1.
 
 ## Run it from a terminal
 

@@ -272,10 +272,11 @@ async function run({browser, BASE, serve, size, check}) {
   await press("Escape");
   // a click on a cable places the device too: the map fits itself, so a cable can lie where the student clicks
   await still();
-  const middle = await page.locator("#map .cable-hit").first().evaluate(e => {
+  const cableMiddle = () => page.locator("#map .cable-hit").first().evaluate(e => {
     const p = e.getPointAtLength(e.getTotalLength() / 2).matrixTransform(e.getScreenCTM()), m = document.querySelector("#map").getBoundingClientRect();
     return {x: p.x - m.x, y: p.y - m.y, under: document.elementFromPoint(p.x, p.y)?.getAttribute("class")};
   });
+  const middle = await cableMiddle();
   check(middle.under === "cable-hit", "the middle of the cable takes the click", middle.under);
   await page.click('[data-add="host"]'); await page.click("#map", {position: middle});
   check(await names() === "PC1,R1,SW1" && await links() === 1, "a click on a cable places the device", await names());
@@ -297,7 +298,9 @@ async function run({browser, BASE, serve, size, check}) {
   check(await names() === "R1,SW1" && await wall() === stood, "Delete then leaves the wall", await names());
   await page.evaluate(() => { const {walls, ...spec} = window.studio.S.spec; window.studio.edit(spec); });
   await press("Escape");
-  await page.evaluate(() => window.studio.setTool("note")); await page.click("#map", {position: middle});
+  await page.evaluate(() => window.studio.setTool("note"));
+  await still();   // the map may have moved since the device was placed: find the cable again
+  await page.click("#map", {position: await cableMiddle()});
   check(await page.evaluate(() => window.studio.S.annotations.length) === 1, "a click on a cable places a note");
   await press("Escape"); await page.evaluate(() => window.studio.undoAnnotations());
   await add("router", 620, 100);

@@ -2140,7 +2140,7 @@ try {
 
     await solve();
     w = await fxWin("PC1");
-    let reached = await tabTo(w.getByRole("tab", {name: "Physical"}), "Shift+Tab") || await tabTo(w.getByRole("tab", {name: "Physical"}));
+    let reached = await tabTo(w.getByRole("tab", {name: "Physical"})) || await tabTo(w.getByRole("tab", {name: "Physical"}), "Shift+Tab");
     for (let i = 0; i < 8 && reached && await w.getByRole("tab", {name: "Desktop"}).getAttribute("aria-selected") !== "true"; i++) await page.keyboard.press("ArrowRight");
     reached = reached && await tabTo(w.locator('[data-tool="Web Browser"]')); await page.keyboard.press("Enter");
     reached = reached && await tabTo(w.getByLabel("Address", {exact: true})); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.type("https://www.school.lan"); await page.keyboard.press("Enter");

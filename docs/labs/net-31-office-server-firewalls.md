@@ -55,7 +55,7 @@ node cli/bin/opr-cli.mjs examples/net-31-office-server-firewalls/spec.json DEVIC
 
 1. **See what is open.** A switch port needs about half a minute after the lab opens before it carries traffic: press +60 s below the map first. Then from OUTSIDE run `portscan 10.31.1.10 1-100`, and from STAFF the same. Note which ports are open to each.
 2. **Narrow the network firewall.** On FW replace the rule that lets everything in from outside: the internet may reach SERVER's web page and nothing else. Staff must still be able to reach the internet.
-   Hint: `show firewall policy` lists the rules. `no policy outside to inside` removes all rules for traffic coming in from outside. The firewall then drops all traffic in that direction.
+   Hint: `show firewall policy` lists the rules. `no policy outside to inside` removes all rules for traffic coming in from outside. The firewall then drops every new connection from outside; replies to connections from inside still come in.
 3. **Turn on intrusion prevention.** On FW turn on the intrusion detector and have it block a source that scans, not only report it.
    Hint: Type `ids ?` in configuration mode.
 4. **Give the server its own firewall.** FW never sees traffic between two office computers. On SERVER write rules so that any computer may open the web page, only ADMIN may use FTP (in active mode, account `admin`, password `Files-31`), and nothing else gets in, the test service included. Then turn the firewall on.

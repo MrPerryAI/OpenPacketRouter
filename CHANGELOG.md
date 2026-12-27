@@ -8,7 +8,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 ## Unreleased
 
 - More lab consoles open under their map names. The cabling and plant labs explain when to press +60 s before testing.
-- Studio lists available ports first and skips the empty lab script.
+- The port list in Studio puts the ports the cable does not fit at the end. The Actions list of a course lab starts empty.
+- A server that only received a connection confirms the client's address with the next segment it sends, as Linux does.
 - `?` describes a command by what it does, not by the last word of another command. For example `ssh`, `login`, `logging`, `ntp` and `vlan` were described wrongly.
 - TCP now measures how long replies take, so a slow cable alone no longer causes unnecessary resends.
 - Switches reject a lower broadcast limit above the upper limit in packets per second.
