@@ -12,6 +12,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - Use `ipv6 nd prefix PREFIX no-autoconfig` to keep hosts from making their own addresses from an advertised network.
 
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
+- With two border routers between the same areas, the route to a cut network can stay for 5 to 10 seconds before every router drops it. Real OSPF routers do the same.
+- A passive OSPF port on a LAN shows Waiting for 40 seconds after it comes up. Its network is advertised from the start.
 - More lab consoles open under their map names. The cabling and plant labs explain when to press +60 s before testing.
 - The port list in Studio puts the ports the cable does not fit at the end. The Actions list of a course lab starts empty.
 - A server asks for its client's MAC address again about 5 seconds after a connection starts, as Linux does, unless it answered the client in the meantime. An answer in the first tenth of a second does not count.
