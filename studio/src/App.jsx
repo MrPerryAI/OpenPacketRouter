@@ -57,7 +57,7 @@ function useShortcuts() {
         if (!elsewhere && (redo ? redoLast() : key === "z" && undoLast())) { e.preventDefault(); return; }
       }
       if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
-      if (e.key === "Escape" && S.inspect && !e.target.closest?.("input, textarea")) return;   // the frame inspector closes itself
+      if (e.key === "Escape" && S.inspect && !e.target.closest?.("input:not([type=checkbox], [type=radio]), textarea")) return;   // the frame inspector closes itself
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       // The front device window, also from the controls behind it. A dialog, a menu or a field keeps its own Escape.

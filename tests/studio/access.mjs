@@ -122,6 +122,13 @@ export default async function access({browser, BASE, check, serve = async () => 
   check(await open() === 1 && await page.evaluate(() => window.studio.S.inspect === null), "Escape with the frame inspector open closes only the inspector");
   await page.keyboard.press("Escape");
   check(await open() === 0, "the next Escape closes the device window");
+  // the same from an event filter, which is a checkbox and does nothing with Escape itself
+  await page.evaluate(n => { window.studio.openDeviceWindow(n, "Physical"); window.studio.openInspector(); }, pc);
+  await page.locator("input[data-kind]").first().focus();
+  await page.keyboard.press("Escape");
+  check(await open() === 1 && await page.evaluate(() => window.studio.S.inspect === null), "Escape on an event filter closes the frame inspector, not the window behind it");
+  await page.keyboard.press("Escape");
+  check(await open() === 0, "the next Escape on the event filter closes the device window");
   // also with a console open: the inspector, then the console
   await page.evaluate(n => { window.studio.openConsole(n); window.studio.openInspector(); }, pc);
   await page.locator("#guide summary").focus();
