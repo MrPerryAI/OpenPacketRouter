@@ -1,6 +1,7 @@
 import Firewall from "./Firewall.jsx";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
+import {fitModule} from "../../editor.js";
+import {edit, useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import {linkCable, cableInfo, linkFacts, mediaOf, speedFromModem} from "../../cables.js";
 import {speedText} from "../../../../engine/src/cable.js";
 import Config from "./Config.jsx";
@@ -20,7 +21,7 @@ import {arrowKeys} from "../roving.js";
 import {portsOf, unpoweredNames} from "../../ports.js";
 import {PowerSupply, PowerSwitch} from "./Power.jsx";
 import ModemPanel from "../ModemPanel.jsx";
-import {MODELS, nodeModelPorts, isLayer2, isPlainBox} from "../../../../engine/src/models.js";
+import {moduleSlots, defaultModule, moduleName, MODELS, nodeModelPorts, isLayer2, isPlainBox} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
 import {dottedMac} from "../../../../cli/src/telephony.js";
@@ -106,6 +107,26 @@ function PhoneStatus({S, n}) {
     </dl>
   </div>;
 }
+
+function ModuleSlots({S, n}) {
+  const [error, setError] = useState("");
+  function change(slot, card) {
+    setError("");
+    try { edit(fitModule(S.spec, n.name, slot, card)); }
+    catch (e) { setError(e.message); }
+  }
+  return <div>
+    {moduleSlots(n.model).map(slot => <label key={slot} style={{display:"block"}}>Slot {slot}{" "}
+      <select style={{maxWidth:"100%"}} value={n.modules?.[slot] ?? defaultModule(n.model, slot)} onChange={e => change(slot, e.target.value)}>
+        <option value="empty">Empty</option>
+        <option value="serial">2 serial ({moduleName(n.model, "serial")})</option>
+        <option value="gigabit">1 Gigabit ({moduleName(n.model, "gigabit")})</option>
+      </select>
+    </label>)}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 function ModelPhysical({S, n}) {
   const m = MODELS[n.model];
   const d = (currentState(S) || {})[n.name], bad = new Map((d?.secure || []).filter(x => x.errdisabled).map(x => [x.port, "psecure-violation"]));
@@ -115,7 +136,8 @@ function ModelPhysical({S, n}) {
   const row = rows.find(r => r.name === sel) ?? null;
   const up = rows.filter(r => r.status === "connected").length;
   return <>
-    <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{m.about}</p>}</div>
+    <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{n.modules ? "Select a port to see its settings." : m.about}</p>}</div>
+    {moduleSlots(n.model).length > 0 && <ModuleSlots S={S} n={n}/>}
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li>{!isPlainBox(n.kind) && <><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li></>}{n.kind === "hub" && <li><i className="led red"/>wrong cable</li>}<li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li>{n.kind !== "hub" && <li><i className="led admin"/>disabled (shut down)</li>}</ul>
     <PowerSupply n={n}/>

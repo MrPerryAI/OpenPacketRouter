@@ -3,6 +3,7 @@
  "name": "every node key",
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
+  {"name": "Modular", "kind": "router", "model": "R2911", "modules": {"1":"gigabit","2":"serial"}, "ifaces":{"GigabitEthernet0/1/0":"192.0.2.129/26"}, "clockRate":{"Serial0/2/0":128000}, "ifaces6":{"GigabitEthernet0/1/0":"2001:db8:92::1/64"}, "ra":{"GigabitEthernet0/1/0":{"prefix":"2001:db8:92::/64","noAutoconfig":true}}},
   {"name": "Standby", "kind": "router", "gw": "192.0.2.1", "routeNames": [["0.0.0.0/0", "192.0.2.1", "Backup"]], "ifaces": {"eth0.5": null}, "subifVlan": {"eth0.5": 15}, "pendingVrrp": [{"iface": "eth0.5", "vrid": 2, "preempt": false, "interval": 3}], "pendingHsrp": [{"iface": "eth0.5", "group": 1, "preempt": true, "version": 2}]},
   {"name": "Pendingrouter", "dhcpDisabled": true, "kind": "router", "pendingPools": [{"index": 0, "name": "LAN", "settings": {"default-router": "192.0.2.1"}}], "pendingOspf": {"networks": [], "processId": 1}, "pendingOspf6": {"processId": 2, "routerId": "2.2.2.2"}},
   {"name": "Layer2", "portOptions":{"FastEthernet0/1":{"protected":true,"portPriority":5,"linkType":"shared","action":"shutdown"}}, "lacpPriority":42, "kind": "switch", "model": "S2960", "vlanDb": {}, "ifaces": {"vlan1": "192.0.2.6/24"}, "gw": "192.0.2.1", "defaultGateway": "192.0.2.1"},

@@ -7,6 +7,10 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fit serial and copper Gigabit modules on course routers in Studio or in a project file.
+- Switches explain that quality of service is not simulated when students enter `mls qos` or `mls qos trust cos` or `dscp`.
+- Use `ipv6 nd prefix PREFIX no-autoconfig` to keep hosts from making their own addresses from an advertised network.
+
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - More lab consoles open under their map names. The cabling and plant labs explain when to press +60 s before testing.
 - The port list in Studio puts the ports the cable does not fit at the end. The Actions list of a course lab starts empty.

@@ -2,6 +2,7 @@
 // Today: interface addresses and static routes. RIP and OSPF are added with their commands (see docs/cli-design.md).
 // Written from the model; no FRRouting code or text is used.
 
+import {addr6} from "../engine-modules.js";
 import {networkOf, ipToInt} from "../types.js";
 
 /** A network statement as FRR wants it: address/length (the wildcard is the inverse mask; a bare address covers its classful network). */
@@ -54,7 +55,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     }) : [];
     const ra = M.advertisement(model, p);
     if (ra) areas.push(" no ipv6 nd suppress-ra", ` ipv6 nd ra-interval ${ra.interval}`, ` ipv6 nd ra-lifetime ${ra.routerLifetime}`,
-      ...[ra.prefix, ra.extraPrefix].filter(Boolean).map(prefix => ` ipv6 nd prefix ${prefix} ${ra.validLifetime} ${ra.preferredLifetime}${ra.autonomous === false ? " no-autoconfig" : ""}`),
+      ...[ra.prefix, ra.extraPrefix].filter(Boolean).map(prefix => ` ipv6 nd prefix ${prefix} ${ra.validLifetime} ${ra.preferredLifetime}${!addr6.autonomousPrefix(ra, prefix) ? " no-autoconfig" : ""}`),
       ...(ra.managed ? [" ipv6 nd managed-config-flag"] : []), ...(ra.other ? [" ipv6 nd other-config-flag"] : []));
     out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(M.linkLocal6(ifc) ? [` ipv6 address ${M.linkLocal6(ifc)}/64`] : []), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(og && reference !== 0 && oi?.config.metric === undefined && addrs.length ? [" bandwidth " + Math.min(100000, ifc["openpacketrouter:bandwidth"] ?? (ifc["openpacketrouter:ethernet"]?.speed ?? 1000) * 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }

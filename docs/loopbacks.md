@@ -2,7 +2,7 @@
 
 In Studio, choose **R4321 (course)** in the Router menu. Connect G0/0/0 to a new S2960 and the first cable uses G0/1. The switch also has G0/2 and 24 Fast Ethernet ports. R4331 adds a fiber port at G0/0/2. Both routers include a simulated two-port serial module with S0/1/0 and S0/1/1.
 
-The port counts follow the [Cisco 4000 Family data sheet, technical specifications](https://www.cisco.com/c/en/us/products/collateral/routers/4000-series-integrated-services-routers-isr/data_sheet-c78-732542.html) and the [Catalyst 2960 hardware guide, 2960-24TT](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960/hardware/installation/guide/2960_hg/higover.html). Shared copper and SFP jacks count as one interface. The simulator uses copper on shared jacks and assumes the serial module is installed.
+The port counts follow the [Cisco 4000 Family data sheet, technical specifications](https://www.cisco.com/c/en/us/products/collateral/routers/4000-series-integrated-services-routers-isr/data_sheet-c78-732542.html) and the [Catalyst 2960 hardware guide, 2960-24TT](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst2960/hardware/installation/guide/2960_hg/higover.html). Shared copper and SFP jacks count as one interface. The simulator uses copper on shared jacks and starts with the serial module installed. The [Physical tab](studio-guide.md#add-a-router-port) lets you change it or add a second module.
 
 ## Give a router a stable address
 

@@ -28,8 +28,8 @@ export function allSpecs() {
 export function blankDevice(spec, device) {
   const s = structuredClone(spec);
   const i = s.nodes.findIndex(n => n.name === device);
-  const {kind, about, model} = s.nodes[i];
-  s.nodes[i] = {name: device, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {})};
+  const {kind, about, model, modules} = s.nodes[i];
+  s.nodes[i] = {name: device, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}), ...(modules !== undefined ? {modules} : {})};
   s.links = s.links.map(([a, b, delay, settings]) => {
     if (!settings) return delay === undefined ? [a, b] : [a, b, delay];
     if (a.startsWith(device + ":")) delete settings.shape;

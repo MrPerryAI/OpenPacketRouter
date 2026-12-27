@@ -158,7 +158,8 @@ test("show ip route follows live OSPF path limits",()=>{
 test("unsupported protocol commands explain the limit", () => {
   const b = engineBackend(load("intervlan-roas"));
   const sw = at(b, b.spec().nodes.find(n => n.kind === "switch").name, "config");
-  for (const c of ["vtp mode transparent","spanning-tree mode mst","mls qos"])
+  assert.equal(sw.exec("mls qos").output, "Quality of service is not simulated.");
+  for (const c of ["vtp mode transparent","spanning-tree mode mst"])
     assert.match(sw.exec(c).output,/not supported/,c);
   const r = at(b,"R","config");
   ok(r,"interface eth0");

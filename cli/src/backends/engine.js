@@ -334,7 +334,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [ifn, b] of Object.entries(n[key].bind || {})) M.iface(m, ifn)[`openpacketrouter:${key}`] = {...b};
   }
   if (models.autoMdixOf(n)) M.services(m).autoMdix = true;   // (a hardware model has a default, models.js) cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
-  if (models.modelOf(n)) M.services(m).hardware = {model: n.model, autoMdix: models.modelOf(n).autoMdix, media: Object.fromEntries(models.nodeModelPorts(n).map(p => [p.name, p.media]))};   // fixed hardware: not a setting (cli/src/render.js prints it as a comment)
+  if (models.modelOf(n)) M.services(m).hardware = {model: n.model, ...(n.modules && {modules: n.modules}), autoMdix: models.modelOf(n).autoMdix, media: Object.fromEntries(models.nodeModelPorts(n).map(p => [p.name, p.media]))};   // fixed hardware: not a setting (cli/src/render.js prints it as a comment)
   for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
   for (const [p, v] of Object.entries(n.clockRate || {})) M.iface(m, p)["openpacketrouter:clock-rate"] = v;
   for (const [p, v] of Object.entries(n.bandwidth || {})) M.iface(m, p)["openpacketrouter:bandwidth"] = v;

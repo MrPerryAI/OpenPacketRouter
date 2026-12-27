@@ -217,6 +217,7 @@ const onPhysicalPort = ctx => {
   need(!/^vlan\d+$/i.test(ctx.s.iface), "Choose a physical switch port");
 };
 export const HANDLERS = {
+  "qos.explain": () => ({out: "Quality of service is not simulated."}),
   "application.start": ({model}, _, service) => { M.services(model)[service] ||= {users: {}}; },
   "application.stop": ({model}, _, service) => { delete M.services(model)[service]; },
   "application.account": ({model}, [user, password], service) => {
@@ -548,13 +549,27 @@ export const HANDLERS = {
     need(!named || ra?.prefix === named || !own.includes(named), "That is the interface's own prefix. It comes from the interface's IPv6 address, not from ipv6 nd prefix");
     need(!named || ra?.prefix === named, "That prefix was not set here with ipv6 nd prefix");
     delete ra.prefix;
+    delete ra.noAutoconfig;
     if (!Object.keys(ra).length) delete v6["router-advertisement"];
   },
-  "ipv6.nd.prefix": (ctx, [prefix]) => {
+  "ipv6.nd.remove-autoconfig": (ctx, [prefix]) => {
+    const ra = M.raOf(curIface(ctx));
+    need(ra?.prefix === parseCidr6(prefix).cidr && ra.noAutoconfig, "Address creation is already allowed for this prefix.");
+    delete ra.noAutoconfig;
+  },
+  "ipv6.nd.prefix": (ctx, [prefix, valid, preferred], option) => {
     const c = parseCidr6(prefix);
     need(c.prefix === 64, "Hosts build 64-bit interface identifiers, so the advertised network must be a /64");
     const v6 = M.ipv6(curIface(ctx));
     v6["router-advertisement"] = {config: {...(v6["router-advertisement"]?.config || {}), prefix: c.cidr}};
+    const ra = v6["router-advertisement"].config;
+    if (valid !== undefined) {
+      need(+preferred <= +valid, "The preferred lifetime must fit within the valid lifetime.");
+      ra.validLifetime = +valid;
+      ra.preferredLifetime = +preferred;
+    }
+    if (option === "disable") ra.noAutoconfig = true;
+    else delete ra.noAutoconfig;
   },
   ...Object.fromEntries([["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]].map(([cmd, key]) =>
     [`ipv6.nd.${cmd}`, (ctx, [n]) => {

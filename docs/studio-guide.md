@@ -104,6 +104,20 @@ wrong community gets no answer, as with a real agent. The simulator's agents hav
 
 ![A router's tables at the last frame](img/studio/3-device-panel.png)
 
+### Add a router port
+
+Double-click an R1941, R2911, R4321 or R4331 and open **Physical**. Choose a module beside the slot number. For example, choose **1 Gigabit** in slot 1 for `interface g0/1/0`. For `interface serial 0/2/0`, choose **2 serial** in slot 2 on a router with that slot. The new ports start shut down. Connect a cable and enter `no shutdown` on each end. Check the card with `show inventory`.
+
+Choosing **Empty** removes the module. Disconnect its cables and clear its port settings first. Undo and Redo also work for slot changes. These routers use Gigabit Ethernet for copper connections. If a worksheet says Fa0/0, use the port shown on your cable.
+
+### Let DHCPv6 supply the addresses
+
+On the router interface, enter `ipv6 nd managed-config-flag` and `ipv6 nd prefix 2001:db8:1::/64 no-autoconfig` with your network prefix. Set up a DHCPv6 server as well. In a router advertisement, the A flag for that prefix is now clear. A new host can still learn its gateway. Use `no ipv6 nd prefix 2001:db8:1::/64 no-autoconfig` to let hosts make addresses again.
+
+### Switch traffic priorities
+
+Switches recognize `mls qos` and the interface commands `mls qos trust cos` and `mls qos trust dscp`. They explain that quality of service is not simulated and save no setting.
+
 ### Power and password recovery
 
 Each device has a power switch, on the device's card and on its **Physical** tab (in a console, `power off` and `power on`). A device that is off has its links down. A router or switch starts again from its saved configuration, so Studio asks first when there are unsaved changes; **Undo** brings them back. To recover lost passwords, turn the device on and type `break` in its console before anything else. The lab **Recover a router whose passwords are lost** walks through it.
@@ -131,7 +145,7 @@ While a `ping` or `traceroute` is running (in Simulation mode it waits for you t
 
 Use the toolbar above the map to build and edit the network. On a phone, open **Add device** to choose a device type and model.
 
-1. **+ Switch, + Router, + Host, + Server** add a device. You start with an **S2960** switch, an **R4331** router, a **PC** and a **SERVER**. **Auto** connects the router’s G0/0/0 to the switch’s copper G0/1, then uses G0/2 for a second router. Use the menu beside each button to change models. If your activity uses `interface g0/0` and `interface s0/0/0`, choose **R1941** or **R2911** under **Course** before adding the router. Both have two serial ports and a console. Choose **R2911** if you also need a third copper port (`g0/2`). Choose **S24** for fiber uplinks or **L3-24** for a Layer 3 switch. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux bridge used in cloud hosts and was checked frame for frame against real Linux). Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
+1. **+ Switch, + Router, + Host, + Server** add a device. You start with an **S2960** switch, an **R4331** router, a **PC** and a **SERVER**. **Auto** connects the router’s G0/0/0 to the switch’s copper G0/1, then uses G0/2 for a second router. Use the menu beside each button to change models. If your activity uses `interface g0/0` and `interface s0/0/0`, choose **R1941** or **R2911** under **Course** before adding the router. Both have two serial ports and a console. Choose **R2911** if you also need a third copper port (`g0/2`). Choose **S24** for fiber uplinks or **L3-24** for a Layer 3 switch. A model device starts with its built-in ports. **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux bridge used in cloud hosts and was checked frame for frame against real Linux). Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
 2. Under **Cables**, choose **Auto** or a cable type, then click two devices to connect them. **Delete** removes a cable or device when you click it.
 3. Choose **Select**, click a device, and edit its hostname, addresses and gateway in the **Device** section. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.

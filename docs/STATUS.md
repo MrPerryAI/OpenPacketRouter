@@ -1,5 +1,7 @@
 # Project status and hand-off
 
+Course routers accept per-slot serial and copper Gigabit modules in project files and Studio’s Physical tab. Switches explain the three `mls qos` forms without changing traffic. The IPv6 prefix command accepts `no-autoconfig`. Hosts and packet captures follow the advertised A flag. Linux and FRR export it per prefix. OpenWrt can disable address creation on the connected network and reports extra advertised networks it cannot export. See [the Studio guide](studio-guide.md#add-a-router-port).
+
 *Last updated 8 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction

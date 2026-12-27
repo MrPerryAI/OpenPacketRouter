@@ -154,7 +154,7 @@ const localEnd = (ref, name) => ref.startsWith(name + ":");
 const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
 // What a device keeps apart from its settings: the power switch, the boot monitor, the configuration register and a saved
 // configuration that was renamed aside. None of it belongs to a saved configuration, and a reload leaves it as it is.
-const HARDWARE_STATE = ["powerOff", "bootMonitor", "configRegister", "configOld"];
+const HARDWARE_STATE = ["modules", "powerOff", "bootMonitor", "configRegister", "configOld"];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
@@ -190,7 +190,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, vlanDatDeleted, macs, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, modules, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, vlanDatDeleted, macs, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;

@@ -162,7 +162,7 @@ function neighbours(i) {   // the bodies of router and neighbor discovery (RFC 4
   const t = i.type, f = i.flags || {}, p = i.prefix;
   if (t === 133) return [0, 0, 0, 0, ...linkOption(1, i.slla)];
   if (t === 134) return [(i.curHopLimit ?? 64) & 255, (i.managed ? 0x80 : 0) | (i.other ? 0x40 : 0), ...be(i.routerLifetime, 2), ...zeros(8), ...linkOption(1, i.slla),
-    ...(p ? [3, 4, +String(p.cidr).split("/")[1] || 64, (p.onLink ? 0x80 : 0) | (p.autonomous ? 0x40 : 0), ...be(p.validLifetime ?? 0, 4), ...be(p.preferredLifetime ?? 0, 4), 0, 0, 0, 0, ...v6(p.cidr)] : [])];
+    ...[p, i.extraPrefix].filter(Boolean).flatMap(p => [3, 4, +String(p.cidr).split("/")[1] || 64, (p.onLink ? 0x80 : 0) | (p.autonomous ? 0x40 : 0), ...be(p.validLifetime ?? 0, 4), ...be(p.preferredLifetime ?? 0, 4), 0, 0, 0, 0, ...v6(p.cidr)])];
   if (t === 135) return [0, 0, 0, 0, ...v6(i.target), ...linkOption(1, i.slla)];
   return [(f.R ? 0x80 : 0) | (f.S ? 0x40 : 0) | (f.O ? 0x20 : 0), 0, 0, 0, ...v6(i.target), ...linkOption(2, i.tlla)];
 }
@@ -283,7 +283,7 @@ function icmp6Length(i = {}) {
   const t = i.type, option = address => address ? 8 : 0;
   if (t === 128 || t === 129) return 8 + zerosLength(i.size ?? 16);
   if (t === 133) return 8 + option(i.slla);
-  if (t === 134) return 16 + option(i.slla) + (i.prefix ? 32 : 0);
+  if (t === 134) return 16 + option(i.slla) + (i.prefix ? 32 : 0) + (i.extraPrefix ? 32 : 0);
   if (t === 135) return 24 + option(i.slla);
   if (t === 136) return 24 + option(i.tlla);
   return 56;

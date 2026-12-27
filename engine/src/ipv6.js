@@ -19,7 +19,7 @@ import {tcpInput} from "./tcp.js";
 // MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up.
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {OSPF6_ALL_SPF, OSPF6_ALL_SPF_MAC, OSPF6_ALL_DR, OSPF6_ALL_DR_MAC} from "./ospf6.js";
-import {advertisement6, ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac, isLinkLocal6} from "./addr6.js";
+import {autonomousPrefix, advertisement6, ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac, isLinkLocal6} from "./addr6.js";
 
 import {Dhcp6, DHCP6_MAC, DHCP6_GROUP, DHCP6_SERVER, DHCP6_CLIENT} from "./dhcp6.js";
 import {Acl} from "./acl.js";
@@ -362,7 +362,7 @@ export class Ip6 {
   sendRa(iface, dst = null, dstMac = null, r = this.ra[iface]) {
     const i = this.node.ifaces[iface];
     if (!r || !i || !this.node.linkUp(i)) return;
-    const info = prefix => ({cidr: parseCidr6(prefix).cidr, onLink: true, autonomous: r.autonomous !== false, validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime});
+    const info = prefix => ({cidr: parseCidr6(prefix).cidr, onLink: true, autonomous: autonomousPrefix(r, prefix), validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime});
     const pf = r.prefix && info(r.prefix), more = r.extraPrefix && info(r.extraPrefix);
     this.node.log("ra", `advertising ${[pf, more].filter(Boolean).map(x => x.cidr).join(" and ") || "itself as a router, with no prefix,"} on ${iface}` + (dst ? ` to ${dst}` : ""));
     this.node.send(iface, {src: i.mac, dst: dstMac || multicastMac(ALL_NODES_GROUP), type: "ipv6",

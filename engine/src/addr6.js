@@ -60,3 +60,8 @@ export function advertisement6(address, enabled, settings, linkLocal = false, se
     preferredLifetime: enabled ? 604800 : 14400, ...rest, ...(prefix ? {prefix} : {}),
     ...(enabled && a && named && parseCidr6(named).cidr !== a.cidr ? {extraPrefix: named} : {})};
 }
+
+// A named prefix can be the sole prefix, the connected prefix, or a second one.
+export function autonomousPrefix(ra, prefix) {
+  return ra.autonomous !== false && !(ra.noAutoconfig && prefix === (ra.extraPrefix ?? ra.prefix));
+}

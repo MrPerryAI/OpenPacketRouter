@@ -131,7 +131,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       if (ra) {
         if (ra.suppress) out.push(" ipv6 nd ra suppress");
         else if (ra.suppress === false) out.push(" no ipv6 nd ra suppress");
-        if (ra.prefix) out.push(` ipv6 nd prefix ${ra.prefix}`);
+        if (ra.prefix) out.push(` ipv6 nd prefix ${ra.prefix}${ra.noAutoconfig ? " no-autoconfig" : ""}`);
         for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
           if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);
         for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);

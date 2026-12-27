@@ -215,11 +215,35 @@ export function shortName(name) {
   return m && SHORT[m[1]] ? SHORT[m[1]] + m[2] : String(name);
 }
 
+// Slot 1 on a 4300 ships with a serial card. An absent key keeps that factory layout.
+export function moduleSlots(model) {
+  return model === "R1941" ? [1] : model === "R2911" ? [1, 2, 3] :
+    model === "R4321" || model === "R4331" ? [1, 2] : [];
+}
+export const defaultModule = (model, slot) => model.startsWith("R43") && slot === 1 ? "serial" : "empty";
+export function moduleName(model, card) {
+  if (card === "empty") return "Empty";
+  if (model.startsWith("R43")) return card === "serial" ? "NIM-2T" : "NIM-1GE-CU-SFP";
+  return card === "serial" ? "HWIC-2T" : "EHWIC-1GE-SFP-CU";
+}
+export function portGroups(model, modules) {
+  const groups = MODELS[model].groups;
+  if (!modules || !moduleSlots(model).length) return groups;
+  const result = model.startsWith("R43") ? groups.slice(0, -1) : [...groups];
+  for (const slot of moduleSlots(model)) {
+    const card = modules[slot] ?? defaultModule(model, slot);
+    if (card === "empty") continue;
+    const serial = card === "serial";
+    result.push({...MODELS.R2.groups[serial ? 1 : 0], prefix: `0/${slot}/`, count: serial ? 2 : 1, card});
+  }
+  return result;
+}
+
 /** The ports of a model, in order: [{name, short, media, speed, type, role, index}]. [] for an unknown model. */
-export function modelPorts(model) {
+export function modelPorts(model, modules) {
   const m = MODELS[model]; if (!m) return [];
   const out = [];
-  for (const g of m.groups) for (let k = 0; k < g.count; k++) {
+  for (const g of portGroups(model, modules)) for (let k = 0; k < g.count; k++) {
     const name = `${g.type}${g.prefix}${(g.first ?? 1) + k}`;
     out.push({name, short: shortName(name), media: g.media, speed: g.speed, type: g.type, role: g.role, index: out.length});
   }
@@ -234,7 +258,7 @@ export const modelOf = node => (isObj(node) && typeof node.model === "string" &&
 
 /** Model ports and the ports supplied by wireless settings on generic hosts. */
 export const nodeModelPorts = node => modelOf(node)?.iot && node.wifi !== undefined ? [{...RADIO_NIC, name: "Wlan0", short: "Wlan0", index: 0}]
-  : modelOf(node) ? modelPorts(node.model)
+  : modelOf(node) ? modelPorts(node.model, node.modules)
   : node?.kind === "host" && (node.wifi !== undefined || node.wlan !== undefined)
     ? [...(node.wlan !== undefined ? [{...AP_ETHERNET, name: "Ethernet0", short: "Ethernet0", index: 0}] : []),
       {...RADIO_NIC, name: "Wlan0", short: "Wlan0", index: node.wlan === undefined ? 0 : 1}]

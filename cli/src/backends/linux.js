@@ -14,7 +14,7 @@
 import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
 import {exportInterfaces} from "./subinterfaces.js";
 import * as M from "../model.js";
-import {dnsrecords, models} from "../engine-modules.js";
+import {addr6, dnsrecords, models} from "../engine-modules.js";
 import {linuxSnoopingWords, linuxVlanSnooping} from "../igmp.js";
 
 const centis = s => String(Math.round(s * 100));
@@ -406,7 +406,7 @@ function renderAdvertisements(out, model) {
     const flag = value => value ? "on" : "off";
     conf.push(`interface ${port} { AdvSendAdvert on; MaxRtrAdvInterval ${interval};${interval < 10 ? " MinRtrAdvInterval 3;" : ""} AdvDefaultLifetime ${lifetime};`,
       `AdvManagedFlag ${flag(r.managed)}; AdvOtherConfigFlag ${flag(r.other)};`);
-    for (const prefix of [r.prefix, r.extraPrefix].filter(Boolean)) conf.push(`prefix ${prefix} { AdvOnLink on; AdvAutonomous ${flag(r.autonomous !== false)};`,
+    for (const prefix of [r.prefix, r.extraPrefix].filter(Boolean)) conf.push(`prefix ${prefix} { AdvOnLink on; AdvAutonomous ${flag(addr6.autonomousPrefix(r, prefix))};`,
       `AdvValidLifetime ${r.validLifetime}; AdvPreferredLifetime ${Math.min(r.validLifetime, r.preferredLifetime)}; };`);
     conf[conf.length - 1] += " };";
   }

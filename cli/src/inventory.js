@@ -78,9 +78,9 @@ export const INVENTORY_SHOWS = {
   "show.inventory": ctx => {
     const p = platformOf(ctx), items = [{name: `Chassis ${ctx.device}`, description: p.title + (p.fixed ? ` (model ${p.model})` : ""), pid: p.model ?? `OPR-${ctx.kind.toUpperCase()}`, serial: "SIMULATED"}];
     const def = platformOf(ctx).fixed && models.MODELS[p.model];
-    if (def) for (const g of def.groups) {
+    if (def) for (const g of models.portGroups(p.model, M.services(ctx.model).hardware.modules)) {
       const first = g.first ?? 1, last = first + g.count - 1;
-      items.push({name: `Ports ${g.type}${g.prefix}${first}${g.count > 1 ? `-${last}` : ""}`, description: `${g.count} ${g.media === "fiber" ? "fiber (SFP)" : g.media === "serial" ? "serial WAN" : "copper Ethernet"} port${g.count === 1 ? "" : "s"}${g.speed ? ` rated ${g.speed} Mb/s` : ""}`, pid: g.media, serial: ""});
+      items.push({name: `Ports ${g.type}${g.prefix}${first}${g.count > 1 ? `-${last}` : ""}`, description: `${g.count} ${g.media === "fiber" ? "fiber (SFP)" : g.media === "serial" ? "serial WAN" : "copper Ethernet"} port${g.count === 1 ? "" : "s"}${g.speed ? ` rated ${g.speed} Mb/s` : ""}`, pid: g.card ? models.moduleName(p.model, g.card) : g.media, serial: ""});
     }
     return {json: items, text: items.map(i => `NAME: "${i.name}", DESCR: "${i.description}"\nPID: ${i.pid}${i.serial ? `, SN: ${i.serial}` : ""}`).join("\n\n")};
   },
