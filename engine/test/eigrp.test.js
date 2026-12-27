@@ -199,6 +199,23 @@ test("mutual redistribution at one border router between EIGRP and OSPF: hosts o
   assert.equal(route("R1", "172.16.34.0/24"), undefined);
 });
 
+test("a subnet that both `redistribute connected` and the protocol on it would carry takes connected's metric, in either order", () => {
+  for (const flip of [false, true]) {
+    const order = list => flip ? [...list].reverse() : list;
+    const spec = {version: 1, name: "both", nodes: [
+      {name: "R1", kind: "router", ifaces: {eth0: "10.12.0.1/24", eth1: "172.16.0.1/24"}, eigrp: {asn: 10, networks: [net1("10.12.0.0", "0.0.0.255")],
+        redistribute: order([{source: "connected", metric: [100000, 10, 255, 1, 1500]}, {source: "ospf", metric: [100, 100, 255, 1, 1500]}])},
+        ospf: {networks: ["172.16.0.0/24"], redistribute: order([{source: "connected", metric: 30}, {source: "eigrp", metric: 99}])}},
+      {name: "R2", kind: "router", ifaces: {eth0: "10.12.0.2/24"}, eigrp: {asn: 10, networks: [net1("10.12.0.0", "0.0.0.255")]}},
+      {name: "R3", kind: "router", ifaces: {eth0: "172.16.0.3/24"}, ospf: {networks: ["172.16.0.0/24"]}}],
+      links: [["R1:eth0", "R2:eth0", 1], ["R1:eth1", "R3:eth0", 1]]};
+    assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
+    const net = Network.fromSpec(spec); at(net, 90);
+    assert.equal(net.node("R1").eigrp.ext.get("172.16.0.0/24").source, "connected", `EIGRP, flipped: ${flip}`);
+    assert.equal(net.node("R1").ospf.externals.get("10.12.0.0").metric, 30, `OSPF, flipped: ${flip}`);
+  }
+});
+
 test("redistributing RIP brings the subnets RIP runs on, into EIGRP and into OSPF, but no other connected subnet", () => {
   const m = [10000, 100, 255, 1, 1500], N = {eth0: "10.9.0.1/24", eth1: "10.12.0.1/24", eth2: "10.77.0.1/24"};
   for (const to of ["eigrp", "ospf"]) {

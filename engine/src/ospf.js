@@ -71,7 +71,8 @@ export class Ospf {
     this.ranges = (cfg.ranges || []).map(r => { const c = parseCidr(r.network); return {area: normArea(r.area), net: c.net, mask: c.mask, notAdvertise: !!r.notAdvertise}; });
     for (const [n, o] of Object.entries(this.opts)) if (o.type !== undefined && !TYPES.includes(o.type)) throw new Error(`${node.name}: ${n} type must be one of ${TYPES.join(", ")}`);
     // redistribute: [{source: "connected" | "static", metric?: 20, metricType?: 2}] makes this router an ASBR (type 5 LSAs)
-    this.redist = (cfg.redistribute || []).map(r => ({source: r.source, metric: r.metric ?? 20, eType: r.metricType ?? 2}));
+    this.redist = (cfg.redistribute || []).map(r => ({source: r.source, metric: r.metric ?? 20, eType: r.metricType ?? 2}))
+      .sort((a, b) => (b.source === "connected") - (a.source === "connected"));   // a subnet named twice takes the metric of `connected`
     this.externals = new Map(); this.asbrSummaries = new Map(); this.asbrs = new Map();
     this.cfgRouterId = cfg.routerId || null; this.processId = cfg.processId ?? 1;
     this.rid = null;
@@ -781,8 +782,8 @@ export class Ospf {
     }
     for (const [i, lsas] of floods) this._sendLsu(i, this._group(i), lsas);
   }
-  /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
-   *  (other than the default route). The forwarding address is always 0.0.0.0: traffic comes to this router. */
+  /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, static routes
+   *  (other than the default route), and another protocol's routes with the subnets it runs on. The forwarding address is always 0.0.0.0: traffic comes to this router. */
   _originateExternals() {
     const want = new Map(), areas = this.areas();
     const onlyStub = areas.length && areas.every(a => this.areaConfig.get(a)?.type === "stub");   // a router inside stub areas only has nowhere to send external routes

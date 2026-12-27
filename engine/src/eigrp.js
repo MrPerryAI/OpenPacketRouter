@@ -64,7 +64,8 @@ export class Eigrp {
     this.passive = new Set(cfg.passive || []);
     this.ifs = new Map();        // ifname -> {name, ip, net, prefix, bw, delay, hello, hold, passive, nbrs: Map(ip -> nbr), tHello}
     this.topo = new Map();       // "a.b.c.d/len" -> {net, len, cidr, paths: Map(neighborIp | "connected" -> path), fd, state, replies, origins, advertised}
-    this.redist = cfg.redistribute || []; this.defaultMetric = cfg.defaultMetric || null;
+    this.redist = [...(cfg.redistribute || [])].sort((a, b) => (b.source === "connected") - (a.source === "connected"));   // a subnet named twice takes the metric of `connected`
+    this.defaultMetric = cfg.defaultMetric || null;
     this.ext = new Map();        // "a.b.c.d/len" -> {net, len, v}: routes of other protocols this router redistributes (they are external: distance 170)
     this.started = false; this.seqOut = 0;
   }
