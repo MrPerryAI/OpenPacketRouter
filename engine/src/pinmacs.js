@@ -2,6 +2,7 @@
 // spec in, so that the addresses are in the file from the next save.
 import {Network} from "./network.js";
 import {PHONE_MODEL} from "./phone.js";
+import {nodeModelPorts} from "./models.js";
 import {compressMacs, expandMacs, newPhoneMac, storedMacs, usedMacs} from "./macs.js";
 
 const stores = n => n.kind !== "hub" && n.model !== PHONE_MODEL;
@@ -21,6 +22,19 @@ function held(device, node) {
   return out;
 }
 
+/** `previous` without the addresses of ports whose module `spec` takes out: the router gets the same ones when it is fitted again. */
+function withoutRemovedPorts(previous, spec) {
+  const now = new Map(spec.nodes.map(n => [n.name, n]));
+  return {...previous, nodes: (previous.nodes ?? []).map(old => {
+    const n = now.get(old.name);
+    if (!old.macs || !n || JSON.stringify(n.modules) === JSON.stringify(old.modules)) return old;
+    const left = new Set(nodeModelPorts(n).map(p => p.name)), gone = nodeModelPorts(old).map(p => p.name).filter(p => !left.has(p));
+    const table = new Map(expandMacs(old.macs));
+    for (const port of gone) table.delete(port);
+    return {...old, macs: compressMacs(table)};
+  })};
+}
+
 /**
  * The same spec object when every address is stored, else a copy that holds them. Without `previous` (a project being opened) a device
  * without addresses gets the ones a freshly built network gives it, which is what earlier versions used. With `previous` (an edit) it keeps
@@ -30,6 +44,7 @@ export function pinMacs(spec, previous) {
   if (!spec?.nodes) return spec;
   let nodes = spec.nodes, used = spec.macsUsed;
   if (previous) {
+    previous = withoutRemovedPorts(previous, spec);
     used = usedMacs(previous, spec);
     const before = new Map((previous.nodes ?? []).map(n => [n.name, n]));
     const kept = [...spec.nodes], taken = storedMacs(spec.nodes);

@@ -267,3 +267,72 @@ test("a bad modules value says which of the model, the slot or the card is wrong
   assert.match(say("R1941", {1:"Gigabit"}), /slot 1 cannot take "Gigabit"\. Choose serial, gigabit or empty\./);
   assert.match(say("R1941", []), /list each slot with its module/);
 });
+
+test("a practice check stops the removal however its line names the port", async () => {
+  const store = await studio();
+  const load = check => store.load({nodes:[{name:"R",kind:"router",model:"R1941",modules:{1:"gigabit"}}],links:[],checks:[{type:"config",device:"R",text:"Uses the port",...check}]});
+  for (const check of [
+    {line:"passive-interface g0/1/0"},
+    {under:"router ospf 1", line:"passive-interface GigabitEthernet 0/1/0"},
+    {line:"ip route 0.0.0.0 0.0.0.0 gi0/1/0"},
+    {line:"ip nat inside source list 1 interface g0/1/0 overload"},
+    {under:"interface range g0/1/0 - 1", line:"no shutdown"},
+    {under:"int range g0/0, g0/1/0-1", line:"no shutdown"},
+  ]) {
+    load(check);
+    assert.throws(() => store.changeModule("R", 1, "empty"), /A practice check uses GigabitEthernet0\/1\/0/, JSON.stringify(check));
+  }
+  for (const check of [{line:"hostname serial"}, {line:"hostname g"}, {line:"media-type serial"}, {line:"ip route 0.0.0.0 0.0.0.0 g0/0"}, {under:"interface g0/0", line:"description gigabit uplink 1"}]) {
+    load(check);
+    assert.ok(store.changeModule("R", 1, "empty"), JSON.stringify(check));
+  }
+});
+
+test("undo that stops at the saved settings says so and what to do, and goes on afterwards", async () => {
+  const t = await router("R2911", "gigabit"), port = portOf("R2911", "gigabit");
+  t.type(`interface ${port}`, "ip address 10.0.0.1 255.255.255.0");
+  t.save();
+  t.type(`interface ${port}`, "no ip address");
+  for (let i = 0; i < 5 && !t.store.getState().errors.join().includes("Undo"); i++) t.store.undoLast();
+  assert.equal(t.store.getState().errors.join(), `Undo could not go further. The saved configuration has settings for ${port} on R. Clear them and save, or erase the saved configuration, then try again.`);
+  assert.ok(t.node().modules);
+  t.exec("erase startup-config", "");
+  while (t.store.getState().past.length && t.node().modules) assert.ok(t.store.undoLast(), t.store.getState().errors.join());
+  assert.ok(!t.node().modules);
+});
+
+test("an added IPv6 address on a removed port leaves the actions, and Undo brings it back", async () => {
+  const t = await router("R2911", "gigabit"), port = portOf("R2911", "gigabit");
+  const spec = JSON.parse(t.store.specJson());
+  t.store.load(spec);
+  const actions = [{do:"addr6", src:"R", iface:port, address:"2001:db8::1/64"}, {do:"addr6", src:"R", iface:"GigabitEthernet0/0", address:"2001:db8:1::1/64"}];
+  assert.ok(t.store.edit(t.store.getState().spec, actions));
+  const ifaces = () => t.store.getState().actions.map(a => a.iface);
+  t.change("empty");
+  assert.deepEqual(ifaces(), ["GigabitEthernet0/0"]);
+  assert.match(t.store.getState().errors.join(), /1 action\(s\) no longer fit/);
+  t.store.undoLast();
+  assert.deepEqual(ifaces(), [port, "GigabitEthernet0/0"]);
+  t.store.redoLast();
+  assert.deepEqual(ifaces(), ["GigabitEthernet0/0"]);
+});
+
+for (const typed of [false, true]) test(`fit then remove leaves the project as it was${typed ? ", after typed settings" : ""}`, async () => {
+  const t = await router("R2911"), port = portOf("R2911", "gigabit");
+  if (typed) { t.type("hostname Edge"); t.save(); }
+  const before = t.store.specJson(), mac = () => t.node().macs[port];
+  t.change("gigabit");
+  const first = mac();
+  assert.ok(first);
+  t.change("empty");
+  assert.equal(t.store.specJson(), before);
+  t.store.undoLast();
+  assert.equal(mac(), first);
+  t.store.redoLast();
+  assert.equal(t.store.specJson(), before);
+  t.change("gigabit");
+  assert.equal(mac(), first);
+  t.store.undoLast();
+  t.store.redoLast();
+  assert.equal(mac(), first);
+});

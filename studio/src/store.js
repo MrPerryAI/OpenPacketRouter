@@ -25,7 +25,7 @@ import {say as announce} from "./announce.js";
 import {actionSummary} from "./sim.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
-import {isPlainBox} from "../../engine/src/models.js";
+import {isPlainBox, moduleSlots, nodeModelPorts} from "../../engine/src/models.js";
 import {pcapFile, leftOut} from "../../engine/src/pcap.js";
 import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
@@ -864,7 +864,15 @@ function keepSaved(spec) {
     const kept = SAVED.filter(k => now?.kind === n.kind && Object.hasOwn(now, k));
     if (!kept.length) return n;
     const refit = JSON.stringify(now.modules) !== JSON.stringify(n.modules);   // going back over a module change
-    return {...n, ...Object.fromEntries(kept.map(k => [k, refit && k !== "flash" && now[k] ? refitSaved(now[k], n.model, now.modules, n.modules) : now[k]]))};
+    const refitted = k => {
+      try { return refitSaved(now[k], n.model, now.modules, n.modules); }
+      catch (e) {
+        if (!e.port) throw e;
+        const [what, todo] = k === "configOld" ? ["file config.old", "Remove them from it"] : ["saved configuration", "Clear them and save, or erase the saved configuration"];
+        throw new Error(`The ${what} has settings for ${e.port} on ${n.name}. ${todo}, then try again.`);
+      }
+    };
+    return {...n, ...Object.fromEntries(kept.map(k => [k, refit && k !== "flash" && now[k] ? refitted(k) : now[k]]))};
   })};
 }
 let pasted = null, nudge = {at: 0};   // the paste that is running; the last device moved
@@ -884,7 +892,14 @@ function recordEdit() {
 }
 /** Does the action still make sense on this network? A cable event names its device in a port, which the engine's check lets pass. */
 function fits(action, spec) {
-  return validateActions([action], spec).ok && !ed.namesPortOf(action, name => !spec.nodes.some(n => n.name === name));
+  return validateActions([action], spec).ok && !ed.namesPortOf(action, name => !spec.nodes.some(n => n.name === name)) && !namesRemovedPort(action, spec);
+}
+/** An address added to a port of a module that is not in the router. */
+function namesRemovedPort(action, spec) {
+  const n = action.do === "addr6" && spec.nodes.find(x => x.name === action.src);
+  if (!n) return false;
+  const port = String(action.iface).split(".")[0], has = modules => nodeModelPorts({model: n.model, modules}).some(p => p.name === port);
+  return !has(n.modules) && moduleSlots(n.model).some(slot => ["serial", "gigabit"].some(card => has({[slot]: card})));
 }
 /** `action` with the start time `at` (undefined: none). Changing a start time is no undo step, so undo keeps the present one. */
 function withStart(action, at) {
@@ -920,7 +935,7 @@ function travel(from, to, target = state[from].at(-1)) {
     set({pos: target.pos, selCable: null, selWall: null});
     let spec;
     try { spec = keepSaved(target.spec); }
-    catch (e) { set({pos: reverse.pos}); showErrors([e.message]); return false; }
+    catch (e) { set({pos: reverse.pos}); showErrors([`${from === "past" ? "Undo" : "Redo"} could not go further. ${e.message}`]); return false; }
     if (!edit(spec, actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
     // Turning the device back on can add another step above the loss.
     const index = target.lossSeq === undefined ? -1 : state[from].findIndex(step => step.seq === target.lossSeq);

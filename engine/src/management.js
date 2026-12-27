@@ -299,10 +299,12 @@ function moveSaved(saved, model, modules, before, after) {
   return gone.find(port => usesPort(saved, port)) ?? null;
 }
 
-/** The port a practice check names, through a field of its own or an `interface ...` line. */
+/** The ports a practice check names, in any of its fields and however abbreviated: any word that reads as one of `ports`
+ *  ("g0/1/0", "GigabitEthernet 0/1/0", the first port of "g0/1/0 - 1"). */
 function checkNames(check, ports) {
-  const words = [check.port, ...[check.under, check.line].map(line => /^\s*int\S*\s+(.+)$/i.exec(String(line ?? ""))?.[1])];
-  return words.map(word => word && resolvePortName(ports, String(word).replace(/\s+/g, "").split(".")[0])).find(Boolean);
+  const words = [check.port, check.under, check.line].flatMap(value =>
+    String(value ?? "").replace(/\b([a-z]+) +(?=\d+\/)/gi, "$1").match(/[a-z]+\d+(\/\d+)+/gi) ?? []);
+  return words.map(word => resolvePortName(ports, word)).filter(Boolean);
 }
 
 /** `spec` with `card` ("serial", "gigabit" or "empty") in a router's slot. Throws, in words for a person, when a cable, a
@@ -333,8 +335,8 @@ export function fitModule(spec, name, slot, card) {
     if (port) throw new Error(`The file config.old has settings for ${port}. Remove them from it before removing the module.`);
   }
   for (const check of next.checks || []) {
-    const port = check?.device === name && checkNames(check, before);
-    if (port && gone.includes(port)) throw new Error(`A practice check uses ${port}: "${check.text}". Change or remove that check before removing the module.`);
+    const port = check?.device === name && checkNames(check, before).find(p => gone.includes(p));
+    if (port) throw new Error(`A practice check uses ${port}: "${check.text}". Change or remove that check before removing the module.`);
   }
   return next;
 }
@@ -344,7 +346,7 @@ export function refitSaved(saved, model, from, to) {
   const next = clone(saved);
   const names = modules => nodeModelPorts({model, modules}).map(p => p.name);
   const port = moveSaved(next, model, to, names(from), names(to));
-  if (port) throw new Error(`The saved configuration has settings for ${port}. Clear them and save, or erase the saved configuration, before removing the module.`);
+  if (port) throw Object.assign(new Error(`${port} has saved settings.`), {port});
   return next;
 }
 
