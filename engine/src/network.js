@@ -749,6 +749,12 @@ export class IpNode extends Device {
     }
     return out;
   }
+  /** The connected subnets that OSPF, EIGRP or RIP runs on here: on the course's routers they come along when that protocol is
+   *  redistributed into another. (FRRouting leaves them to `redistribute connected`; BGP's own networks are not included on either.) */
+  subnetsOf(protocol) {
+    const p = {ospf: this.ospf, eigrp: this.eigrp, rip: this.rip}[protocol];
+    return p ? Object.values(this.ifaces).filter(i => i.ip && this.linkUp(i) && p.enabled(i.name)) : [];
+  }
   /** One installed route per prefix. Administrative distance breaks ties between route sources. */
   routingTable(noBgp = false) {
     const routes = new Map();

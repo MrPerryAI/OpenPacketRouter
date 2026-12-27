@@ -9,6 +9,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 - Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings, including a routed port's addresses and routes, come back when the port is cabled again.
 - `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.
+- Redistributing OSPF, EIGRP or RIP into another protocol also carries the connected subnets it runs on, as Cisco routers do.
 - `show ip dhcp pool` no longer counts fewer than 0 free addresses.
 - A ping, traceroute or test packet into a broadcast storm ends unanswered within a few seconds instead of freezing the page.
 - A port that BPDU guard shut is listed as err-disabled.

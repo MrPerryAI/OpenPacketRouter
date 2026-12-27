@@ -795,6 +795,7 @@ export class Ospf {
         }
       } else if (r.source === "static" || r.source === "eigrp" || r.source === "rip" || r.source === "bgp") {
         for (const x of this.node.routingTable()) if (x.prefix > 0 && x.protocol === r.source && this._linkUp(x.iface)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
+        for (const x of this.node.subnetsOf(r.source)) { const id = intToIp(x.net); if (!this.enabled(x.name) && !want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
       }
     }
     this.externals = want;

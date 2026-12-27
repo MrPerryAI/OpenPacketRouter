@@ -185,6 +185,34 @@ test("mutual redistribution at one border router between EIGRP and OSPF: hosts o
   assert.ok(net.node("R4").routingTable().some(r => r.cidr === "10.1.0.0/24" && r.protocol === "ospf"), "R4 learns H1's LAN through OSPF");
   assert.ok(ping(net, "H1", "172.16.4.10", {timeout: 3}).ok);
   assert.ok(ping(net, "H4", "10.1.0.10", {timeout: 3}).ok);
+  // the subnets R3 itself runs each protocol on go across too
+  const route = (name, cidr) => net.node(name).routingTable().find(r => r.cidr === cidr);
+  assert.ok(net.node("R1").eigrp.describe().some(x => x.network === "172.16.34.0/24" && x.external), "R1 learns the subnet between R3 and R4");
+  assert.equal(route("R4", "10.23.0.0/24")?.protocol, "ospf", "R4 learns the subnet between R2 and R3");
+  assert.equal(route("R3", "172.16.34.0/24").protocol, "connected");
+  // and goes away with the cable, on either side
+  net.setLink("R2:eth1", false); at(net, 100);
+  assert.equal(route("R4", "10.23.0.0/24"), undefined);
+  net.setLink("R2:eth1", true); at(net, 130);
+  assert.equal(route("R4", "10.23.0.0/24")?.protocol, "ospf");
+  net.setLink("R4:eth0", false); at(net, 140);
+  assert.equal(route("R1", "172.16.34.0/24"), undefined);
+});
+
+test("redistributing RIP brings the subnets RIP runs on, into EIGRP and into OSPF, but no other connected subnet", () => {
+  const m = [10000, 100, 255, 1, 1500], N = {eth0: "10.9.0.1/24", eth1: "10.12.0.1/24", eth2: "10.77.0.1/24"};
+  for (const to of ["eigrp", "ospf"]) {
+    const spec = {version: 1, name: "rip border", nodes: [
+      {name: "R1", kind: "router", ifaces: N, rip: {networks: ["10.9.0.0/24"]},
+        ...(to === "eigrp" ? {eigrp: {asn: 10, networks: [net1("10.12.0.0", "0.0.0.255")], redistribute: [{source: "rip", metric: m}]}} : {ospf: {networks: ["10.12.0.0/24"], redistribute: [{source: "rip"}]}})},
+      {name: "R2", kind: "router", ifaces: {eth0: "10.12.0.2/24"}, ...(to === "eigrp" ? {eigrp: {asn: 10, networks: [net1("10.12.0.0", "0.0.0.255")]}} : {ospf: {networks: ["10.12.0.0/24"]}})},
+      host("A", "10.9.0.10/24", "10.9.0.1"), host("B", "10.77.0.10/24", "10.77.0.1")],
+      links: [["R1:eth0", "A:eth0", 1], ["R1:eth1", "R2:eth0", 1], ["R1:eth2", "B:eth0", 1]]};
+    assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
+    const net = Network.fromSpec(spec); at(net, 90);
+    const learned = net.node("R2").routingTable().filter(r => r.protocol === to).map(r => r.cidr);
+    assert.deepEqual(learned, ["10.9.0.0/24"], to);
+  }
 });
 
 test("variance lets a feasible successor with a higher metric into the table too; forwarding still uses the best one", () => {

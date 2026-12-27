@@ -289,7 +289,10 @@ export class Eigrp {
       const v = {bw: m[0], delay: m[1], hops: 0};
       const add = (net, len) => { const k = key(net, len); if (!want.has(k) && !this._ownInterface(net, len)) want.set(k, {net, len, v, source: r.source}); };
       if (r.source === "connected") { for (const [name, a] of Object.entries(this.node.ifaces)) if (a.ip && this.node.linkUp(a) && !this.enabled(name)) add(a.net, a.prefix); }
-      else for (const x of table) if (x.protocol === r.source && x.prefix > 0) add(x.net, x.prefix);
+      else {
+        for (const x of table) if (x.protocol === r.source && x.prefix > 0) add(x.net, x.prefix);
+        for (const a of this.node.subnetsOf(r.source)) add(a.net, a.prefix);
+      }
     }
     const changed = [];
     for (const [k, x] of want) { const old = this.ext.get(k); if (!old || old.v.bw !== x.v.bw || old.v.delay !== x.v.delay) changed.push(x); }

@@ -29,7 +29,7 @@ R1> show ip route
 R1> show ip eigrp topology
 ```
 
-- `show ip route`: 172.16.4.0/24 as `D EX`, an external EIGRP route (distance 170 instead of 90).
+- `show ip route`: 172.16.4.0/24 and 172.16.34.0/24 as `D EX`, external EIGRP routes (distance 170 instead of 90). The second is the subnet between R3 and R4: R3 is connected to it and runs OSPF there, so it is redistributed too.
 - `show ip eigrp topology`: the same prefix with its metric, learned from R2.
 
 On **R4**:
@@ -39,7 +39,7 @@ R4> enable
 R4> show ip route
 ```
 
-- `show ip route`: 10.1.0.0/24 learned through OSPF as an external route.
+- `show ip route`: 10.1.0.0/24, 10.12.0.0/24 and 10.23.0.0/24 learned through OSPF as external routes.
 
 ## What to expect
 
@@ -48,7 +48,7 @@ R4> show ip route
 
 ## Change something
 
-On R3, enter `router eigrp 10` and `no redistribute ospf 1`. After a few seconds R1 loses the route to 172.16.4.0/24 and the ping from H1 to H4 stops.
+On R3, enter `router eigrp 10` and `no redistribute ospf 1`. After a few seconds R1 loses the routes to 172.16.4.0/24 and 172.16.34.0/24 and the ping from H1 to H4 stops.
 
 ## Run it from a terminal
 
