@@ -35,13 +35,17 @@ import {tlsClient, tlsServer} from "./tls.js";
 import {normIp6} from "./addr6.js";
 
 const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl: p.ttl}) : node.sendIp(p);
+/** Every segment says when it left (`val`) and repeats the time from the newest segment that was in order (`ecr`), as Linux's timestamp option
+ *  does. A symbol: it travels with the segment, and frame lists, captures and saved runs stay as they are. */
+const STAMP = Symbol("timestamps");
 const seg = (conn, flags, len = 0, extra = {}) => {
   conn.ackPending = null;
-  if (flags === "S" || flags === "SA") conn.synSent = conn.node.net.time;   // also when sent again: see sampleRtt
+  if (flags === "S" || flags === "SA") { conn.synResent = conn.synSent !== undefined; conn.synSent ??= conn.node.net.time; }
+  conn.wup = conn.rcv;   // what this segment acknowledges
   if (len) conn.lastData = conn.node.net.time;
   return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
-  tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
+  tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), [STAMP]: {val: conn.node.net.time, ecr: conn.recentStamp}, ...extra}}); };
 
 // Interactive streams (stream.js, `conn.stream`): Linux acknowledges the first data it receives at once, but once the application has sent data
 // within 40 ms of receiving some ("ping-pong" mode: a request answered, a command followed by a reply) it holds each ACK for up to 40 ms so
@@ -61,8 +65,8 @@ export const MSS = 1448, RTO = 0.2, IW = 10, MAX_WRITE = 1024 * MSS;
 export const congestionInfo = c => c.sentSegments > IW ? {cwnd: c.cwnd, ssthresh: c.ssthresh ?? null} : {};
 const FLIGHT_GAP = 0.01;
 // Linux tcp_rtt_estimator in seconds. Both deviation and margin include the factor of four.
-// `sent` is when the segment that let the receiver move on last left: Linux reads that from the timestamp the ACK echoes, so
-// a segment sent again gives a sample as well, and the doubled timeout ends with the first ACK of new data.
+// `sent` is when the acknowledged segment left. When a segment was sent again only the echoed time tells which copy was answered
+// (tcp_ack_update_rtt), so that gives a sample too, and the doubled timeout ends with the first ACK of new data.
 // A spike raises the margin immediately. It can shrink only once per flight.
 function sampleRtt(conn, sent, ack) {
   if (sent === undefined) return;
@@ -171,7 +175,7 @@ function armRto(conn, rto) {
     if (conn.dead || conn.rtoTimer !== gen || !conn.unacked.length) return;
     const h = conn.unacked[0];
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${+rto.toFixed(3)} s: retransmitting ${h.len} bytes`);
-    conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true; h.sent = conn.node.net.time;
+    conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true;
     // Linux tcp_enter_loss: one cut per loss, so not again during fast recovery or when the resend is lost too.
     if (conn.recover === undefined && !conn.timeouts) conn.ssthresh = halfWindow(conn);
     conn.timeouts = (conn.timeouts || 0) + 1;
@@ -193,7 +197,7 @@ export function growCwnd(conn, acked) {
   }
 }
 /** An ACK number and the window it carries: forget what is covered, restart the timer, send what now fits. */
-function onAck(conn, ack, win, pure) {
+function onAck(conn, ack, win, pure, echoed) {
   // Fast retransmit (Linux without SACK): the third duplicate ACK (same ack number, no data, no window change) resends the oldest
   // unacknowledged segment before the timer fires; while that recovery lasts, an ACK that advances but stops short of the highest
   // sequence sent is a partial ACK and resends the next hole at once (NewReno).
@@ -202,7 +206,7 @@ function onAck(conn, ack, win, pure) {
     if (conn.dup === 3) {
       conn.ssthresh = halfWindow(conn);
       conn.cwndCnt = 0;
-      const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; h.sent = conn.node.net.time; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
+      const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
       conn.node.log("tcp", `three duplicate ACKs for ${ack}: fast retransmit of seq ${h.seq}`);
       seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
     }
@@ -211,8 +215,8 @@ function onAck(conn, ack, win, pure) {
   if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length;
-    const {sent} = conn.unacked[0];
-    while (conn.unacked.length && conn.unacked[0].end <= ack) conn.unacked.shift();
+    let {sent} = conn.unacked[0];
+    while (conn.unacked.length && conn.unacked[0].end <= ack) if (conn.unacked.shift().resent) sent = echoed;
     if (conn.unacked.length !== n) {
       const acked = n - conn.unacked.length - (conn.finSent && ack >= conn.snd ? 1 : 0);
       conn.timeouts = 0;
@@ -226,11 +230,11 @@ function onAck(conn, ack, win, pure) {
           conn.held = ack === conn.recover; conn.recover = undefined; conn.cwnd = conn.ssthresh;
           if (!conn.held && windowUsed(conn)) growCwnd(conn, acked);
         }
-        else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; u.sent = conn.node.net.time; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
+        else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
       }
       if (conn.lostTo !== undefined && ack >= conn.lostTo) conn.lostTo = undefined;
       else if (conn.lostTo !== undefined)       // after a timeout the congestion window is 1 and doubles per ACK: the next two lost segments go now
-        for (const u of conn.unacked.filter(x => !x.resent).slice(0, 2)) { u.resent = true; u.sent = conn.node.net.time; conn.retransmits++; seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); }
+        for (const u of conn.unacked.filter(x => !x.resent).slice(0, 2)) { u.resent = true; conn.retransmits++; seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); }
     }
   }
   if (conn.pend > 0) pump(conn);
@@ -249,7 +253,7 @@ export function tcpInput(node, p) {
   if (conn) return onSegment(conn, t);
   const app = node.tcpApps?.get(t.dport) || node.net.streamServices?.(node, t.dport);
   if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
-    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
+    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD"); c.recentStamp = t[STAMP]?.val;
     c.rcv = t.seq + 1;
     if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return answerSyn(c); }
     drop(c);
@@ -259,7 +263,7 @@ export function tcpInput(node, p) {
   const line = protocol && remoteLine(node, protocol, p);
   const listener = line ? protocol : (request ? null : webListener(node, t.dport) ? "http" : node.services.tcp?.[t.dport]);
   if (t.flags === "S" && listener) {
-    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
+    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD"); c.recentStamp = t[STAMP]?.val;
     c.rcv = t.seq + 1; c.server = listener; if (listener === "slow") { c.rcap = SLOW_BUF; c.rbuf = 0; }
     if (line && request) c.onEvent = managementServer(c, request, line);
     node.log("tcp", `SYN to port ${t.dport} (${listener}): answering SYN+ACK`);
@@ -355,8 +359,8 @@ function finish(conn) {
     else drop(conn);
   }       // our FIN was already out
 }
-function establish(conn, ack) {
-  sampleRtt(conn, conn.synSent, ack);
+function establish(conn, ack, echoed) {
+  sampleRtt(conn, conn.synResent ? echoed : conn.synSent, ack);
   setState(conn, "ESTABLISHED");
 }
 
@@ -364,20 +368,22 @@ function onSegment(conn, t) {
   const f = t.flags;
   if (f.includes("R")) { const was = conn.state; drop(conn); conn.node.log("tcp", `reset received in ${was}`);
     return conn.onEvent && conn.onEvent(was === "SYN_SENT" ? "refused" : "reset"); }
+  // Linux tcp_replace_ts_recent: only a segment that starts at or before the last ACK sent, so a gap or a delayed ACK keeps the older time.
+  if (t[STAMP] && (conn.wup === undefined || conn.state === "SYN_SENT" || (conn.state !== "SYN_RCVD" || f !== "S") && t.seq <= conn.wup)) conn.recentStamp = t[STAMP].val;
   switch (conn.state) {
     case "SYN_SENT":
-      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? 65160;   /* typical SYN+ACK window for forced PSH */ conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; establish(conn, t.ack); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
+      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? 65160;   /* typical SYN+ACK window for forced PSH */ conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; establish(conn, t.ack, t[STAMP]?.ecr); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
       if (f === "S") return seg(conn, "SA");
       if (f.includes("A") && !f.includes("S")) {   // any ACK completes the handshake, also one that carries data or a FIN
-        conn.snd += 1; establish(conn, t.ack); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected");
+        conn.snd += 1; establish(conn, t.ack, t[STAMP]?.ecr); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected");
         if ((t.len > 0 || f.includes("F")) && !conn.dead) onSegment(conn, t);
       }
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
       if (f === "SA") return seg(conn, "A");   // our ACK of the handshake was lost: say it again
-      if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win, t.len === 0 && f === "A");
+      if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win, t.len === 0 && f === "A", t[STAMP]?.ecr);
       if (f === "A" && conn.state === "FIN_WAIT_1" && conn.finSent && !conn.unacked.length) { setState(conn, "FIN_WAIT_2"); return; }
       if (t.len === 0 && f === "A" && t.seq < conn.rcv) {                        // a window probe: answer with the current window
         conn.node.log("tcp", `window probe: ACK ${conn.rcv}, window ${conn.rcap ? advWindow(conn) : "open"}`);
@@ -415,7 +421,7 @@ function onSegment(conn, t) {
     }
     case "LAST_ACK":
       if (conn.stream && f.includes("A")) {
-        onAck(conn, t.ack, t.win, f === "A" && t.len === 0);
+        onAck(conn, t.ack, t.win, f === "A" && t.len === 0, t[STAMP]?.ecr);
         if (!conn.finSent || conn.unacked.length) return;
       }
       if (f === "A") { setState(conn, "CLOSED"); drop(conn); }

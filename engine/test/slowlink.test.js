@@ -68,3 +68,29 @@ test("the log shows waits in whole milliseconds", () => {
   net.dropOnce = [{cable: "C:eth0", n: 1, seen: 0, done: false}]; tcpWrite(conn, 100); net.run(4);
   assert.match(lines.join("\n"), /within \d+(\.\d{1,3})? s: retransmitting/);
 });
+
+for (const v6 of [false, true]) for (const ms of [120, 300, 500, 600, 800]) test(`no loss, no resend: ${ms} ms each way, IPv${v6 ? 6 : 4}, although the SYN itself may be sent twice`, () => {
+  const addr = n => v6 ? {ifaces6: {eth0: `2001:db8::${n}/64`}} : {ifaces: {eth0: `10.0.0.${n}/24`}};
+  const net = Network.fromSpec({nodes: [{name: "C", kind: "host", ...addr(1)}, {name: "S", kind: "server", ...addr(2),
+    services: {tcp: {9: "quickack", 80: "http"}, http: {"/": "x".repeat(60000)}}}], links: [["C:eth0", "S:eth0", ms]]});
+  for (let i = 0; i < 2; i++) {   // the first connection also waits for ARP or neighbor discovery, the second does not
+    const r = tcpAction(net, {src: "C", dst: v6 ? "2001:db8::2" : "10.0.0.2", port: 9, size: 57920, discard: true, pause: 15, timeout: 60});
+    assert.ok(r.ok, r.error); assert.equal(r.retransmits, 0); assert.equal(r.unacked, 0);
+  }
+  const lines = []; net.log = (...a) => lines.push(String(a.at(-1)));
+  const r = tcpAction(net, {src: "C", dst: v6 ? "2001:db8::2" : "10.0.0.2", port: 80, http: "/", timeout: 60});
+  assert.equal(r.status, 200); assert.ok(!/retransmitting/.test(lines.join()), "the server does not send its page twice");
+});
+
+test("a late answer to the first copy is measured from the first copy", () => {
+  const net = lan(0.02), conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
+  net.run(1);
+  const before = conn.srtt;
+  // for a while every answer takes 0.6 s instead of 0.04 s: the timer fires before the first is back
+  const send = net._transmit.bind(net);
+  net._transmit = (node, ifname, frame, ...rest) => { if (node.name === "S" && frame.ip?.tcp && net.time < 1.5) { net._after(0.56, () => send(node, ifname, frame, ...rest)); return; } return send(node, ifname, frame, ...rest); };
+  tcpWrite(conn, 100); net.run(1.55);
+  assert.equal(conn.retransmits, 1);
+  net.run(1.7);
+  assert.ok(Math.abs(conn.srtt - (before + (0.6 - before) / 8)) < 0.01, `srtt ${conn.srtt}`);
+});
