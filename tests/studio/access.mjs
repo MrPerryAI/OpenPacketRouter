@@ -122,6 +122,13 @@ export default async function access({browser, BASE, check, serve = async () => 
   check(await open() === 1 && await page.evaluate(() => window.studio.S.inspect === null), "Escape with the frame inspector open closes only the inspector");
   await page.keyboard.press("Escape");
   check(await open() === 0, "the next Escape closes the device window");
+  // also with a console open: the inspector, then the console
+  await page.evaluate(n => { window.studio.openConsole(n); window.studio.openInspector(); }, pc);
+  await page.locator("#guide summary").focus();
+  await page.keyboard.press("Escape");
+  check(await page.evaluate(() => window.studio.S.inspect === null && window.studio.S.console !== null), "Escape with the inspector and a console open closes only the inspector");
+  await page.keyboard.press("Escape");
+  check(await page.evaluate(() => window.studio.S.console === null), "the next Escape closes the console");
   await page.evaluate(() => window.studio.setMode("realtime"));
 
   // nothing to print: the page prints as before

@@ -1646,7 +1646,7 @@ export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) :
 export function consoleEnter(line, name = state.console, fromPrompt = false) {
   const result = enterLine(line, name, fromPrompt), c = state.sessions.get(name);
   // A question (a password, [yes/no], --More--) stands in the prompt, not in the output: say it. An ordinary prompt is not news.
-  if (c && !c.cli.closed && !c.cli.busy && !/[>#$]\s*$/.test(consolePrompt(c))) announce(consolePrompt(c).trim(), consoleShown(name));
+  if (c && !c.cli.closed && !c.cli.busy && !/([>#$]|^switch:)\s*$/.test(consolePrompt(c))) announce(consolePrompt(c).trim(), consoleShown(name));
   return result;
 }
 function enterLine(line, name, fromPrompt) {

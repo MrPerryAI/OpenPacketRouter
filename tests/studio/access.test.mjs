@@ -158,6 +158,20 @@ test("a question a command asks is announced, an ordinary prompt is not", async 
   closeTab("R1"); stop();
 });
 
+test("the boot monitor's prompt is not announced after every command", async () => {
+  const {listen} = await import("../../studio/src/announce.js");
+  const heard = [], stop = listen(text => heard.push(text));
+  clean(); load({version: 1, nodes: [{name: "S1", kind: "switch", model: "S2960"}], links: []}, [], "", {layout: {S1: {x: 1, y: 1}}}); setMode("realtime");
+  openConsole("S1");
+  for (const line of ["enable", "reload", "", "break"]) consoleEnter(line);
+  assert.match(getState().sessions.get("S1").cli.prompt(), /^switch:/);
+  await wait(300); heard.length = 0;
+  consoleEnter("flash_init");
+  await wait(300);
+  assert.doesNotMatch(heard.join("\n"), /switch:/);
+  closeTab("S1"); stop();
+});
+
 test("a damaged project file is refused without parser text", async () => {
   clean(); load(spec, [], "", {layout});
   for (const [text, name] of [["{\"format\": \"opr-project\",", "cut.opr"], ["just words\nmore words: [", "Text.OPR"]]) {

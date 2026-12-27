@@ -57,10 +57,11 @@ function useShortcuts() {
         if (!elsewhere && (redo ? redoLast() : key === "z" && undoLast())) { e.preventDefault(); return; }
       }
       if (e.key === "Escape" && (["cable", "note", "place"].includes(S.tool) || S.picker || S.serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
+      if (e.key === "Escape" && S.inspect && !e.target.closest?.("input, textarea")) return;   // the frame inspector closes itself
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       // The front device window, also from the controls behind it. A dialog, a menu or a field keeps its own Escape.
-      if (e.key === "Escape" && !S.inspect && !e.target.closest?.('dialog, [role=dialog], [role=menu], .export-menu[open], textarea, select, input:not([type=checkbox], [type=radio]), [contenteditable]')) {
+      if (e.key === "Escape" && !e.target.closest?.('dialog, [role=dialog], [role=menu], .export-menu[open], textarea, select, input:not([type=checkbox], [type=radio]), [contenteditable]')) {
         const close = document.querySelector(".dw-window.active > .dw-title button");
         if (close) { e.preventDefault(); close.click(); return; }
       }
