@@ -151,8 +151,9 @@ function ospfNet(ctx, p, area) {
   const at = l.findIndex(x => netName(x) === ospfNetworkKey(p));
   if (at < 0) l.push(e); else l[at] = e;       // naming it again moves it to the new area
 }
-function ospfNoNet(ctx, p) {
+function ospfNoNet(ctx, p, area) {
   const g = ospfG(ctx), l = g["openpacketrouter:networks"]; need(l.some(x => netName(x) === ospfNetworkKey(p)), `OSPF is not running on ${p}`);
+  if (area !== undefined) need(l.some(x => netName(x) === ospfNetworkKey(p) && areaKey(x.area ?? 0) === areaKey(area)), "No matching OSPF network in that area");
   g["openpacketrouter:networks"] = l.filter(x => netName(x) !== ospfNetworkKey(p));
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
@@ -932,8 +933,8 @@ export const HANDLERS = {
   // a network entry is the bare name for area 0, {network, area} for any other area
   "ospf.network": (ctx, [p, area]) => ospfNet(ctx, p, area),
   "ospf.network-if": (ctx, [p, area]) => ospfNet(ctx, p, area),
-  "ospf.no-network": (ctx, [p]) => ospfNoNet(ctx, p),
-  "ospf.no-network-if": (ctx, [p]) => ospfNoNet(ctx, p),
+  "ospf.no-network": (ctx, [p, area]) => ospfNoNet(ctx, p, area),
+  "ospf.no-network-if": (ctx, [p, area]) => ospfNoNet(ctx, p, area),
   "ospf.set": ospfSet(ospfIfCtx), "ip-ospf.set": ospfSet(ipOspfIf),
   "ospf.network-type": ospfType(ospfIfCtx), "ip-ospf.network-type": ospfType(ipOspfIf),
   "ospf.unset": ospfUnset(ospfIfCtx), "ip-ospf.unset": ospfUnset(ipOspfIf),

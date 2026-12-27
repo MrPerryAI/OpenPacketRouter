@@ -109,9 +109,13 @@ export class Stp {
   _startHello() { this._timer("hello", this.curHello, () => { this._configGeneration(); this._startHello(); }); }
 
   // ----- port lifecycle -----
+  /** The ports BPDU guard has shut, as `errdisabledPorts()` lists them. Classic spanning tree disables the port as Linux does (the link stays up),
+   *  and only a link that goes down and up brings it back. */
+  guardShutPorts() { return [...this.ports.values()].filter(p => p.guardShut !== undefined).map(p => ({port: p.name, cause: "bpduguard", since: p.guardShut, recoversIn: null})); }
   linkChange(name, up) {
     if (!this.started) return;
     const p = this.ports.get(name); if (!p) return;
+    delete p.guardShut;   // the link went down or came back: BPDU guard's hold is over
     if (up && p.state === DISABLED) this._enable(p);
     else if (!up && p.state !== DISABLED) this._disable(p);
   }
@@ -278,7 +282,7 @@ export class Stp {
     const p = this.ports.get(ifname); if (!p || p.state === DISABLED) return;
     const b = f.bpdu;
     if (this.bpduGuard[ifname]) {   // br_stp_rcv: any BPDU (config or TCN) on a guarded port shuts the port down; link down and up brings it back
-      this.sw.log("stp", `BPDU received on guarded port ${ifname}: port disabled`); this._disable(p); return;
+      this.sw.log("stp", `BPDU received on guarded port ${ifname}: port disabled`); this._disable(p); p.guardShut = this.sw.net.time; return;
     }
     if (b.tcn) {
       if (this._isDesignated(p)) { this.sw.log("stp", `TCN on ${ifname}: acknowledging it`); this._topologyChange(); p.tcAck = true; this._transmit(p); }

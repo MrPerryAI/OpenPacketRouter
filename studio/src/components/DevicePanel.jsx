@@ -159,7 +159,7 @@ const PortCounters = ({counters}) => <Section title="Port counters" head={["port
   rows={Object.entries(counters).map(([p, c]) => [p, c.duplex, c.collisions, c.lateCollisions, c.crc, c.runts])} />;
 
 function SwitchPanel({S, n, d}) {
-  const left = m => m.stale ? "aged out (waiting for the collector)" : `${Math.max(0, Math.round(((d.aging ? d.aging.hold : 300) - m.age) * 10) / 10)} s`;
+  const left = m => m.stale ? "aged out" : `${Math.max(0, Math.round(((d.aging ? d.aging.hold : 300) - m.age) * 10) / 10)} s`;
   const ports = [...new Set(S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]))];
   const ports0 = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
   const vlanCell = p => vlanLabel(n.vlans[p]);

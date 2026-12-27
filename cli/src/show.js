@@ -910,7 +910,7 @@ export const SHOWS = {
     const text = rows.map(p => [`Pool ${p.name}`,
       `  Network ${p.network}${p.interface ? ` (directly attached: ${p.interface})` : " (reached through a relay)"}, range ${p.range[0]} - ${p.range[1]}`,
       `  Default router ${p.router ?? "none"}, DNS server ${p.dns ?? "none"}, lease ${p.lease} s`,
-      `  Addresses: ${p.size} in the range, ${p.leased} leased, ${p.size - p.leased} free`].join("\n")).join("\n\n");
+      `  Addresses: ${p.size} in the range, ${p.leased} leased, ${Math.max(0, p.size - p.leased)} free`].join("\n")).join("\n\n");
     return {json: rows, text};
   },
   "show.hosts": ctx => {

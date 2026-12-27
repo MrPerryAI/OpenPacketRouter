@@ -36,7 +36,7 @@ S> show running-config
 
 ## Change something
 
-Open **Lose one segment**, choose `C:eth0` and set **Data segment** to 4. Click **Add to actions** and watch the first transfer again. Only one segment follows the gap, so S sends one duplicate ACK. Fast retransmit needs three, so C waits for its 200 ms timer.
+Open **Lose one segment**, choose `C:eth0` and set **Segment number** to 4. Click **Add to actions** and watch the first transfer again. The new loss replaces both of the lab's losses on that cable, so the second transfer now loses nothing. Only one segment follows the gap, so S sends one duplicate ACK. Fast retransmit needs three, so C waits for its 200 ms timer.
 
 ## Run it from a terminal
 

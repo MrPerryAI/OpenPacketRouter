@@ -28,7 +28,7 @@ erase startup-config
 reload
 ```
 
-Reenter the interface address and route so R1 can reach the server again. Add a banner to check what the merge preserves.
+After the restart R1 asks whether to run the guided first-time setup: answer `no`. Then reenter the interface address and route so R1 can reach the server again. Add a banner to check what the merge preserves.
 
 ```text
 enable

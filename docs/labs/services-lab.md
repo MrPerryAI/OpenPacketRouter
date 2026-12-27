@@ -35,7 +35,7 @@ A> ping 10.0.0.10
 
 - The syslog message arrives at SRV on UDP 514 with the tag `netmon`.
 - The NTP query is answered at stratum 2.
-- Run `no service syslog` on SRV (configure mode) and send the message again: the server answers with ICMP port unreachable instead of storing it.
+- Run `no service syslog` on SRV (configure mode), then use **Send a packet** to send a UDP datagram from A to SRV, port 514: the server answers with ICMP port unreachable instead of storing it.
 
 ## Run it from a terminal
 

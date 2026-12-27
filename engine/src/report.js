@@ -15,7 +15,7 @@ export function describeResult(a, r) {
     return `${what}: ${r.ok ? "ok" : r.reason}`;
   }
   if (a.do === "wait") return `wait ${a.seconds} s (now ${+r.time.toFixed(3)} s)`;
-  if (a.do === "macTable") return `MAC table of ${r.switch}: ` + (r.entries.map(e => `vlan ${e.vlan} ${e.mac} on ${e.port} (age ${e.age} s)`).join("; ") || "empty");
+  if (a.do === "macTable") return `MAC table of ${r.switch}: ` + (r.entries.map(e => `vlan ${e.vlan || 1} ${e.mac} on ${e.port} (age ${e.age} s)`).join("; ") || "empty");
   if (a.do === "portSecurity") return `port security on ${r.switch}: ` + (r.ports.map(p => `${p.port} ${p.secured.length}/${p.max} secured, ${p.violations} violation(s), ${p.violation}${p.errdisabled ? ", err-disabled" : ""}`).join("; ") || "off");
   if (a.do === "stormControl") return `storm control on ${r.switch}: ` + (r.ports.map(p => `${p.port} broadcast ${p.broadcast ? `${p.broadcast.passed} passed, ${p.broadcast.dropped} dropped` : "unlimited"}`).join("; ") || "off");
   if (a.do === "stp") return `spanning tree on ${r.switch}: root ${r.root}${r.isRoot ? " (this switch)" : ""}, ` + Object.entries(r.ports).map(([n, p]) => `${n} ${p.role}/${p.state}`).join(" ") + (r.topologyChange ? ", topology change in progress" : "");

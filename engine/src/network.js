@@ -1150,6 +1150,7 @@ export class Network {
     const [n, i] = aRef.split(":"), link = this.node(n).ifaces[i]?.link;
     if (!link) return false;
     link.pulled = !up;
+    if (!up) link.generation = (link.generation || 0) + 1;   // a frame still on a pulled cable never arrives
     this._setLink(aRef, up);
     this.syncPower();
     return true;
@@ -1379,7 +1380,7 @@ export class Network {
       if (iface.link.up) this.log(next.name, "link-up", `${iface.name} has carrier after reload`);
     }
     this.log(next.name, "reload", "The device restarted");
-    if (this.logbus) this.logbus.restarted(next.name);
+    if (this.logbus) this.logbus.restarted(next.name, saved !== null);
     return {ok: true, device: next.name};
   }
 

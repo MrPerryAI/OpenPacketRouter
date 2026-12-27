@@ -16,12 +16,12 @@ SW1> show spanning-tree
 SW1> show running-config
 ```
 
-- `show spanning-tree`: `p1` is in listening and `p2` is disabled.
+- `show spanning-tree`: `p1` shows `BKN* *ROOT_Inc` (root guard is holding it) and `p2` is disabled.
 - `show running-config`: `spanning-tree guard root` under `p1`, `spanning-tree bpduguard enable` under `p2`.
 
 ## What to expect
 
-- SW1 stays the root. Root guard keeps `p1` in listening, so it never forwards; SW2 hears nothing better and keeps believing it is the root itself (priority 0). The ping A to B fails.
+- SW1 stays the root. Root guard blocks `p1`, so it never forwards; SW2 hears nothing better and keeps believing it is the root itself (priority 0). The ping A to B fails.
 - `p2` is disabled the moment SW3's first BPDU arrives. Cut and restore the cable: it shuts again.
 
 ## Change something

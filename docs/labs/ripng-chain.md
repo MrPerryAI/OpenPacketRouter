@@ -43,7 +43,7 @@ H1> show ipv6 neighbors
 
 ## Change something
 
-Set `no passive-interface eth0` under `router ripng` on R1 to let it talk RIPng to H1, or use `timers basic 10 30 20` to slow the protocol down and watch the cut take longer to notice.
+Set `no passive-interface eth0` under `router ripng` on R1 to let it talk RIPng to H1, or enter `timers basic 10 30 20` on all three routers to slow the protocol down: updates come half as often, and after a cut the unreachable route stays in the table for 20 s instead of 10 before it is deleted. The cut itself is still noticed at once.
 
 ## Run it from a terminal
 

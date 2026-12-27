@@ -46,6 +46,21 @@ function bytesCard(data, {sport, dport}) {
   return card(on(22) ? "SSH teaching payload" : "data");
 }
 
+const BPDU_FIELDS = {root: "Root bridge (priority / MAC)", cost: "Path cost to root", bridge: "Sending bridge (priority / MAC)", port: "Sending port ID", age: "Message age", maxAge: "Max age", hello: "Hello time", fwd: "Forward delay"};
+const BPDU_ROLE = ["unknown role", "alternate or backup port", "root port", "designated port"];
+
+/** The bits of the rapid spanning tree flags byte, in words. */
+const bpduFlags = f => [f & 0x01 && "topology change", f & 0x02 && "proposal", BPDU_ROLE[(f >> 2) & 3], f & 0x10 && "learning", f & 0x20 && "forwarding", f & 0x40 && "agreement", f & 0x80 && "change acknowledged"].filter(Boolean).join(", ");
+
+function bpduRows(bpdu) {
+  const value = (k, v) => k === "version" ? `${v}${v === 2 ? " (rapid spanning tree)" : ""}`
+    : k === "flags" ? `0x${v.toString(16).padStart(2, "0")}: ${bpduFlags(v)}`
+    : typeof bpdu[k] === "boolean" ? (bpdu[k] ? "yes" : "no")
+    : ["age", "maxAge", "hello", "fwd"].includes(k) ? `${v} s` : v;
+  const names = {...BPDU_FIELDS, version: "Version", flags: "Flags", tcn: "Topology change notice", tc: "Topology change", tca: "Topology change acknowledged"};
+  return rowsOf(bpdu).map(([k, v]) => [names[k] || k, value(k, k === "version" || k === "flags" ? bpdu[k] : v)]);
+}
+
 /** The layer cards of a step: [{layer: 1..7, id, title, rows, text?}] — only the layers the frame has. */
 export function decodeStep(st, spec) {
   const f = st.frame, out = [], link = spec && spec.links[st.link];
@@ -69,7 +84,7 @@ export function decodeStep(st, spec) {
   if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ...(f.ppp ? rowsOf(f.ppp) : [["Carries", f.ip6 ? "IPv6" : f.proto === "ipv4" ? "IPv4" : String(f.proto)]])]});
   else if (f.type === "pppoed") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE discovery", rows: [...eth, ...rowsOf(f.pppoe)]});
   else if (f.type === "pppoes") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE session", rows: [...eth, ["Session", String(f.pppoe.session)], ...(f.ip ? [["Carries", "IPv4"]] : rowsOf(f.ppp || {}))]});
-  else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
+  else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...bpduRows(f.bpdu)]});
   else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
   else if (f.type === "pagp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PAgP (teaching model)", rows: [...eth, ...rowsOf(f.pagp)]});
   else if (f.type === "eapol") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, 802.1X (EAPOL)", rows: [...eth, ["Version", String(f.eapol.version)], ["Type", f.eapol.type === "EAP" ? "EAP packet" : `EAPOL-${f.eapol.type}`], ...rowsOf(f.eapol.eap || {}).map(([k, v]) => [{code: "EAP code", id: "Identifier", method: "EAP method", identity: "Identity"}[k] || k, v])]});

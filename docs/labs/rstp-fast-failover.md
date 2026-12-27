@@ -26,11 +26,11 @@ SW3> show running-config
 
 - SW3 has a **root** port toward SW1 and an **alternate** port toward SW2. The alternate port is blocked, but it already knows the way to the root.
 - When the cable between SW1 and SW3 is cut, the alternate port becomes the root port and forwards **at once**: the next ping works. Classic spanning tree would keep it blocked for up to 30 seconds.
-- When the cable comes back, SW1 sends a *proposal* and SW3 answers with an *agreement*: the port is back in use without any timer.
+- When the cable comes back, SW1 sends a *proposal* and SW3 answers with an *agreement*: the port is back in use without any timer. Open a spanning tree frame in Simulation: its **Flags** row names both.
 
 ## Change something
 
-Switch SW3 back to classic spanning tree with `spanning-tree mode stp` and cut the same cable: now the port waits out its timers.
+Switch all three switches back to classic spanning tree with `spanning-tree mode stp`, give them a minute to settle, and cut the same cable: now `p2` on SW3 goes through listening and learning, about 30 seconds, before it forwards. (With only SW3 changed, its cable costs change too and a different port ends up blocked.)
 
 ## Run it from a terminal
 

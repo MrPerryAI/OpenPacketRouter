@@ -29,7 +29,7 @@ SW3> show running-config
 ## Change something
 
 - Give VLAN 20 the same root as VLAN 10 (`spanning-tree vlan 20 priority 4096` on SW1, and remove it on SW2): both VLANs now block the same uplink.
-- Set `"mode": "rapid-pvst"` to use rapid spanning tree per VLAN.
+- Enter `spanning-tree mode rapid-pvst` in global configuration on all three switches to use rapid spanning tree per VLAN.
 
 ## Run it from a terminal
 

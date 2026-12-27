@@ -223,7 +223,7 @@ export class LogBus {
   configured(device, by = "console") {
     this.emit(device, {facility: "SYS", severity: 5, mnemonic: "CONFIG_I", text: `Configured from ${by}`});
   }
-  restarted(device) { this.emit(device, {facility: "SYS", severity: 5, mnemonic: "RESTART", text: "System restarted with the saved configuration"}); }
+  restarted(device, saved = true) { this.emit(device, {facility: "SYS", severity: 5, mnemonic: "RESTART", text: `System restarted with ${saved ? "the" : "no"} saved configuration`}); }
 
   // ---- classification of trace events into event messages
   _event(device, event, detail) {

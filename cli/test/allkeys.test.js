@@ -58,6 +58,7 @@ test("show interfaces says the delay and loss pattern, and gives them with | jso
 // (so the round-trip test above has to print it and read it back), or list it here with the reason it has no command.
 const NO_COMMAND = {"host.mac": "the address an IP phone is made with (engine/src/macs.js); it is hardware, not a setting",
   ...Object.fromEntries(["switch", "router", "host", "server"].map(kind => [`${kind}.macs`, "the MAC addresses the device's ports were made with (engine/src/macs.js); hardware, not a setting"])),
+  "switch.unplugged": "settings Studio keeps for a port that has no cable; on the device that port does not exist",
   // The power switch and the boot monitor are what the device is doing, not settings: `power off` sets them, running-config never prints them.
   ...Object.fromEntries(["switch", "router", "host", "server"].flatMap(kind => ["powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted"].map(key => [`${kind}.${key}`, "state of the device or a file it keeps, not a line of its configuration"])))};
 test("every node key of the spec format is used by the fixture, so it has a CLI command", () => {

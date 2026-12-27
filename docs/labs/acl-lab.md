@@ -28,7 +28,7 @@ A> ping 10.2.0.10
 
 ## What to expect
 
-- Ping and DNS pass. UDP to port 9000 is allowed in but refused by TO-SERVERS, so R answers `administratively prohibited`. Traffic matching no rule is silently dropped by the implicit deny at the end.
+- Ping and DNS pass. UDP to port 9000 is allowed in but refused by TO-SERVERS, so R answers `administratively prohibited`. Traffic matching no rule is dropped by the implicit deny at the end, and R answers that with `administratively prohibited` too (UDP to port 5000, a ping to R at 10.1.0.1). A refused TCP connection fails at once.
 - UDP to port 8000 passes both lists, but the server's "port unreachable" reply cannot come back through TO-LAN, so the client just times out.
 
 ## Change something

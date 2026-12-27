@@ -23,7 +23,7 @@ R3> show running-config
 
 In **Simulation**, filter to **OSPF** to see the advertisements. On R1, use `show ip ospf route` to compare costs after the routes arrive.
 
-- Right at the start: `R3 originate external LSA 10.30.0.0 ... metric 5 E1` and `... 10.99.0.0 ... metric 20 E2`. These are the type 5 LSAs. A few seconds later R2 and R1 each log `external LSA ... new`: the whole area learns them.
+- Right at the start R3 creates two type 5 LSAs: 10.30.0.0 with metric 5 (E1) and 10.99.0.0 with metric 20 (E2). A few seconds later R2 and R1 each log `external LSA ... new`: the whole area learns them.
 - Ping H1 to H3 works. The first router logs `OSPF route 10.30.0.0/24 via 10.12.0.2 (cost 20)`. That is **E1**: 5 (R1 to R2) + 10 (R2 to R3) + 5 (R3's own metric) = 20. The cost grows with the distance to the ASBR.
 - The ping to 10.99.0.1 gets no answer. Check the route to 10.99.0.0/24 on R1 and R2. Both routers show a cost of 20. That is **E2**: the metric stays 20 no matter how far you are from R3. Only the ASBR's number counts.
 
@@ -47,7 +47,7 @@ Advance the clock for the new advertisement to reach R1. Check its OSPF route to
 node engine/bin/openpacketrouter.mjs run examples/ospf-external/spec.json examples/ospf-external/actions.json --text
 ```
 
-`--text` prints what every router did. OSPF routes appear while the run's clock advances, so use the run command for routing results; the console shows configuration.
+`--text` prints what every router did, including R3 creating the two external LSAs (`originate external LSA`).
 
 To open a device console from the repository root:
 

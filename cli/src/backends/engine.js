@@ -186,6 +186,19 @@ function loadServices(m, n) {
 }
 
 
+// A broadcast storm puts an endless stream of frames on the network. A console ping or traceroute gives up after this many events (several
+// hundred times what the largest built-in lab needs for one), so the command ends in seconds as unanswered instead of running for minutes.
+const PROBE_EVENTS = 30000;
+const UNANSWERED = {ping: () => ({ok: false, error: "timeout"}), traceroute: () => ({reached: false, hops: [], error: "the network is too busy to carry the probe"})};
+function probeBounded(net, what, work) {
+  if (!UNANSWERED[what]) return work();
+  const own = Object.getOwnPropertyDescriptor(net, "run"), run = net.run;
+  net.run = (until, stop, maxEvents = Infinity, pad) => run.call(net, until, stop, Math.min(maxEvents, PROBE_EVENTS), pad);
+  try { return work(); }
+  catch (e) { if (e.code !== "EVENT_LIMIT") throw e; return UNANSWERED[what](); }
+  finally { if (own) Object.defineProperty(net, "run", own); else delete net.run; }
+}
+
 export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   const n = withFactoryDefaults(spec).nodes.find(x => x.name === device);
   if (!n) throw new Error(`No device named ${device}`);
@@ -936,7 +949,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
         ...svis.filter(i => !i.routedOf || !n.ifaces[i.name]).map(i => ({name: i.name, ...(i.routedOf ? {routed: true} : {}), address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown || n.blocked.has(i.name) ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
-      errdisabled: n.errdisabledPorts(),
+      errdisabled: [...n.errdisabledPorts(), ...(n.stp?.guardShutPorts?.() ?? [])],
       stormControl: n.stormControl(),
       mac: n.macTable().map(e => ({...e, vlan: e.vlan || 1})),
       stp: n.stp && n.stp.started ? n.stp.describe() : null,
@@ -1694,9 +1707,11 @@ export function engineBackend(init, opts = {}) {
       if (!running) throw new Error("The network has configuration errors: " + validateSpec(spec()).errors.slice(0, 2).map(e => e.message).join("; "));
       const def = ACTIONS[a.do];
       if (!def) throw new Error(`unknown action ${a.do}`);
-      const result = def.run(running, a);
-      running.settle(a.settle ?? 1);
-      return result;
+      return probeBounded(running, a.do, () => {
+        const result = def.run(running, a);
+        running.settle(a.settle ?? 1);
+        return result;
+      });
     },
     /** Simulation mode (a host that keeps its network paused): ping and traceroute do not block. `streaming()` says whether the host wants that now; `stream(device, action, onEnd)`
      *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. It returns `{cancel()}` (or just true from an older host): cancel drops the in-flight probe, so a console abort leaves nothing behind. Without the host options both are absent

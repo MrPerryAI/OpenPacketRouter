@@ -19,6 +19,7 @@ import {Network, IpNode, l3Units, vlanHintsOf} from "./network.js";
 import {syncGroups} from "./igmp.js";
 import {switchedOff} from "./poe.js";
 import {modelOf} from "./models.js";
+import {isHalf} from "./duplex.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
@@ -32,7 +33,7 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   
 const tunnelSettings = n => Object.fromEntries(Object.entries(n.tunnels || {}).map(([name, cfg]) => [name, {...cfg, address: n.ifaces?.[name] ?? null}]));
 /** Settings considered by the live patch planner. File storage, TFTP and controller settings can change on a running device. */
 const core = n => {
-  const {startupConfig, flash, pcFiles, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, macs, ...rest} = n;   // (macs: compared by movedMacs)
+  const {startupConfig, flash, pcFiles, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, macs, unplugged, ...rest} = n;   // (macs: compared by movedMacs; unplugged: not running)
   const {tftp, ...otherServices} = services || {};
   const channels = Object.entries(rest.channels || {}).filter(([, c]) => c.ports.length);   // a port-channel without members runs nothing
   delete rest.channels;
@@ -71,6 +72,10 @@ const independent = new Set([
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
 const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad", "bandwidth"]);
 
+// Settings of a whole switch that say nothing about spanning tree: cabling (applySpec retunes the cables they concern, so only a port whose
+// link really goes up or down changes state), a port's channel protocol (read by the command line), and IPv6 routing and advertisements.
+const switchRunning = new Set(["autoMdix", "media", "ethernet", "channelProtocol", "ipv6UnicastRouting", "ra"]);
+
 // A router takes changes to its virtual interfaces (loopbacks and subinterfaces) in place too; the same settings on a physical port restart it.
 const virtualName = name => /^Loopback\d+$|\.\d+$/.test(name);
 const ifaceKeys = ["ifaces", "ifaces6", "linkLocal6", "bandwidth"];   // {interface: value}
@@ -87,7 +92,7 @@ function changedIfaces(a, b) {
 
 function canPatch(a, b) {
   const virtual = b.kind === "router" && changedIfaces(a, b).every(virtualName);
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || (b.kind === "switch" && switchIndependent.has(key)) ||
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || (b.kind === "switch" && (switchIndependent.has(key) || switchRunning.has(key))) ||
     (virtual && routerIfaceKeys.has(key)) || same(a[key], b[key]));
 }
 
@@ -211,17 +216,19 @@ function patchSettings(device, plan, was, now) {
   if (sw && device.l3) {
     const interfaces = ["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac"].some(changed);
     if (interfaces) patchL3Ifaces(device, target);
-    if (["ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad"].some(changed)) patchL3v6(device, target);
+    if (["ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad", "ipv6UnicastRouting", "ra"].some(changed)) patchL3v6(device, target);
     if (changed("bandwidth")) ip.bandwidth = target.bandwidth;
     if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
   }
+  // before the protocols: a port's speed is part of its cost
+  if (sw && (changed("media") || changed("ethernet"))) for (const [port, i] of Object.entries(device.ifaces)) if (plan.ifaces[port] && !i.channel) Object.assign(i, {media: plan.ifaces[port].media, ethernet: plan.ifaces[port].ethernet});
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
   if (device.tunnels && !same(tunnelSettings(was), tunnelSettings(now))) device.tunnels.reconfigure(plan.tunnels);   // first: the protocols below may run over them
   for (const key of protocols) {
     const routed = (sw || virtual.length) && (key === "ospf" || key === "rip" || key === "eigrp");
     // a router that just got its first IPv6 address may now have the IPv6 routing it had configured
     const missing = virtual.length && (key === "ripng" || key === "ospf6") && !device[key] && plan?.[key];
-    if (!(key === "lldp" && changed("lldpPorts")) && !changed(key) && !missing && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
+    if (!(key === "lldp" && changed("lldpPorts")) && !changed(key) && !missing && !(routed && (changed("ipRouting") || changed("bandwidth") || changed("ethernet")))) continue;
     // on a switch the routing protocols and backup gateways live on its Layer 3 side
     const own = sw && key !== "cdp" && key !== "lldp";
     const host = own ? device.l3 : device, next = own ? plan.l3 : plan;
@@ -638,6 +645,13 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     net.spec = {...before, nodes: before.nodes.map(n => dying.has(n.name) ? {...n, powerOff: true} : n)};
     net.syncAdmin(cut, true);
   }
+  // a running switch whose cabling settings changed: its cables are looked at again, and those that now differ are retuned
+  const recabled = new Set();
+  before.nodes.forEach((n, i) => {
+    const now = spec.nodes[i];
+    if (n.kind === "switch" && !changed.has(n.name) && ["autoMdix", "media", "ethernet"].some(k => !same(n[k], now[k]))) for (const [j, l] of spec.links.entries())
+      if (!retuned.includes(j) && l.slice(0, 2).some(ref => ref.startsWith(now.name + ":"))) recabled.add(j);
+  });
   const plan = settings.size || changed.size ? Network.fromSpec(spec) : null;
   const pendingRa = [];
   if (net.started) before.nodes.forEach((was, i) => {
@@ -682,10 +696,18 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     device.services = now.services || {};
   }
   for (const name of dead) { changed.delete(name); light.delete(name); }
-  const template = changed.size || dead.size || retuned.length ? plan || Network.fromSpec(spec) : null;
+  const template = changed.size || dead.size || retuned.length || recabled.size ? plan || Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
   for (const name of dead) swap(net, template, name, spec, {fresh: true});   // nothing carried over: it starts when power returns
-  for (const j of retuned) retune(net, net.links[j], template.links[j]);
+  for (const j of recabled) if (cabling(net.links[j]) !== cabling(template.links[j])) retuned.push(j);
+  for (const j of retuned) {
+    const link = net.links[j], half = isHalf(link);
+    retune(net, link, template.links[j]);
+    if (isHalf(link) !== half) for (const end of [link.a, link.b]) {   // rapid spanning tree treats a half-duplex port as shared
+      const tree = end.node.stp;
+      for (const t of tree?.perVlan ? tree.inst.values() : [tree]) if (t?.rstp && t.ports.has(end.name)) net._forDevice(end.node, () => t.linkTypeChanged(end.name));
+    }
+  }
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
@@ -713,11 +735,14 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "igmp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "igmp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor", ...switchRunning].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
+
+/** What a cable's two ports make of it: whether it works and why not, its speed and its duplex. */
+const cabling = l => JSON.stringify([l.reason, l.speed, l.ethernetSpeed, !!l.duplexMismatch, l.media, l.a.ethernet ?? null, l.b.ethernet ?? null]);
 
 /** A port that joins or leaves a port-channel goes down and up again, as on a real switch: both ends forget what they learned on it and LACP starts over. */
 function bounceMoved(net, before, now) {

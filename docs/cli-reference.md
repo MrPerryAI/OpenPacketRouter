@@ -997,7 +997,9 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `network PREFIX area AREA` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network. With `area`: Put these interfaces in an area. |
 | `network interface IFNAME area AREA` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network. With `interface`: Pick one interface by name. With `area`: Put this interface in an area. |
 | `no network PREFIX` | OSPF routing | routers, switches | Stop running OSPF on this network |
+| `no network PREFIX area AREA` | OSPF routing | routers, switches | Stop running OSPF on this network. With `area`: Only if it is in this area. |
 | `no network interface IFNAME` | OSPF routing | routers, switches | Stop running OSPF on this interface. With `interface`: Pick one interface by name. |
+| `no network interface IFNAME area AREA` | OSPF routing | routers, switches | Stop running OSPF on this interface. With `interface`: Pick one interface by name. With `area`: Only if it is in this area. |
 | `ospf cost N` | interface | routers, switches | OSPF settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
 | `ip ospf cost N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Cost of sending traffic out of this interface (default 10). |
 | `no ospf cost` | interface | routers, switches | OSPF settings of this interface. With `cost`: Go back to the default. |

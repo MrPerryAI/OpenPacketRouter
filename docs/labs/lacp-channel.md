@@ -25,7 +25,7 @@ SW1> show etherchannel summary
 
 ## Change something
 
-Cut `SW1:p3` in the actions and see traffic spread over the two remaining cables.
+The lab's actions cut `SW1:p3` near the end. Unplug `SW1:p4` as well: the channel keeps working over the one cable left.
 
 ## Run it from a terminal
 

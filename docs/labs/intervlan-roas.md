@@ -31,7 +31,7 @@ A> ping 10.0.20.12
 ## What to expect
 
 - Hosts in different VLANs now reach each other because their frames go up the trunk to the router, which routes them back down the other VLAN.
-- A host in VLAN 30 gets "net unreachable": the router has no interface in that VLAN.
+- The router has no interface in VLAN 30. So E (VLAN 30) gets "No answer" when it pings out, and A gets "net unreachable" when it pings E.
 
 ## Change something
 

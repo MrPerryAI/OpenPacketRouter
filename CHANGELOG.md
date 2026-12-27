@@ -7,6 +7,17 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings come back when the port is cabled again.
+- `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.
+- `show ip dhcp pool` no longer counts fewer than 0 free addresses.
+- A ping or traceroute into a broadcast storm times out within a few seconds instead of freezing the page.
+- A port that BPDU guard shut is listed as err-disabled.
+- When a lab's own actions cut a cable, a frame still on it no longer arrives, so neighbors drop at once.
+- After `erase startup-config`, the restart message no longer says there is a saved configuration.
+- `no network ADDRESS/PREFIX area N` works under `router ospf`.
+- The Actions panel shows VLAN 1, not vlan 0, for a switch without VLANs.
+- Studio: an old MAC table entry reads "aged out".
+- Studio: the frame inspector names the fields and flags of a spanning tree frame.
 - Studio: when a router module cannot be removed, the message lists the settings to clear and says when to enter `write memory`.
 - Studio: the replies to a ping take one place in Restore autosave, so earlier work stays in the list.
 - Studio: labs with a faulty cable to find open without a warning, and the warning for your own file names the devices and ports in plain words.

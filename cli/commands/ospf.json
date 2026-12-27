@@ -431,6 +431,28 @@
     "switch"
    ],
    "layer3": true,
+   "syntax": "no network PREFIX area AREA",
+   "args": {
+    "PREFIX": "ipv4-prefix",
+    "AREA": "ospf-area"
+   },
+   "handler": "ospf.no-network",
+   "help": {
+    "network": "Stop running OSPF on this network",
+    "PREFIX": "Network, like 10.0.0.0/8",
+    "area": "Only if it is in this area",
+    "AREA": "Area, like 1 or 0.0.0.1"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "layer3": true,
    "syntax": "no network interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -440,6 +462,29 @@
     "network": "Stop running OSPF on this interface",
     "interface": "Pick one interface by name",
     "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "layer3": true,
+   "syntax": "no network interface IFNAME area AREA",
+   "args": {
+    "IFNAME": "ifname",
+    "AREA": "ospf-area"
+   },
+   "handler": "ospf.no-network-if",
+   "help": {
+    "network": "Stop running OSPF on this interface",
+    "interface": "Pick one interface by name",
+    "IFNAME": "Interface name",
+    "area": "Only if it is in this area",
+    "AREA": "Area, like 1 or 0.0.0.1"
    }
   },
   {

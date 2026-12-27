@@ -26,7 +26,6 @@ PHONE1# show phone
 - `show cdp neighbors` on SW1 lists PHONE1 with capabilities `H P` (host, phone): the phone sends CDP too.
 - On PHONE1, `show phone` says the phone's state, the **voice VLAN** it learned (20), its address (from the voice pool) and which switch port it hears.
 - `show interfaces switchport p1` on SW1 shows the access VLAN (10) and the voice VLAN (20).
-- On a router or switch next to SW1, `show cdp neighbors detail` has a `Voice VLAN:` line for a port that has one.
 
 ## What to expect
 
@@ -37,7 +36,7 @@ PHONE1# show phone
 ## Change something
 
 - Remove the voice VLAN (`no switchport voice vlan` on `p1`): after the next CDP frame the phone drops its voice address and moves to the untagged data VLAN.
-- Turn CDP off on SW1 (`no cdp run`): the phone never hears a voice VLAN and, after 5 s, asks for an address untagged in VLAN 10. The switch also forwards CDP like any multicast now instead of consuming it.
+- Turn CDP off on SW1 (`no cdp run`), then `reload` PHONE1 (until it restarts, the phone keeps the voice VLAN it learned): it now hears no voice VLAN and, after 5 s, asks for an address untagged in VLAN 10. The switch also forwards CDP like any multicast now instead of consuming it.
 - Make `p2` carry only VLAN 10 (`switchport trunk allowed vlan 10`): the phone still learns VLAN 20 but its DHCP request never reaches the router.
 
 ## Run it from a terminal

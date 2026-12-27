@@ -128,7 +128,7 @@
   "tcp": ["CLIENT", "CLIENT"],
   "tftp-backup": ["R1", "R1"],
   "vlans": ["SW1", "SALES1", "SALES1"],
-  "voice-vlan": ["SW1", "PHONE1", "SW1", "SW1"],
+  "voice-vlan": ["SW1", "PHONE1", "SW1"],
   "vrrp-gateway": ["R1", "R1", "R2"],
   "wifi-wpa2": [],
   "wlc-enterprise": [],

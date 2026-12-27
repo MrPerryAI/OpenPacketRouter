@@ -54,7 +54,7 @@ Try `telnet 192.0.2.2` from PC1. SW1 refuses it because its VTY allows SSH. From
 
 ## Save, change, and reload
 
-Keep SW1's Telnet change unsaved. From its privileged console, enter `reload`. Look for the original banner and the console password prompt again. From PC1, verify that SW1 accepts SSH and refuses Telnet. On R1, make an unsaved banner change, reload, and check which banner appears when you sign in again.
+Keep SW1's Telnet change unsaved. From its privileged console, enter `reload`; when it asks `Save? [yes/no]`, answer `no`, so the change stays unsaved. Look for the original banner and the console password prompt again. From PC1, verify that SW1 accepts SSH and refuses Telnet. On R1, make an unsaved banner change, reload, and check which banner appears when you sign in again.
 
 Sign-in traffic uses simulated TCP. After authentication, the simulator runs the target CLI locally. The displayed SSH bytes illustrate what an observer can see with encrypted transport.
 

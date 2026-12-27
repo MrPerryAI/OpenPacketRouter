@@ -32,8 +32,8 @@ R> show ip dhcp binding
 ## Change something
 
 1. On AP1, open **Wireless** and change the VLAN to 10. Laptop reconnects, then gets an address in `10.0.10.0/24` instead.
-2. Remove VLAN 20 from SW1's trunk to AP1 (`switchport trunk allowed vlan 10`). Laptop associates but gets no address, because its tagged frames are dropped at the switch.
-3. Clear the VLAN field on AP1. The wireless frames now travel untagged on the trunk's native VLAN 1, where R has no pool.
+2. Set the VLAN on AP1 back to 20. Then remove VLAN 20 from SW1's trunk to AP1: on `p2`, `switchport trunk allowed vlan 10`. Laptop stays associated and keeps its address, but its pings stop and `ipconfig /renew` fails, because the switch drops its tagged frames.
+3. Allow VLAN 20 on the trunk again (`switchport trunk allowed vlan 10,20`), then clear the VLAN field on AP1. The wireless frames now travel untagged on the trunk's native VLAN 1, where R has no pool.
 
 ## Run it from a terminal
 
