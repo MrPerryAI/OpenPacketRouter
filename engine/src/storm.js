@@ -49,7 +49,7 @@ const REPEATS = new Set(["switch", "hub", "modem"]);
  *  answers for the untagged topology only; here a "yes" lets a wait on the network be cut short, so healthy networks must get a "no".) */
 export function hasLoop(net) {
   // Only cables on a ring matter: leave out dead ends until none are left.
-  let links = net.links.filter(l => l.up && [l.a, l.b].every(e => REPEATS.has(e.node.kind) && bridges(e)));
+  let links = net.links.filter(l => l.up && [l.a, l.b].every(e => (REPEATS.has(e.node.kind) || e.node.isPhone) && bridges(e)));
   for (;;) {
     const degree = new Map();
     for (const l of links) for (const e of [l.a, l.b]) degree.set(e.node, (degree.get(e.node) || 0) + 1);
@@ -63,6 +63,7 @@ export function hasLoop(net) {
   /** The arrivals that follow when a frame with this tag (undefined: none) arrives at `end`. */
   const next = (end, tag) => {
     const n = end.node, ports = out.get(n), arrive = ({iface}, t) => ({end: iface.link.a === iface ? iface.link.b : iface.link.a, tag: t});
+    if (n.isPhone && end.name === n.uplink && tag !== undefined) return [];   // (a phone hands only untagged frames on to its PC port)
     if (n.kind !== "switch") return ports.filter(p => p.iface !== end).map(p => arrive(p, tag));
     const from = logical(end), aware = !!n.vlans, vid = aware ? tag ?? n.vcfg(from).pvid : 0;
     if (vid === null || (aware && !n.vcfg(from).member.has(vid)) || !n._fwd(from, aware ? vid : 1)) return [];

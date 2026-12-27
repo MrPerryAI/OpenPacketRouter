@@ -12,6 +12,8 @@ const two = (one, other, links = [["S1:x", "S2:x"], ["S1:y", "S2:y"]]) => ({vers
 const both = x => two(x, x);
 const vlans = (x, y) => ({vlans: {a: acc(10), b: acc(10), x, y}});
 const ring = (extra, names = ["S1", "S2", "S3"]) => ({version: 1, nodes: names.map((name, i) => ({name, kind: "switch", ...extra(i)})), links: [["S1:p", "S2:q"], ["S2:p", "S3:q"], ["S3:p", "S1:q"]]});
+const phones = (names, extra) => ({version: 1, nodes: [{name: "S1", kind: "switch", ...extra}, ...names.map(name => ({name, kind: "host", model: "IP-PHONE", powerAdapter: true}))],
+  links: names.flatMap((name, i) => [[`S1:${"ab"[i]}0`, `${name}:FastEthernet0`], [`S1:${"ab"[i]}1`, `${name}:FastEthernet1`]])});
 const example = name => JSON.parse(fs.readFileSync(new URL(`../../examples/${name}/spec.json`, import.meta.url)));
 
 const cases = {   // name: [network, seconds to settle, loop?]
@@ -31,6 +33,10 @@ const cases = {   // name: [network, seconds to settle, loop?]
   "ring with one routed port": [ring(i => i ? {} : {ifaces: {p: "10.1.0.1/24"}}), 5, false],
   "ring with a blocked port": [ring(i => i ? {} : {blocked: ["p"]}), 1, false],
   "ring through a hub": [{version: 1, nodes: [{name: "S1", kind: "switch"}, {name: "S2", kind: "switch"}, {name: "H", kind: "hub", model: "HUB-100"}], links: [["S1:p", "S2:p"], ["S1:q", "H:FastEthernet0/1"], ["S2:q", "H:FastEthernet0/2"]]}, 1, true],
+  "two phones with both ports on one switch": [phones(["P1", "P2"], {}), 10, true],
+  "one phone with both ports on one switch": [phones(["P1"], {}), 10, true],
+  "two such phones, one port in another VLAN": [phones(["P1", "P2"], {vlans: {a0: acc(10), a1: acc(20), b0: acc(30), b1: acc(40)}}), 10, false],
+  "two such phones, spanning tree": [phones(["P1", "P2"], {stp: {mode: "rstp"}}), 40, false],
   "one switch cabled to itself": [{version: 1, nodes: [{name: "S1", kind: "switch"}, host("A", 1)], links: [["A:e", "S1:a"], ["S1:x", "S1:y"]]}, 1, true],
   "loop-no-stp": [example("loop-no-stp"), 1, true],
   "loop-with-stp": [example("loop-with-stp"), 60, false],
@@ -38,7 +44,7 @@ const cases = {   // name: [network, seconds to settle, loop?]
 /** What the network does: a broadcast put on every switch cable in every VLAN of the tests; is it still going round a second later? */
 function goesRound(net) {
   const quiet = net.links.length * 100;
-  for (const l of net.links) for (const [from, to] of [[l.a, l.b], [l.b, l.a]]) if (to.node.kind === "switch" && from.node.kind === "switch") for (const vlan of [undefined, 1, 10, 20, 30]) {
+  for (const l of net.links) for (const [from, to] of [[l.a, l.b], [l.b, l.a]]) if (to.node.kind === "switch" && (from.node.kind === "switch" || from.node.isPhone)) for (const vlan of [undefined, 1, 10, 20, 30]) {
     const before = net.events;
     to.node.receive(to.name, {src: "02:00:00:00:99:99", dst: "ff:ff:ff:ff:ff:ff", type: "arp", size: 60, arp: {op: 1, sha: "02:00:00:00:99:99", spa: "10.0.0.99", tha: "00:00:00:00:00:00", tpa: "10.0.0.98"}, ...(vlan ? {vlan} : {})});
     net.run(net.time + 2, () => net.events - before > quiet, Infinity, false);
