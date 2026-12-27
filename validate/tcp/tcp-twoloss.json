@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "TCP after two separate losses",
+  "name": "TCP after two losses",
   "about": "Lose one segment, and later another one, on a cable with 120 ms of delay each way. The second resend waits about as long as the first, not twice as long.",
   "nodes": [
     {
