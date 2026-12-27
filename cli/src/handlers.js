@@ -554,7 +554,9 @@ export const HANDLERS = {
   },
   "ipv6.nd.remove-autoconfig": (ctx, [prefix]) => {
     const ra = M.raOf(curIface(ctx));
-    need(ra?.prefix === parseCidr6(prefix).cidr && ra.noAutoconfig, "Address creation is already allowed for this prefix.");
+    const named = parseCidr6(prefix).cidr, own = M.addressesOf6(curIface(ctx)).map(a => parseCidr6(`${a.ip}/${a.prefixLength}`).cidr);
+    need(ra?.prefix === named || own.includes(named), "That prefix was not set here with ipv6 nd prefix");
+    need(ra?.prefix === named && ra.noAutoconfig, "Address creation is already allowed for this prefix.");
     delete ra.noAutoconfig;
   },
   "ipv6.nd.prefix": (ctx, [prefix, valid, preferred], option) => {

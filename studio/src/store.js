@@ -1,5 +1,5 @@
 import {hasDetail} from "../../engine/src/cable.js";
-import {factoryNode} from "../../engine/src/management.js";
+import {factoryNode, fitModule, refitSaved} from "../../engine/src/management.js";
 // The Studio's state and everything that changes it: one small external store (no library), read in components with
 // useStore(). The logic is the old app.js, unchanged in behaviour: load a spec, run it on the engine (sim.js), play the
 // frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
@@ -835,7 +835,9 @@ function keepSaved(spec) {
     // the same hardware, also under another name
     const now = addresses(n).map(mac => byAddress.get(mac)).find(Boolean) ?? byName.get(n.name);
     const kept = SAVED.filter(k => now?.kind === n.kind && Object.hasOwn(now, k));
-    return kept.length ? {...n, ...Object.fromEntries(kept.map(k => [k, now[k]]))} : n;
+    if (!kept.length) return n;
+    const refit = JSON.stringify(now.modules) !== JSON.stringify(n.modules);   // going back over a module change
+    return {...n, ...Object.fromEntries(kept.map(k => [k, refit && k !== "flash" && now[k] ? refitSaved(now[k], n.model, now.modules, n.modules) : now[k]]))};
   })};
 }
 let pasted = null, nudge = {at: 0};   // the paste that is running; the last device moved
@@ -889,7 +891,10 @@ function travel(from, to, target = state[from].at(-1)) {
   restoring = true;
   try {
     set({pos: target.pos, selCable: null, selWall: null});
-    if (!edit(keepSaved(target.spec), actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
+    let spec;
+    try { spec = keepSaved(target.spec); }
+    catch (e) { set({pos: reverse.pos}); showErrors([e.message]); return false; }
+    if (!edit(spec, actions, true, target.cut)) { set({pos: reverse.pos}); return false; }
     // Turning the device back on can add another step above the loss.
     const index = target.lossSeq === undefined ? -1 : state[from].findIndex(step => step.seq === target.lossSeq);
     set({[from]: state[from].slice(0, index), [to]: [...state[to], reverse]});
@@ -1056,13 +1061,23 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
-  for (const n of old?.nodes ?? []) if (!spec.nodes.some(m => m.name === n.name)) backend.forget(n.name);
+  for (const n of old?.nodes ?? []) {
+    const now = spec.nodes.find(m => m.name === n.name);
+    if (!now) backend.forget(n.name);
+    else if (JSON.stringify(n.modules) !== JSON.stringify(now.modules)) backend.forgetSaved(n.name);
+  }
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(state.followedTest && !kept.some(a => actionId(a) === actionId(state.followedTest.action)) ? {followedTest: null, onlyTest: false} : {}),
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   rememberLayout();
   rerun(); return true;
 }
+
+/** The project with `card` in a router's slot. Throws with the reason when it cannot be done. It works on what would be saved, so
+ *  the settings from before the first command, which the backend holds, are moved to the new ports with the rest. */
+export const moduleChange = (name, slot, card) => fitModule(backend.exportSpec(), name, slot, card);
+/** Fit or remove a module. Consoles stay open, actions stay. */
+export const changeModule = (name, slot, card) => edit(moduleChange(name, slot, card), state.actions, true);
 
 /** Unplugged cables stay unplugged across an edit: match them to the new spec by their two ends (a rename passes its own set). */
 function remapCut(oldSpec, spec, cut) {

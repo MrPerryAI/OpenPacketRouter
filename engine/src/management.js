@@ -3,7 +3,7 @@ import {scrypt} from "./vendor/scrypt.js";
 // Shared configuration and authentication primitives for the simulator's management plane.
 import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
-import {nodeModelPorts} from "./models.js";
+import {defaultModule, moduleSlots, nodeModelPorts, resolvePortName} from "./models.js";
 import {AAA_SETTINGS} from "./aaa-config.js";
 import {snmpSettingsOk} from "./snmp.js";
 import {flowSettingsOk} from "./netmgmt.js";
@@ -239,6 +239,113 @@ function keepVlanDatabase(config, old) {
   const ids = realIds([...(old.vlanIds || []), ...onPorts(old).filter(id => !still.has(Number(id)))]).filter(id => !named.includes(id));
   if (ids.length) config.vlanIds = ids; else delete config.vlanIds;
   if (old.vlanNames !== undefined) config.vlanNames = clone(old.vlanNames); else delete config.vlanNames;
+}
+
+// ---------------------------------------------------------------- expansion modules
+// A module change alters which ports a router has, so every copy of its settings has to follow: the running ones, the saved
+// configuration (startupConfig) and one set aside (configOld). Studio and any later command line use this one rule. A caller that
+// keeps a saved configuration outside the spec (cli/src/backends/engine.js) passes the spec it would save.
+const usesPort = (value, port) => {
+  if (typeof value === "string") return value === port || value.startsWith(port + ".");
+  return !!value && typeof value === "object" && Object.entries(value).some(([key, v]) => usesPort(key, port) || usesPort(v, port));
+};
+
+/** Take the settings of one node (running or saved) from the ports `before` to the ports `after`: a port that goes loses its
+ *  factory entries (shut down, no address, hardware address), a port that comes is shut down, as on a new router. */
+function movePorts(node, before, after) {
+  for (const port of before.filter(p => !after.includes(p))) {
+    if (node.macs) delete node.macs[port];
+    if (node.shutdown?.includes(port)) {
+      node.shutdown = node.shutdown.filter(p => p !== port);
+      if (!node.shutdown.length) delete node.shutdown;
+    }
+    if (node.ifaces?.[port] === null) delete node.ifaces[port];
+  }
+  for (const port of after.filter(p => !before.includes(p))) {
+    if (node.ifaces) node.ifaces[port] = null;
+    const list = node.shutdown ||= [];
+    const later = list.findIndex(p => after.indexOf(p) > after.indexOf(port));   // in the ports' own order, as a factory start lists them
+    list.splice(later < 0 ? list.length : later, 0, port);
+  }
+}
+
+/** Does a held interface section say anything a person set? Its name, on or off, and empty address lists are what every port has. */
+function untouched(value, key) {
+  if (value !== null && typeof value === "object") return Object.entries(value).every(([k, v]) => untouched(v, k));
+  return key === "name" || key === "index" || key === "enabled" || (key === "dhcp-client" && value === false);
+}
+
+/** A saved configuration from one set of modules to another, in place. Returns a port that goes but has settings in it, or null. */
+function moveSaved(saved, model, modules, before, after) {
+  movePorts(saved.node, before, after);
+  const gone = before.filter(p => !after.includes(p));
+  for (const port of gone) delete saved.ports?.[port];   // the cable's delay or shaping, not a setting of the router
+  const pending = saved.pending;   // settings held by model section (saveStartup, cli/src/backends/engine.js)
+  if (pending) {
+    const services = pending["openpacketrouter:services"];
+    if (services?.hardware) {
+      const {modules: was, ...hardware} = services.hardware;
+      services.hardware = {...hardware, ...(modules && {modules: clone(modules)}),
+        media: Object.fromEntries(nodeModelPorts({model, modules}).map(p => [p.name, p.media]))};
+    }
+    const ifaces = pending.interfaces?.interface;
+    if (ifaces) {
+      for (const port of gone) if (untouched(ifaces[port])) delete ifaces[port];
+      for (const port of after.filter(p => !before.includes(p))) ifaces[port] = {config: {name: port, enabled: false}};
+      // the model ports in their own order, then what a person made (loopbacks, subinterfaces)
+      pending.interfaces.interface = Object.fromEntries([...after.filter(p => ifaces[p]), ...Object.keys(ifaces).filter(p => !after.includes(p))].map(p => [p, ifaces[p]]));
+    }
+  }
+  return gone.find(port => usesPort(saved, port)) ?? null;
+}
+
+/** The port a practice check names, through a field of its own or an `interface ...` line. */
+function checkNames(check, ports) {
+  const words = [check.port, ...[check.under, check.line].map(line => /^\s*int\S*\s+(.+)$/i.exec(String(line ?? ""))?.[1])];
+  return words.map(word => word && resolvePortName(ports, String(word).replace(/\s+/g, "").split(".")[0])).find(Boolean);
+}
+
+/** `spec` with `card` ("serial", "gigabit" or "empty") in a router's slot. Throws, in words for a person, when a cable, a
+ *  setting (running or saved) or a practice check uses a port that would go. */
+export function fitModule(spec, name, slot, card) {
+  const next = clone(spec), n = next.nodes.find(x => x.name === name);
+  if (!moduleSlots(n.model).includes(slot)) throw new Error("Choose a slot on this router.");
+  const from = n.modules && clone(n.modules), bare = isBareModel(n);
+  const before = nodeModelPorts(n).map(p => p.name);
+  (n.modules ||= {})[slot] = card || "empty";
+  if (n.modules[slot] === defaultModule(n.model, slot)) delete n.modules[slot];
+  if (!Object.keys(n.modules).length) delete n.modules;
+  const after = nodeModelPorts(n).map(p => p.name), gone = before.filter(p => !after.includes(p));
+  for (const port of gone)
+    if (next.links.some(l => l.slice(0, 2).includes(name + ":" + port)))
+      throw new Error(`Disconnect the cable from ${port} before removing its module.`);
+  // A router that was never touched gets its factory settings from its ports, so there is nothing to move.
+  if (!bare) movePorts(n, before, after);
+  else for (const port of gone) delete n.macs?.[port];
+  const {startupConfig, configOld, modules, ...running} = n;
+  for (const port of gone) if (usesPort(running, port)) throw new Error(`Clear the settings for ${port} before removing its module.`);
+  if (startupConfig) {
+    const port = moveSaved(n.startupConfig, n.model, n.modules, before, after);
+    if (port) throw new Error(`The saved configuration has settings for ${port}. Clear them and save, or erase the saved configuration, before removing the module.`);
+  }
+  if (configOld) {
+    const port = moveSaved(n.configOld, n.model, n.modules, before, after);
+    if (port) throw new Error(`The file config.old has settings for ${port}. Remove them from it before removing the module.`);
+  }
+  for (const check of next.checks || []) {
+    const port = check?.device === name && checkNames(check, before);
+    if (port && gone.includes(port)) throw new Error(`A practice check uses ${port}: "${check.text}". Change or remove that check before removing the module.`);
+  }
+  return next;
+}
+
+/** A saved configuration made with the modules `from`, for a router that now has `to` (undo and redo keep what was saved). */
+export function refitSaved(saved, model, from, to) {
+  const next = clone(saved);
+  const names = modules => nodeModelPorts({model, modules}).map(p => p.name);
+  const port = moveSaved(next, model, to, names(from), names(to));
+  if (port) throw new Error(`The saved configuration has settings for ${port}. Clear them and save, or erase the saved configuration, before removing the module.`);
+  return next;
 }
 
 /** `vlanDat: false` reads the saved configuration on its own, as it was saved, not as the device would start now. */

@@ -4,7 +4,7 @@
 import {renamedInCheck} from "../../cli/src/checks.js";
 import {autoPort, cableInfo, mediaOf, mediaProblem, LINE_MEDIA} from "./cables.js";
 import {analyzeCable, DETAIL_KEYS} from "../../engine/src/cable.js";
-import {nodeModelPorts, MODELS, moduleSlots, defaultModule} from "../../engine/src/models.js";
+import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
 import {newPhoneMac} from "../../engine/src/macs.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
@@ -295,39 +295,5 @@ export function route6Command([prefix, via, distance, out], remove = false) {
   return [remove && "no", "ipv6 route", prefix, out, via, distance].filter(Boolean).join(" ");
 }
 
-// Settings can name a port as a key (addresses), a value (routes), or a subinterface parent.
-function usesPort(value, port) {
-  if (typeof value === "string") return value === port || value.startsWith(port + ".");
-  return !!value && typeof value === "object" && Object.entries(value).some(([key, v]) => usesPort(key, port) || usesPort(v, port));
-}
-
-export function fitModule(spec, name, slot, card) {
-  const next = clone(spec), n = next.nodes.find(x => x.name === name);
-  if (!moduleSlots(n.model).includes(slot)) throw new Error("Choose a slot on this router.");
-  const before = nodeModelPorts(n);
-  (n.modules ||= {})[slot] = card || "empty";
-  if (n.modules[slot] === defaultModule(n.model, slot)) delete n.modules[slot];
-  if (!Object.keys(n.modules).length) delete n.modules;
-  const after = new Set(nodeModelPorts(n).map(p => p.name));
-  for (const {name: port} of before) {
-    if (after.has(port)) continue;
-    // Hardware addresses are assigned automatically. A blank address is also a placeholder.
-    if (n.macs) delete n.macs[port];
-    // A newly placed router has every port shut down until it is configured.
-    if (n.shutdown?.includes(port)) {
-      n.shutdown = n.shutdown.filter(p => p !== port);
-      if (!n.shutdown.length) delete n.shutdown;
-    }
-    if (n.ifaces?.[port] === null) delete n.ifaces[port];
-    if (next.links.some(l => l.slice(0, 2).includes(name + ":" + port)))
-      throw new Error(`Disconnect the cable from ${port} before removing its module.`);
-    if (usesPort(n, port))
-      throw new Error(`Clear the settings for ${port} before removing its module.`);
-  }
-  for (const port of after) {
-    if (before.some(p => p.name === port)) continue;
-    if (n.ifaces) n.ifaces[port] = null;
-    (n.shutdown ||= []).push(port);
-  }
-  return next;
-}
+// Fitting a module moves every saved copy of the settings too: the rule is the engine's.
+export {fitModule} from "../../engine/src/management.js";

@@ -1010,6 +1010,16 @@ function checkConsoles(spec, err) {
 /** A provider's router reaches a PPPoE caller at an address from its own pool: that is a next hop, though on none of its subnets. */
 const callerAddress = (n, via) => Object.values(n.pppoeServer || {}).some(s => Array.isArray(s?.pool) && s.pool.every(isIp) && ipToInt(via) >= ipToInt(s.pool[0]) && ipToInt(via) <= ipToInt(s.pool[1]));
 
+/** What is wrong with a node's `modules`: the model, a slot or a card. */
+function moduleProblems(n) {
+  const slots = moduleSlots(n.model).map(String), list = slots.length > 1 ? `${slots.slice(0, -1).join(", ")} and ${slots.at(-1)}` : slots[0];
+  if (!slots.length) return [`${n.name}: ${n.model === undefined ? "a device without a model" : `model ${n.model}`} has no module slots. Remove modules.`];
+  if (!isObj(n.modules)) return [`${n.name}: modules must list each slot with its module, such as 1: serial.`];
+  return Object.entries(n.modules).flatMap(([slot, card]) =>
+    !slots.includes(slot) ? [`${n.name}: model ${n.model} has no slot ${slot}. Its slot${slots.length > 1 ? "s are" : " is"} ${list}.`]
+      : !["serial", "gigabit", "empty"].includes(card) ? [`${n.name}: slot ${slot} cannot take ${JSON.stringify(card)}. Choose serial, gigabit or empty.`] : []);
+}
+
 export function validateSpec(spec) {
   const errors = [], warnings = [];
   const err = (path, message) => errors.push({path, message});
@@ -1071,9 +1081,7 @@ export function validateSpec(spec) {
       for (const k of ["hostname", "management", "startupConfig", "shutdown"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a hub has no settings, so it cannot have ${k}`);
     }
     let mp = [];   // the ports of the node's hardware model (models.js): they exist from the start, cabled or not
-    if (n.modules !== undefined && (!moduleSlots(n.model).length || !isObj(n.modules) ||
-        Object.entries(n.modules).some(([slot, card]) => !moduleSlots(n.model).map(String).includes(slot) || !["serial", "gigabit", "empty"].includes(card))))
-      err(`${p}.modules`, `Choose a slot on ${n.name} and fit a serial or Gigabit module, or leave it empty.`);
+    if (n.modules !== undefined) for (const message of moduleProblems(n)) err(`${p}.modules`, message);
     if (n.model !== undefined) {
       if (typeof n.model !== "string" || !MODELS[n.model]) err(`${p}.model`, `node "${n.name}": model must be one of ${modelNames().map(m => `"${m}"`).join(", ")}, not ${JSON.stringify(n.model)}`);
       else if (MODELS[n.model].kind !== n.kind) err(`${p}.model`, `node "${n.name}": model ${n.model} is a ${MODELS[n.model].kind}, and this node is a ${n.kind} (models for a ${n.kind}: ${modelNames(n.kind).join(", ") || "none"})`);

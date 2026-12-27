@@ -338,20 +338,31 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const ports = backend.ports(s.device).filter(p => !isLagName(p));
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifname)) {
       const hw = services(backend.getConfig(s.device)).hardware;
-      const word = words[r.at], slot = /^(?:g(?:i(?:gabitEthernet)?)?|s(?:e(?:rial)?)?)0\/(\d+)\/([01])$/i.exec(word);
-      if (models.moduleSlots(hw?.model).length) {
-        const missing = `No interface ${word} on ${s.device} (it has ${Object.keys(hw.media).join(", ")})`;
-        if (slot && models.moduleSlots(hw.model).includes(+slot[1]) && (/^s/i.test(word) || slot[2] === "0"))
-          return `% ${missing} — fit a ${/^s/i.test(word) ? "serial" : "Gigabit"} module in slot ${slot[1]}.`;
-        if (/^fa(?:stEthernet)?0\/0$/i.test(word))
-          return `% ${missing} — the first Gigabit port is ${models.shortName(Object.keys(hw.media)[0]).replace(/^Gi/, "G")}.`;
-      }
+      const hint = moduleHint(words[r.at]);
+      if (hint) return hint;
       return invalid(raw, r.at + offset, `No interface ${words[r.at]} on ${s.device} (it has ${ports.length > 12 ? `${ports.length} ports, ${ports[0]} to ${ports[ports.length - 1]}` : ports.join(", ") || "none"})`);
     }
-    if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifrange))
+    if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifrange)) {
+      const hint = words[r.at].split(",").map(part => moduleHint(part.replace(/-\d+$/, ""))).find(Boolean);
+      if (hint) return hint;
       return invalid(raw, r.at + offset, `Not a range of interfaces on ${s.device}: ${parseRange(words[r.at], ctx()).error}`);
+    }
     return invalid(raw, r.at + offset);
   };
+
+  /** The sentence for a port of an empty module slot (or the FastEthernet0/0 no course router has), however it is abbreviated; else null. */
+  function moduleHint(word) {
+    const hw = services(backend.getConfig(s.device)).hardware, slots = models.moduleSlots(hw?.model);
+    const m = /^([a-z]+)0\/(\d+)(?:\/(\d+))?(?:\.\d+)?$/i.exec(word);
+    if (!slots.length || !m) return null;
+    const [, type, slot, port] = m, names = Object.keys(hw.media);
+    if (models.resolvePortName(names, word.replace(/\.\d+$/, ""))) return null;
+    const missing = `% No interface ${word} on ${s.device} (it has ${names.join(", ")})`;
+    if (port === undefined) return slot === "0" && abbrOf(type, "fastethernet", 1)
+      ? `${missing} — the first Gigabit port is ${models.shortName(names[0]).replace(/^Gi/, "G")}.` : null;
+    const card = abbrOf(type, "serial", 1) && +port < 2 ? "serial" : abbrOf(type, "gigabitethernet", 1) && port === "0" ? "Gigabit" : null;
+    return card && slots.includes(+slot) ? `${missing} — fit a ${card} module in slot ${slot}.` : null;
+  }
 
   function trunkError() {
     if (models.isLayer2({kind: kind(), model: services(backend.getConfig(s.device)).hardware?.model}))

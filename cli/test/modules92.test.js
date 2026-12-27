@@ -91,3 +91,34 @@ test("an extra prefix pastes back and can be withdrawn without changing the conn
   assert.doesNotMatch(after,/no-autoconfig/);
   assert.match(after,/2001:db8:1::1\/64/);
 });
+
+test("every way of naming a missing module port says to fit a module", () => {
+  for (const line of ["interface gig0/1/0","interface gigabit0/1/0","int g 0/1/0","interface g0/1/0.10","interface range g0/1/0 - 1","interface range g0/0, gig0/1/0"])
+    assert.match(session("R2911").exec(line).output,/fit a Gigabit module in slot 1/,line);
+  for (const line of ["interface ser0/1/0","interface seri 0/1/0","interface s0/1/0.1","interface range ser0/1/0 - 1"])
+    assert.match(session("R2911").exec(line).output,/fit a serial module in slot 1/,line);
+  assert.match(session("R4321").exec("interface f0/0").output,/the first Gigabit port is G0\/0\/0/);
+});
+
+test("the no forms of the mls qos commands give the same answer", () => {
+  const s = session("S2960");
+  assert.match(s.exec("no mls qos").output,/not simulated/i);
+  s.exec("interface fa0/1");
+  for (const cmd of ["no mls qos trust cos","no mls qos trust dscp"]) assert.match(s.exec(cmd).output,/not simulated/i,cmd);
+});
+
+test("prefix lifetimes work without no-autoconfig", () => {
+  const s = session("R1941");
+  for (const line of ["interface g0/0","ipv6 address 2001:db8:1::1/64","ipv6 nd prefix 2001:db8:1::/64 no-autoconfig","ipv6 nd prefix 2001:db8:1::/64 7200 3600"])
+    assert.equal(s.exec(line).output,"",line);
+  const config = s.exec("do show running-config").output;
+  assert.match(config,/ipv6 nd valid-lifetime 7200/);
+  assert.doesNotMatch(config,/no-autoconfig/);
+});
+
+test("allowing address creation again for a prefix that was never set says so", () => {
+  const s = session("R1941");
+  for (const line of ["interface g0/0","ipv6 address 2001:db8:1::1/64"]) s.exec(line);
+  assert.match(s.exec("no ipv6 nd prefix 2001:db8:3::/64 no-autoconfig").output,/That prefix was not set here/);
+  assert.match(s.exec("no ipv6 nd prefix 2001:db8:1::/64 no-autoconfig").output,/already allowed/);
+});

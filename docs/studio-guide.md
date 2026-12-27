@@ -108,7 +108,7 @@ wrong community gets no answer, as with a real agent. The simulator's agents hav
 
 Double-click an R1941, R2911, R4321 or R4331 and open **Physical**. Choose a module beside the slot number. For example, choose **1 Gigabit** in slot 1 for `interface g0/1/0`. For `interface serial 0/2/0`, choose **2 serial** in slot 2 on a router with that slot. The new ports start shut down. Connect a cable and enter `no shutdown` on each end. Check the card with `show inventory`.
 
-Choosing **Empty** removes the module. Disconnect its cables and clear its port settings first. Undo and Redo also work for slot changes. These routers use Gigabit Ethernet for copper connections. If a worksheet says Fa0/0, use the port shown on your cable.
+Choosing **Empty** removes the module. Disconnect its cables and clear its port settings first. A port with settings in the saved configuration counts too: clear them and save, or erase the saved configuration. So does a port that a practice check names. Undo and Redo also work for slot changes. These routers use Gigabit Ethernet for copper connections. If a worksheet says Fa0/0, use the port shown on your cable.
 
 ### Let DHCPv6 supply the addresses
 

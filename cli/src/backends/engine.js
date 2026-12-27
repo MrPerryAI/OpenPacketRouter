@@ -1301,6 +1301,9 @@ export function engineBackend(init, opts = {}) {
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); boots.clear(); dropNetwork(); },
     /** A device was removed from the project: what was remembered about its saved settings goes with it. */
     forget(device) { initial.delete(device); cache.delete(device); boots.delete(device); },
+    /** The device's ports changed (a module): the snapshot from before the first command is for the old ones. The caller has put
+     *  it, moved to the new ports, into the spec (engine/src/management.js fitModule). Consoles carry on. */
+    forgetSaved(device) { initial.delete(device); cache.delete(device); },
     saveStartup(device) {
       absorbSticky(device);
       const pending = pendingOf(device), model = cache.get(device)?.model, snapshot = captureStartup(spec(), device);
