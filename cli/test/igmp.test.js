@@ -194,3 +194,13 @@ test("igmp: a trunk between switches does not list every VLAN", () => {
   const out = l.on("S", "show ip igmp snooping");
   assert.equal(out.split("\n").length, 2, out.slice(0, 500));
 });
+
+test("igmp: VLANs turned off are shown as ranges", () => {
+  const l = open();
+  config(l, "S", "ip igmp snooping", "no ip igmp snooping vlan 20-4094");
+  const out = l.on("S", "show ip igmp snooping");
+  assert.match(out, /VLANs 20-4094: snooping is off, multicast is flooded\./);
+  assert.ok(out.split("\n").length < 5, out);
+  config(l, "S", "ip igmp snooping vlan 21-4094");
+  assert.match(l.on("S", "show ip igmp snooping"), /^VLAN 20: snooping is off, multicast is flooded\.$/m);
+});

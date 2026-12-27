@@ -210,6 +210,7 @@ def main():
             if name in TABLES_ONLY: keys = []
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             ok = same and not fd
+            if name in TABLES_ONLY and ok and a["do"] != "igmpSnooping": continue   # no table and no frames compared here: not a row to count as a match
             what = {"wait": lambda: f'wait {a["seconds"]} s', "igmpJoin": lambda: f'{a["src"]} joins {a["group"]}', "igmpLeave": lambda: f'{a["src"]} leaves {a["group"]}',
                     "link": lambda: f'{a["end"]} {"up" if a["up"] else "down"}',
                     "multicast": lambda: f'{a["src"]} sends {a.get("count", 1)} to {a["group"]}', "igmpSnooping": lambda: f'{a["switch"]} groups and router ports'}[a["do"]]()

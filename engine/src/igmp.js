@@ -22,6 +22,7 @@
 // Not modeled: IGMPv3, fast leave, static router and group entries, IPv6 MLD, routing of multicast.
 // Times are seconds, like the kernel's tunables divided by their unit (`mcast_query_interval` is in centiseconds there).
 import {portConfig, ALL_VLANS} from "./dtp.js";
+import {BUILTIN_VLANS} from "./vlandb.js";
 
 export const IGMP_ALL_HOSTS = "224.0.0.1", IGMP_ALL_ROUTERS = "224.0.0.2", IGMP_SNOOPERS = "224.0.0.106";
 const octets = ip => typeof ip === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip.split(".").map(Number) : null;
@@ -129,7 +130,7 @@ export class Snoop {
     if (!sw.vlans) return this.on(0) ? [0] : [];
     const exist = new Set([...sw.seenVlans, ...sw.vlanHints]), carriers = [];
     for (const i of Object.values(sw.l3?.ifaces || {})) if (i.vid) exist.add(i.vid);
-    for (const v of sw.vlanDb?.list() || []) if (v.status === "active") exist.add(v.id);
+    for (const v of sw.vlanDb?.list() || []) if (v.status === "active" && (v.id === 1 || !BUILTIN_VLANS[v.id])) exist.add(v.id);   // 1002-1005 are there for FDDI and token ring only
     for (const p of new Set([...sw.bridgePorts(), ...Object.keys(sw.vlans).filter(p => !sw.memberOf.has(p))])) {
       const c = sw.vcfg(p);
       if (sw.ifaces[p]) carriers.push(c.member);

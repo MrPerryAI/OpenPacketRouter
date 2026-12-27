@@ -98,10 +98,11 @@ const shown = (read) => ctx => {
 };
 
 export const IGMP_SHOWS = {
-  "show.igmp-snooping": shown((ctx, {state, rows}) => ({json: {enabled: true, querier: state.querier, vlans: rows}, text: [
+  "show.igmp-snooping": shown((ctx, {state, rows}) => ({json: {enabled: true, querier: state.querier, vlans: rows}, text: [   // VLANs turned off side by side take one line
     "IGMP snooping is on." + (state.querier ? " This switch is set up as a querier." : ""),
-    ...rows.map(v => !v.snooping ? `VLAN ${v.vlan}: snooping is off, multicast is flooded.` : !v.querier ? noQuerier(v.vlan)
-      : `VLAN ${v.vlan}: querier is ${who(v.querier)}; ${Object.keys(v.groups).length} group(s) joined.`)].join("\n")})),
+    ...[...rows.filter(v => v.snooping).map(v => [v.vlan, !v.querier ? noQuerier(v.vlan)
+      : `VLAN ${v.vlan}: querier is ${who(v.querier)}; ${Object.keys(v.groups).length} group(s) joined.`]),
+    ...ranges(state.off).map(r => [parseInt(r), `VLAN${r.includes("-") ? "s" : ""} ${r}: snooping is off, multicast is flooded.`])].sort((a, b) => a[0] - b[0]).map(r => r[1])].join("\n")})),
   "show.igmp-groups": shown((ctx, {rows}) => {
     const list = rows.flatMap(v => Object.entries(v.groups).map(([group, ports]) => ({vlan: v.vlan, group, ports})));
     const flooded = rows.filter(v => v.snooping && !v.querier).map(v => noQuerier(v.vlan));

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {Network, validateSpec, runActions, applySpec, frameBytes, processing} from "../src/index.js";
 import {encodeFrame, wireLength} from "../src/pcap.js";
+import {describe} from "../src/network.js";
 
 const PIN = {queryResponseInterval: 1, startupQueryCount: 1, startupQueryInterval: 1, queryInterval: 3600, membershipInterval: 3600, querierInterval: 3600, lastMemberInterval: 1, lastMemberCount: 1};
 const host = (name, ip, extra = {}) => ({name, kind: "host", ifaces: {eth0: `${ip}/24`}, ...extra});
@@ -288,4 +289,17 @@ test("igmp: a port that joins a port-channel leaves the table", () => {
   const after = structuredClone(before); after.nodes[1].channels = {Po1: {ports: ["p2"], mode: "on"}};
   assert.ok(applySpec(net, after).ok); at(net, 2);
   assert.ok(!(vlan(net.node("S").igmp.describe()).groups[G] ?? []).includes("p2"), JSON.stringify(net.node("S").igmp.describe()));
+});
+
+test("igmp: the built-in VLANs 1002-1005 of a VLAN database carry no frames, so nothing is asked there", () => {
+  const net = Network.fromSpec({nodes: [host("A", "10.0.0.1"), {name: "S", kind: "switch", vlanDb: {}, vlans: {t: {trunk: "all"}, p1: {access: 1}}, igmp: {querier: true}},
+    {name: "Q", kind: "switch", vlanDb: {}, vlans: {t: {trunk: "all"}}, igmp: {}}], links: [["A:eth0", "S:p1"], ["S:t", "Q:t"]]});
+  at(net, 10);
+  assert.deepEqual(net.node("S").igmp.describe().vlans.map(v => v.vlan), [1]);
+  assert.deepEqual(net.node("Q").igmp.describe().vlans.map(v => v.vlan), [1]);
+});
+test("igmp: the event list names a switch's request to the querier as a request, not a leave", () => {
+  const frame = group => ({type: "ipv4", ip: {src: "0.0.0.0", dst: "224.0.0.2", igmp: {type: "leave", group}}});
+  assert.equal(describe(frame("0.0.0.0")), "IGMP request for a query");
+  assert.equal(describe(frame(G)), `IGMP leave ${G}`);
 });
