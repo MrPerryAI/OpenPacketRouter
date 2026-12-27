@@ -56,7 +56,9 @@ test("TCP: the retransmission timer doubles while nothing is acknowledged", () =
   const net = lossy(100), t = dataTimes(net);               // every data segment is dropped
   const r = act(net, {port: 9, size: 100, discard: true, pause: 2});
   assert.equal(r.ok, true);
-  assert.deepEqual(t.map(x => +(x - t[0]).toFixed(1)), [0, 0.2, 0.6, 1.4, 3]);   // the close at 2 s neither restarts the timer nor ends the connection: a FIN behind a gap is kept, not accepted
+  net.run(net.time + 1);
+  // 200 ms and the round trip (8 ms here, the ARP exchange included), as measured on Linux 27 Dec 2026: 0.212, 0.632, 1.496, 3.192 s with a 4 ms round trip
+  assert.deepEqual(t.map(x => +(x - t[0]).toFixed(3)), [0, 0.208, 0.624, 1.456, 3.12]);   // the close at 2 s neither restarts the timer nor ends the connection: a FIN behind a gap is kept, not accepted
 });
 test("TCP: a FIN dropped on the way is retransmitted like data (close() with the queue full)", () => {
   const net = lossy(1560), t = [];

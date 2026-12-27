@@ -12,7 +12,7 @@ for (const v6 of [false, true]) for (const loss of [false, true]) {
     ], links: [["C:eth0", "SW:p1", 0], ["SW:p2", "S:eth0", 120]]});
     if (loss) net.dropOnce = [{cable: "C:eth0", n: 40, seen: 0, done: false}];
     const r = tcpAction(net, {src: "C", dst: v6 ? "2001:db8::2" : "10.0.0.2", port: 9,
-      size: 40 * 1448, discard: true, pause: 2, flights: true});
+      size: 40 * 1448, discard: true, pause: 3, flights: true});
     assert.ok(r.ok);
     assert.equal(r.unacked, 0);
     assert.equal(r.retransmits, Number(loss));
@@ -20,20 +20,51 @@ for (const v6 of [false, true]) for (const loss of [false, true]) {
   });
 }
 
-test("the handshake sets the timer and a retransmitted segment supplies no RTT sample", () => {
+const lan = (delay = 0) => {
   const net = new Network();
   net.addHost("C", {ifaces: {eth0: "10.0.0.1/24"}});
   net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {9: "discard"}}});
-  net.link("C:eth0", "S:eth0", {delay: 0.12});
-  const conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
+  net.link("C:eth0", "S:eth0", {delay});
+  return net;
+};
+
+test("the timer comes from the handshake, and a resent segment is measured from its last send", () => {
+  const net = lan(0.12), conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
   net.run(1);
-  assert.ok(Math.round(conn.srtt * 1000) >= 240);
-  assert.equal(conn.rto, conn.srtt + 2 * conn.srtt);
-  const initial = conn.srtt;
+  const first = conn.srtt;
+  assert.ok(first >= 0.24 && Math.abs(conn.rto - 3 * first) < 1e-9);
   net.dropOnce = [{cable: "C:eth0", n: 1, seen: 0, done: false}];
   tcpWrite(conn, 100);
   net.run(4);
-  assert.equal(conn.retransmits, 1);
-  assert.equal(conn.unacked.length, 0);
-  assert.equal(conn.srtt, initial);
+  assert.equal(conn.retransmits, 1); assert.equal(conn.unacked.length, 0);
+  assert.ok(Math.abs(conn.srtt - (first + (0.24 - first) / 8)) < 0.001, `srtt ${conn.srtt}: the wait for the timer is not part of the round trip`);
+});
+
+test("six separate losses each wait the same time: the doubling ends with the next answer", () => {
+  const net = lan(), waits = [], conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
+  net.run(1);
+  for (let i = 0; i < 6; i++) {
+    const t = []; net.taps = new Set([(n, p, f) => { if (n.name === "C" && f.ip?.tcp?.len) t.push(net.time); }]);
+    net.dropOnce = [{cable: "C:eth0", n: 1, seen: 0, done: false}];
+    tcpWrite(conn, 100); net.run(net.time + 8);
+    waits.push(+(t[1] - t[0]).toFixed(1)); assert.equal(t.length, 2);
+  }
+  assert.deepEqual(waits, [0.2, 0.2, 0.2, 0.2, 0.2, 0.2]);
+});
+
+test("a lost SYN does not make the first data wait longer", () => {
+  const net = lan(); let lost = false;
+  const send = net._transmit.bind(net);
+  net._transmit = (node, ifname, frame, ...rest) => { if (!lost && frame.ip?.tcp?.flags === "S") { lost = true; return; } return send(node, ifname, frame, ...rest); };
+  const conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {});
+  net.run(5);
+  assert.ok(lost); assert.equal(conn.state, "ESTABLISHED");
+  assert.ok(conn.rto < 0.25, `the timer is ${conn.rto} s`);
+});
+
+test("the log shows waits in whole milliseconds", () => {
+  const net = lan(0.02), conn = tcpConnect(net.node("C"), "10.0.0.2", 9, () => {}), lines = [];
+  net.run(1); net.log = (...a) => lines.push(String(a.at(-1)));
+  net.dropOnce = [{cable: "C:eth0", n: 1, seen: 0, done: false}]; tcpWrite(conn, 100); net.run(4);
+  assert.match(lines.join("\n"), /within \d+(\.\d{1,3})? s: retransmitting/);
 });

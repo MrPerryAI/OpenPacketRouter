@@ -22,7 +22,7 @@ Namespaces and veth pairs as in `validate/l3`. A node with `services.tcp = {"7":
 | `tcp-loss` | A shaped cable (10 Mbit, a 1600-byte queue) drops segments of a 3000-byte and a 1000-byte upload; retransmissions |
 | `tcp-http` | GET `/`, `/about`, `/missing` (404) and a closed port 81 |
 | `tcp-http-big` | GET `/big`, a multi-segment response |
-| `tcp-close` | A 2896-byte upload closed at once while the shaped cable drops the FIN: the FIN is retransmitted after the 200 ms RTO (`unacked` is not compared at pause 0: the ACKs race the read) |
+| `tcp-close` | A 2896-byte upload closed at once while the shaped cable drops the FIN: the FIN is retransmitted after the RTO (the round trip and at least 200 ms) (`unacked` is not compared at pause 0: the ACKs race the read) |
 | `tcp-fastrx` | The `dropOnce` action loses the second of five segments of a 7240-byte upload; the receiver keeps the three behind the gap and sends three duplicate ACKs; the sender resends the missing segment on the third (fast retransmit), then one ACK covers everything |
 | `tcp-window` | A 10000-byte upload to a discard server whose receive buffer is pinned, so window sizes and the zero-window handling are visible |
 | `tcp-synack` | The `dropSynAck` action loses every SYN+ACK from the server (nftables ingress on the far end). The client gives up after 0.5 s; over 70 s the server sends the SYN+ACK six times in all (`tcp_synack_retries`, default 5) and forgets the connection. The frame counts per cable show the retransmissions. Both sides get the same long `delay_first_probe_time`, because Linux draws the reachable time of the ARP entry at random; `validate/aging` compares those checks |
@@ -37,6 +37,8 @@ For `tcp-fastrx`, `tcp-cwndcut` and `tcp-cwndrto`, Linux is pinned to `tcp_sack=
 
 The uploads use Linux Reno and 20 ms delay each way. A gap over 10 ms starts a new flight. Compare the flight sizes, each direction of the wire trace (including the separate FIN acknowledgment) and all cable counts exactly.
 
+- `tcp-slowlink` has 120 ms each way: 40 segments without a loss need no resend, and one lost at the end needs one.
+- `tcp-twoloss` loses a segment, waits for the resend, and loses another. `retransmits` and `unacked` show that the second wait is not doubled.
 - `tcp-cwnd` sends 70 full segments in flights of 10, 20 and 40.
 - `tcp-cwndcut` loses segment 35. After 34 acknowledgments the window is 44. Three duplicate acknowledgments trigger a resend and set the threshold to 22. A second write one second later starts at ten segments, returns to 22 and grows by one per round trip. Compare the final window and threshold with Linux TCP_INFO.
 - `tcp-cwndrto` loses segment 70, the last, so only the timer can resend it. The threshold is half of 79 and the window restarts at one segment.

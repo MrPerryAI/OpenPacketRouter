@@ -1,0 +1,5 @@
+[
+  {"do": "dropOnce", "cable": "C:eth0", "dataSegment": 1},
+  {"do": "dropOnce", "cable": "C:eth0", "dataSegment": 2},
+  {"do": "tcp", "src": "C", "dst": "10.0.0.2", "port": 9, "size": 1448, "discard": true, "size2": 1448, "gap": 1.5, "pause": 1.2, "flights": true}
+]
