@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {Network, ping, validateSpec} from "../src/index.js";
 import {applySpec} from "../src/spec.js";
+import {tcpAction} from "../src/tcp.js";
 
 const lan = (extra = {}) => ({version: 1, nodes: [
   {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}, ifaces6: {eth0: "2001:db8::1/64"}},
@@ -108,3 +109,26 @@ for (const [state, seconds] of [["delay", 1], ["probe", 6]]) for (const address 
     ping(net, "A", address);
     assert.equal(entry().mac, mac);
   });
+
+for (const v6 of [false, true]) test(`a server confirms a client's ${v6 ? "IPv6 neighbor" : "ARP"} entry with the next segment it sends, not when the handshake ends`, () => {
+  const confirmedAt = size => {
+    const spec = lan(); Object.assign(spec.nodes[1], {kind: "server", services: {tcp: {9: "quickack"}}});
+    const net = Network.fromSpec(spec), b = net.node("B"), times = [], real = b.confirmNeighbor;
+    b.confirmNeighbor = function (ip) { times.push(net.time); return real.call(this, ip); };
+    assert.ok(tcpAction(net, {src: "A", dst: v6 ? "2001:db8::2" : "10.0.0.2", port: 9, size, discard: true, pause: 4}).ok);
+    return times[0];
+  };
+  assert.ok(confirmedAt(0) >= 4, "only its answer to the client's FIN");
+  assert.ok(confirmedAt(100) < 1, "its acknowledgement of the data");
+});
+
+test("a server that has sent nothing since the handshake checks the client's ARP entry after 5 seconds", () => {
+  const checks = size => {
+    const spec = lan(); Object.assign(spec.nodes[1], {kind: "server", services: {tcp: {9: "quickack"}}});
+    const net = Network.fromSpec(spec), seen = arps(net);
+    assert.ok(tcpAction(net, {src: "A", dst: "10.0.0.2", port: 9, size, discard: true, pause: 7, timeout: 10}).ok);
+    return seen.filter(([node]) => node === "B").length;
+  };
+  assert.equal(checks(0), 1);
+  assert.equal(checks(100), 0);
+});

@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack", "tcp-idle"]
 WINDOW_CASES = ["tcp-cwnd", "tcp-cwndcut", "tcp-cwndrto", "tcp-slowlink", "tcp-twoloss"]
 SPECS.extend(WINDOW_CASES)
 WINDOW_NAMES = ("TCP congestion window", "TCP window cut on loss", "TCP window after a timeout", "TCP on a slow link", "TCP after two losses")

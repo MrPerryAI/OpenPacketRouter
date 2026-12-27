@@ -1,0 +1,4 @@
+[
+  {"do": "tcp", "src": "C", "dst": "10.0.0.2", "port": 9, "size": 0, "discard": true, "pause": 7, "timeout": 10},
+  {"do": "tcp", "src": "C", "dst": "10.0.0.2", "port": 9, "size": 0, "size2": 100, "gap": 1, "discard": true, "pause": 6, "timeout": 10}
+]

@@ -38,11 +38,14 @@ const sendSegment = (node, p) => p.dst.includes(":") ? node.v6.sendIp({...p, hl:
 /** Every segment says when it left (`val`) and repeats the time from the newest segment that was in order (`ecr`), as Linux's timestamp option
  *  does. A symbol: it travels with the segment, and frame lists, captures and saved runs stay as they are. */
 const STAMP = Symbol("timestamps");
+// `conn.confirm`: the peer acknowledged something new (its answer to our SYN or SYN+ACK counts), so the next hop works. As in Linux
+// (sk_dst_confirm, sock_confirm_neigh) the neighbor entry hears of it with the next segment we send, and not at all when we send none.
 const seg = (conn, flags, len = 0, extra = {}) => {
   conn.ackPending = null;
   if (flags === "S" || flags === "SA") { conn.synResent = conn.synSent !== undefined; conn.synSent ??= conn.node.net.time; }
   conn.wup = conn.rcv;   // what this segment acknowledges
   if (len) conn.lastData = conn.node.net.time;
+  if (conn.confirm) { conn.confirm = false; conn.node.confirmNeighbor?.(conn.raddr); }
   return sendSegment(conn.node, {src: conn.laddr, dst: conn.raddr, ttl: conn.ttl ?? 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), [STAMP]: {val: conn.node.net.time, ecr: conn.recentStamp}, ...extra}}); };
@@ -212,7 +215,7 @@ function onAck(conn, ack, win, pure, echoed) {
     }
   } else if (ack > (conn.una ?? ack)) conn.dup = 0;
   if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = undefined; }
-  if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
+  if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.confirm = true; }
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length;
     let {sent} = conn.unacked[0];
@@ -360,6 +363,7 @@ function finish(conn) {
   }       // our FIN was already out
 }
 function establish(conn, ack, echoed) {
+  conn.confirm = true;
   sampleRtt(conn, conn.synResent ? echoed : conn.synSent, ack);
   setState(conn, "ESTABLISHED");
 }
@@ -532,7 +536,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
       if (discard && size2) net._after(gap, () => { if (!conn.dead && !res) sendData(conn, size2); });
       if (discard) net._after((size2 ? gap : 0) + pause, () => {         // nothing comes back: write, wait `pause` seconds, close
         if (conn.dead || res) return;
-        done({ok: true, from: dst, bytes: size + size2, ...(cwnd ? {cwnd: conn.cwnd ?? IW, ssthresh: conn.ssthresh ?? 2147483647} : {}), ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
+        done({ok: true, from: dst, bytes: size + size2, ...(cwnd ? {cwnd: conn.cwnd ?? IW, ssthresh: conn.ssthresh ?? 2147483647} : {}), ...(pause > 0 ? {unacked: conn.unacked?.length ?? 0} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
     }
     else if (exchange && ev === "data") {
       received += n;
