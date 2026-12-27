@@ -186,7 +186,8 @@ interface or a subinterface):
 - OSPF, EIGRP and RIP advertise a further subnet when a network statement covers it. They form
   neighbors on the first address only. OSPF needs the statement to put it in the same area as the first
   address.
-- A DHCP request that arrives without a relay gets an address from the pool of the first subnet only.
+- A DHCP request that arrives without a relay gets an address from the pool of the first subnet only. A relay
+  (`ip helper-address`) passes its first address on, so the same holds for a request through a relay.
 - NAT with overload translates to the address in the next hop's subnet, as Linux does, otherwise to the
   first one. IPsec peers reach the first address only.
 - An HSRP or VRRP virtual address must be in the subnet of the first address.
