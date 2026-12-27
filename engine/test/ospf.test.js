@@ -183,6 +183,20 @@ test("an ABR that loses the backbone stops being one: its summaries stay in the 
   assert.equal(ping(net, "H1", "10.5.0.10").ok, true);
 });
 
+test("an ABR advertises its backbone LAN into its other area before any backbone neighbor is Full; routes from other areas need a Full one", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 2);                                                       // the backbone LAN is still electing its DR
+  const o = net.node("R4").ospf, backbone = () => [...o.ifs.get("eth0").nbrs.values()];
+  const own = () => [...o.lsdb.values()].filter(l => l.type === 3 && l.area === "0.0.0.2" && l.adv === "4.4.4.4" && !l.maxAge).map(l => l.id).sort();
+  assert.ok(!backbone().some(n => n.state === "Full"), backbone().map(n => n.state).join());
+  assert.deepEqual(own(), ["10.0.0.0"]);
+  at(net, 25);
+  assert.deepEqual(own(), ["10.0.0.0", "10.1.0.0", "10.12.0.0", "10.3.0.0"]);
+  for (const n of backbone()) n.state = "ExStart";
+  o._originateSummaries();
+  assert.deepEqual(own(), ["10.0.0.0", "10.3.0.0"]);              // area 0's own networks only
+});
+
 test("redistribution: ASBRs originate type 5 LSAs; E1 adds the path to the ASBR, E2 only its metric; type 4 LSAs carry ASBRs across areas", () => {
   const net = Network.fromSpec(load("ospf-redist"));
   net.kernelRoutes = true;   // this follows the Linux run of validate/ospf
@@ -543,4 +557,22 @@ test("a passive broadcast interface waits one dead interval before electing itse
   assert.equal(state(), "Waiting");
   at(net, 41);
   assert.equal(state(), "DR");
+});
+
+test("a neighbor naming us as both DR and backup makes our Hello announce no backup until it corrects its claim", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 20);
+  const router = net.node("R3").ospf, lan = router.ifs.get("eth0");
+  const peer = [...lan.nbrs.values()][0], backup = lan.bdr;
+  assert.equal(lan.dr, lan.ip);
+  assert.notEqual(backup, "0.0.0.0");
+  const hellos = [];
+  router._send = (_iface, _dst, packet) => hellos.push(packet);
+  peer.dr = peer.bdr = lan.ip;
+  router._sendHello(lan);
+  assert.equal(hellos[0].bdr, "0.0.0.0");
+  assert.equal(lan.bdr, backup);
+  peer.bdr = backup;
+  router._sendHello(lan);
+  assert.equal(hellos[1].bdr, backup);
 });
