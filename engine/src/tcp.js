@@ -28,7 +28,7 @@
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 import {resolve} from "./apps.js";
-import {credentialDigest, lineCredential, loginFailed, loginResult, managementPort, matchesCredential, remoteLine, revealPassword, scryptSalt, sshLimits} from "./management.js";
+import {credentialDigest, lineCredential, loginFailed, loginResult, loginWait, managementPort, matchesCredential, remoteLine, revealPassword, scryptSalt, sshLimits} from "./management.js";
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 import {serveWeb, webListener} from "./webservices.js";
@@ -581,11 +581,7 @@ function saltsOf(m) {
 function managementServer(conn, request, line) {
   const {action, wire} = request;
   let received = 0, text = "";
-  return (event, count, data) => {
-    if (event !== "data") return;
-    received += count;
-    if (action.protocol === "telnet") text += data;
-    if (received < wire.length) return;
+  const answer = () => {
     const m = conn.node.management;
     const respond = (result, reply) => {
       const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
@@ -625,6 +621,15 @@ function managementServer(conn, request, line) {
       }
     }
     respond(result, reply);
+  };
+  return (event, count, data) => {
+    if (event !== "data") return;
+    received += count;
+    if (action.protocol === "telnet") text += data;
+    if (received < wire.length) return;
+    const wait = action.stage === "authenticate" ? loginWait(conn.node) : 0;
+    if (wait) conn.node.net._after(wait, () => { if (!conn.dead) answer(); });
+    else answer();
   };
 }
 

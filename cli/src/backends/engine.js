@@ -1342,6 +1342,14 @@ export function engineBackend(init, opts = {}) {
     },
     flashFiles(device) { return files.flashFiles(node(device)); },
     deleteFlash(device, name) { putFlash(device, name); },
+    /** login delay at the console: let the clock run until the device takes another try; true when it had to wait. */
+    loginWait(device) {
+      const running = network(), n = running?.node(device), stack = n?.l3 || n;
+      const wait = stack ? wire.loginWait(stack) : 0;
+      if (wait) running.run(running.time + wait);
+      return wait > 0;
+    },
+    loginDelayed(device) { const n = network()?.node(device), stack = n?.l3 || n; if (stack) wire.loginDelayed(stack); },
     loginState(device) {
       const running = network(), n = running?.node(device), stack = n?.l3 || n;
       if (!stack?.management?.loginBlock) return {};

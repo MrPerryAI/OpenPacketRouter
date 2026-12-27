@@ -972,7 +972,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {output: "", changed: null};
     }
     const digest = wire.credentialDigest(raw);
-    let accepted = false, changed = null, denied = "Credentials did not match.";
+    let accepted = false, changed = auth.type === "console" && backend.loginWait?.(s.device) ? "actions" : null, denied = "Credentials did not match.";
     if (auth.type === "remote") {
       if (auth.limits && now() - auth.started > auth.limits.timeout * 1000) {   // ip ssh time-out on the device being signed in to
         s.auth = null;
@@ -1008,6 +1008,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       else { s.username = auth.username; registry.add(s); }
       return {output: auth.type === "console" ? settings().execBanner || "" : "", changed};
     }
+    if (auth.type === "console") backend.loginDelayed?.(s.device);
     const attempts = auth.limits?.attempts ?? 3;   // SSH: ip ssh authentication-retries on the device being signed in to
     if (++auth.tries >= attempts) {
       s.auth = null;

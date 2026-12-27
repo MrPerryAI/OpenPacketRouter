@@ -273,7 +273,7 @@ export const MANAGEMENT_SHOWS = {
   "show.login": ({model, backend, device}) => {
     const m = management(model), rule = m.loginBlock, live = backend.loginState?.(device) || {};
     const lines = [rule ? `Remote sign-in closes for ${rule.seconds} s after ${rule.attempts} failures within ${rule.within} s` : "No limit on failed sign-ins (login block-for sets one)",
-      ...(m.loginDelay ? ["Wait " + m.loginDelay + " s after a failed remote sign-in"] : []),
+      ...(m.loginDelay ? ["Wait " + m.loginDelay + " s after a failed sign-in"] : []),
       `Shortest password accepted: ${m.passwordMinLength ?? "any"}`,
       ...(rule ? [live.blockedFor > 0 ? `Remote sign-in is closed for another ${Math.ceil(live.blockedFor)} s` : `Recent failed sign-ins: ${live.failures || 0}`] : [])];
     return {json: {...(rule ? {blockFor: rule} : {}), passwordMinLength: m.passwordMinLength ?? null, ...live}, text: lines.join("\n")};

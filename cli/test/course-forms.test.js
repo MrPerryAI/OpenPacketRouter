@@ -224,9 +224,8 @@ test("successful sign-in shows the exec banner last and the device logs both out
   assert.match(pc.exec("wrong").output, /match|refused/);
   assert.match(l.run("R1","show logging"), /Remote sign-in failed/);
   const other = createSession(l.backend,"R2",{mode:"priv"});
-  assert.match(other.exec("telnet 10.0.0.1").output,/connection failed/);
-  l.backend.advance(5);
-  other.exec("telnet 10.0.0.1"); other.exec("lab");
+  assert.doesNotMatch(other.exec("telnet 10.0.0.1").output,/connection failed/);   // the delay makes the next try wait; it refuses nobody
+  other.exec("lab");
   assert.match(other.exec("practice").output,/Welcome\nEnter your account\nReady/);
   assert.match(l.run("R1","show logging"), /Remote sign-in succeeded/);
 });
