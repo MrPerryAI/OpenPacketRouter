@@ -13,7 +13,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - `show ip dhcp pool` no longer counts fewer than 0 free addresses.
 - A ping, traceroute or test packet into a broadcast storm ends unanswered within a few seconds instead of freezing the page.
 - A port that BPDU guard shut is listed as err-disabled.
-- A frame still on a cable that is unplugged, cut, shut down or powered off no longer arrives, so neighbors drop at once.
+- A frame still on a cable that is unplugged, cut or without power no longer arrives, so neighbors drop at once.
 - The settings of a port that has no cable survive `write memory` and `reload`, and a saved configuration still boots after a cable is deleted.
 - Studio: your own faulty cable gets its warning in a lab that has the same fault elsewhere.
 - After `erase startup-config`, the restart message no longer says there is a saved configuration.

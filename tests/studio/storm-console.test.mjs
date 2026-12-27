@@ -55,3 +55,19 @@ test("Add PDU in a storm: ping, udp, tcp and http are put on the network at once
     assert.ok(!record.pending && record.result && !record.result.ok, `${proto}: ${record.summary}`);
   }
 });
+
+test("opening another project ends a storm ping: nothing of it lands in the new one", async () => {
+  open();
+  store.runInConsole("PC1", "ping 10.0.0.2");
+  assert.ok(store.load({version: 1, nodes: [{name: "X", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: []}, [], "other"));
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(store.getState().actions, []);
+});
+
+test("a healthy lab whose VLANs use different cables is no storm: the ping runs at once", () => {
+  assert.ok(store.load(JSON.parse(readFileSync(new URL("../../examples/pvst-load-sharing/spec.json", import.meta.url))), [], "pvst"));
+  store.fastForward(90);
+  store.runInConsole("A10", "ping 10.0.10.2");
+  assert.ok(!store.getState().sessions.get("A10").cli.busy);
+  assert.match(store.getState().sessions.get("A10").log, /4 sent, 4 answered/);
+});

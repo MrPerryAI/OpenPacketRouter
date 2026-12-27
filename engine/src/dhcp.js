@@ -505,7 +505,7 @@ export function dhcpRenew(net, src, {iface, timeout = 3} = {}) {
   const before = i.dhcpLease.bound, was = c.state;
   if (was !== "rebinding") { c.state = "renewing"; c.mark("renewing"); c.renew(); }   // past T2 it is already asking every server
   const done = () => c.state === "bound" && i.dhcpLease && i.dhcpLease.bound > before;
-  net.run(net.time + timeout, done);
+  net.waitFor(net.time + timeout, done);
   if (done()) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease, renewed: true};
   if (i.dhcpLease && ["renewing", "rebinding"].includes(c.state)) {
     if (c.state === "renewing" && was === "bound" && !(net.time >= i.dhcpLease.t1)) { c.state = was; c.mark(was); }

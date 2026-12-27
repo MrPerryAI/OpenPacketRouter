@@ -42,10 +42,69 @@ export function stormEdges(net, opts = {}) {
   return edges;
 }
 
-/** Can a frame go round for ever on the network as it is now: is there a loop of forwarding ports? */
+const REPEATS = new Set(["switch", "hub", "modem"]);
+
+/** Can a frame go round for ever on the network as it is now? Follows a flooded frame the way the devices pass it on: in its VLAN, tagged
+ *  or not, out of the ports that forward that VLAN, over one member of a port-channel, never through a routed port. (stormAnalysis above
+ *  answers for the untagged topology only; here a "yes" lets a wait on the network be cut short, so healthy networks must get a "no".) */
 export function hasLoop(net) {
-  const adj = nbAdjacency(stormEdges(net));
-  return sccs(adj).some(c => c.length > 1 || adj[c[0]].includes(c[0]));
+  // Only cables on a ring matter: leave out dead ends until none are left.
+  let links = net.links.filter(l => l.up && [l.a, l.b].every(e => REPEATS.has(e.node.kind) && bridges(e)));
+  for (;;) {
+    const degree = new Map();
+    for (const l of links) for (const e of [l.a, l.b]) degree.set(e.node, (degree.get(e.node) || 0) + 1);
+    const kept = links.filter(l => degree.get(l.a.node) > 1 && degree.get(l.b.node) > 1);
+    if (kept.length === links.length) break;
+    links = kept;
+  }
+  if (!links.length) return false;
+  const live = new Set(links), out = new Map();   // node -> its ports on those cables: [{port, logical}]
+  for (const l of links) for (const e of [l.a, l.b]) { if (!out.has(e.node)) out.set(e.node, []); out.get(e.node).push({iface: e, port: logical(e)}); }
+  /** The arrivals that follow when a frame with this tag (undefined: none) arrives at `end`. */
+  const next = (end, tag) => {
+    const n = end.node, ports = out.get(n), arrive = ({iface}, t) => ({end: iface.link.a === iface ? iface.link.b : iface.link.a, tag: t});
+    if (n.kind !== "switch") return ports.filter(p => p.iface !== end).map(p => arrive(p, tag));
+    const from = logical(end), aware = !!n.vlans, vid = aware ? tag ?? n.vcfg(from).pvid : 0;
+    if (vid === null || (aware && !n.vcfg(from).member.has(vid)) || !n._fwd(from, aware ? vid : 1)) return [];
+    const guarded = n.portOptions?.[from]?.protected;
+    return ports.filter(p => p.port !== from && !(guarded && n.portOptions[p.port]?.protected) && n._fwd(p.port, aware ? vid : 0) && (!aware || n.vcfg(p.port).member.has(vid)))
+      .map(p => arrive(p, !aware ? tag : n.vcfg(p.port).untagged.has(vid) ? undefined : vid));
+  };
+  const seen = new Map(), key = s => `${s.end.link.id} ${s.end === s.end.link.a ? "a" : "b"} ${s.tag ?? ""}`;   // key -> true while it is on the path, false when done
+  const tags = tagsToTry(out);
+  for (const l of live) for (const end of [l.a, l.b]) for (const tag of tags) {
+    const start = {end, tag};
+    if (seen.has(key(start))) continue;
+    const path = [{k: key(start), todo: next(end, tag)}]; seen.set(path[0].k, true);
+    while (path.length) {
+      const top = path.at(-1), s = top.todo.pop();
+      if (!s) { seen.set(top.k, false); path.pop(); continue; }
+      const k = key(s), state = seen.get(k);
+      if (state) return true;
+      if (state === undefined) { seen.set(k, true); path.push({k, todo: next(s.end, s.tag)}); }
+    }
+  }
+  return false;
+}
+/** The port the switch works with: the port-channel for a member. */
+const logical = e => e.node.memberOf?.get(e.name)?.name ?? e.name;
+/** Does this end pass frames on at all, in some VLAN? */
+function bridges(e) {
+  const n = e.node;
+  if (n.kind !== "switch") return true;
+  const ch = n.memberOf.get(e.name), port = ch ? ch.name : e.name;
+  if ((ch && !ch.collecting(e.name)) || n.routed.has(port) || n.mirrorDest.has(port) || n.blocked.has(port)) return false;
+  return n.stp?.perVlan ? true : n._fwd(port, 0);
+}
+/** No tag, and one VLAN out of each group that all ports treat alike (a trunk may carry 4094 of them). */
+function tagsToTry(out) {
+  const alike = new Map(), ports = [...out].filter(([n]) => n.kind === "switch" && n.vlans).flatMap(([n, list]) => [...new Set(list.map(p => p.port))].map(p => [n, p, n.vcfg(p)]));
+  for (const vid of new Set(ports.flatMap(([, , c]) => [...c.member]))) {
+    let how = "";
+    for (const [n, p, c] of ports) how += !c.member.has(vid) ? "-" : c.pvid === vid || c.untagged.has(vid) ? `=${vid}` : n._fwd(p, vid) ? "f" : "b";
+    if (!alike.has(how)) alike.set(how, vid);
+  }
+  return [undefined, ...alike.values()];
 }
 
 /** Sparse non-backtracking matrix: out[i] = edges j that a frame on edge i is flooded onto. */

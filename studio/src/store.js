@@ -195,6 +195,8 @@ function downNotice(link, message) {
 }
 // A lab's own faulty cables are its exercise: they are not announced when it opens or while it is being worked on.
 let labsOwn = new Set();
+/** Requests of a console ping in a storm that wait for their turn: another project ends them. */
+const stormProbes = new Set();
 /** They stay its own under a device's new name (and under the old one, for Undo). A rename leaves every device in its place in the list. */
 function keepLabsOwn(from, to) {
   if (!labsOwn.size || from?.nodes.length !== to.nodes.length) return;
@@ -227,6 +229,8 @@ export function load(spec, actions = [], name = "", options = {}) {
   const said = notices(spec, v.warnings), lab = options.labValue !== undefined;
   showErrors(errs.concat(said.filter(n => !(lab && n.cable)).map(n => n.text)));
   if (!v.ok) return false;
+  for (const timer of stormProbes) clearTimeout(timer);
+  stormProbes.clear();
   labsOwn = new Set(lab ? said.map(n => n.cable).filter(Boolean) : []);
   commitAnnotations();   // a note still being typed belongs to the project that is closing
   spec = pinMacs(spec);   // a project saved before phones kept their address gets the one it had
@@ -1450,11 +1454,13 @@ const backend = engineBackend({
   stream(action, onEnd) {
     if (state.mode !== "sim") {
       const timer = setTimeout(() => {
+        stormProbes.delete(timer);
         let result;
         try { result = runNow(action); } catch (e) { result = {ok: false, error: e.message}; }
         onEnd(result);
       });
-      return {cancel() { clearTimeout(timer); return true; }};
+      stormProbes.add(timer);
+      return {cancel() { clearTimeout(timer); stormProbes.delete(timer); return true; }};
     }
     const v = validateActions([action], state.spec);
     if (!v.ok) throw new Error(v.errors[0].message);
