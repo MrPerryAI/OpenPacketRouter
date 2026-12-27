@@ -176,7 +176,19 @@ export function addConsole(spec, a, b) {
 }
 export function removeConsole(spec, i) { const s = clone(spec); s.consoles.splice(i, 1); if (!s.consoles.length) delete s.consoles; return s; }
 
-export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1); return s; }
+/** A switch without a hardware model has only the ports its cables make, so a port whose cable goes takes its settings along (Undo brings both back). */
+function dropPortSettings(s, refs) {
+  for (const ref of refs) {
+    const at = ref.indexOf(":"), n = s.nodes.find(x => x.name === ref.slice(0, at)), port = ref.slice(at + 1);
+    if (!n || n.kind !== "switch" || MODELS[n.model] || s.links.some(l => l.slice(0, 2).includes(ref))) continue;
+    for (const [owner, key] of [[n, "portOptions"], [n, "stormControl"], [n, "portSecurity"], ...["bpduGuard", "rootGuard", "loopGuard"].map(k => [n.stp, k])]) {
+      if (!owner?.[key]) continue;
+      delete owner[key][port];
+      if (!Object.keys(owner[key]).length) delete owner[key];
+    }
+  }
+}
+export function removeLink(spec, i) { const s = clone(spec), [l] = s.links.splice(i, 1); dropPortSettings(s, l.slice(0, 2)); return s; }
 
 /** Cable events name a port ("PC1:eth0") in these keys; every other key that points at a device holds just its name. */
 const PORT_KEYS = ["end", "cable"];
@@ -186,7 +198,9 @@ export const namesPortOf = (action, gone) => PORT_KEYS.some(k => typeof action[k
 export function removeNode(spec, name, actions = []) {
   const s = clone(spec), gone = isHomeRouter(spec, name) ? Object.values(homeRouterParts(name)) : [name];   // a home router takes its switch and radio with it
   s.nodes = s.nodes.filter(n => !gone.includes(n.name));
-  s.links = s.links.filter(l => !l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
+  const cut = s.links.filter(l => l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
+  s.links = s.links.filter(l => !cut.includes(l));
+  dropPortSettings(s, cut.flatMap(l => l.slice(0, 2)));
   if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
   return {spec: s, actions: actions.filter(a => !namesPortOf(a, x => gone.includes(x)) && !gone.some(g => Object.values(a).includes(g)))};
 }

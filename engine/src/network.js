@@ -1190,7 +1190,15 @@ export class Network {
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false && !l.a.serial?.dead && !l.b.serial?.dead, reason: l.reason ?? (l.a.serial?.dead || l.b.serial?.dead ? "line protocol down: no answer to keepalives from the other end" : [l.a.node, l.b.node].filter(n => n.unpowered).map(n => this.spec?.nodes.find(x => x.name === n.name)?.bootMonitor ? `${n.name} is in the boot monitor` : `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
+  /** Why an end of a cable is down when storm control shut it, for the map; null otherwise. */
+  _stormShut(l) {
+    for (const end of [l.a, l.b]) {
+      const sw = end.node, port = sw.memberOf?.get(end.name)?.name ?? end.name;
+      if (sw.errdisabled?.get(port)?.cause === "storm-control") return `storm control shut down ${sw.name} ${port}: too many broadcasts`;
+    }
+    return null;
+  }
+  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false && !l.a.serial?.dead && !l.b.serial?.dead, reason: l.reason ?? this._stormShut(l) ?? (l.a.serial?.dead || l.b.serial?.dead ? "line protocol down: no answer to keepalives from the other end" : [l.a.node, l.b.node].filter(n => n.unpowered).map(n => this.spec?.nodes.find(x => x.name === n.name)?.bootMonitor ? `${n.name} is in the boot monitor` : `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;

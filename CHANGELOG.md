@@ -7,6 +7,9 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- At most eight cables of an LACP port-channel carry traffic, as on a real switch. The others wait as hot standby (`H` in `show etherchannel summary`) and take over when one fails.
+- Removing a cable from a switch with no model no longer leaves a project that cannot be opened because of settings on that port.
+- The map and the front panel say when storm control shut a port.
 - New: `switchport protected` keeps the protected ports of a switch from reaching each other.
 - New: `storm-control broadcast level` sets the limit as a share of the port speed or in packets per second, and `storm-control action shutdown` or `trap` chooses what else happens. A lower threshold is not simulated.
 - New: `spanning-tree link-type`, `lacp port-priority`, `lacp system-priority`, `banner exec`, `service dhcp`, `login delay`, `login on-failure log`, `login on-success log` and `show ip dhcp server statistics`.
