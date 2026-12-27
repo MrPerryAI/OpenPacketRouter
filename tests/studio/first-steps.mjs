@@ -26,14 +26,28 @@ async function run({browser, BASE, serve, size, check}) {
   const node = name => page.locator(`#map .node[data-node="${name}"]`);
   const focus = name => node(name).focus();
   const click = async (name, held) => {   // on the middle of the device's picture, where a student clicks
+    await still();
     const at = await node(name).evaluate(e => { const m = e.getScreenCTM(); return {x: m.e, y: m.f}; });
     if (held) await page.keyboard.down(held);
     await page.mouse.click(at.x, at.y);
     if (held) await page.keyboard.up(held);
   };
+  // The bar above the map comes and goes with an edit, and the map then changes height and fits itself a frame or two later:
+  // measure and click only once it has stood still for ten frames.
+  const still = () => page.evaluate(() => new Promise((resolve, reject) => {
+    let old = "", same = 0, frames = 0;
+    const look = () => {
+      const map = document.querySelector("#map"), r = map.getBoundingClientRect();
+      const now = [r.x, r.y, r.width, r.height, map.getAttribute("viewBox"), map.querySelector(".viewport").getAttribute("transform")].join();
+      same = now === old ? same + 1 : 0; old = now;
+      if (same === 10) resolve(); else if (++frames === 300) reject(new Error(`the map does not come to rest: ${now}`)); else requestAnimationFrame(look);
+    };
+    look();
+  }));
   const press = key => page.keyboard.press(key);
   const add = async (kind, x, y) => {
     const count = () => page.evaluate(() => window.studio.S.spec.nodes.length), before = await count();
+    await still();
     await page.click(`[data-add="${kind}"]`); await page.click("#map", {position: {x, y}});
     if (await count() > before) return;   // seen once on GitHub, 26 Dec: the device was not there; say what took the click
     const seen = await page.evaluate(([x, y]) => { const m = document.querySelector("#map").getBoundingClientRect(), S = window.studio.S;
@@ -257,6 +271,7 @@ async function run({browser, BASE, serve, size, check}) {
   check(cable === '[["R1:GigabitEthernet0/0/0","SW1:GigabitEthernet0/1"]]', "a new router cables to a new switch: G0/0/0 to G0/1", cable);
   await press("Escape");
   // a click on a cable places the device too: the map fits itself, so a cable can lie where the student clicks
+  await still();
   const middle = await page.locator("#map .cable-hit").first().evaluate(e => {
     const p = e.getPointAtLength(e.getTotalLength() / 2).matrixTransform(e.getScreenCTM()), m = document.querySelector("#map").getBoundingClientRect();
     return {x: p.x - m.x, y: p.y - m.y, under: document.elementFromPoint(p.x, p.y)?.getAttribute("class")};
@@ -267,6 +282,7 @@ async function run({browser, BASE, serve, size, check}) {
   await press("Delete");
   check(await names() === "R1,SW1" && await links() === 1, "Delete then removes the placed device, not the cable", `${await names()}, ${await links()} cables`);
   await page.evaluate(() => window.studio.edit({...window.studio.S.spec, walls: [{x: 1, y: 20, w: 10, h: 5}]}));
+  await still();
   const edge = await page.locator(".wall-line").evaluate(e => {
     const m = e.getScreenCTM(), r = document.querySelector("#map").getBoundingClientRect(), p = new DOMPoint(e.width.baseVal.value / 2, 0).matrixTransform(m);
     return {x: p.x - r.x, y: p.y - r.y, under: document.elementFromPoint(p.x, p.y)?.getAttribute("class")};
