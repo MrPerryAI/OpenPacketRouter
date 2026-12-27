@@ -121,10 +121,10 @@ function CableDetails({i, l, media}) {
       {copper && select("category", "Category", CATEGORIES, CATEGORY_TEXT, o.category)}
       {fiber && select("fiber", "Fiber", Object.keys(FIBER_TEXT), FIBER_TEXT, o.fiber)}
       {fiber && select("connector", "Connector", CONNECTORS, {}, o.connector)}
-      {fiber && [0, 1].map(k => <span className="cc-wide" key={k}>{select(`module${k}`, `Module in ${splitRef(l[k]).node}`, Object.keys(MODULE_TEXT), MODULE_TEXT, o.transceivers?.[k])}</span>)}
-      <label>Length (m)<input name="metres" type="number" min="0.1" max="100000" step="any" defaultValue={o.length ?? ""} /></label>
+      <label className="cc-short">Length (m)<input name="metres" type="number" min="0.1" max="100000" step="any" defaultValue={o.length ?? ""} /></label>
       {copper && check("shielded", "Shielded")}
       {check("plenum", "Plenum jacket")}
+      {fiber && [0, 1].map(k => <span className="cc-wide" key={k}>{select(`module${k}`, `Module in ${splitRef(l[k]).node}`, Object.keys(MODULE_TEXT), MODULE_TEXT, o.transceivers?.[k])}</span>)}
       <button data-details="set">Apply</button>
     </form>
   </div>;
@@ -165,11 +165,11 @@ export function CableCard({tf, wrap}) {
     }
     return "";
   };
-  return <aside ref={ref} className={`cable-card ${st.state}`} role="dialog" aria-label={`Cable ${l[0]} to ${l[1]}`} style={pos} data-state={st.state}>
+  return <aside ref={ref} className={`cable-card ${st.state}${more && media !== "serial" ? " editing" : ""}`} role="dialog" aria-label={`Cable ${l[0]} to ${l[1]}`} style={pos} data-state={st.state}>
     <header><img src={cableIcon(cur)} alt="" width={34} height={22} /><div><b>{l[0]} – {l[1]}</b><small>{cableName(v)}</small></div><button className="cc-x" aria-label="Close" onClick={clearCable}>×</button></header>
     <div className="cc-body">
     <dl>
-      <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "")}</span>}</dd>
+      <dt className="cc-state">State</dt><dd className={"cc-state " + (st.up ? "ok" : st.admin ? "warn" : "bad")}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "")}</span>}</dd>
       <dt>Cable</dt><dd data-fact="type">{facts ? facts.type : cableName(v)}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
       {facts && <><dt>Connector</dt><dd><span data-fact="connector">{facts.connector}</span>, length <span data-fact="length">{facts.length === null ? "not set" : `${facts.length} m`}</span></dd>
         {facts.speed !== undefined && <><dt>Speed</dt><dd data-fact="speed">{facts.speed === null ? "none" : speedText(facts.speed * 1e6)}{facts.speed && facts.best > facts.speed * 1e6 ? `, cable rated to ${speedText(facts.best)}` : ""}</dd></>}</>}

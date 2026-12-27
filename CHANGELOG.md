@@ -7,6 +7,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Studio: when a lab's actions have failed, for example the TCP uploads before the PC had an address, **Run the actions again** restarts the network with your settings.
+- Studio: in Simulation a narrow frame list says how much data each TCP frame carries, or ACK and SYN for the others. The TCP congestion window has a table of its own that fits the side panel.
+- Studio: a cable's **Type and length** shows the state and the Apply button together on a small screen, and clicking the map or a cable with the mouse no longer draws a black frame.
+- Labs: the port scan lab's checks now need the whole permitted range, with a hint for the rule. The service desk lab's last check is no longer done before you start. Several labs' routers and switches open under the names their guides use.
+- Practice checks: a web page check can ask that two visits get different pages, and a connection check can count a refusal as reaching.
 - New: IGMP snooping and a querier on switches (`ip igmp snooping`), so a switch can send multicast only to the computers that joined the group. PCs and servers join, leave and send to groups in Studio or at the Command Prompt.
 - TCP now paces long transfers and shows the congestion window after ten segments. Existing short transfers keep their frames and display. Longer streams in saved projects can take more round trips, especially after loss. Default acknowledgments are unchanged.
 - In a capture of an OSPF LAN, a router answers a link state request to the group address, as real routers running FRRouting do.
