@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `?` describes a command by what it does, not by the last word of another command. For example `ssh`, `login`, `logging`, `ntp` and `vlan` were described wrongly.
 - TCP now measures how long replies take, so a slow cable alone no longer causes unnecessary resends.
 - Switches reject a lower broadcast limit above the upper limit in packets per second.
 - Switches stop at eight ports when you build a channel in on, desirable or auto mode. Existing projects with larger channels still work, but pasting such a configuration into another switch adds only the first eight.

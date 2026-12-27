@@ -1296,7 +1296,7 @@
     "router"
    ],
    "help": {
-    "undebug": "undebug",
+    "undebug": "Turn off debug output",
     "ip": "IPv4 settings",
     "nat": "Address translation"
    }
@@ -1625,7 +1625,7 @@
    },
    "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "boot": "boot",
+    "boot": "Which system file to start from (not simulated)",
     "system": "system",
     "NAME": "Name"
    }
@@ -1674,7 +1674,7 @@
     "router"
    ],
    "help": {
-    "ipv6": "ipv6",
+    "ipv6": "IPv6 settings",
     "address": "Address",
     "autoconfig": "autoconfig"
    }
@@ -1694,7 +1694,7 @@
    },
    "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "mac-address": "mac-address",
+    "mac-address": "The MAC address of this port (cannot be changed here)",
     "NAME": "Name"
    }
   },
@@ -1757,7 +1757,7 @@
    ],
    "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "setup": "setup"
+    "setup": "Guided setup (not available)"
    }
   },
   {
@@ -1771,7 +1771,7 @@
    },
    "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "auto": "auto",
+    "auto": "Automatic settings (not simulated)",
     "assign": "assign",
     "NAME": "Name"
    }
@@ -1790,7 +1790,7 @@
    },
    "undo": "The command is refused, so nothing is ever set.",
    "help": {
-    "sdm": "sdm",
+    "sdm": "How the switch divides its memory (not simulated)",
     "prefer": "prefer",
     "NAME": "Name"
    }

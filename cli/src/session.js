@@ -359,6 +359,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const svc = services(backend.getConfig(s.device));
       // its own traffic still needs a way out: IPv6 has no default-gateway command, so the default route stands in for it
       const own = name === "static6.add" && values[0] === "::/0";
+      if (name === "course.dhcp" && models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch model has no DHCP server or relay to turn on or off."};
       if (!own && models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
       const port = m === "config-if" && /^(hsrp|vrrp|ospf|ip-ospf|eigrp)\./.test(name) && (s.range?.[0] ?? s.iface);
       if (port && !/^(vlan|loopback)\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])

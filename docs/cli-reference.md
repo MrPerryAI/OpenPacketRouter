@@ -2235,7 +2235,7 @@ Internet connections: PPPoE from a router's dialer interface, the provider's PPP
 | `dialer pool NUMBER` | interface | routers | Dialer settings. With `pool`: The ports this dialer may dial through. |
 | `no dialer pool` | interface | routers | Undo a setting. With `dialer`: Dialer settings; `pool`: Leave the pool. |
 | `ip address negotiated` | interface | routers | Take the address the provider gives (PPP) |
-| `mtu BYTES` | interface | routers | The largest packet this dialer sends |
+| `mtu BYTES` | interface | routers | The largest IP packet this interface sends without fragmenting it |
 | `no mtu` | interface | routers | Undo a setting. With `mtu`: Back to 1492. |
 | `ppp chap hostname NAME` | interface | routers | Point-to-point protocol settings. With `chap`: Challenge handshake authentication; `hostname`: The name to give. |
 | `no ppp chap hostname` | interface | routers | Undo a setting. With `ppp`: Point-to-point protocol settings; `chap`: Challenge handshake authentication; `hostname`: Use the router's own name. |
@@ -2400,7 +2400,7 @@ Command forms that course activities type: further spellings, show commands and 
 | `snmp-server host ADDRESS COMMUNITY` | config | routers, switches | Let a monitoring station read and hear from this device. With `host`: Trap receiver. |
 | `debug ip nat` | privileged | routers | Turn on debug output. With `ip`: IPv4 settings; `nat`: Address translation. |
 | `no debug ip nat` | privileged | routers | Undo a setting. With `debug`: Turn on debug output; `ip`: IPv4 settings; `nat`: Address translation. |
-| `undebug ip nat` | privileged | routers | undebug. With `ip`: IPv4 settings; `nat`: Address translation. |
+| `undebug ip nat` | privileged | routers | Turn off debug output. With `ip`: IPv4 settings; `nat`: Address translation. |
 | `ping -n COUNT HOST` | user, privileged | hosts, servers | Send echo requests. With `-n`: How many requests. |
 | `ping -n COUNT ADDRESS` | user, privileged | hosts, servers | Send echo requests. With `-n`: How many requests. |
 | `ping -t HOST` | user, privileged | hosts, servers | Send echo requests. With `-t`: Keep sending until stopped. |
@@ -2418,19 +2418,19 @@ Command forms that course activities type: further spellings, show commands and 
 | `type NAME` | user, privileged | hosts, servers | Show what a file holds |
 | `ping` | privileged | routers, switches | Send echo requests |
 | `ping` | user, privileged | hosts, servers | Send echo requests |
-| `boot system NAME` | config | routers, switches | boot. With `system`: system. |
+| `boot system NAME` | config | routers, switches | Which system file to start from (not simulated). With `system`: system. |
 | `no ipv6 route PREFIX IFNAME DISTANCE` | config | routers | Remove an IPv6 static route |
 | `ipv6 route PREFIX IFNAME DISTANCE` | config | routers | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route |
 | `no ipv6 route PREFIX IFNAME` | config | routers | Remove an IPv6 static route |
 | `ipv6 route PREFIX IFNAME` | config | routers, switches | IPv6 settings. With `route`: Choose an exit port for an IPv6 static route. |
-| `ipv6 address autoconfig` | interface | routers | ipv6. With `address`: Address; `autoconfig`: autoconfig. |
-| `mac-address NAME` | interface | routers, switches | mac-address |
+| `ipv6 address autoconfig` | interface | routers | IPv6 settings. With `address`: Address; `autoconfig`: autoconfig. |
+| `mac-address NAME` | interface | routers, switches | The MAC address of this port (cannot be changed here) |
 | `ip proxy-arp` | interface | routers, switches | IPv4 settings. With `proxy-arp`: proxy-arp. |
 | `ip http server` | config | routers, switches | IPv4 settings. With `http`: http; `server`: server. |
 | `ip http secure-server` | config | routers, switches | IPv4 settings. With `http`: http; `secure-server`: secure-server. |
-| `setup` | privileged | routers, switches | setup |
-| `auto assign NAME` | config-telephony | all devices | auto. With `assign`: assign. |
-| `sdm prefer NAME` | config | switches | sdm. With `prefer`: prefer. |
+| `setup` | privileged | routers, switches | Guided setup (not available) |
+| `auto assign NAME` | config-telephony | all devices | Automatic settings (not simulated). With `assign`: assign. |
+| `sdm prefer NAME` | config | switches | How the switch divides its memory (not simulated). With `prefer`: prefer. |
 | `no ip proxy-arp` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `proxy-arp`: proxy-arp. |
 | `no ip http server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `server`: server. |
 | `no ip http secure-server` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `http`: http; `secure-server`: secure-server. |

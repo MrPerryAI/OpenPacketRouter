@@ -32,15 +32,17 @@ export function compile(files) {
   }
   if (problems.length) throw new Error("bad command definitions:\n  " + problems.join("\n  "));
   // One help line per keyword and mode: the first definition that explains it.
-  const helpIndex = new Map();
+  const helpIndex = new Map(), firstIndex = new Map();
   for (const c of commands) c.tokens.forEach(t => {
     if (!t.lit || !c.help[t.lit]) return;
+    if (t === c.tokens[0]) for (const m of c.modes) { const k = `${m}|${t.lit}`; if (!firstIndex.has(k)) firstIndex.set(k, c.help[t.lit]); }   // "ssh" starts a command of its own and also ends "show ssh"
     for (const m of c.modes) { const k = `${m}|${t.lit}`; if (!helpIndex.has(k)) helpIndex.set(k, c.help[t.lit]); }
     if (!helpIndex.has(`*|${t.lit}`)) helpIndex.set(`*|${t.lit}`, c.help[t.lit]);
   });
   return {
     commands,
     helpFor: (mode, word) => helpIndex.get(`${mode}|${word}`) || helpIndex.get(`*|${word}`) || "",
+    firstHelp(mode, word) { return firstIndex.get(`${mode}|${word}`) || this.helpFor(mode, word); },   // for the word a command starts with
   };
 }
 
@@ -108,7 +110,7 @@ export function nextChoices(table, mode, cmds, words, ctx) {
   for (const {c, complete} of r.live) {
     if (complete || c.tokens.length === words.length) { rows.set("<cr>", {word: "<cr>", help: ""}); continue; }
     const t = c.tokens[words.length];
-    if (t.lit) { if (!rows.has(t.lit)) rows.set(t.lit, {word: t.lit, help: words.length === 0 ? table.helpFor(mode, t.lit) : c.help[t.lit] || table.helpFor(mode, t.lit)}); }
+    if (t.lit) { if (!rows.has(t.lit)) rows.set(t.lit, {word: t.lit, help: words.length === 0 ? table.firstHelp(mode, t.lit) : c.help[t.lit] || table.helpFor(mode, t.lit)}); }
     else if (t.type.complete) for (const p of t.type.complete(ctx)) rows.set(p, rows.get(p) || {word: p, help: c.help[t.arg] || t.type.help, arg: true});
     else { const k = `${t.type.hint}|${c.help[t.arg] || t.type.help}`; if (!rows.has(k)) rows.set(k, {word: t.type.hint, help: c.help[t.arg] || t.type.help, arg: true, general: !c.help[t.arg]}); }
   }
