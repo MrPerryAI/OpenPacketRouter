@@ -178,10 +178,10 @@ export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
-// Each notice is {text, cable}: `cable` is set for a cable that stays down, as both its ends and what is wrong with it.
+// Each notice is {text, cable}: `cable` is set for a cable that stays down, as both its ends and what is wrong with it, told without their names.
 const notices = (spec, warnings) => warnings.flatMap(w => {
   const link = /^\$\.links\[(\d+)\]/.exec(w.path), l = link && spec.links[+link[1]];
-  if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: `${l[0]} ${l[1]} ${w.message}`}];
+  if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: JSON.stringify([l[0], l[1], w.message.replaceAll(l[0], "<a>").replaceAll(l[1], "<b>")])}];
   if (l && /has no "dce"/.test(w.message)) return [];   // the warning for the same cable staying down says it
   return [{text: `Warning: ${w.plain ? w.message : networkProblem(w)}`}];
 });
@@ -195,6 +195,14 @@ function downNotice(link, message) {
 }
 // A lab's own faulty cables are its exercise: they are not announced when it opens or while it is being worked on.
 let labsOwn = new Set();
+/** They stay its own under a device's new name (and under the old one, for Undo). A rename leaves every device in its place in the list. */
+function keepLabsOwn(from, to) {
+  if (!labsOwn.size || from?.nodes.length !== to.nodes.length) return;
+  const renamed = new Map(from.nodes.map((n, i) => [n.name, to.nodes[i].name]).filter(([a, b]) => a !== b));
+  if (!renamed.size) return;
+  const end = ref => { const at = ref.indexOf(":"), name = ref.slice(0, at); return (renamed.get(name) ?? name) + ref.slice(at); };
+  for (const cable of [...labsOwn]) { const [a, b, why] = JSON.parse(cable); labsOwn.add(JSON.stringify([end(a), end(b), why])); }
+}
 const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
 const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
@@ -1124,6 +1132,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
+  keepLabsOwn(state.spec, spec);
   showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).filter(n => !labsOwn.has(n.cable)).map(n => n.text).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
@@ -1376,8 +1385,6 @@ export function editField(n, field, value, key) {
       const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
       set({pos: {...state.pos, ...pos}, selected: name});
       r.actions.forEach((a, i) => sameAction(a, state.actions[i]));
-      // the lab's own faulty cables stay its own under the new name (and under the old one, for Undo)
-      r.spec.nodes.forEach((x, i) => { const old = state.spec.nodes[i].name; if (x.name !== old) for (const cable of [...labsOwn]) labsOwn.add(cable.replace(/(^|[ –(])([^ –(:]+)(?=:)/g, (m, before, name) => name === old ? before + x.name : m)); });
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       return true;
     }
