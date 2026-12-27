@@ -200,9 +200,10 @@ function patchVirtual6(device, plan, names) {
 
 function patchSettings(device, plan, was, now) {
   const changed = key => !same(was[key], now[key]);
-  for (const key of ["portOptions","lacpPriority","dhcpDisabled"]) if (changed(key)) device[key] = now[key];
+  for (const key of ["portOptions","lacpPriority"]) if (changed(key)) device[key] = now[key];
   const sw = !!device.table;
   if (sw && !device.l3 && plan.l3) addL3(device, plan, now);
+  (device.l3 || device).dhcpDisabled = now.dhcpDisabled;   // the services of a multilayer switch run on its IP side
   const ip = device.l3 || device, target = plan.l3 || (sw && device.l3 ? emptyL3(device, now) : plan);
   const virtual = !sw && now.kind === "router" ? changedIfaces(was, now) : [];
   if (!sw && changed("bandwidth")) ip.bandwidth = target.bandwidth;   // before the interfaces: a new one is costed from it
@@ -445,8 +446,7 @@ function patchSwitch(device, plan, was, now, changed) {
     const tree = device.stp;
     for (const t of tree?.perVlan ? tree.inst.values() : [tree]) if (t?.rstp) {
       for (const p of t.ports.values()) if (was.portOptions?.[p.name]?.linkType !== now.portOptions?.[p.name]?.linkType) {
-        t.linkChange(p.name, false);
-        t.linkChange(p.name, t._up(p));
+        t.linkTypeChanged(p.name);
       }
     }
   }
@@ -831,7 +831,7 @@ function carry(old, next, oldConfig) {
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
     else setDeviceClock(after, after.management?.clock);
   }
-  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
+  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "dhcpStats", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [key, e] of old.v6.cache) if (next.ifaces[e.iface]) { const {checking, ...kept} = e; next.v6.cache.set(key, kept); }
   if (old.igmp && next.igmp) next.igmp.vlans = new Map([...old.igmp.vlans].map(([vid, v]) => [vid, {...v, gen: 0, report: null}]));   // the multicast table stays
   if (old.groupReceived) next.groupReceived = old.groupReceived;

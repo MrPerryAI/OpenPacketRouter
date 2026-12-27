@@ -73,7 +73,7 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation", "storm-control"];
 for (const kind of ["router", "switch"]) registerNodeKeys(kind, ["pendingOspf", "pendingVrrp"]);
-registerNodeKeys("switch", ["channelBalance", "defaultGateway", "portOptions", "lacpPriority"]);
+registerNodeKeys("switch", ["channelBalance", "defaultGateway", "portOptions", "lacpPriority", "dhcpDisabled"]);
 registerNodeKeys("router", ["pendingOspf6", "pendingHsrp", "dhcpDisabled"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools", "routeNames"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)

@@ -234,6 +234,8 @@ const SKIPPED = [
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
   [/^switchport protected/, "protected ports"],
+  [/^spanning-tree link-type\b/, "spanning-tree link-type"],
+  [/^lacp (port|system)-priority\b/, "LACP priorities"],
   [/^banner exec/, "banner exec"],
   [/^login (delay|on-)/, "login delay and sign-in logging"],
   [/^errdisable recovery cause storm-control/, "storm recovery"],

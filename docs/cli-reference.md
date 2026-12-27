@@ -1117,17 +1117,17 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no storm-control broadcast level` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. With `level`: Remove the limit. |
 | `errdisable recovery cause storm-control` | config | switches | Recover after a broadcast storm |
 | `lacp system-priority PRIORITY` | config | switches | Choose which switch sets the port order |
-| `service dhcp` | config | routers | Run the DHCP server and relay |
+| `service dhcp` | config | routers, switches | Run the DHCP server and relay |
 | `login delay SECONDS` | config | all devices | Wait after a failed remote sign-in |
 | `login on-failure log` | config | all devices | Failed remote sign-ins. With `log`: Record these attempts in the log. |
 | `login on-success log` | config | all devices | Successful remote sign-ins. With `log`: Record these attempts in the log. |
 | `no errdisable recovery cause storm-control` | config | switches | Undo a setting. With `storm-control`: Stop automatic recovery. |
 | `no lacp system-priority` | config | switches | Undo a setting. With `system-priority`: Restore the LACP system priority. |
-| `no service dhcp` | config | routers | Undo a setting. With `dhcp`: Pause DHCP service and keep the pools. |
+| `no service dhcp` | config | routers, switches | Undo a setting. With `dhcp`: Pause DHCP service and keep the pools. |
 | `no login delay` | config | all devices | Undo a setting. With `delay`: Remove the delay. |
 | `no login on-failure log` | config | all devices | Undo a setting. With `on-failure`: Failed remote sign-ins; `log`: Stop recording these attempts. |
 | `no login on-success log` | config | all devices | Undo a setting. With `on-success`: Successful remote sign-ins; `log`: Stop recording these attempts. |
-| `show ip dhcp server statistics` | user, privileged | routers | Count DHCP pools, bindings and messages |
+| `show ip dhcp server statistics` | user, privileged | routers, switches | Count DHCP pools, bindings and messages |
 | `port-channel load-balance src-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-mac`: Source MAC address. |
 | `port-channel load-balance dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `dst-mac`: Destination MAC address. |
 | `port-channel load-balance src-dst-mac` | config | switches | EtherChannel settings. With `load-balance`: Choose a member for each frame; `src-dst-mac`: Source and destination MAC addresses. |

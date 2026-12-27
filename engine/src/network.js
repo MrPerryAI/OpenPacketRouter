@@ -1387,7 +1387,7 @@ export class Network {
       // the addresses kept in the project (macs.js); a phone takes its own `mac` below
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), modem: () => net.addModem(n.name, {...opts, model: n.model}), cloud: () => net.addCloud(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
-      device.dhcpDisabled = n.dhcpDisabled;
+      (device.l3 || device).dhcpDisabled = n.dhcpDisabled;
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
       if (isThing(n)) device.thing = new Thing(device, n.model, n.iot, n.name);   // things.js

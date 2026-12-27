@@ -57,10 +57,15 @@ export class Rstp {
     this.net._after(1, () => this._tick(), true);
     this._run();
   }
-  _linkType(name) { return (this.sw.sw || this.sw).portOptions?.[name]?.linkType; }
+  /** `spanning-tree link-type` overrides what the duplex says; only a point-to-point port takes a partner's agreement. */
   _pointToPoint(name) {
-    const type = this._linkType(name);
+    const type = (this.sw.sw || this.sw).portOptions?.[name]?.linkType;
     return type ? type === "point-to-point" : !sharedPort(this.sw, name);
+  }
+  /** The link type was changed on the running switch: the port keeps its state, the next handshake follows the new type. */
+  linkTypeChanged(name) {
+    const p = this.ports.get(name);
+    if (this.started && p) { p.operP2P = this._pointToPoint(name); this._run(); }
   }
   _up(p) { const i = this.sw.ifaces[p.name]; return !!(i.link && i.link.up); }
   /** A port that appeared on a running switch (see Stp.addPort): it begins disabled, the link-up that follows brings it in. */
@@ -343,7 +348,7 @@ export class Rstp {
         if ((allSynced && !p.agree) || (p.proposed && p.agree)) { p.prt = "ROOT_AGREED"; p.proposed = false; p.sync = false; p.agree = true; p.newInfo = true; return true; }
         if (p.proposed && !p.agree) { p.prt = "ROOT_PROPOSED"; this._syncTree(); p.proposed = false; return true; }
         const reRooted = [...this.ports.values()].every(q => q === p || q.rrWhile === 0);
-        if (p.fdWhile === 0 || (this._linkType(p.name) !== "shared" && reRooted && p.rbWhile === 0)) {
+        if (p.fdWhile === 0 || (reRooted && p.rbWhile === 0)) {
           if (!p.learn) { p.prt = "ROOT_LEARN"; p.fdWhile = fd; p.learn = true; return true; }
           if (!p.forward) { p.prt = "ROOT_FORWARD"; p.fdWhile = 0; p.forward = true; return true; }
         }
@@ -450,7 +455,7 @@ export class Rstp {
   _txRstp(p) {
     if (p.role === "disabled") { p.newInfo = false; return; }
     let flags = ROLE[p.role] << 2;
-    if (p.tcWhile) flags |= 1; if (this._linkType(p.name) !== "shared" && p.proposing) flags |= 2; if (p.learning) flags |= 0x10; if (p.forwarding) flags |= 0x20; if (this._linkType(p.name) !== "shared" && p.agree) flags |= 0x40;
+    if (p.tcWhile) flags |= 1; if (p.proposing) flags |= 2; if (p.learning) flags |= 0x10; if (p.forwarding) flags |= 0x20; if (p.agree) flags |= 0x40;
     this._tx(p, {...this._bpduBase(p), version: 2, flags, tc: !!p.tcWhile, tca: false}); p.tcAck = false;
   }
   _txConfig(p) { this._tx(p, {...this._bpduBase(p), tc: !!p.tcWhile, tca: !!p.tcAck}); p.tcAck = false; }

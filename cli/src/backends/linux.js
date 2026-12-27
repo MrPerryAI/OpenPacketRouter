@@ -42,7 +42,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   if (management.loginDelay || management.loginSuccess || management.loginFailure) out.push("# Left out: login delay and remote sign-in logging");
   if (model.lacpPriority || interfaces.some(i => i.portOptions?.portPriority)) out.push("# Left out: LACP priorities");
   if (interfaces.some(i => i.portOptions?.linkType)) out.push("# Left out: spanning-tree link-type");
-  if (M.services(model).errdisable?.recovery?.includes("storm-control") || interfaces.some(i => i.portOptions?.action || i["openpacketrouter:storm-control"])) out.push("# Left out: storm-control");
+  if (M.services(model).errdisable?.recovery?.includes("storm-control") || interfaces.some(i => i.portOptions?.action || i["openpacketrouter:storm-control"] && !i["openpacketrouter:storm-control"].broadcast.rate)) out.push("# Left out: storm-control");
   ({model, ports} = exportInterfaces(model, ports, out));
   // Linux has no PAgP: such a channel and its member ports are left out (bridged one by one, parallel cables would loop), as is an
   // empty port-channel. No line below may name one of them.

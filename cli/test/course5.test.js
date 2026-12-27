@@ -87,3 +87,55 @@ test("live protection, saved settings, exports and removal", async () => {
   assert.equal(ping(),true);
   assert.equal(b.spec().nodes[0].portOptions,undefined);
 });
+
+test("a multilayer switch pauses its DHCP server and counts messages", () => {
+  const b = engineBackend({nodes:[{name:"D",kind:"switch",model:"L3-24",ifaces:{vlan1:"192.0.2.1/24"}},
+    {name:"PC",kind:"host",ifaces:{e:null}}],links:[["PC:e","D:GigabitEthernet1/0/1"]]});
+  const s = createSession(b,"D",{mode:"priv"});
+  const run = line => s.exec(line).output;
+  for (const line of ["conf t","ip dhcp pool X","network 192.0.2.0 255.255.255.0","exit"]) run(line);
+  assert.equal(run("no service dhcp"),""); run("end");
+  assert.match(run("show run"),/no service dhcp/);
+  assert.equal(b.run("PC",{do:"dhcp"}).ok,false);
+  const reopened = engineBackend(JSON.parse(JSON.stringify(b.spec())));
+  assert.equal(reopened.run("PC",{do:"dhcp"}).ok,false);
+  run("conf t"); assert.equal(run("service dhcp"),""); run("end");
+  assert.equal(b.run("PC",{do:"dhcp"}).ok,true);
+  const x = JSON.parse(run("show ip dhcp server statistics | json"));
+  assert.equal(x.pools,1); assert.equal(x.bindings,1); assert.ok(x.sent.ack >= 1);
+});
+
+test("DHCP stays off when a switch gets its first address afterwards", () => {
+  const b = engineBackend({nodes:[{name:"D",kind:"switch",model:"L3-24",services:{dhcp:{range:["192.0.2.10","192.0.2.20"]}}},
+    {name:"PC",kind:"host",ifaces:{e:null}}],links:[["PC:e","D:GigabitEthernet1/0/1"]]});
+  const s = createSession(b,"D",{mode:"config"});
+  for (const line of ["no service dhcp","interface vlan1","ip address 192.0.2.1 255.255.255.0"]) assert.equal(s.exec(line).output,"",line);
+  assert.equal(b.run("PC",{do:"dhcp"}).ok,false);
+});
+
+test("changing the link type on a running switch keeps the port up, and both spanning-tree modes print it", () => {
+  for (const mode of ["pvst","rapid-pvst","rstp"]) {
+    const b = engineBackend({nodes:[{name:"D",kind:"switch",stp:{mode}},{name:"E",kind:"switch",stp:{mode,priority:4096}}],links:[["E:p","D:p"]]});
+    const s = createSession(b,"D",{mode:"priv"}), run = line => s.exec(line).output;
+    b.advance(40);
+    assert.match(run("show spanning-tree"),/P2p/,mode);
+    for (const line of ["conf t","int p","spanning-tree link-type shared","end"]) run(line);
+    const after = run("show spanning-tree");
+    assert.match(after,/Shr/,mode);
+    assert.match(after,/(FWD|forwarding).*Shr/,mode);
+  }
+});
+
+test("exports name what they leave out, and an older storm-control limit exports as before", async () => {
+  const {linuxCommands} = await import("../src/backends/linux.js");
+  const {uciNotRendered} = await import("../src/backends/openwrt.js");
+  const b = engineBackend({nodes:[{name:"D",kind:"switch",model:"S2960"}],links:[]});
+  const s = createSession(b,"D",{mode:"config"});
+  const exports = () => { const m = b.getConfig("D"), o = {kind:"switch",ports:b.ports("D")};
+    return {linux:linuxCommands(m,o).join("\n"), openwrt:uciNotRendered(m,o).map(x => x.what)}; };
+  s.exec("interface fa0/1"); s.exec("storm-control broadcast rate 100kbit burst 1600");
+  assert.doesNotMatch(exports().linux,/storm/);
+  for (const line of ["storm-control broadcast level 5","spanning-tree link-type shared","lacp port-priority 9","exit","lacp system-priority 7"]) s.exec(line);
+  assert.match(exports().linux,/Left out: storm-control/);
+  for (const what of ["storm control","spanning-tree link-type","LACP priorities"]) assert.ok(exports().openwrt.includes(what),what);
+});

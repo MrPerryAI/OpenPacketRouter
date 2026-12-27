@@ -398,6 +398,7 @@
           "ra": {"$ref": "#/$defs/ipNode/properties/ra"},
           "ipRouting": {"const": false},
           "defaultGateway": {"$ref": "#/$defs/ipv4"},
+          "dhcpDisabled": {"const":true},
           "lacpPriority": {"type":"integer","minimum":1,"maximum":65535},
           "portOptions": {"type":"object","additionalProperties":{"type":"object","additionalProperties":false,"properties":{"protected":{"const":true},"linkType":{"enum":["point-to-point","shared"]},"portPriority":{"type":"integer","minimum":1,"maximum":65535},"action":{"enum":["shutdown","trap"]}}}},
           "channelBalance": {"enum": ["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"]},

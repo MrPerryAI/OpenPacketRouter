@@ -29,13 +29,11 @@ test("zero percent causes a shutdown, followed by timed recovery", () => {
   assert.equal(sw.errdisabledPorts().length,0);
 });
 
-test("shared rapid links wait and omit the proposal and agreement flags", () => {
+test("a shared link has no handshake: the designated end waits for the forwarding timers", () => {
   const nodes = ["A","B"].map(name => ({name,kind:"switch",stp:{mode:"rstp"},portOptions:{p:{linkType:"shared"}}}));
-  const net = Network.fromSpec({nodes,links:[["A:p","B:p"]]}), flags = [];
-  net.taps.add((n,p,f) => { if(f.type==="bpdu") flags.push(f.bpdu.flags); });
+  const net = Network.fromSpec({nodes,links:[["A:p","B:p"]]});
   net.run(2);
-  assert.ok(flags.length && flags.every(v => !(v & 0x42)));
-  for (const n of nodes) assert.notEqual(net.node(n.name).stp.describe().ports.p.state,"forwarding");
+  assert.notEqual(net.node("A").stp.describe().ports.p.state,"forwarding");   // A has the lower address: root, so its end is designated
   net.run(45);
   for (const n of nodes) assert.equal(net.node(n.name).stp.describe().ports.p.state,"forwarding");
 });

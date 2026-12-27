@@ -7,6 +7,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- New: `switchport protected` keeps the protected ports of a switch from reaching each other.
+- New: `storm-control broadcast level` sets the limit as a share of the port speed or in packets per second, and `storm-control action shutdown` or `trap` chooses what else happens. A lower threshold is not simulated.
+- New: `spanning-tree link-type`, `lacp port-priority`, `lacp system-priority`, `banner exec`, `service dhcp`, `login delay`, `login on-failure log`, `login on-success log` and `show ip dhcp server statistics`.
+- `show spanning-tree` marks a shared link `Shr`, and `show lacp neighbor` shows the system priority.
+- On a switch that gives no power, `power inline` and `show power inline` name the models that do.
 - New: IGMP snooping and a querier on switches (`ip igmp snooping`), so a switch can send multicast only to the computers that joined the group. PCs and servers join, leave and send to groups in Studio or at the Command Prompt.
 - TCP now paces long transfers and shows the congestion window after ten segments. Existing short transfers keep their frames and display. Longer streams in saved projects can take more round trips, especially after loss. Default acknowledgments are unchanged.
 - In a capture of an OSPF LAN, a router answers a link state request to the group address, as real routers running FRRouting do.

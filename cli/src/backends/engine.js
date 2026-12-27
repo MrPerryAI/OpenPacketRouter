@@ -950,7 +950,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     };
     if (!n.l3) return base;
     return {...base, ...(n.l3.ntpClient ? {ntpClient: apps.ntpClientState(n.l3)} : {}), ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), ...routingState(n.l3),
-      ...(n.l3.services.dhcp ? {dhcpConflicts: [...(n.l3.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n.l3), dhcpPools: dhcpMod.dhcpPoolInfo(n.l3)} : {}),
+      ...(n.l3.services.dhcp ? {dhcpStats: {...n.l3.dhcpStats}, dhcpConflicts: [...(n.l3.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n.l3), dhcpPools: dhcpMod.dhcpPoolInfo(n.l3)} : {}),
       routes: routesOf(n.l3), arp: arpRows(n.l3)};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
