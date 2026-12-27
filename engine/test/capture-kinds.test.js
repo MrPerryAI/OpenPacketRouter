@@ -169,3 +169,15 @@ test("a tunnel's outer header carries the priority of the packet inside", () => 
     assert.ok(routing.length); assert.ok(routing.every(p => p.dscp === 48), name);
   }
 });
+
+test("VTP is written so that tcpdump reads the domain, the revision and the VLANs", {skip: !tcpdump}, () => {
+  const text = decode(frames("VLAN sharing"));
+  assert.match(text, /VTPv1, Message Summary advertisement \(0x01\)/);
+  assert.match(text, /VTPv1, Message Subset advertisement \(0x02\)/);
+  assert.match(text, /VTPv1, Message Advertisement request \(0x03\)/);
+  assert.match(text, /Domain name: lab/);
+  assert.match(text, /Config Rev 4/);
+  assert.match(text, /VLAN info status Operational, type Ethernet, VLAN-id 10, MTU 1500, SAID 0x000186aa, Name sales/);
+  assert.match(text, /VLAN info status Suspended, type Ethernet, VLAN-id 20/);
+  assert.doesNotMatch(text, /invalid|truncated|\[\|/i);
+});

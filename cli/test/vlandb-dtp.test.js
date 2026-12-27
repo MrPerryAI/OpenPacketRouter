@@ -151,9 +151,9 @@ test("voice VLAN: a tagged voice frame reaches the voice VLAN, data stays untagg
   assert.equal(pings(engineBackend(spec), "PH", "10.0.20.9"), true);
 });
 
-test("VTP and PAgP are not implemented: their commands are unknown, like any unsupported command", () => {
+test("VTP pruning is not simulated, and the channel commands are not global ones", () => {
   const s = conf(engineBackend(twoSwitches()), "S1");
-  for (const c of ["vtp mode transparent", "vtp domain lab", "channel-group 1 mode desirable", "channel-protocol pagp"]) assert.match(s.exec(c).output, /% Invalid input/, c);
+  for (const c of ["vtp pruning", "channel-group 1 mode desirable", "channel-protocol pagp"]) assert.match(s.exec(c).output, /% Invalid input/, c);
 });
 
 // ---------------------------------------------------------------- CDP

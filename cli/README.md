@@ -113,7 +113,10 @@ switching commands on switches, IP commands on routers, hosts and servers. The f
   to see what each port heard.
   A hardware-model switch starts with every port dynamic auto. `switchport voice vlan N` adds a voice VLAN to an access port.
   `no vlan N` leaves the ports that use it assigned but inactive (nothing forwards until the VLAN is created again);
-  `state suspend` and `shutdown` inside `vlan N` stop a VLAN without deleting it. VTP and PAgP are not implemented.
+  `state suspend` and `shutdown` inside `vlan N` stop a VLAN without deleting it.
+- `vtp mode server|client|transparent|off`, `vtp domain`, `vtp password`, `vtp version 1|2` share VLANs over trunks
+  (teaching model, see [switch routing](../docs/switch-routing.md#sharing-vlans-with-vtp)); `show vtp status`,
+  `show vtp counters`, `show vtp password`. Version 3 and pruning are not simulated.
 - `cdp run` (a hardware-model device runs it from the start), `cdp timer`, `cdp holdtime`, `no cdp enable` per interface;
   `show cdp neighbors [detail]`, `show cdp interface`, `show cdp traffic`, `clear cdp table`.
   The CDP teaching model runs on Ethernet interfaces.

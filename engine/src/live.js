@@ -66,7 +66,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "igmp", "vlans", "vlanDb", "vtp", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -458,7 +458,8 @@ function patchSwitch(device, plan, was, now, changed) {
     }
   }
   if (changed("stp")) patchTree(device, plan, was, now);
-  if (changed("vlans") || changed("vlanDb") || (plan.dot1x && !device.vlans)) patchVlans(device, plan, was, now);
+  if (changed("vlans") || changed("vlanDb") || changed("vtp") || (plan.dot1x && !device.vlans)) patchVlans(device, plan, was, now);
+  if (changed("vtp") || changed("vlanDb") || changed("vlans")) patchVtp(device, plan, now);
   patchIgmp(device, plan, now, changed);
   if (changed("dot1x") || changed("vlanNames")) patchDot1x(device, plan);
 }
@@ -551,6 +552,16 @@ function patchTree(device, plan, was, now) {
         if (p && tree.rapid) p.adminEdge = !!edge;
       }
     }
+  }
+}
+
+function patchVtp(device, plan, now) {
+  if (!plan.vtp) { device.vtp?.stop(); device.vtp = null; }
+  else if (device.vtp) device.vtp.configure(now.vtp);
+  else {
+    device.vtp = plan.vtp;
+    Object.assign(device.vtp, {sw: device, net: device.net});
+    if (device.net.started) device.vtp.start();
   }
 }
 
@@ -736,7 +747,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
     return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "igmp", "blocked", "shutdown", "vlans", "poe", "powerOff", "bootMonitor", "powerAdapter", "monitor", ...switchRunning].some(k => !same(a[k], b[k])) ||
-      !same({...a.stp, edge:null}, {...b.stp, edge:null});
+      !same({...a.stp, edge:null}, {...b.stp, edge:null}) ||
+      !!(a.vtp || b.vtp) && ["vtp", "vlanDb"].some(k => !same(a[k], b[k]));
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
@@ -771,7 +783,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link && !i.channel).map(i => [i.link.id, i])).values()];   // (a port-channel is not a cable)
 
   next.net = net; next.bootTime = old.bootTime;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.vtp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
   if (!next.macs && !next.storedMac) for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (!next.macs) for (const ch of next.channels?.values() || []) ch.adoptMac();

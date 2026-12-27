@@ -608,6 +608,7 @@ function announceResults() {
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
 function syncLive(force = false) {
   if (!live.net || !live.sim) return;
+  if (live.net.vtpLearned?.size) { backend.absorb(); autosave({burst: true}); }   // VLANs a switch learned by VTP are part of the project
   const t = Date.now(), patch = {sim: live.sim, stopped: !!live.failed, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
   if (!live.failed && (force || t - lastAnalysis > 250 || !state.an)) { patch.an = live.analysis(); lastAnalysis = t; }
   if (state.mode === "realtime" || live.failed) patch.playing = live.running;

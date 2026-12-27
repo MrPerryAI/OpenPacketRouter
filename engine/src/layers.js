@@ -119,6 +119,9 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     out.push(L(2, "Layer 2 · Data link", ["802.1X: the device and the switch port talk directly in EAPOL frames, before the port passes anything else.", "A switch never forwards them; it turns the EAP message into RADIUS for the server."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     out.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "LLDP: the device announces its name and port to its direct neighbour." : "LACP: the port-channel sends its state so the other end can bundle the links.", "Link-local group address: a switch never forwards it on."]));
+  } else if (f.type === "vtp") {
+    out.push(L(2, "Layer 2 · Data link", [f.vtp.code === "request" ? "VTP: the switch asks its neighbour for the VLAN list." : f.vtp.code === "summary" ? "VTP: the switch announces its domain and revision number." : "VTP: the switch sends its VLAN list.",
+      "Sent on a trunk to a group address, in VLAN 1. A transparent switch passes on the same frame."]));
   } else if (f.type === "pppoed" || f.type === "pppoes") {
     out.push(L(2, "Layer 2 · Data link", [pppoeLine(f), `Source MAC ${f.src}, destination ${f.dst}${f.dst === BCAST ? " (broadcast)" : ""}.`]));
   } else if (f.type === "arp") {
@@ -167,6 +170,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? "The port reads the EAP message: it asks the RADIUS server, and opens or keeps closed accordingly." : "The device's 802.1X client answers, using its user name and a hash made from its password."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     inn.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "Link-local multicast: the device records the neighbour (name, port) and does not forward it." : "The port-channel process updates its view of the partner and the port's state."]));
+  } else if (f.type === "vtp") {
+    inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? `What ${to} does depends on its VTP mode: a server or client compares the domain, revision and password with its own, a transparent switch passes the message on, and a switch with no VTP setting drops it.` : "Only switches read VTP: the frame is ignored."]));
   } else if (f.type === "pppoed" || f.type === "pppoes") {
     inn.push(L(2, "Layer 2 · Data link", toKind === "switch" ? [`The switch learns ${f.src} and passes the frame on. It does not read the PPPoE header.`] : [pppoeLine(f)]));
   } else if (f.type === "arp") {

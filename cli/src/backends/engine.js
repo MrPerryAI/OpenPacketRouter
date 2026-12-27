@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt, vtp as vtpMod} from "../engine-modules.js";
 const PC_FILE_LIMIT = 100000;   // characters in one of a computer's text files
 const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
@@ -230,6 +230,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.staticMacs) M.fdb(m)["openpacketrouter:static"] = n.staticMacs.map(e => ({...e}));
     if (n.forwardLldp) M.services(m).forwardLldp = true;
     if (n.igmp) M.services(m).igmp = clone(n.igmp);
+    if (n.vtp) M.services(m).vtp = clone(n.vtp);
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
@@ -508,7 +509,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (name !== device) n.hostname = name;
   const gateway = old.kind === "switch" && Object.values(M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}).find(h => h.config.gateway);
   if (gateway) n.defaultGateway = gateway.config["next-hop"];
-  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "vtp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -601,6 +602,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.fdb(m)["openpacketrouter:static"]?.length) n.staticMacs = clone(M.fdb(m)["openpacketrouter:static"]);
     if (M.services(m).forwardLldp) n.forwardLldp = true;
     if (M.services(m).igmp) n.igmp = clone(M.services(m).igmp);
+    if (M.services(m).vtp) n.vtp = clone(M.services(m).vtp);
     if (Object.keys(M.monitor(m, false)).length) n.monitor = JSON.parse(JSON.stringify(M.monitor(m, false)));
     const snoop = snoopingSpec(m, ports, ifs); if (snoop) n.dhcpSnooping = snoop;
     const channels = {};   // members in cable order; the channel's rate is slow unless `lacp rate fast`
@@ -820,6 +822,7 @@ export function convergeTime(spec) {
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // the phones get an address, then register   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
+  if ((spec.nodes || []).some(n => n.vtp)) t = Math.max(t, 8);   // a trunk says hello 1 s after it forms (engine/src/vtp.js)
   // RIP learns routes over a few update periods
   for (const n of spec.nodes || []) for (const tunnel of Object.values(n.tunnels || {})) t = Math.max(t, 2, tunnel.keepalive ? tunnel.keepalive.seconds * (tunnel.keepalive.retries + 1) + 2 : 0);   // a dead far end shows after the unanswered keepalives
   for (const n of spec.nodes || []) if (n.rip) t = Math.max(t, 3 * (n.rip.timers?.update ?? 30));
@@ -945,6 +948,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       dhcpSnooping: n.dhcpSnoopingState(),
       igmp: n.igmp ? n.igmp.describe() : null,
       dtp: n.dtp ? n.dtp.describe() : [],
+      ...(n.vtp ? {vtp: n.vtp.describe()} : {}),
       ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
       ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
       l2guard: n.l2guardState(),
@@ -1053,10 +1057,41 @@ export function engineBackend(init, opts = {}) {
   // follows the network it keeps. Sessions subscribe to `backend.logbus`, so it is one stable object.
   const bus = o.logbus || new logMod.LogBus();
   const notes = [], baseline = new Map();   // baseline: frame counts at the last `clear counters`, per cable direction
+  /** VTP: what switches learned on the running network becomes part of the project, and of the models the console holds. */
+  function absorb() {
+    const running = o.network ? o.network() : net;
+    const learned = running?.vtpLearned?.size ? [...running.vtpLearned] : null;
+    if (!learned) return;
+    const next = vtpMod.takeLearned(running, spec());
+    if (!next) return;
+    const oldKey = keyOf();
+    const errors = install(next);
+    if (errors.length) throw new Error(errors[0]);
+    if (net && !o.network) appliedKey = JSON.stringify(addressed(spec()));
+    const newKey = keyOf();
+    for (const [device, entry] of cache) {
+      if (entry.key !== oldKey) continue;
+      entry.key = newKey;
+      if (!learned.includes(device)) continue;
+      const fresh = modelFromSpec(spec(), device, {cut: cut()});
+      // only the VLANs: routes and protocols the console still holds stay as they are
+      entry.model["network-instances"]["network-instance"].default.vlans = fresh["network-instances"]["network-instance"].default.vlans;
+      if (M.vlanDbExplicit(fresh)) entry.model["openpacketrouter:vlan-database"] = true;
+      M.services(entry.model).vtp = M.services(fresh).vtp;
+    }
+  }
+  /** Before anything is read: let a network with VTP run its commands' effects. */
+  let syncing = false;
+  function syncVtp() {
+    if (syncing || !spec()?.nodes.some(n => n.vtp)) return;
+    syncing = true;
+    try { network(); absorb(); } finally { syncing = false; }
+  }
   function network() {
     if (o.network) return o.network();
+    absorb();
     const sp = addressed(spec()), key = JSON.stringify(sp);
-    if (net && key === appliedKey) { net.syncAdmin(cut(), true); return settleLive(); }
+    if (net && key === appliedKey) { net.syncAdmin(cut(), true); settleLive(); absorb(); return net; }
     if (!validateSpec(sp).ok) return null;
     const rebuild = why => {
       if (why) notes.push(`The simulated network was rebuilt (${why}): what it had learned, its tables and counters were reset.`);
@@ -1069,7 +1104,9 @@ export function engineBackend(init, opts = {}) {
       else if ((r.swapped.length || r.settle || r.shaped) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
-    return settleLive();
+    settleLive();
+    absorb();
+    return net;
   }
   /** Let a device that restarted with a new configuration run until its protocols have settled (the clock moves on). */
   function settleLive() {
@@ -1298,7 +1335,7 @@ export function engineBackend(init, opts = {}) {
     logbus: bus,
     /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
     setRealtime(on) { realtime = !!on; },
-    exportSpec: current => addressed(exportedSpec(current)),
+    exportSpec: current => { syncVtp(); return addressed(exportedSpec(current)); },
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); boots.clear(); dropNetwork(); },
     /** A device was removed from the project: what was remembered about its saved settings goes with it. */
     forget(device) { initial.delete(device); cache.delete(device); boots.delete(device); },
@@ -1306,6 +1343,7 @@ export function engineBackend(init, opts = {}) {
      *  it, moved to the new ports, into the spec (engine/src/management.js fitModule). Consoles carry on. */
     forgetSaved(device) { initial.delete(device); cache.delete(device); },
     saveStartup(device) {
+      syncVtp();
       absorbSticky(device);
       const pending = pendingOf(device), model = cache.get(device)?.model, snapshot = captureStartup(spec(), device);
       if (Object.keys(pending).length) snapshot.pending = pending;
@@ -1444,6 +1482,7 @@ export function engineBackend(init, opts = {}) {
     },
     /** Do the running settings differ from the saved ones (what `reload` offers to save)? With nothing saved, from a factory boot. */
     unsaved(device) {
+      syncVtp();
       if (boxOf(device).length > 1) return false;
       const saved = startup(device);
       const base = clone(saved) ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
@@ -1456,7 +1495,8 @@ export function engineBackend(init, opts = {}) {
       }
       // A switch keeps its VLANs in flash, so they are never something a restart would lose.
       if (node(device).kind === "switch") for (const snapshot of [now, base]) {
-        for (const key of ["vlanDb", "vlanIds", "vlanNames"]) delete snapshot.node[key];
+        for (const key of ["vlanDb", "vlanIds", "vlanNames", "vtp"]) delete snapshot.node[key];
+        delete snapshot.pending?.["openpacketrouter:services"]?.vtp;
         const held = snapshot.pending?.["network-instances"]?.["network-instance"]?.default;
         if (held) { snapshot.pending = clone(snapshot.pending); delete snapshot.pending["network-instances"]["network-instance"].default.vlans; }
       }
@@ -1480,7 +1520,9 @@ export function engineBackend(init, opts = {}) {
       if (!saved) return false;
       const boot = bootSpec(spec(), device, saved, {vlanDat: false}), errors = validateSpec(boot).errors;
       if (errors.length) throw new Error(`Cannot load the saved configuration: ${plain(errors[0].message, device)}`);
-      const running = this.getConfig(device), merged = mergeModels(running, bootModel(boot, device, saved, {vlanDat: false}));
+      const running = this.getConfig(device), written = bootModel(boot, device, saved, {vlanDat: false});
+      for (const k of ["revision", "updater"]) delete written["openpacketrouter:services"]?.vtp?.[k];
+      const merged = mergeModels(running, written);
       if (Object.hasOwn(running, startupKey)) merged[startupKey] = running[startupKey]; else delete merged[startupKey];
       const errs = this.setConfig(device, merged);
       if (errs.length) throw new Error(errs.join("\n"));
@@ -1557,6 +1599,7 @@ export function engineBackend(init, opts = {}) {
       if (net) net.spec = {...net.spec, nodes: net.spec.nodes.map(n => n.name === device ? {...n, startupConfig: node(device).startupConfig} : n)};
     },
     reload(device) {
+      syncVtp();
       const saved = startup(device), used = skipsStartup(node(device)) ? null : saved;
       if (used === null && saved !== null) storeStartup(device, saved);   // the saved settings stay where they are
       const boot = used ?? {node: factoryNode(node(device), spec().links)}, asSaved = bootSpec(spec(), device, boot);
@@ -1614,6 +1657,7 @@ export function engineBackend(init, opts = {}) {
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
     cabled: device => (spec().links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${device}:`))),
     getConfig(device) {
+      syncVtp();
       const c = cache.get(device);
       return c && c.key === keyOf() ? clone(c.model) : modelFromSpec(spec(), device, {cut: cut()});
     },
@@ -1652,7 +1696,9 @@ export function engineBackend(init, opts = {}) {
     },
     /** Is this a phone or access point that gets no power (engine/src/poe.js)? Its console is dead; its settings can still be edited. */
     unpowered(device) { return !!network()?.nodes.get(device)?.unpowered; },
+    absorb,
     state(device) {
+      syncVtp();
       if (o.state) return o.state(device);
       const running = network();
       return running ? stateOf(running, device, spec(), baseline) : {};
@@ -1758,7 +1804,7 @@ export function engineBackend(init, opts = {}) {
     /** What the backend did on its own since the last call (the network was rebuilt, and why): lines to show the user. */
     notes() { return notes.splice(0); },
     save: o.save ? () => o.save(addressed(exportedSpec())) : undefined,
-    spec,
+    spec: () => { syncVtp(); return spec(); },
   };
   return backend;
 }

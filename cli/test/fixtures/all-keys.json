@@ -552,6 +552,7 @@
     "40": {"name": "voice", "state": "suspend"},
     "50": {"shutdown": true}
    },
+   "vtp": {"mode": "server", "domain": "lab", "password": "pw", "version": 2},
    "cdp": {"timer": 30, "holdtime": 120, "disabled": ["p3"]}
   },
   {

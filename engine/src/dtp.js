@@ -81,7 +81,7 @@ export class Dtp {
     if (c.admin === "dynamic-auto" || c.admin === "dynamic-desirable") p.oper = negotiate(c.admin, this._up(port) ? p.peer?.status ?? null : null);
     const after = this.oper(port);
     if (before !== after) {
-      this.sw._vc.delete(port); this.sw.flushPort(port); this.sw.igmp?.portUp(port);
+      this.sw._vc.delete(port); this.sw.flushPort(port); this.sw.igmp?.portUp(port); this.sw.vtp?.sync();
       this.sw.log("dtp", `${port}: operational mode is now ${after === "trunk" ? "trunk (802.1Q)" : "access"}${p.peer ? ` (neighbour says ${p.peer.status})` : ""}`);
     }
   }

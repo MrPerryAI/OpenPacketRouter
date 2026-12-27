@@ -51,7 +51,7 @@ export function frameKind(f) {
   if (f.type === "ppp" && f.ppp) return "ppp";   // a serial line's own message, with no packet inside
   if (f.type === "arp") return "arp";
   if (f.type === "lldp" || f.type === "802.11") return f.type;
-  if (f.type === "cdp" || f.type === "dtp") return f.type;   // neighbour discovery and trunk negotiation (engine/src/cdp.js, dtp.js)
+  if (f.type === "cdp" || f.type === "dtp" || f.type === "vtp") return f.type;   // neighbour discovery, trunk negotiation and VLAN sharing (engine/src/cdp.js, dtp.js, vtp.js)
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
@@ -180,6 +180,7 @@ export function describeFrame(f) {
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
   if (f.type === "cdp") return `CDP: ${f.cdp.deviceId} port ${f.cdp.portId}, holdtime ${f.cdp.holdtime} s${tag}`;
   if (f.type === "dtp") return `DTP: ${f.dtp.status}, ${f.dtp.type}${tag}`;
+  if (f.type === "vtp") return `VTP ${{summary: "summary", subset: "VLAN list", request: "request"}[f.vtp.code]}: domain ${f.vtp.domain}${f.vtp.revision === undefined ? "" : `, revision ${f.vtp.revision}`}${f.vtp.vlans ? `, ${f.vtp.vlans.length} VLAN${f.vtp.vlans.length === 1 ? "" : "s"}` : ""}${tag}`;
   if (f.type === "eapol") return describeEapol(f) + (f.eapol.eap?.identity !== undefined ? ` as ${f.eapol.eap.identity}` : "") + tag;
   if (f.type === "arp") return (f.arp.op === "request" ? `ARP: who has ${f.arp.tpa}? tell ${f.arp.spa}` : `ARP: ${f.arp.spa} is at ${f.arp.sha}`) + tag;
   if (f.ip6) {

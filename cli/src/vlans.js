@@ -7,9 +7,11 @@
 //    makes it explicit; a hardware-model switch starts explicit (VLAN 1 and 1002-1005 only, as a real switch does): the VLANs the ports already use are listed, and from then on only VLANs in the
 //    database forward. `no vlan N` leaves the ports that use it assigned but inactive; the VLAN coming back brings them back.
 //  - In an explicit database `switchport access vlan N` and `switchport voice vlan N` create the VLAN when it is missing (as a Catalyst does).
-//  - VLAN 1 and 1002-1005 always exist and cannot be deleted or renamed. 1006-4094 are accepted (there is no VTP, so every switch is "transparent").
+//  - VLAN 1 and 1002-1005 always exist and cannot be deleted or renamed. 1006-4094 are accepted unless the switch is a VTP server or client.
+//    What VTP (vtp.js) changes: a client refuses these commands, and a server with a domain counts each change.
 import {noFixedEntry} from "./switchport.js";
 import * as M from "./model.js";
+import {CLIENT_REFUSES, countingChanges, isVtpClient, noExtended, vtpHandlers} from "./vtp.js";
 import {formatVlanList} from "./types.js";
 import {models} from "./engine-modules.js";
 
@@ -68,6 +70,8 @@ export const vlanName = (m, id) => M.vlans(m)[id]?.config?.name ?? defaultName(i
 /** In an explicit database, create a VLAN a port command names; returns the line to tell the user, or nothing. */
 function ensureVlan(ctx, id, what) {
   if (!M.vlanDbExplicit(ctx.model) || vlanExists(ctx.model, id)) return {};
+  if (isVtpClient(ctx.model)) return {out: `${what} VLAN ${id} does not exist and a VTP client cannot create it: the port stays inactive until the server sends it`};
+  if (id > 1005 && noExtended(ctx.model)) return {out: `${what} VLAN ${id} does not exist: a VLAN above 1005 needs vtp mode transparent, so the port stays inactive`};
   M.vlans(ctx.model)[id] = {"vlan-id": id, config: {"vlan-id": id}};
   return {out: `${what} VLAN ${id} does not exist: creating it`};
 }
@@ -75,7 +79,7 @@ function ensureVlan(ctx, id, what) {
 /** The VLANs config-vlan mode is working on. */
 const selected = ctx => [ctx.s.vlan].flat();
 
-export const VLAN_HANDLERS = {
+const HANDLERS = {
   // `no switchport` / `switchport` on a Layer 3 switch: a physical port becomes a routed interface (an addressed port outside the bridge) and back.
   // The settings that only make sense on the other side are dropped, as the port starts clean in its new role (a real switch keeps some of them
   // stored but inactive; here they are removed, so the running configuration only shows what is in force).
@@ -102,6 +106,9 @@ export const VLAN_HANDLERS = {
     }
   },
   "vlan.select": (ctx, [ids]) => {
+    need(!isVtpClient(ctx.model), CLIENT_REFUSES);
+    const high = ids.find(id => id > 1005);
+    need(!high || !noExtended(ctx.model), `VLAN ${high} is above 1005: set vtp mode transparent first`);
     for (const id of ids) {
       if (isBuiltin(id)) makeExplicit(ctx.model);   // `vlan 1` is what the running configuration of an explicit database starts with (so a replay is explicit too); other VLANs stay labels until a database-only command (no vlan, state, shutdown) is used
       else M.vlans(ctx.model)[id] ||= {"vlan-id": id, config: {"vlan-id": id}};
@@ -109,6 +116,7 @@ export const VLAN_HANDLERS = {
     ctx.s.vlan = ids.length === 1 ? ids[0] : ids;   // several: the settings typed next apply to each of them
   },
   "vlan.no-vlan": (ctx, [ids]) => {
+    need(!isVtpClient(ctx.model), CLIENT_REFUSES);
     for (const id of ids) {
       need(!isBuiltin(id), `VLAN ${id} is a default VLAN and cannot be deleted`);
       need(M.vlans(ctx.model)[id] || (!M.vlanDbExplicit(ctx.model) && usedVlans(ctx.model).has(id)), `VLAN ${id} is not defined`);
@@ -117,6 +125,7 @@ export const VLAN_HANDLERS = {
     }
   },
   "vlan.name": (ctx, [name]) => {
+    need(!isVtpClient(ctx.model), CLIENT_REFUSES);
     need(ctx.s.vlan, "No VLAN selected");
     need(!Array.isArray(ctx.s.vlan), "A name can be given to one VLAN at a time: select one VLAN first");
     need(!isBuiltin(ctx.s.vlan), `The name of VLAN ${ctx.s.vlan} cannot be changed`);
@@ -125,8 +134,9 @@ export const VLAN_HANDLERS = {
     need(!clash, `VLAN ${clash?.[0]} already has the name ${name}: VLAN names are unique`);
     M.vlans(ctx.model)[ctx.s.vlan].config.name = name;
   },
-  "vlan.no-name": ctx => { need(ctx.s.vlan, "No VLAN selected"); for (const id of selected(ctx)) if (!isBuiltin(id)) delete M.vlans(ctx.model)[id].config.name; },
+  "vlan.no-name": ctx => { need(!isVtpClient(ctx.model), CLIENT_REFUSES); need(ctx.s.vlan, "No VLAN selected"); for (const id of selected(ctx)) if (!isBuiltin(id)) delete M.vlans(ctx.model)[id].config.name; },
   "vlan.state": (ctx, args, state) => {
+    need(!isVtpClient(ctx.model), CLIENT_REFUSES);
     need(ctx.s.vlan, "No VLAN selected");
     for (const id of selected(ctx)) {
       need(!isBuiltin(id), `VLAN ${id} always exists and cannot be suspended`);
@@ -201,6 +211,9 @@ export const VLAN_HANDLERS = {
   "switchport.no-voice": ctx => { delete M.switchedVlan(curIface(ctx), false)?.["openpacketrouter:voice-vlan"]; },
   "switchport.remove": ctx => { const ifc = curIface(ctx); if (ifc.ethernet) delete ifc.ethernet["switched-vlan"]; },
 };
+
+const COUNTED = ["vlan.select", "vlan.no-vlan", "vlan.name", "vlan.no-name", "vlan.state", "switchport.access-vlan", "switchport.voice"];
+export const VLAN_HANDLERS = {...HANDLERS, ...Object.fromEntries(COUNTED.map(name => [name, countingChanges(HANDLERS[name])])), ...vtpHandlers(makeExplicit)};
 
 // ---------------------------------------------------------------- show
 

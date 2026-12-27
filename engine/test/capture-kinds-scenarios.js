@@ -110,7 +110,13 @@ const balanced = {nodes: [
   {name: "S", kind: "switch"}],
   links: ["PC", "FRONT", "BLUE", "PROXY"].map((n, i) => [`${n}:eth0`, `S:p${i}`])};
 
+const vlanSharing = {nodes: [
+  {name: "S1", kind: "switch", vlans: {t: {trunk: "all"}}, vtp: {mode: "server", domain: "lab", password: "pw", revision: 4}, vlanDb: {"10": {name: "sales"}, "20": {state: "suspend"}}},
+  {name: "S2", kind: "switch", vlans: {t: {trunk: "all"}}, vtp: {mode: "client", domain: "lab", password: "pw"}, vlanDb: {}},
+], links: [["S1:t", "S2:t"]]};
+
 export const SCENARIOS = {
+  "VLAN sharing": () => watch(vlanSharing, null),
   "GRE with a key and keepalives": () => watch(ends(tunnelEnd("R1", {tunnel: {key: 7, keepalive: {seconds: 5, retries: 3}}}), tunnelEnd("R2", {tunnel: {key: 7, keepalive: {seconds: 5, retries: 3}}})), traffic),
   "GRE inside IPsec": () => watch(ends(tunnelEnd("R1", {protect: true}), tunnelEnd("R2", {protect: true})), traffic, 60),
   "IKEv1 and ESP": () => watch(ends(mapEnd("R1"), mapEnd("R2")), traffic),

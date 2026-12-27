@@ -215,24 +215,29 @@ const onPorts = node => Object.values(node.vlans || {}).flatMap(p => [p.access ?
 const realIds = ids => [...new Set(ids.map(Number))].filter(id => id > 1 && id < 1002).sort((a, b) => a - b);
 const vlanIdsOf = node => realIds(node.vlanDb !== undefined ? Object.keys(node.vlanDb) : [...(node.vlanIds || []), ...Object.keys(node.vlanNames || {}), ...onPorts(node)]);
 /** A switch's vlan.dat: there once it has a VLAN of its own, until it is deleted. */
-export const hasVlanDat = node => node.kind === "switch" && !node.vlanDatDeleted && vlanIdsOf(node).length > 0;
+export const hasVlanDat = node => node.kind === "switch" && !node.vlanDatDeleted && (vlanIdsOf(node).length > 0 || node.vtp !== undefined);
 /** After vlan.dat was deleted, any change to the VLANs writes it again. */
 export function rewriteVlanDat(before, after) {
-  const held = node => JSON.stringify(node.vlanDb ?? [vlanIdsOf(node), node.vlanNames ?? {}]);
+  const held = node => JSON.stringify([node.vlanDb ?? [vlanIdsOf(node), node.vlanNames ?? {}], node.vtp ?? null]);
   if (!after.vlanDatDeleted || held(before) === held(after)) return after;
   const {vlanDatDeleted, ...rest} = after;
   return rest;
 }
 
+/** The VLAN database of a switch that has none written out: every VLAN its ports and names mention. */
+export const impliedVlanDb = node => Object.fromEntries(realIds([...(node.vlanIds || []), ...Object.keys(node.vlanNames || {}), ...onPorts(node)])
+  .map(id => [id, node.vlanNames?.[id] ? {name: node.vlanNames[id]} : {}]));
+
 function keepVlanDatabase(config, old) {
+  // the VTP settings are in the same file as the VLANs
+  if (old.vtp !== undefined && !old.vlanDatDeleted) config.vtp = clone(old.vtp); else delete config.vtp;
   if (old.vlanDatDeleted) {   // started without the file: VLAN 1 and 1002 to 1005 only
     config.vlanDb = {}; delete config.vlanIds; delete config.vlanNames;
     return;
   }
   if (old.vlanDb !== undefined || config.vlanDb !== undefined) {
     // (starting from factory settings, a switch whose VLANs were only implied by its ports and names gets them written out)
-    config.vlanDb = old.vlanDb !== undefined ? clone(old.vlanDb)
-      : Object.fromEntries(realIds([...(old.vlanIds || []), ...Object.keys(old.vlanNames || {}), ...onPorts(old)]).map(id => [id, old.vlanNames?.[id] ? {name: old.vlanNames[id]} : {}]));
+    config.vlanDb = old.vlanDb !== undefined ? clone(old.vlanDb) : impliedVlanDb(old);
     delete config.vlanIds; delete config.vlanNames;
     return;
   }

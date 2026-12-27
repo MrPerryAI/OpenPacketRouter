@@ -105,4 +105,38 @@ The server skips them until you enter `clear ip dhcp conflict *`, or the
 same command with one address. `ip dhcp ping packets 0` turns the server's
 check off.
 
-VTP, MST, PPP authentication and QoS are outside this simulator's scope.
+## Sharing VLANs with VTP
+
+VTP copies the VLANs of one switch to the others over trunks. It is a teaching model of versions 1 and 2
+(`engine/src/vtp.js` says which rules come from public descriptions and which were chosen here); it has not been
+compared with real equipment. A switch with no `vtp` command takes no part: it sends no VTP message, reads none
+and passes none on. (A real switch starts as a server with no domain, so here type `vtp mode server` or
+`vtp mode client` on every switch that should take part.)
+
+On the switch where VLANs are made:
+
+```
+configure terminal
+vtp mode server
+vtp domain lab
+vlan 10
+name sales
+```
+
+On each other switch, `vtp mode client`. A client learns the domain from the first message it hears and then
+refuses `vlan N`: its VLANs come from the server. `show vlan brief` shows what arrived, `show vtp status` the
+mode, domain and revision number.
+
+- Each change on a server raises its revision number. A server or client takes over the VLANs of any switch in
+  the same domain with a higher number, client or server. So a switch brought in from another network with a
+  higher number replaces the VLANs everywhere, and ports whose VLAN is gone stop forwarding. To reset a switch's
+  number before connecting it, set `vtp mode transparent` and then the mode it should have, or give it another
+  domain name and then the right one.
+- Set the domain before making VLANs, or make one more change afterwards: setting a domain puts the number at 0.
+- `vtp password` must be the same on every switch. With a wrong one nothing arrives, and `show vtp counters`
+  counts the refusals.
+- `vtp mode transparent` keeps the switch's own VLANs and passes the messages on; `vtp mode off` passes nothing on.
+- VLANs above 1005 need transparent or off mode.
+- VTP version 3 and `vtp pruning` are not simulated.
+
+MST, PPP authentication and QoS are outside this simulator's scope.

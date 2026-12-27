@@ -42,6 +42,7 @@ import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, DETAIL_KEYS, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
+import {VTP_MODES, vtpShares} from "./vtp.js";
 import {MODELS, moduleSlots, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
 import {checkWith} from "./unplugged.js";
 import {layer2Warning} from "./layer2.js";
@@ -59,7 +60,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["slaac", "ipv6UnicastRouting", "ra", "lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "staticMacs", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "vtp", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "channelProtocol", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["modules", "ipv6UnicastRouting", "nativeSubinterfaces", "subifVlan", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "routes6", "gw6", "ra", "dhcp6", "dhcp6Pools", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -1230,6 +1231,24 @@ export function validateSpec(spec) {
             if (e.state !== undefined && !VLAN_STATES.includes(e.state)) err(`${q}.${id}.state`, `node "${n.name}": a VLAN's state is "active" or "suspend"`);
             if (e.shutdown !== undefined && e.shutdown !== true) err(`${q}.${id}.shutdown`, `node "${n.name}": shutdown is true (leave it out for a VLAN that is not shut down)`);
             if (isBuiltinVlan(+id) && (e.state === "suspend" || e.shutdown)) err(`${q}.${id}`, `node "${n.name}": VLAN ${id} always exists and cannot be suspended or shut down`);
+          }
+        }
+      }
+      if (n.vtp !== undefined) {   // VTP (vtp.js)
+        const q = `${p}.vtp`, v = n.vtp, say = (key, text) => err(`${q}.${key}`, `node "${n.name}": ${text}`);
+        if (!isObj(v)) err(q, `node "${n.name}": vtp is an object like {"mode": "client", "domain": "lab"}`);
+        else {
+          for (const k of Object.keys(v)) if (!["mode", "domain", "password", "version", "revision", "updater"].includes(k)) say(k, `unknown vtp key "${k}" (mode, domain, password, version, revision, updater)`);
+          if (v.mode !== undefined && !VTP_MODES.includes(v.mode)) say("mode", "the VTP mode is server, client, transparent or off");
+          if (v.domain !== undefined && !(typeof v.domain === "string" && v.domain.length <= 32 && !/\s/.test(v.domain))) say("domain", "a VTP domain name is at most 32 characters, with no spaces");
+          if (v.password !== undefined && !(typeof v.password === "string" && v.password && v.password.length <= 32 && !/\s/.test(v.password))) say("password", "a VTP password is 1 to 32 characters, with no spaces");
+          if (v.version === 3) say("version", "VTP version 3 is not simulated: use 1 or 2");
+          else if (v.version !== undefined && v.version !== 1 && v.version !== 2) say("version", "the VTP version is 1 or 2");
+          if (v.revision !== undefined && !(Number.isInteger(v.revision) && v.revision >= 0 && v.revision <= 4294967295)) say("revision", "the VTP revision is a whole number, 0 or more");
+          if (v.updater !== undefined && !(typeof v.updater === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(v.updater))) say("updater", "the VTP updater is an IPv4 address");
+          if (v.mode === undefined || v.mode === "server" || v.mode === "client") {
+            const extended = [...Object.keys(n.vlanDb || {}), ...Object.keys(n.vlanNames || {}), ...(Array.isArray(n.vlanIds) ? n.vlanIds : [])].map(Number).filter(id => id > 1005);
+            if (extended.length) say("mode", `VLAN ${extended[0]} is above 1005: such VLANs need VTP mode transparent or off`);
           }
         }
       }

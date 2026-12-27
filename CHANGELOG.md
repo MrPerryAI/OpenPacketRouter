@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- VTP (versions 1 and 2, a teaching model): VLANs made on a server reach the other switches over trunks, with server, client, transparent and off modes, domain, password and revision number, so a switch with a higher number can be seen replacing everyone's VLANs.
 - Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings, including a routed port's addresses and routes, come back when the port is cabled again.
 - `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.
 - Redistributing OSPF, EIGRP or RIP into another protocol also carries the connected subnets it runs on, as Cisco routers do.

@@ -26,6 +26,22 @@ export function cdp(m) {
 const DTP_STATUS = {on: 0x81, desirable: 0x03, auto: 0x04, off: 0x02, access: 0x02, trunk: 0x81};
 export const dtp = m => [...snap(0x2004), 1, ...tlv(1, [...chars(m.domain), 0]), ...tlv(2, [DTP_STATUS[m.status] ?? 0x04]), ...tlv(3, [0xa5]), ...tlv(4, mac(m.sender))];
 
+// VTP: version, code, then the summary, subset or request fields of the public descriptions; the domain fills 32 bytes. The digest is
+// the teaching model's (vtp.js).
+const VTP_CODES = {summary: 1, subset: 2, request: 3};
+const padded = (text, size) => [...chars(text).slice(0, size), ...zeros(size - Math.min(size, textLength(text)))];
+const four = n => (n + 3) & ~3;
+export function vtp(m) {
+  const domain = m.domain || "", head = [...snap(0x2003), m.version ?? 1, VTP_CODES[m.code], (m.code === "summary" ? m.followers : m.code === "subset" ? 1 : 0) ?? 0,
+    Math.min(32, textLength(domain)), ...padded(domain, 32)];
+  if (m.code === "request") return [...head, ...zeros(4)];
+  if (m.code === "summary") return [...head, ...be(m.revision, 4), ...v4(m.updater), ...zeros(12), ...String(m.digest).match(/../g).map(x => parseInt(x, 16))];
+  return [...head, ...be(m.revision, 4), ...m.vlans.flatMap(v => {
+    const length = textLength(v.name);
+    return [12 + four(length), v.state === "suspend" ? 1 : 0, 1, length, ...be(v.id, 2), ...be(1500, 2), ...be(100000 + v.id, 4), ...padded(v.name, four(length))];
+  })];
+}
+
 // PAgP: an Info packet with the sender's and the partner's view of the cable, then the device name and port name
 export const pagp = m => [...snap(0x0104), 1, m.flags & 255, ...mac(m.deviceId), m.learn, m.priority, ...be(m.port, 4), ...be(m.groupCap, 4), ...be(m.groupIndex, 4),
   ...mac(m.partnerId), m.partnerLearn, m.partnerPriority, ...be(m.partnerPort, 4), ...be(m.partnerGroupCap, 4), ...be(m.partnerGroupIndex, 4),
@@ -44,6 +60,7 @@ export const lldpLength = m => 36 + Math.min(255, textLength(m.portDescr)) + Mat
 export const cdpLength = m => 8 + 4 + 8 + 4 * 4 + textLength(m.deviceId) + textLength(m.portId) + textLength(m.version) + textLength(m.platform) +
   (m.address ? 17 : 0) + (m.nativeVlan !== undefined ? 6 : 0) + (m.duplex ? 5 : 0) + (m.voiceVlan !== undefined ? 7 : 0);
 export const dtpLength = m => 34 + textLength(m.domain);
+export const vtpLength = m => 8 + 36 + (m.code === "request" ? 4 : m.code === "summary" ? 36 : 4 + m.vlans.reduce((n, v) => n + 12 + four(textLength(v.name)), 0));
 export function eapolLength({eap}) {
   if (!eap) return 4;
   if (!eap.method) return 8;

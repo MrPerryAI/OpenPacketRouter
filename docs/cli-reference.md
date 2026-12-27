@@ -765,6 +765,27 @@ CDP discovers neighbors on routers and switches. It starts automatically on devi
 | `clear cdp counters` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `counters`: Start the CDP packet counts from zero. |
 | `show phone` | user, privileged | hosts | Show status and settings. With `phone`: Line number, registration, call state, voice VLAN and IP address of the phone. |
 
+### Vtp
+
+VTP copies the VLANs of one switch to the others over trunks. A server or client takes the VLANs of a switch in the same domain that has a higher revision number, so a switch brought in from somewhere else can wipe them. This is a teaching model (versions 1 and 2). A switch with no vtp command takes no part.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `vtp mode server` | config | switches | Share VLANs between switches over trunks. With `mode`: What this switch does with VLAN messages; `server`: Change VLANs here and send them to the others. |
+| `vtp mode client` | config | switches | Take the VLANs from the server; none can be changed here |
+| `vtp mode transparent` | config | switches | Keep its own VLANs and pass the messages on |
+| `vtp mode off` | config | switches | Keep its own VLANs and pass nothing on |
+| `no vtp mode` | config | switches | Undo a setting. With `vtp`: Share VLANs between switches over trunks; `mode`: Go back to server. |
+| `vtp domain NAME` | config | switches | The group of switches that share VLANs |
+| `no vtp domain` | config | switches | Leave the domain |
+| `vtp password PASSWORD` | config | switches | Accept VLANs only from switches with the same password |
+| `no vtp password` | config | switches | Use no password |
+| `vtp version VERSION` | config | switches | Which VTP version the domain uses |
+| `no vtp version` | config | switches | Go back to version 1 |
+| `show vtp status` | user, privileged | switches | Show status and settings. With `vtp`: VLAN sharing between switches; `status`: Mode, domain, revision and number of VLANs. |
+| `show vtp counters` | user, privileged | switches | Messages sent, received and refused |
+| `show vtp password` | privileged | switches | The password this switch uses |
+
 ### Vrrp
 
 First-hop redundancy on routers: two or more routers on one LAN share a virtual gateway address; the highest priority owns it, and a backup takes over when it falls silent. Set up per interface with `vrrp GROUP ...`.

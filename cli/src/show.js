@@ -20,6 +20,7 @@ import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
 import {CDP_SHOWS} from "./cdp.js";
+import {VTP_SHOWS} from "./vtp.js";
 import {FIREWALL_SHOWS} from "./firewall.js";
 import {WEB_SHOWS} from "./webservices.js";
 import {IOT_SHOWS} from "./iot.js";
@@ -173,6 +174,7 @@ export const SHOWS = {
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
+  ...VTP_SHOWS,
   ...WIRELESS_SHOWS,
   ...WAN_SHOWS,
   ...CDP_SHOWS,

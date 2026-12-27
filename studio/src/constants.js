@@ -1,5 +1,5 @@
 // Shared names and small helpers for the Studio front end.
-export const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dhcp6", "dns", "ntp", "syslog", "snmp", "netflow", "traffic", "ap-join", "radius", "tacacs", "tftp", "http", "tls", "bpdu", "lacp", "pagp", "rip", "ripng", "ospf", "ospf6", "bgp", "eigrp", "lldp", "cdp", "dtp", "icmp6", "ndp", "ra", "vrrp", "hsrp", "eapol", "gre", "ike", "esp", "802.11", "call-control", "rtp",
+export const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dhcp6", "dns", "ntp", "syslog", "snmp", "netflow", "traffic", "ap-join", "radius", "tacacs", "tftp", "http", "tls", "bpdu", "lacp", "pagp", "rip", "ripng", "ospf", "ospf6", "bgp", "eigrp", "lldp", "cdp", "dtp", "vtp", "icmp6", "ndp", "ra", "vrrp", "hsrp", "eapol", "gre", "ike", "esp", "802.11", "call-control", "rtp",
   "pppoe",
   "ppp", "igmp"];
 const KIND_LABEL = {pagp: "PAgP", eapol: "802.1X", ike: "IKE", esp: "ESP", ospf6: "OSPFv3", dhcp6: "DHCPv6", "ap-join": "AP join", radius: "RADIUS", tacacs: "TACACS+", bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS", "call-control": "Call control", rtp: "Voice", tls: "HTTPS (TLS)", netflow: "NetFlow", traffic: "Traffic",
