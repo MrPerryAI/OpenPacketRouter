@@ -350,6 +350,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return invalid(raw, r.at + offset);
   };
 
+  /** The selected port whose module was taken out while this console was configuring it; else undefined. */
+  function removedPort() {
+    const chosen = [s.iface, ...(s.range || [])].filter(p => /^(GigabitEthernet|Serial)0\/\d+\/\d/.test(p || ""));
+    if (!chosen.length || !models.moduleSlots(services(backend.getConfig(s.device)).hardware?.model).length) return undefined;
+    const ports = backend.ports(s.device);
+    return chosen.map(p => p.split(".")[0]).find(p => !ports.includes(p));
+  }
+
   /** The sentence for a port of an empty module slot (or the FastEthernet0/0 no course router has), however it is abbreviated; else null. */
   function moduleHint(word) {
     const hw = services(backend.getConfig(s.device)).hardware, slots = models.moduleSlots(hw?.model);
@@ -1149,6 +1157,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       try { return respond(raw); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
     }
     if (!text || text.startsWith("!")) return {output: "", changed: null};
+    const gone = CONFIG_MODES.has(s.mode) && removedPort();
+    if (gone) {
+      s.mode = "config"; clearSelection();
+      if (!/^(exit|end)$/i.test(text)) return {output: `% ${gone} is no longer on ${s.device}: its module was removed. Choose another interface.`, changed: null};
+      if (/^exit$/i.test(text)) return {output: "", changed: null};
+    }
     const tail = CONFIG_MODES.has(s.mode) && text.match(/^(\S+)\s+(\S+)\s+([\s\S]+)$/);
     const prefix = tail && walk(cmdsFor("config"), tail.slice(1, 3), ctx());
     const isTail = prefix?.live?.some(({c}) => c.tokens[2]?.type?.tail);

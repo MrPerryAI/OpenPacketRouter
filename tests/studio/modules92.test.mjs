@@ -216,6 +216,36 @@ test("a module change keeps consoles open with their text", async () => {
   assert.match(session.cli.exec("show ip interface brief").output, /Gi0\/1\/0/);
 });
 
+test("a console left in a removed port says so once and goes back to configuration mode", async () => {
+  for (const [enter, last] of [["interface g0/1/0", "no cdp enable"], ["interface g0/1/0", "ip ospf cost 5"], ["interface g0/1/0", "description Left"], ["interface range g0/0, g0/1/0", "no cdp enable"]]) {
+    const t = await router("R2911");
+    t.change("gigabit");
+    t.store.openConsole("R");
+    const {cli} = t.store.getState().sessions.get("R");
+    for (const line of ["enable", "configure terminal", enter]) cli.exec(line);
+    t.change("empty");
+    const before = JSON.stringify(t.store.exportState?.() ?? t.store.getState().spec);
+    assert.equal(cli.exec(last).output, "% GigabitEthernet0/1/0 is no longer on R: its module was removed. Choose another interface.", last);
+    assert.equal(JSON.stringify(t.store.exportState?.() ?? t.store.getState().spec), before);
+    assert.equal(cli.mode, "config");
+    assert.doesNotMatch(cli.exec("do show running-config").output, /0\/1\/0/);
+    assert.equal(cli.exec("interface g0/0").output, "");
+  }
+});
+
+test("exit and end leave a removed port without a message", async () => {
+  for (const [word, mode] of [["exit", "config"], ["end", "priv"]]) {
+    const t = await router("R2911");
+    t.change("gigabit");
+    t.store.openConsole("R");
+    const {cli} = t.store.getState().sessions.get("R");
+    for (const line of ["enable", "configure terminal", "interface g0/1/0"]) cli.exec(line);
+    t.change("empty");
+    assert.doesNotMatch(cli.exec(word).output, /%  ?Gig/);
+    assert.equal(cli.mode, mode);
+  }
+});
+
 test("a practice check that names a module port stops its removal", async () => {
   const store = await studio();
   for (const check of [
