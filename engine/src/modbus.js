@@ -163,7 +163,7 @@ export function modbusAction(net, a) {
   const client = new ModbusClient(node, a.dst, a.unit ?? 1);
   let result = null;
   client.request(req, r => { result = r; });
-  if (!result) net.run(net.time + TIMEOUT + 1, () => result);
+  if (!result) net.waitFor(net.time + TIMEOUT + 1, () => result);
   client.close();
   return result ?? {ok: false, error: "no answer from the device"};
 }

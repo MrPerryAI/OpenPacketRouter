@@ -27,7 +27,7 @@ SW1> show running-config
 
 ## Change something
 
-To send broadcasts again, enter `traffic 255.255.255.255 rate 80kbit size 100` on A, then `wait 2` and `no traffic`. The storm control counters on SW1 show what passed and what was dropped. Then raise the limit with `storm-control broadcast rate 100kbit burst 4000` on `p1` and send the same again: nothing is dropped. Unicast traffic is never limited.
+To send broadcasts again, enter `traffic 255.255.255.255 rate 80kbit size 100` on A, then `wait 2` and `no traffic`. The storm control counters on SW1 show what passed and what was dropped. Then raise the limit with `storm-control broadcast rate 200kbit burst 4000` on `p1` and send the same again: nothing is dropped. Unicast traffic is never limited.
 
 ## Run it from a terminal
 

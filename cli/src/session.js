@@ -813,6 +813,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
             const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, source, ...(iface ? {iface} : {}), ttl: hops.length + 1, timeout: 1}, r => {
               ended = true; if (running !== run) return;
               if (r.unsent) return finish(`No answer (${r.error})`);
+              if (r.storm) return finish("No answer (the network is too busy to carry the probe)");
               const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
               hops.push(h); say(hopLine(h, hops.length - 1));
               if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) finish(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute

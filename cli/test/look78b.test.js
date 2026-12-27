@@ -116,11 +116,12 @@ test("spanning tree guards: the guide says what show spanning-tree prints for th
 test("storm control: the burst the guide tells the student to send again is counted", () => {
   const b = engineBackend(lab("storm-control"));
   later(b, 5);
-  const burst = () => { enter(b, "A", "traffic 255.255.255.255 rate 80kbit size 100", "wait 2", "no traffic"); return /^p1\s+broadcast\s+\S+\s+\d+ bytes\s+(\d+)\s+(\d+)/m.exec(enter(b, "SW1", "enable", "show storm-control")).slice(1).map(Number); };
+  const burst = (seconds = 2) => { enter(b, "A", "traffic 255.255.255.255 rate 80kbit size 100", `wait ${seconds}`, "no traffic"); return /^p1\s+broadcast\s+\S+\s+\d+ bytes\s+(\d+)\s+(\d+)/m.exec(enter(b, "SW1", "enable", "show storm-control")).slice(1).map(Number); };
   const [, dropped] = burst();
   assert.ok(dropped > 0);
-  enter(b, "SW1", "enable", "configure terminal", "interface p1", "storm-control broadcast rate 100kbit burst 4000", "end");
-  const [passed, none] = burst();
+  const limit = /`(storm-control broadcast rate \S+ burst \d+)`/.exec(guide("storm-control"))[1];
+  enter(b, "SW1", "enable", "configure terminal", "interface p1", limit, "end");
+  const [passed, none] = burst(30);   // however long the student leaves it running
   assert.ok(passed > 0 && none === 0, `${passed} ${none}`);
   assert.match(guide("storm-control"), /traffic 255\.255\.255\.255 rate 80kbit size 100/);
 });

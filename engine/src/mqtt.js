@@ -368,7 +368,7 @@ export function publishAction(net, a) {
     closed: reason => { result = {ok: false, error: reason}; },
   }});
   client.open();
-  if (!result) net.run(net.time + OPEN_TIMEOUT + 1, () => result);
+  if (!result) net.waitFor(net.time + OPEN_TIMEOUT + 1, () => result);
   return result ?? {ok: false, error: "no answer from the broker"};
 }
 
@@ -389,7 +389,7 @@ export function subscribeAction(net, a) {
     closed: reason => { result = {ok: false, error: reason}; },
   }});
   client.open();
-  net.run(net.time + seconds, () => result || done);
+  net.waitFor(net.time + seconds, () => result || done);
   if (result) return {...result, messages};
   if (!client.accepted) { client.close("no answer from the broker"); return {ok: false, error: "no answer from the broker", messages}; }
   client.disconnect();

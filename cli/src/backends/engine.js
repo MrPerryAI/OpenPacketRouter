@@ -186,19 +186,6 @@ function loadServices(m, n) {
 }
 
 
-// A broadcast storm puts an endless stream of frames on the network. A console ping or traceroute gives up after this many events (several
-// hundred times what the largest built-in lab needs for one), so the command ends in seconds as unanswered instead of running for minutes.
-const PROBE_EVENTS = 30000;
-const UNANSWERED = {ping: () => ({ok: false, error: "timeout"}), traceroute: () => ({reached: false, hops: [], error: "the network is too busy to carry the probe"})};
-function probeBounded(net, what, work) {
-  if (!UNANSWERED[what]) return work();
-  const own = Object.getOwnPropertyDescriptor(net, "run"), run = net.run;
-  net.run = (until, stop, maxEvents = Infinity, pad) => run.call(net, until, stop, Math.min(maxEvents, PROBE_EVENTS), pad);
-  try { return work(); }
-  catch (e) { if (e.code !== "EVENT_LIMIT") throw e; return UNANSWERED[what](); }
-  finally { if (own) Object.defineProperty(net, "run", own); else delete net.run; }
-}
-
 export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   const n = withFactoryDefaults(spec).nodes.find(x => x.name === device);
   if (!n) throw new Error(`No device named ${device}`);
@@ -852,6 +839,7 @@ const reconvergeTime = spec => Math.max(convergeTime(spec), ...(spec.nodes || []
 /** A network built from the spec, started, and run until the protocols have settled (the one the CLI keeps running, see network() below). */
 function freshNet(spec, cut, bus = null) {
   const net = loadSpec(spec);
+  net.stormBound = true;   // someone is waiting at the console (network.js)
   net.syncAdmin(cut);
   if (bus) bus.attach(net);   // the log buffer records the boot: link, spanning tree and routing messages from the very start
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
@@ -1707,11 +1695,9 @@ export function engineBackend(init, opts = {}) {
       if (!running) throw new Error("The network has configuration errors: " + validateSpec(spec()).errors.slice(0, 2).map(e => e.message).join("; "));
       const def = ACTIONS[a.do];
       if (!def) throw new Error(`unknown action ${a.do}`);
-      return probeBounded(running, a.do, () => {
-        const result = def.run(running, a);
-        running.settle(a.settle ?? 1);
-        return result;
-      });
+      const result = def.run(running, a);
+      running.settle(a.settle ?? 1);
+      return result;
     },
     /** Simulation mode (a host that keeps its network paused): ping and traceroute do not block. `streaming()` says whether the host wants that now; `stream(device, action, onEnd)`
      *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. It returns `{cancel()}` (or just true from an older host): cancel drops the in-flight probe, so a console abort leaves nothing behind. Without the host options both are absent

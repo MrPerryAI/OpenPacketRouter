@@ -565,8 +565,8 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
     return {pending: true, lport, laddr, raddr: dst, rport: port};
   }
   try {
-    net.run(net.time + timeout, () => res);
-    if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); }
+    const stormy = net.waitFor(net.time + timeout, () => res);
+    if (!res) { done({ok: false, error: "timeout", ...(stormy ? {storm: true} : {})}); conn.rtoGen = -1; drop(conn); }
     return res;
   } finally {
     if (exchange) net.managementRequests.delete(requestKey);
@@ -703,7 +703,7 @@ export function aaaAction(net, a) {
   const done = r => { result = r || {ok: true}; };
   if (a.kind === "stop") account(node, {username: a.username, status: "stop"}, done);
   else authenticate(node, {kind: a.kind, line: a.line, username: a.username, password: a.sealed ? revealPassword(a.sealed) : a.password ?? ""}, done);
-  if (!result) net.run(net.time + 600, () => result);
+  if (!result) net.waitFor(net.time + 600, () => result);
   return result ?? {ok: false, reason: "no method answered"};
 }
 

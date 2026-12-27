@@ -16,6 +16,7 @@ import {notRunning} from "./poe.js";
 import {ping, udpRequest} from "./apps.js";
 import {tcpRequest, tcpCapture} from "./tcp.js";
 import {innerPacket} from "./gre.js";
+import {hasLoop} from "./storm.js";
 
 const V4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 export const PAUSABLE = ["ping", "udp", "tcp"];
@@ -54,6 +55,12 @@ export function startPdu(net, a, onDone) {
       return ip?.proto === "tcp" && pair(ip.tcp && {src: ip.src, dst: ip.dst, sport: ip.tcp.sport, dport: ip.tcp.dport}, r.lport, r.rport, r.laddr, r.raddr);
     };
     else { net.taps.delete(tap); finish({...r, wire}); }
+  }
+  // In a broadcast storm simulated time all but stands still, so the answer's own time limit is never reached: end it after as much work as a
+  // ping that is run at once (network.js). Only where there is a loop.
+  if (!h.done && hasLoop(net)) {
+    const busy = net.stormGuard(), check = () => { if (h.done) return; if (busy()) finish({ok: false, error: "timeout", storm: true}); else net._after(0.001, check, true); };
+    net._after(0.001, check, true);
   }
   return h;
 }

@@ -471,8 +471,8 @@ export function dhcp(net, src, {iface, tries = 3, interval = 1} = {}) {
   const c = new Client(node, i, {tries, interval});
   map.set(i.name, c);
   c.start();
-  net.run(net.time + tries * interval + 0.5, () => c.res);
-  if (!c.res && ["checking", "declined"].includes(c.state)) net.run(net.time + DECLINE_WAIT + tries * interval + 2, () => c.res || c.state === "failed");
+  net.waitFor(net.time + tries * interval + 0.5, () => c.res);
+  if (!c.res && ["checking", "declined"].includes(c.state)) net.waitFor(net.time + DECLINE_WAIT + tries * interval + 2, () => c.res || c.state === "failed");
   // An explicit renew temporarily replaces the automatic client. Keep trying after
   // the command returns if Wi-Fi or the AP's uplink was not ready in time.
   if (!c.res && i.dhcp && i.media === "wireless" && net.autoDhcp && map.get(i.name) === c && c.state === "failed") {
@@ -514,7 +514,7 @@ export function dhcpRenew(net, src, {iface, timeout = 3} = {}) {
     const map = node.dhcpClients, probe = new Client(node, i, {tries: 3, interval: 1});
     map.set(i.name, probe);
     probe.start();
-    net.run(net.time + 5, () => probe.res || probe.state === "failed");
+    net.waitFor(net.time + 5, () => probe.res || probe.state === "failed");
     if (probe.res) {
       c.gen++; c.leaseGen++;
       Object.assign(probe, {tries: c.tries, interval: c.interval});

@@ -43,6 +43,7 @@ import {analyzeCable, DETAIL_KEYS, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, moduleSlots, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
+import {checkWith} from "./unplugged.js";
 import {layer2Warning} from "./layer2.js";
 import {checkPower, notRunning} from "./poe.js";
 import {isTunnelName} from "./gre.js";
@@ -1830,6 +1831,8 @@ export function validateActions(actions, spec = null) {
 export class SpecError extends Error {
   constructor(what, errors) { super(`${what} is not valid:\n` + errors.map(e => `  ${e.path}: ${e.message}`).join("\n")); this.errors = errors; }
 }
+
+checkWith(spec => validateSpec(spec).errors.length);   // unplugged.js puts a setting back only if the network still passes
 
 /** Validate, then build. Throws SpecError listing every problem. */
 export function loadSpec(spec, opts) {

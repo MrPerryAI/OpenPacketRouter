@@ -7,12 +7,14 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
-- Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings come back when the port is cabled again.
+- Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings, including a routed port's addresses and routes, come back when the port is cabled again.
 - `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.
 - `show ip dhcp pool` no longer counts fewer than 0 free addresses.
-- A ping or traceroute into a broadcast storm times out within a few seconds instead of freezing the page.
+- A ping, traceroute or test packet into a broadcast storm ends unanswered within a few seconds instead of freezing the page.
 - A port that BPDU guard shut is listed as err-disabled.
-- When a lab's own actions cut a cable, a frame still on it no longer arrives, so neighbors drop at once.
+- A frame still on a cable that is unplugged, cut, shut down or powered off no longer arrives, so neighbors drop at once.
+- The settings of a port that has no cable survive `write memory` and `reload`, and a saved configuration still boots after a cable is deleted.
+- Studio: your own faulty cable gets its warning in a lab that has the same fault elsewhere.
 - After `erase startup-config`, the restart message no longer says there is a saved configuration.
 - `no network ADDRESS/PREFIX area N` works under `router ospf`.
 - The Actions panel shows VLAN 1, not vlan 0, for a switch without VLANs.

@@ -7,7 +7,7 @@ import {analyzeCable, DETAIL_KEYS} from "../../engine/src/cable.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
 import {newPhoneMac} from "../../engine/src/macs.js";
-import {validateSpec} from "../../engine/src/spec.js";
+import {putAside, plugBack} from "../../engine/src/unplugged.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -118,7 +118,7 @@ export function addLink(spec, a, b, pa, pb, opts = {}) {
     if (opts.clockRate && d && !(d.clockRate && d.clockRate[dp])) d.clockRate = {...d.clockRate, [dp]: opts.clockRate};
   }
   s.links.push(Object.keys(o).length ? [`${a}:${pa}`, `${b}:${pb}`, 1, o] : [`${a}:${pa}`, `${b}:${pb}`]);
-  return restorePortSettings(restorePortSettings(s, `${a}:${pa}`), `${b}:${pb}`);
+  return plugBack(plugBack(s, `${a}:${pa}`), `${b}:${pb}`);
 }
 
 /** Change the type written on link i (the ports stay). A fiber or serial cable needs ports of that media at both ends. */
@@ -177,95 +177,7 @@ export function addConsole(spec, a, b) {
   const s = clone(spec); s.consoles = [...(s.consoles || []), [host, dev]]; return s;
 }
 export function removeConsole(spec, i) { const s = clone(spec); s.consoles.splice(i, 1); if (!s.consoles.length) delete s.consoles; return s; }
-
-/** A switch without a hardware model has only the ports its cables make, and the network file accepts most settings only for a port that exists:
- *  left in place they would stop the cable being deleted. A real switch keeps them while a cable is out, so they are put aside under the
- *  node's `unplugged` and come back when the same port is cabled again (restorePortSettings). A routed port's addresses and routing are not kept. */
-const PORT_MAPS = ["descriptions", "portOptions", "stormControl", "portSecurity", "lldpPorts"], GUARDS = ["bpduGuard", "rootGuard", "loopGuard"];
-const emptied = o => o && !Object.keys(o).length;
-function dropPortSettings(s, refs) {
-  for (const ref of refs) {
-    const at = ref.indexOf(":"), n = s.nodes.find(x => x.name === ref.slice(0, at)), port = ref.slice(at + 1);
-    if (!n || n.kind !== "switch" || MODELS[n.model] || s.links.some(l => l.slice(0, 2).includes(ref))) continue;
-    if (["ifaces", "ifaces6", "linkLocal6"].some(k => n[k] && Object.hasOwn(n[k], port))) dropRoutedPort(n, port);
-    const kept = {};
-    for (const [owner, key, as = key] of [...PORT_MAPS.map(k => [n, k]), ...GUARDS.map(k => [n.stp, k]), [n.dot1x, "ports", "dot1x"]]) {
-      if (owner?.[key]?.[port] === undefined) continue;
-      kept[as] = owner[key][port];
-      delete owner[key][port];
-      if (emptied(owner[key])) delete owner[key];
-    }
-    for (const [owner, key] of [[n, "media"], [n, "bandwidth"], [n, "arpTimeout"]]) if (owner[key]) {   // (the next cable says what the port is)
-      delete owner[key][port];
-      if (emptied(owner[key])) delete owner[key];
-    }
-    const snooping = n.dhcpSnooping, arp = snooping?.arpInspection;
-    for (const [owner, key, as = key] of [[snooping, "trusted"], [snooping, "ipSourceGuard"], [arp, "trusted", "arpTrusted"]]) if (owner?.[key]?.includes(port)) {
-      kept[as] = true;
-      owner[key] = owner[key].filter(x => x !== port);
-    }
-    for (const [owner, key, as] of [[snooping, "rateLimit", "rateLimit"], [arp, "limit", "arpLimit"]]) if (owner?.[key]?.[port] !== undefined) { kept[as] = owner[key][port]; delete owner[key][port]; }
-    const fixed = (n.staticMacs || []).filter(e => e.port === port);
-    if (fixed.length) { kept.staticMacs = fixed; n.staticMacs = n.staticMacs.filter(e => e.port !== port); if (!n.staticMacs.length) delete n.staticMacs; }
-    for (const [name, channel] of Object.entries(n.channels || {})) if (channel.ports.includes(port)) { kept.channel = name; channel.ports = channel.ports.filter(x => x !== port); }   // the port-channel itself stays
-    for (const [id, session] of Object.entries(n.monitor || {})) {
-      if (session.sources[port]) { (kept.mirrorSources ||= {})[id] = session.sources[port]; delete session.sources[port]; }
-      if (session.destination === port) { kept.mirrorDestination = id; delete session.destination; }
-      if (session.destination === undefined && emptied(session.sources)) delete n.monitor[id];
-    }
-    if (emptied(n.monitor)) delete n.monitor;
-    if (!emptied(kept)) n.unplugged = {...n.unplugged, [port]: kept};
-  }
-}
-/** Put back what was set on a port when its cable was taken out. A setting the switch can no longer take (another port mirrors there now,
- *  say) is left out: it must not stop the cable. Returns the spec to use. */
-function restorePortSettings(s, ref) {
-  const at = ref.indexOf(":"), name = ref.slice(0, at), port = ref.slice(at + 1), node = x => x.nodes.find(n => n.name === name);
-  const {[port]: kept, ...others} = node(s).unplugged || {};
-  if (!kept) return s;
-  if (emptied(others)) delete node(s).unplugged; else node(s).unplugged = others;
-  const session = (n, id) => ((n.monitor ||= {})[id] ||= {sources: {}});
-  const list = (owner, key) => { if (owner) owner[key] = [...(owner[key] || []), port]; };
-  const put = (owner, key, value) => { if (owner) (owner[key] ||= {})[port] = value; };
-  const steps = Object.entries(kept).flatMap(([what, value]) =>
-    PORT_MAPS.includes(what) ? [n => put(n, what, value)]
-      : GUARDS.includes(what) ? [n => put(n.stp, what, value)]
-      : what === "mirrorSources" ? Object.entries(value).map(([id, direction]) => n => { session(n, id).sources[port] = direction; })
-      : [{dot1x: n => put(n.dot1x, "ports", value),
-          trusted: n => list(n.dhcpSnooping, "trusted"),
-          ipSourceGuard: n => list(n.dhcpSnooping, "ipSourceGuard"),
-          arpTrusted: n => list(n.dhcpSnooping?.arpInspection, "trusted"),
-          rateLimit: n => put(n.dhcpSnooping, "rateLimit", value),
-          arpLimit: n => put(n.dhcpSnooping?.arpInspection, "limit", value),
-          staticMacs: n => { n.staticMacs = [...(n.staticMacs || []), ...value]; },
-          channel: n => list(n.channels?.[value], "ports"),
-          mirrorDestination: n => { const m = session(n, value); m.destination ??= port; }}[what]].filter(Boolean));
-  let out = s, problems = validateSpec(out).errors.length;
-  for (const step of steps) {
-    const next = clone(out);
-    step(node(next));
-    const now = validateSpec(next).errors.length;
-    if (now <= problems) { out = next; problems = now; }
-  }
-  return out;
-}
-/** A routed port (`no switchport`) goes with its cable: its addresses, and whatever routing and filtering names it. */
-function dropRoutedPort(n, port) {
-  const names = x => x === port || (x !== null && typeof x === "object" && (x.iface === port || x.interface === port || x.network === port));
-  const scrub = x => {
-    if (Array.isArray(x)) return x.filter(v => !names(v)).map(scrub);
-    if (x === null || typeof x !== "object") return x;
-    return Object.fromEntries(Object.entries(x).filter(([k, v]) => k !== port && v !== port).map(([k, v]) => [k, scrub(v)]));
-  };
-  for (const k of ["ifaces", "ifaces6", "linkLocal6", "ipv6Enable", "slaac", "dad", "ra", "dhcp6", "acl", "acl6", "nat", "ospf", "ospfInterfaces", "ospf6", "eigrp", "rip", "ripng", "hsrp", "vrrp",
-    "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingVrrp", "services"]) if (n[k] && typeof n[k] === "object") {
-    n[k] = scrub(n[k]);
-    if (!Object.keys(n[k]).length || n[k].networks?.length === 0) delete n[k];   // a routing process needs a network
-  }
-  // routes and a gateway need an interface to be on
-  if (!["ifaces", "ifaces6", "linkLocal6"].some(k => Object.keys(n[k] || {}).length)) for (const k of ["routes", "gw", "services"]) delete n[k];
-}
-export function removeLink(spec, i) { const s = clone(spec), [l] = s.links.splice(i, 1); dropPortSettings(s, l.slice(0, 2)); return s; }
+export function removeLink(spec, i) { const s = clone(spec), [l] = s.links.splice(i, 1); putAside(s, l.slice(0, 2)); return s; }
 
 /** Cable events name a port ("PC1:eth0") in these keys; every other key that points at a device holds just its name. */
 const PORT_KEYS = ["end", "cable"];
@@ -277,7 +189,7 @@ export function removeNode(spec, name, actions = []) {
   s.nodes = s.nodes.filter(n => !gone.includes(n.name));
   const cut = s.links.filter(l => l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
   s.links = s.links.filter(l => !cut.includes(l));
-  dropPortSettings(s, cut.flatMap(l => l.slice(0, 2)));
+  putAside(s, cut.flatMap(l => l.slice(0, 2)));
   if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
   return {spec: s, actions: actions.filter(a => !namesPortOf(a, x => gone.includes(x)) && !gone.some(g => Object.values(a).includes(g)))};
 }

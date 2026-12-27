@@ -177,7 +177,7 @@ export function openFtp(net, src, dst) {
       return socket;
     };
     start(connect);
-    if (!result) net.run(net.time + 10, () => result);
+    if (!result) net.waitFor(net.time + 10, () => result);
     current = null;
     if (!result && sockets.length && !control.closed) result = {ok: false, dataFailed: true, error: "Connection timed out"};
     if (!result?.ok) for (const socket of sockets) if (!socket.closed) socket.abort();

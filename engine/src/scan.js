@@ -45,7 +45,7 @@ export function scanAction(net, a) {
     conns.push(conn);
   }
   const timeout = a.timeout ?? 3;
-  net.run(net.time + timeout, () => state.size === ports.length);
+  net.waitFor(net.time + timeout, () => state.size === ports.length);
   for (const [i, conn] of conns.entries()) if (!state.has(ports[i])) { settle(ports[i], "filtered"); tcpAbort(conn); }
   net.settle(a.settle ?? 1);
   const results = ports.map(port => ({port, state: state.get(port)}));

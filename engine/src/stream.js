@@ -108,7 +108,7 @@ export function dialogAction(net, a) {
         fail(s, error) { done({ok: false, error, from: a.dst}); },
       });
       if (connection) connection.conn.streamQuickAck = true;
-      net.run(net.time + timeout, () => res);
+      net.waitFor(net.time + timeout, () => res);
       if (!res) connection?.abort();
       const r = res || {ok: false, error: "timeout"};
       net.settle(a.settle ?? 1);
@@ -131,7 +131,7 @@ export function runStream(net, action, port, handlers) {
     return stream;
   };
   connect(port, handlers({node, connect, finish, cleanup: fn => cleanups.push(fn)}));
-  if (!result) net.run(net.time + (action.timeout ?? 10), () => result);
+  if (!result) net.waitFor(net.time + (action.timeout ?? 10), () => result);
   for (const stream of streams) {
     if (!result || stream.conn.state === "SYN_SENT") stream.abort();
     else if (!result.ok && !stream.closed) stream.close();

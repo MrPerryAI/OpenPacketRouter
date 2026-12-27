@@ -174,7 +174,7 @@ export function deviceAction(net, a) {
     if (!(Number.isInteger(value) && value >= 0 && value <= 0xffff)) return {ok: false, error: "enter a whole number from 0 to 65535"};
     let result = null;
     thing.plcClient().request({fc: table === "coils" ? 5 : 6, address, values: [value]}, r => { result = r; });
-    if (!result) net.run(net.time + 4, () => result);
+    if (!result) net.waitFor(net.time + 4, () => result);
     if (!result?.ok) return result ?? {ok: false, error: "no answer from the device"};
     thing.read();
   } else if (a.motion !== undefined || a.temperature !== undefined || a.input !== undefined) {

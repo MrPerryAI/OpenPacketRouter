@@ -213,6 +213,7 @@ function context(spec, net, cut) {
 
 const act = (net, action) => {
   const result = specMod.ACTIONS[action.do].run(net, action);
+  if (result.storm) throw new Error("event limit reached");   // no answer because of a loop: nothing was tested
   net.settle(1);
   return result;
 };
@@ -686,6 +687,7 @@ function settling(c) {
 /** A copy of the network with a bound on the events it may process: past it every call throws. */
 function copyNetwork(spec, cut, layout) {
   const net = specMod.loadSpec(spec);
+  net.stormBound = true;
   if (layout) net.wireless.setLayout(layout);
   net.syncAdmin(cut);
   const run = net.run.bind(net);

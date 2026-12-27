@@ -81,6 +81,7 @@ export class Live {
     this.spec = spec; this.cut = new Set(cut);
     const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")});
     this.layout = layout;
+    net.stormBound = true;   // a ping or a connection in a broadcast storm gives up instead of freezing the page
     net.wireless.setLayout(layout);
     net.syncAdmin(new Set(cut));
     countAclHits(net);

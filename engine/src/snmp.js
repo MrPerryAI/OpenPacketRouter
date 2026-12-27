@@ -193,7 +193,7 @@ export function snmpAction(net, a) {
   const ask = (pdu, target) => {
     let got = null, over = false;
     net._forDevice(host, () => snmpRequest(node, a.dst, {community: a.community, pdu, bindings: [{oid: target}]}, r => { got = r; over = true; }));
-    net.run(net.time + 3, () => over);
+    net.waitFor(net.time + 3, () => over);
     return got;
   };
   const silent = {ok: false, error: `No answer from ${a.dst}. Check the address, the community name, any access list and the path.`};

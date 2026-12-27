@@ -1,4 +1,5 @@
 import {linkLocalsOf} from "./addr6.js";
+import {hasLoop} from "./storm.js";
 // OpenPacketRouter engine: a deterministic, packet-level network simulator.
 //
 // Devices:
@@ -1180,6 +1181,8 @@ export class Network {
         const held = cut.has(l.id) || !!l.a.adminDown || !!l.b.adminDown || !!l.a.node.unpowered || !!l.b.node.unpowered;
         if (!!l.held === held) continue;
         l.held = held;
+        // Unplugged or without power: what was on the cable is lost. (A `shutdown` lets the device's last words out, as its tests expect.)
+        if (held && (cut.has(l.id) || l.a.node.unpowered || l.b.node.unpowered)) l.generation = (l.generation || 0) + 1;
         if (!held) l.pulled = false;
         const down = held || [l.a, l.b].some(e => e.node.errdisabled && [...e.node.errdisabled.keys()].some(p => e.node._cables(p).includes(e.name)));   // an err-disabled port stays down
         if (notify) this._setLink(`${l.a.node.name}:${l.a.name}`, !down);
@@ -1298,8 +1301,24 @@ export class Network {
   }
   /** Time of the next pending event, or null. */
   nextEventTime() { return this.q.size ? this.q.peek().t : null; }
+  /** A broadcast storm never goes quiet, so work that waits on the network gives up after this many events. Only on a network with a loop
+   *  (storm.js): without one, traffic is ordinary load however heavy, and nothing is cut short. */
+  stormBudget() { return 8000 + 200 * this.links.length; }
+  /** A test for `run`'s `stop`: true once the budget is used up and there is a loop. Only where someone is waiting at a screen (`stormBound`:
+   *  Studio, a console, Check my work); a scripted run from a file plays the storm out. */
+  stormGuard() {
+    if (!this.stormBound) return () => false;
+    const budget = this.stormBudget(); let next = this.events + budget;
+    return () => this.events >= next && (next += budget, hasLoop(this));
+  }
+  /** Run until `done()` or `until`, for an answer to something that was sent. True when a storm ended the wait first. */
+  waitFor(until, done) {
+    const busy = this.stormGuard(); let gaveUp = false;
+    this.run(until, () => done() || (gaveUp ||= busy()));
+    return gaveUp && !done();
+  }
   /** Let every frame in flight land (bounded so loops can't hang). */
-  settle(maxSeconds = 3) { this.run(this.time + maxSeconds, null, 5e6, false); }
+  settle(maxSeconds = 3) { this.run(this.time + maxSeconds, this.stormGuard(), 5e6, false); }
   flushCaches() { for (const n of this.nodes.values()) n.flush(); }
   snapshot() { return new Map(this.counters); }
   diff(before) { const d = {}; for (const [k, v] of this.counters) { const x = v - (before.get(k) || 0); if (x) d[k] = x; } return d; }

@@ -42,6 +42,12 @@ export function stormEdges(net, opts = {}) {
   return edges;
 }
 
+/** Can a frame go round for ever on the network as it is now: is there a loop of forwarding ports? */
+export function hasLoop(net) {
+  const adj = nbAdjacency(stormEdges(net));
+  return sccs(adj).some(c => c.length > 1 || adj[c[0]].includes(c[0]));
+}
+
 /** Sparse non-backtracking matrix: out[i] = edges j that a frame on edge i is flooded onto. */
 function nbAdjacency(edges) {
   const byTail = new Map();

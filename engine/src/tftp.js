@@ -181,7 +181,7 @@ export function tftpCopy(net, source, dst, name, {file} = {}) {
   let result;
   const transfer = startTftpCopy(net, source, dst, name, {file, finish: r => { result = r; }});
   if (!result) {
-    try { net.run(Infinity, () => !!result); }
+    try { net.waitFor(Infinity, () => !!result); }
     finally { if (!result) transfer?.close(); }
   }
   return result || {ok: false, error: "Transfer timed out"};

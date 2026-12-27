@@ -23,8 +23,8 @@ export function await_(net, srcName, send, match, timeout, later = null) {
   }
   try {
     if (!send(node)) return {ok: false, error: "no route"};
-    net.run(net.time + timeout, () => res);
-    return res || {ok: false, error: "timeout"};
+    const stormy = net.waitFor(net.time + timeout, () => res);
+    return res || {ok: false, error: "timeout", ...(stormy ? {storm: true} : {})};
   } finally { net.listeners.delete(fn); }
 }
 
@@ -57,6 +57,7 @@ export function traceroute(net, src, dst, {maxHops = 12, timeout = 1, source, if
   for (let ttl = 1; ttl <= maxHops; ttl++) {
     const r = ping(net, src, dst, {ttl, timeout, source, iface});
     if (r.unsent) return {reached: false, hops, error: r.error};   // no probe can be sent: say why instead of listing silent hops
+    if (r.storm) return {reached: false, hops, error: "the network is too busy to carry the probe", storm: true};
     hops.push(r.from ? {ttl, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl, from: null, kind: "no answer"});
     if (r.ok || (r.from && r.error !== "time exceeded")) break;   // keep probing past silent hops, like real traceroute
   }

@@ -26,6 +26,7 @@ import {say as announce} from "./announce.js";
 import {actionSummary} from "./sim.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {hasLoop} from "../../engine/src/storm.js";
 import {isPlainBox, moduleSlots, nodeModelPorts} from "../../engine/src/models.js";
 import {pcapFile, leftOut} from "../../engine/src/pcap.js";
 import {lastTrap, trapText} from "../../engine/src/monitor.js";
@@ -177,10 +178,10 @@ export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
-// Each notice is {text, cable}: `cable` is set for a cable that stays down, as what is wrong without the device names.
+// Each notice is {text, cable}: `cable` is set for a cable that stays down, as both its ends and what is wrong with it.
 const notices = (spec, warnings) => warnings.flatMap(w => {
   const link = /^\$\.links\[(\d+)\]/.exec(w.path), l = link && spec.links[+link[1]];
-  if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: w.message.replace(/[^\s–(]+:(?=\S)/g, "")}];
+  if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: `${l[0]} ${l[1]} ${w.message}`}];
   if (l && /has no "dce"/.test(w.message)) return [];   // the warning for the same cable staying down says it
   return [{text: `Warning: ${w.plain ? w.message : networkProblem(w)}`}];
 });
@@ -1375,6 +1376,8 @@ export function editField(n, field, value, key) {
       const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
       set({pos: {...state.pos, ...pos}, selected: name});
       r.actions.forEach((a, i) => sameAction(a, state.actions[i]));
+      // the lab's own faulty cables stay its own under the new name (and under the old one, for Undo)
+      r.spec.nodes.forEach((x, i) => { const old = state.spec.nodes[i].name; if (x.name !== old) for (const cable of [...labsOwn]) labsOwn.add(cable.replace(/(^|[ –(])([^ –(:]+)(?=:)/g, (m, before, name) => name === old ? before + x.name : m)); });
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       return true;
     }
@@ -1435,8 +1438,17 @@ const backend = engineBackend({
   onFileTransfer: () => live.publish(),
   /** Simulation mode: a console ping or traceroute does not block. Each echo request is put on the paused network like Add PDU (one action each, as the blocking path adds one per request);
    *  its answer or timeout reaches `onEnd` as the learner steps Forward or the clock runs, and the console prints it then. */
-  streaming: () => state.mode === "sim" && !!live.net,
+  // In a broadcast storm each request costs seconds, so there too the console takes them one at a time and the page gets its turn between them.
+  streaming: () => !!live.net && (state.mode === "sim" || hasLoop(live.net)),
   stream(action, onEnd) {
+    if (state.mode !== "sim") {
+      const timer = setTimeout(() => {
+        let result;
+        try { result = runNow(action); } catch (e) { result = {ok: false, error: e.message}; }
+        onEnd(result);
+      });
+      return {cancel() { clearTimeout(timer); return true; }};
+    }
     const v = validateActions([action], state.spec);
     if (!v.ok) throw new Error(v.errors[0].message);
     if (!canPause(action)) throw new Error(`${action.do} to ${action.dst} cannot be a paused PDU`);
@@ -1454,15 +1466,16 @@ const backend = engineBackend({
     }};
   },
   /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
-  run(action) {
-    set({actions: [...state.actions, action]}); live.setScript(state.actions);
-    const result = live.run(action);
-    autosave({burst: true});
-    const a = live.actions.at(-1);
-    if (a && a.last >= a.first && !state.follow) goto(a.first);
-    return result;
-  },
+  run: action => runNow(action),
 });
+function runNow(action) {
+  set({actions: [...state.actions, action]}); live.setScript(state.actions);
+  const result = live.run(action);
+  autosave({burst: true});
+  const a = live.actions.at(-1);
+  if (a && a.last >= a.first && !state.follow) goto(a.first);
+  return result;
+}
 
 // === device windows ===
 let nextWindowId = 0;

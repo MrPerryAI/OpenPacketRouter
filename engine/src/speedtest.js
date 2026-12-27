@@ -23,11 +23,11 @@ export function speedTest(net, src, dst, {bytes = DEFAULT_BYTES} = {}) {
   client.udpHandlers.set(port, () => down.push(net.time));
   try {
     if (!client.sendIp({dst, ttl: 64, proto: "udp", udp: {sport: port, dport: SPEED_PORT, size: 16, payload: {speed: "get"}}})) return {ok: false, error: "no route"};
-    net.run(net.time + WAIT + count * PIECE * 8 / 64000, () => down.length === count);
+    net.waitFor(net.time + WAIT + count * PIECE * 8 / 64000, () => down.length === count);
     if (!down.length) return {ok: false, error: back ? "the data never arrived" : "timeout"};
     const sending = net.time;
     for (let n = 0; n < count; n++) piece(client, dst, SPEED_PORT, port, n);
-    net.run(net.time + WAIT + count * PIECE * 8 / 64000, () => up.length === count);
+    net.waitFor(net.time + WAIT + count * PIECE * 8 / 64000, () => up.length === count);
     const measure = (times, from) => {
       const span = times.length > 1 ? times.at(-1) - times[0] : 0;
       return {received: times.length, mbps: span > 1e-6 ? +((times.length - 1) * PIECE * 8 / span / 1e6).toFixed(3) : null,

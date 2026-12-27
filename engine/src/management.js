@@ -1,4 +1,5 @@
 import {setDeviceClock} from "./device-clock.js";
+import {fitCables} from "./unplugged.js";
 import {scrypt} from "./vendor/scrypt.js";
 // Shared configuration and authentication primitives for the simulator's management plane.
 import {startNtpClient} from "./apps.js";
@@ -423,7 +424,7 @@ export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
     if (Object.keys(opts).length) return [...refs, delay ?? 1, opts];
     return delay === undefined ? refs : [...refs, delay];
   });
-  return next;
+  return fitCables(next, name);   // the saved settings of a port whose cable is out wait for it (unplugged.js)
 }
 
 /** The address of a chosen source interface, or undefined when packets must leave with the outgoing interface's own: no such
