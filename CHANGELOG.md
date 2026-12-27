@@ -31,6 +31,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 - Studio: a device's spoken name includes the address written under it, and screen readers find only tabs in the console's tab list.
 - Studio: Escape closes the front device window from the controls behind it too.
 - Studio: a damaged project file is refused with a short message.
+- OSPF: a border router announces its backbone network to its other areas right after it starts, and withdraws routes from other areas when it has no backbone neighbor left.
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - With two border routers between the same areas, the route to a cut network can stay for 5 to 10 seconds before every router drops it. Real OSPF routers do the same.
 - A passive OSPF port on a LAN shows Waiting for 40 seconds after it comes up. Its network is advertised from the start.
