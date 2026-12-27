@@ -241,11 +241,11 @@ export function tcpBrief(st) {
   return !t ? "" : t.len > 0 ? `${t.len} B` : flagsName(t.flags);
 }
 
-/** Did none of the project's own transfers get off, because their senders had no address or route yet? What a student types at a console
- *  or sends as a test does not count, and neither does a failure on the way: that is often what an example shows. */
+/** Has none of the project's own transfers worked yet? What a student types at a console or sends as a test does not count. One failure
+ *  among others that worked is often what an example shows. */
 export const failedRun = records => {
   const own = records.filter(r => r.scripted && typeof r.result?.ok === "boolean");
-  return own.length > 0 && own.every(r => !r.result.ok && r.result.error === "no route" && !r.result.from);
+  return own.length > 0 && own.every(r => !r.result.ok);
 };
 
 /**

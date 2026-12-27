@@ -68,6 +68,16 @@ test("only a lab whose own uploads could not be sent offers to run them again", 
   assert.deepEqual(offered, ["itn-11-tcp-window"], "failures that are the lesson of an example are left alone");
 });
 
+test("the offer stays while the student has finished only a part of the lab", () => {
+  const backend = freshBackend(lab);
+  applyAnswer({...lab, answer: {...lab.answer, SERVER: lab.answer.SERVER.replace("service tcp-discard 9", "")}}, backend);
+  const live = new Live({manual: true});
+  live.build(backend.exportSpec(), lab.actions);
+  live.advance(live.sim.scriptStart + 15);
+  assert.equal(live.actions[0].result.error, "refused");
+  assert.ok(failedRun(live.actions), "the service is still off, so the uploads can be tried again later");
+});
+
 test("a student's own failed ping does not offer to run the actions again", () => {
   const live = new Live({manual: true});
   live.build(freshBackend(lab).exportSpec(), []);
