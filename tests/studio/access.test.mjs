@@ -121,6 +121,43 @@ test("a shared lab has its guide, and its own recovery copies", async () => {
   assert.match(getState().guide ?? "", /data-device="A"/, "and the guide comes back from that file too");
 });
 
+test("a shared lab keeps its guide over plain http, where the browser has no randomUUID", async t => {
+  clean(); load(spec, [], "Two PCs", {layout, id: "lab:two-pcs"});
+  const hash = await shareHash();
+  t.mock.method(globalThis.crypto, "randomUUID", () => undefined);
+  newBlankProject(); answerReplacement(true);
+  clean();
+  await loadShareHash(hash);
+  let written = null;
+  globalThis.window.oprDesktop = {saveProject: async t => { written = t; return true; }};
+  await saveProject();
+  delete globalThis.window.oprDesktop;
+  assert.match(fileToProject(written, {includeId: true}).id ?? "", /^lab:two-pcs:.+/);
+  await openText(written);
+  assert.match(getState().guide ?? "", /data-device="A"/);
+});
+
+test("a question a command asks is announced, an ordinary prompt is not", async () => {
+  const {listen} = await import("../../studio/src/announce.js");
+  const heard = [], stop = listen(text => heard.push(text)), settle = () => wait(300);
+  clean(); load({version: 1, nodes: [{name: "R1", kind: "router"}], links: []}, [], "", {layout: {R1: {x: 1, y: 1}}}); setMode("realtime");
+  openConsole("R1");
+  for (const line of ["enable", "configure terminal", "enable secret Tall-ladder-19", "end", "disable"]) consoleEnter(line);
+  await settle(); heard.length = 0;
+  consoleEnter("enable");
+  await settle();
+  assert.match(heard.join("\n"), /Password:/);
+  heard.length = 0;
+  consoleEnter("Tall-ladder-19");
+  await settle();
+  assert.doesNotMatch(heard.join("\n"), /Tall|R1#/);
+  heard.length = 0;
+  consoleEnter("reload");
+  await settle();
+  assert.match(heard.join("\n"), /\[(yes\/no|confirm)\]/);
+  closeTab("R1"); stop();
+});
+
 test("a damaged project file is refused without parser text", async () => {
   clean(); load(spec, [], "", {layout});
   for (const [text, name] of [["{\"format\": \"opr-project\",", "cut.opr"], ["just words\nmore words: [", "Text.OPR"]]) {

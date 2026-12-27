@@ -7,7 +7,7 @@ export function ConsoleBanner({id, device}) {
   return <>{device}{">  "}<span id={id}>Type ? for help. Ctrl+Space completes commands.</span>{"\n\n"}</>;
 }
 
-const tabId = name => `consoleTab-${name.replace(/\s/g, "_")}`;   // aria-owns separates ids with spaces
+const tabId = name => `consoleTab-${encodeURIComponent(name)}`;   // aria-owns separates ids with spaces
 
 export default function Console() {
   const S = useStore(), c = consoleSession(), open = S.console !== null;

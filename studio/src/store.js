@@ -356,7 +356,7 @@ export async function openDesktopProject() {
 // ---------------------------------------------------------------- browser recovery
 
 const LEGACY_AUTOSAVE = "studio-autosave", AUTOSAVE_PREFIX = "studio-recovery:", RECOVERY_LIMIT = 5;
-const newProjectId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+const newProjectId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;   // the second for plain http; only characters fileToProject accepts
 
 function readHistory(id) {
   try {
@@ -1614,6 +1614,12 @@ function moreKey(c, line) { if (line.trim().toLowerCase() === "q") c.more = null
 export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) : "";
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
 export function consoleEnter(line, name = state.console, fromPrompt = false) {
+  const result = enterLine(line, name, fromPrompt), c = state.sessions.get(name);
+  // A question (a password, [yes/no], --More--) stands in the prompt, not in the output: say it. An ordinary prompt is not news.
+  if (c && !c.cli.closed && !c.cli.busy && !/[>#$]\s*$/.test(consolePrompt(c))) announce(consolePrompt(c).trim(), consoleShown(name));
+  return result;
+}
+function enterLine(line, name, fromPrompt) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
     c.atPrompt = fromPrompt;

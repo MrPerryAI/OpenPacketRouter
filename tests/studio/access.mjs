@@ -115,11 +115,22 @@ export default async function access({browser, BASE, check, serve = async () => 
   await page.keyboard.press("Escape");
   check(await open() === 0, "Escape from the side panel closes it too");
 
+  // one Escape closes one thing: the frame inspector first, then the window behind it
+  await page.evaluate(n => { const s = window.studio; s.addPdu({src: n, dst: s.S.spec.nodes.find(x => x.kind !== "switch" && x.name !== n).name, proto: "ping"}); s.advance(2); s.setMode("sim"); s.openDeviceWindow(n, "Physical"); s.goto(s.S.sim.steps.findIndex(x => x.frame)); s.openInspector(); }, pc);
+  await page.locator("#guide summary").focus();
+  await page.keyboard.press("Escape");
+  check(await open() === 1 && await page.evaluate(() => window.studio.S.inspect === null), "Escape with the frame inspector open closes only the inspector");
+  await page.keyboard.press("Escape");
+  check(await open() === 0, "the next Escape closes the device window");
+  await page.evaluate(() => window.studio.setMode("realtime"));
+
   // nothing to print: the page prints as before
   await page.evaluate(n => window.studio.closeDeviceWindow(n), pc);
   await page.locator("#newBlank").click();
-  const discard = page.getByRole("dialog").getByRole("button", {name: /discard|continue|replace|without/i});
-  if (await discard.count()) await discard.first().click();
+  await until(() => window.studio.S.replacement || document.querySelector("#guideBox").hidden);
+  const goOn = await page.evaluate(() => window.studio.S.replacement?.label);
+  if (goOn) await page.getByRole("alertdialog").getByRole("button", {name: goOn, exact: true}).click();
+  await until(() => document.querySelector("#guideBox").hidden);
   await page.emulateMedia({media: "print"});
   check(await page.evaluate(() => document.querySelector("#map").getClientRects().length > 0 && document.querySelector(".bar").getClientRects().length > 0), "with no guide, the page prints as it did");
   check(!errors.length, "no page errors in the access checks", errors.join(" | "));

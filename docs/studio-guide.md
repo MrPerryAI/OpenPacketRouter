@@ -156,7 +156,7 @@ Open **Student guide** beside the map for the lab’s exercises. Use the run but
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
-A lab that you saved, shared or restored shows its guide again when you open it. There is a run button only for a device that
+A lab that you saved, shared or restored shows its guide again when you open it. A share link made with an older Studio opens without one. There is a run button only for a device that
 still has its name. The guide stays with that work even after large changes; **New** starts a project without one.
 
 To read the guide with the keyboard, Tab to it and use the arrow keys, Page Down or Space. Printing the page from the
