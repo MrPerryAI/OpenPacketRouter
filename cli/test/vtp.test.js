@@ -145,3 +145,43 @@ test("help for vtp", () => {
   const help = s.exec("vtp ?").output;
   for (const w of ["mode", "domain", "password", "version"]) assert.match(help, new RegExp(w));
 });
+
+/** Type the running configuration of a switch set up by `from` into a lone switch that was first set up by `into`. */
+function paste(from, into) {
+  const a = engineBackend(lab("S1")), b = engineBackend(lab("S1"));
+  apply(conf(a, "S1"), ...from);
+  apply(conf(b, "S1"), ...into);
+  const s = conf(b, "S1");
+  for (const line of show(a, "S1", "show running-config").split("\n")) if (!/^\s*(!|end$)/.test(line)) { const o = s.exec(line.trim()).output; assert.ok(!o.startsWith("%"), `${into.join(", ")}: ${line} -> ${o}`); }
+  return b;
+}
+const made = (mode, id) => ["vtp domain lab", `vtp mode ${mode}`, `vlan ${id}`, "name pasted", "exit"];
+const TARGETS = {server: ["vtp mode server", "vtp domain lab"], "another domain": ["vtp mode server", "vtp domain other", "vlan 30", "exit"], client: ["vtp mode client", "vtp domain other"],
+  transparent: ["vtp mode transparent"], off: ["vtp mode off"], unset: []};
+test("a server's running configuration pastes into a switch in any mode or domain", () => {
+  for (const [name, into] of Object.entries(TARGETS)) {
+    const b = paste(made("server", 20), into);
+    assert.match(show(b, "S1", "show vlan brief"), /20\s+pasted/, name);
+    assert.equal(node(b, "S1").vtp.mode, "server", name);
+    assert.equal(node(b, "S1").vtp.domain, "lab", name);
+  }
+});
+test("the running configuration of a transparent or off switch with extended VLANs pastes into a server, a client and the rest", () => {
+  for (const mode of ["transparent", "off"]) for (const [name, into] of Object.entries(TARGETS)) {
+    const b = paste(made(mode, 2000), into);
+    assert.match(show(b, "S1", "show vlan brief"), /2000\s+pasted/, `${mode} into ${name}`);
+    assert.equal(node(b, "S1").vtp.mode, mode);
+  }
+});
+test("a client's running configuration pastes into a server", () => {
+  const b = paste(["vtp mode client", "vtp domain lab"], TARGETS.server);
+  assert.equal(node(b, "S1").vtp.mode, "client");
+});
+test("the same revision with other VLANs shows in the counters", () => {
+  const spec = lab("S1", "S2");
+  for (const [i, id] of [31, 32].entries()) Object.assign(spec.nodes[i], {vtp: {mode: "server", domain: "lab", revision: 2}, vlanDb: {10: {}, [id]: {}}});
+  const b = engineBackend(spec);
+  assert.match(show(b, "S1", "show vtp counters"), /Same revision, other VLANs\s*: [1-9]/);
+  assert.match(show(b, "S1", "show vlan brief"), /VLAN0031/);
+  assert.doesNotMatch(show(b, "S1", "show vlan brief"), /VLAN0032/);
+});

@@ -1065,7 +1065,7 @@ export function engineBackend(init, opts = {}) {
     const next = vtpMod.takeLearned(running, spec());
     if (!next) return;
     const oldKey = keyOf();
-    const errors = install(next);
+    const errors = install(next, learned);
     if (errors.length) throw new Error(errors[0]);
     if (net && !o.network) appliedKey = JSON.stringify(addressed(spec()));
     const newKey = keyOf();
@@ -1212,11 +1212,13 @@ export function engineBackend(init, opts = {}) {
     if (boxOf(device).length > 1 && node(device).startupConfig === null) changeNode(device, ({startupConfig, ...rest}) => rest);
     if (used && Object.keys(used.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, used)});
   }
-  function install(next) {
+  /** `learned`: the devices whose VLANs VTP brought (not a change anyone typed); a host may want to know (`setLearned`). */
+  function install(next, learned) {
     if (next.nodes.some(n => n.vlanDatDeleted)) {
       const before = new Map(spec().nodes.map(n => [n.name, n]));
       next = {...next, nodes: next.nodes.map(n => before.get(n.name)?.vlanDatDeleted ? rewriteVlanDat(before.get(n.name), n) : n)};
     }
+    if (hosted && learned && o.setLearned) return o.setLearned(next, learned) || [];
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
     if (validateSpec(mine).ok) hardware = pinMacs(mine, hardware ?? undefined);   // a new interface gets its address now

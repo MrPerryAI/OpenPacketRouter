@@ -12,6 +12,7 @@
 // will. Tokens are kept as time (seconds of transmission at `rate`), capped at burst/rate.
 import {espLength} from "./ipsec.js";
 import {pppoeTags, pppBody} from "./wire-ppp.js";
+import {pagpLength, vtpLength} from "./wire-link.js";
 
 // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
 // Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
@@ -26,13 +27,13 @@ const SIZES = {
   eapol: f => f.size ?? 60,
   bpdu: f => 14 + tagOf(f) + 3 + (f.bpdu.tcn ? 4 : f.bpdu.version === 2 ? 36 : 35),   // 3 LLC + BPDU: config 35, RSTP 36, TCN 4 bytes
   lacpdu: f => 14 + tagOf(f) + 110,                         // slow-protocols subtype + LACPDU, fixed 110 bytes
-  pagp: f => 14 + tagOf(f) + wire.pagpLength(f.pagp),
+  pagp: f => 14 + tagOf(f) + pagpLength(f.pagp),
   lldp: f => {                                  // TLVs: chassis (MAC) 9, port (MAC) 9, TTL 4, description TLVs, capabilities 8, end 2
     const l = f.lldp, t = x => 2 + String(x ?? "").length;
     return 14 + tagOf(f) + 9 + 9 + 4 + t(l.portDescr) + t(l.sysName) + t(l.sysDescr) + 8 + 2;
   },
   dtp: f => 14 + tagOf(f) + 8 + 1 + (4 + (f.dtp.domain || "").length) + 5 + 5 + 10,   // LLC/SNAP + version + domain, status, type and sender TLVs (teaching model, dtp.js)
-  vtp: f => 14 + tagOf(f) + wire.vtpLength(f.vtp),
+  vtp: f => 14 + tagOf(f) + vtpLength(f.vtp),
   cdp: f => {                                   // LLC/SNAP + header + TLVs: device ID, address, port ID, capabilities, version, platform, (native VLAN, duplex) (teaching model, cdp.js)
     const c = f.cdp, t = x => 4 + String(x ?? "").length;
     return 14 + tagOf(f) + 8 + 4 + t(c.deviceId) + 17 + t(c.portId) + 8 + t(c.version) + t(c.platform) + (c.nativeVlan !== undefined ? 6 : 0) + (c.duplex ? 5 : 0);

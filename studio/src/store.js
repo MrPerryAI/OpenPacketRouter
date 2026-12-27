@@ -601,6 +601,7 @@ const warmStart = () => typeof window !== "undefined" && !!window.__oprWarmStart
 const live = new Live({manual: manualClock, onChange: () => syncLive()});
 let lastAnalysis = 0;
 const awaited = new Set();   // actions whose result is still to be read out
+let learned = false;   // VLANs arrived by VTP and have not been autosaved
 function announceResults() {
   if (!awaited.size) return;
   for (const record of live.sim.actions) if (!record.pending && awaited.delete(record.action)) announce(actionSummary(record));
@@ -608,7 +609,8 @@ function announceResults() {
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
 function syncLive(force = false) {
   if (!live.net || !live.sim) return;
-  if (live.net.vtpLearned?.size) { backend.absorb(); autosave({burst: true}); }   // VLANs a switch learned by VTP are part of the project
+  if (live.net.vtpLearned?.size) backend.absorb();   // VLANs a switch learned by VTP are part of the project (setLearned)
+  if (learned && !loading) { learned = false; autosave({keepDelete: true, burst: true}); }
   const t = Date.now(), patch = {sim: live.sim, stopped: !!live.failed, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
   if (!live.failed && (force || t - lastAnalysis > 250 || !state.an)) { patch.an = live.analysis(); lastAnalysis = t; }
   if (state.mode === "realtime" || live.failed) patch.playing = live.running;
@@ -1441,6 +1443,23 @@ const backend = engineBackend({
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     set({spec});
     try { live.setScript(state.actions); const r = live.reconcile(state.spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    return [];
+  },
+  /** VLANs that switches learned by VTP: kept like any change of the project, but no step of the student's. The present undo point takes
+   *  them in, so that Undo goes past them and gives every switch of the domain its earlier VLANs together. */
+  setLearned(spec, names) {
+    const clean = !loading && projectToFile(currentProject()) === savedProject;
+    const failed = this.setSpec(spec);
+    if (failed.length || loading) return failed;
+    const now = new Map(state.spec.nodes.map(n => [n.name, n]));
+    const take = n => {
+      const {vtp, vlanDb} = now.get(n.name), next = {...n, vtp};
+      if (vlanDb) { next.vlanDb = vlanDb; delete next.vlanNames; delete next.vlanIds; }
+      return next;
+    };
+    if (checkpoint) checkpoint = {...checkpoint, spec: {...checkpoint.spec, nodes: checkpoint.spec.nodes.map(n => names.includes(n.name) && now.has(n.name) ? take(n) : n)}};
+    if (clean) savedProject = projectToFile(currentProject());   // opening a project and letting it run changes nothing the student did
+    learned = true;
     return [];
   },
   get cut() { return state.cut; },

@@ -70,3 +70,22 @@ test("every frame type the engine puts on a cable has a size, and an unknown one
   assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre", gre: {key: 5}}}), 14 + 20 + 8);   // a keepalive with a key
   assert.equal(frameBytes({type: "ipv4", vlan: 10, ip: {proto: "udp", frag: {bytes: 100}}}), 14 + 4 + 20 + 100);
 });
+
+test("every listed frame type is sized for real, so that a missing import cannot hide", () => {
+  const ip = {src: "10.0.0.1", dst: "10.0.0.2", proto: "udp", udp: {size: 10}};
+  const vtp = code => ({type: "vtp", vtp: {code, domain: "lab", version: 1, revision: 1, updater: "0.0.0.0", digest: "00".repeat(16), followers: 0, vlans: [{id: 10, name: "sales", state: "active"}]}});
+  const pagp = {flags: 0, deviceId: "02:00:00:00:00:01", learn: 2, priority: 128, port: 1, groupCap: 1, groupIndex: 1, partnerId: "02:00:00:00:00:02", partnerLearn: 2, partnerPriority: 128, partnerPort: 1, partnerGroupCap: 1, partnerGroupIndex: 1, partnerCount: 1, deviceName: "S1", portName: "p1"};
+  const samples = {
+    "802.11": [{wifi: {bytes: "aa".repeat(30)}}], hdlc: [{proto: "ipv4", ip}],
+    ppp: [{proto: "ipv4", ip}, {ppp: {protocol: "lcp", code: "Configure-Request", id: 1, options: {}}}],
+    pppoed: [{pppoe: {code: "PADI"}}], pppoes: [{ip}, {ppp: {protocol: "lcp", code: "Configure-Request", id: 1, options: {}}}],
+    arp: [{}], eapol: [{}], bpdu: [{bpdu: {}}], lacpdu: [{lacpdu: {}}], pagp: [{pagp}], lldp: [{lldp: {}}],
+    dtp: [{dtp: {}}], vtp: [vtp("summary"), vtp("subset"), vtp("request")], cdp: [{cdp: {}}],
+    ipv6: [{ip6: {proto: "udp", udp: {size: 1}}}], ipv4: [{ip}],
+  };
+  assert.deepEqual(Object.keys(samples).sort(), [...SIZED_FRAMES].sort(), "add a sample for the new frame type");
+  for (const [type, list] of Object.entries(samples)) for (const f of list) {
+    const bytes = frameBytes({type, ...f});
+    assert.ok(Number.isInteger(bytes) && bytes >= 10, `${type}: ${bytes}`);
+  }
+});

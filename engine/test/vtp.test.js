@@ -165,3 +165,38 @@ test("VTP: the inspector says a switch builds and reads the message, not that it
   assert.match(text, /VTP/); assert.match(text, /S2/);
   assert.doesNotMatch(text, /flooded|learns that|sends the frame on/);
 });
+
+for (const [mode, other] of [["active", "active"], ["desirable", "auto"], ["on", "on"]]) test(`VTP: a ${mode}/${other} port-channel trunk is greeted as soon as it carries traffic`, () => {
+  const end = (name, cfg, vlans, m) => ({name, kind: "switch", channels: {Po1: {ports: ["a", "b"], mode: m}}, vlans: {Po1: trunk}, vtp: cfg, vlanDb: vlans});
+  const spec = {nodes: [end("S1", vtp("server", {revision: 2}), {10: {}}, mode), end("S2", vtp("client"), {}, other)], links: [["S1:a", "S2:a"], ["S1:b", "S2:b"]]};
+  const net = start(spec, 20);
+  assert.deepEqual(db(net, "S2"), [10]);
+  // one member lost: the change still arrives over the other
+  net.setLink("S1:a", false); net.run(net.time + 5);
+  change(net, n => { n.S1.vlanDb = {10: {}, 20: {}}; n.S1.vtp.revision = 3; });
+  assert.deepEqual(db(net, "S2"), [10, 20]);
+  net.setLink("S1:a", true); net.run(net.time + 10);
+  // every member lost and returned: what changed meanwhile arrives at once
+  net.setLink("S1:a", false); net.setLink("S1:b", false); net.run(net.time + 5);
+  change(net, n => { n.S1.vlanDb = {10: {}, 30: {}}; n.S1.vtp.revision = 4; });
+  assert.deepEqual(db(net, "S2"), [10, 20]);
+  net.setLink("S1:a", true); net.setLink("S1:b", true); net.run(net.time + 15);
+  assert.deepEqual(db(net, "S2"), [10, 30]);
+});
+test("VTP: across a hub, and PAgP across a hub, frames have a size", () => {
+  const hub = {name: "H", kind: "hub", model: "HUB"};
+  const one = (name, cfg, vlans) => ({name, kind: "switch", vlans: {l: trunk}, vtp: cfg, vlanDb: vlans});
+  const net = start({nodes: [one("S1", vtp("server", {revision: 2}), {10: {}}), one("S2", vtp("client"), {}), hub], links: [["S1:l", "H:Ethernet0/1"], ["S2:l", "H:Ethernet0/2"]]}, 20);
+  assert.deepEqual(db(net, "S2"), [10]);
+  const p = {name: "S1", kind: "switch", channels: {Po1: {ports: ["a"], mode: "desirable"}}};
+  const q = Network.fromSpec({nodes: [p, {...p, name: "S2"}, hub], links: [["S1:a", "H:Ethernet0/1"], ["S2:a", "H:Ethernet0/2"]]});
+  q.run(10);
+  assert.ok(q.node("S1").channels.get("Po1").describe().members[0].partner);
+});
+test("VTP: an equal revision with other VLANs is logged and counted, and changes nothing", () => {
+  const net = start(chain(server(), node("S2", vtp("server", {revision: 2}), {99: {}})), 20);
+  assert.deepEqual(db(net, "S1"), [10, 20]); assert.deepEqual(db(net, "S2"), [99]);
+  assert.ok(net.node("S1").vtp.counters.sameRevision > 0 && net.node("S2").vtp.counters.sameRevision > 0);
+  const same = start(chain(server(), node("S2", vtp("client"))), 700);
+  assert.equal(same.node("S2").vtp.counters.sameRevision, 0); assert.equal(same.node("S1").vtp.counters.sameRevision, 0);
+});

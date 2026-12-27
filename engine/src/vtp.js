@@ -1,5 +1,5 @@
 // VTP, the VLAN Trunking Protocol (teaching model: follows documented behaviour, not compared frame-for-frame with real equipment;
-// Linux has no VTP, so validate/ has nothing to check it against, and a switch with no `vtp` key never sends, reads or passes on a message).
+// Linux has no VTP, so validate/ has nothing to check it against, and a switch with no `vtp` key never sends or reads a message (with any VLAN setting it drops them; a plain one forwards them like any frame)).
 //
 // Spec: switch key `vtp` {mode, domain, password, version, revision, updater}. The VLANs themselves are in `vlanDb` (vlandb.js). What a switch
 // learns (domain, version, revision, VLANs) is written back into the running spec, as real switches keep it in vlan.dat; a host copies it into
@@ -22,6 +22,7 @@
 //   - messages cross a port whatever spanning tree does with it (a switch passes a given one on only once, so a loop cannot repeat it);
 //   - one subset frame holds every VLAN; the digest is MD5 over password, domain, version, revision and the VLAN list, not Cisco's;
 //   - a trunk that comes up gets a summary after 1 s (a client also asks); a lower revision is answered with the higher one;
+//   - an equal revision with another digest changes nothing, and is logged and counted;
 //   - a message that names a version is taken as that version, so a version set on a server travels with its VLANs;
 //   - a VLAN's local `shutdown` is not shared and survives a take-over.
 import {md5} from "./wireless-crypto.js";
@@ -41,7 +42,7 @@ export class Vtp {
   constructor(sw, cfg) {
     this.sw = sw; this.net = sw.net; this.cfg = vtpSettings(cfg); this.ports = new Map(); this.started = false; this.periodic = null; this.pending = null;
     this.relayed = new Set(); this.sent = null;
-    this.counters = {summaryReceived: 0, summarySent: 0, subsetReceived: 0, subsetSent: 0, requestReceived: 0, requestSent: 0, otherDomain: 0, digestErrors: 0, relayed: 0};
+    this.counters = {summaryReceived: 0, summarySent: 0, subsetReceived: 0, subsetSent: 0, requestReceived: 0, requestSent: 0, otherDomain: 0, digestErrors: 0, sameRevision: 0, relayed: 0};
   }
   /** Server and client keep a shared database; transparent only passes messages on; off does nothing. */
   get shares() { return this.cfg.mode === "server" || this.cfg.mode === "client"; }
@@ -110,7 +111,7 @@ export class Vtp {
   // ---------------------------------------------------------------- receiving
   receive(port, f) {
     const m = f.vtp;
-    if (!m || this.cfg.mode === "off" || !this.trunks().includes(port)) return;
+    if (!m || this.cfg.mode === "off" || !this.trunks().includes(port) || m.seq <= this.net.vtpVoid) return;
     if (this.cfg.mode === "transparent") return this._relay(port, f);
     this.counters[`${m.code}Received`]++;
     if (!this.cfg.domain) {
@@ -131,6 +132,10 @@ export class Vtp {
         this.pending = {revision: m.revision, version: m.version, updater: m.updater, digest: m.digest};
         if (!m.followers) this._request(port);
       } else if (m.revision < this.cfg.revision) this._advertise(port);
+      else if (m.digest !== this.digest()) {
+        this.counters.sameRevision++;
+        this.sw.log("vtp", `${port}: the neighbour has other VLANs (or another password) under the same VTP revision ${m.revision}: nothing changed`);
+      }
       return;
     }
     if (m.revision <= this.cfg.revision || this.pending?.revision !== m.revision) return;
@@ -173,6 +178,8 @@ export class Vtp {
     this.cfg = vtpSettings(cfg);
     if (!this.started) return;
     this.sync();
+    // a number that went back (a reset, or an edit that was undone): what is still on the cables is of the old database and is not taken
+    if (this.cfg.revision < was.revision) this.net.vtpVoid = this.net.vtpSeq;
     const stamp = this._stamp();
     if (stamp === this.sent) return;
     this.sent = stamp; this.pending = null;

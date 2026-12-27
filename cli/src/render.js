@@ -1,7 +1,7 @@
 // show running-config: the commands that rebuild the model when replayed in configuration mode.
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
-import {isVtpClient, vtpLines} from "./vtp.js";
+import {isVtpClient, vtpDomainLines, vtpLines} from "./vtp.js";
 import {TUNNEL, tunnelLines} from "./tunnel.js";
 import {wanLines} from "./wan.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
@@ -84,12 +84,13 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   }
 
   if (sw) {
+    out.push(...vtpLines(model));
     const vl = M.vlans(model), ids = Object.keys(vl).sort((a, b) => a - b);
     // a VTP client's VLANs come from the server and cannot be typed there
     if (isVtpClient(model)) ids.length = 0;
     if (M.vlanDbExplicit(model) && !M.services(model).hardware && !isVtpClient(model)) out.push("vlan 1", "!");   // marks an explicit database (see vlans.js): a replay of the text makes it explicit too
     for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), ...(vl[id].config?.status === "SUSPENDED" ? [" state suspend"] : []), ...(vl[id].config?.["openpacketrouter:shutdown"] ? [" shutdown"] : []), "!");
-    out.push(...vtpLines(model));
+    out.push(...vtpDomainLines(model));
   }
 
   const og = M.ospf(model);

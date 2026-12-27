@@ -37,6 +37,8 @@ const cases = {   // name: [network, seconds to settle, loop?]
   "one phone with both ports on one switch": [phones(["P1"], {}), 10, true],
   "two such phones, one port in another VLAN": [phones(["P1", "P2"], {vlans: {a0: acc(10), a1: acc(20), b0: acc(30), b1: acc(40)}}), 10, false],
   "two such phones, spanning tree": [phones(["P1", "P2"], {stp: {mode: "rstp"}}), 40, false],
+  "a tag stops at a phone: two phones between ports of different access VLANs": [{version: 1, nodes: [{name: "S", kind: "switch", vlans: {a: {access: 10, voice: 30}, b: {access: 20, voice: 30}}},
+    ...["P", "Q"].map(name => ({name, kind: "host", model: "IP-PHONE", powerAdapter: true}))], links: [["S:a", "P:FastEthernet0"], ["P:FastEthernet1", "Q:FastEthernet1"], ["S:b", "Q:FastEthernet0"]]}, 10, false],
   "one switch cabled to itself": [{version: 1, nodes: [{name: "S1", kind: "switch"}, host("A", 1)], links: [["A:e", "S1:a"], ["S1:x", "S1:y"]]}, 1, true],
   "loop-no-stp": [example("loop-no-stp"), 1, true],
   "loop-with-stp": [example("loop-with-stp"), 60, false],

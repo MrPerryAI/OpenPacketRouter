@@ -109,9 +109,12 @@ check off.
 
 VTP copies the VLANs of one switch to the others over trunks. It is a teaching model of versions 1 and 2
 (`engine/src/vtp.js` says which rules come from public descriptions and which were chosen here); it has not been
-compared with real equipment. A switch with no `vtp` command takes no part: it sends no VTP message, reads none
-and passes none on. (A real switch starts as a server with no domain, so here type `vtp mode server` or
-`vtp mode client` on every switch that should take part.)
+compared with real equipment.
+
+**Every switch between the server and a client needs a `vtp` command**, as a switch without one takes no part: it
+sends no VTP message, reads none and passes none on. (A real switch starts as a server with no domain, so here type
+`vtp mode server`, `client` or `transparent` on each one. The one exception is a switch with no VLAN settings at
+all, which forwards the messages like any other frame.)
 
 On the switch where VLANs are made:
 
@@ -135,6 +138,8 @@ mode, domain and revision number.
 - Set the domain before making VLANs, or make one more change afterwards: setting a domain puts the number at 0.
 - `vtp password` must be the same on every switch. With a wrong one nothing arrives, and `show vtp counters`
   counts the refusals.
+- Two switches with the same revision number but different VLANs stay different. `show vtp counters` counts this as
+  "Same revision, other VLANs"; make one more change on the switch whose VLANs you want.
 - `vtp mode transparent` keeps the switch's own VLANs and passes the messages on; `vtp mode off` passes nothing on.
 - VLANs above 1005 need transparent or off mode.
 - VTP version 3 and `vtp pruning` are not simulated.

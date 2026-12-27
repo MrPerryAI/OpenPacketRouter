@@ -82,11 +82,17 @@ export function vtpHandlers(makeExplicit) {
   };
 }
 
-/** The global lines of the running configuration. The revision and what was learned about VLANs are not commands. */
+/** The global lines of the running configuration, before the VLANs: a paste has to be in the right mode before it makes VLANs.
+ *  The revision and what was learned about VLANs are not commands. */
 export function vtpLines(model) {
   const v = vtpOf(model);
   if (!v) return [];
-  return [`vtp mode ${modeOf(v)}`, ...(v.version ? [`vtp version ${v.version}`] : []), ...(v.password ? [`vtp password ${v.password}`] : []), ...(v.domain ? [`vtp domain ${v.domain}`] : []), "!"];
+  return [`vtp mode ${modeOf(v)}`, ...(v.version ? [`vtp version ${v.version}`] : []), ...(v.password ? [`vtp password ${v.password}`] : []), "!"];
+}
+/** The domain comes after the VLANs: setting it puts the revision back to 0, so a paste does not count each VLAN it makes. */
+export function vtpDomainLines(model) {
+  const domain = vtpOf(model)?.domain;
+  return domain ? [`vtp domain ${domain}`, "!"] : [];
 }
 
 const NOT_SET = "VTP is not set up on this switch: it sends no VTP messages, reads none and passes none on. Its VLANs are its own.\nTo take part: vtp mode server (or client), and vtp domain NAME.";
@@ -108,7 +114,7 @@ export const VTP_SHOWS = {
     const c = ctx.state().vtp?.counters ?? {};
     const list = [["Summaries received", c.summaryReceived], ["Summaries sent", c.summarySent], ["VLAN lists received", c.subsetReceived], ["VLAN lists sent", c.subsetSent],
       ["Requests received", c.requestReceived], ["Requests sent", c.requestSent], ["Messages passed on", c.relayed], ["Ignored, another domain", c.otherDomain],
-      ["Refused, wrong password", c.digestErrors]].map(([k, n]) => [k, n ?? 0]);
+      ["Refused, wrong password", c.digestErrors], ["Same revision, other VLANs", c.sameRevision]].map(([k, n]) => [k, n ?? 0]);
     return {json: c, text: rows(list)};
   },
   "show.vtp-password": ctx => {
