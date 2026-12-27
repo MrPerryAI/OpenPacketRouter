@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "TCP connection without data",
-  "about": "A client connects and says nothing for 7 seconds. The server has sent nothing since the client's last ACK, so it checks the client's ARP entry after 5 seconds. In the second connection it acknowledges data after 1 second and does not.",
+  "about": "A client connects and says nothing for 7 seconds. The server has sent nothing since the client's last ACK, so it checks the client's ARP entry after 5 seconds. In the second connection it acknowledges data after 1 second and does not. In the third it acknowledges data at once, which is too early to count.",
   "nodes": [
     {
       "name": "SW",
