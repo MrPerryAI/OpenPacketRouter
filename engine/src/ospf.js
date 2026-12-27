@@ -225,9 +225,12 @@ export class Ospf {
     i.tHello = this._after(i.hello, () => this._helloTick(i));
   }
   _sendHello(i) {
-    const nb = [...i.nbrs.values()].filter(n => ST[n.state] >= ST.Init).map(n => n.rid).sort(cmpIp);
+    const seen = [...i.nbrs.values()].filter(n => ST[n.state] >= ST.Init);
+    const nb = seen.map(n => n.rid).sort(cmpIp);
+    // Let waiting peers start their election when a neighbor reports us in both roles (ospfd ospf_make_hello).
+    const bdr = seen.some(n => n.dr === i.ip && n.bdr === i.ip) ? "0.0.0.0" : i.bdr;
     this._send(i, OSPF_ALL_SPF, {type: "hello", mask: i.mask, helloInterval: i.hello, options: areaOptions(i.areaType), priority: i.priority, deadInterval: i.dead,
-      dr: i.dr, bdr: i.bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
+      dr: i.dr, bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
   }
   _send(i, dst, body, size) {
     // MD5 key rollover: while a neighbor has not used the newest key yet, the packet goes out once with each configured key

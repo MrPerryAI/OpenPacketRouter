@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- During an OSPF election, if a neighbor lists the same router as both leader and backup, that router announces no backup so waiting routers can start their election.
 - OSPF recalculates routes immediately after a quiet spell and spaces out updates when several links change together.
 - With two border routers between the same areas, the route to a cut network can stay for 5 to 10 seconds before every router drops it. Real OSPF routers do the same.
 - A passive OSPF port on a LAN shows Waiting for 40 seconds after it comes up. Its network is advertised from the start.

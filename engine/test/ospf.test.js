@@ -544,3 +544,21 @@ test("a passive broadcast interface waits one dead interval before electing itse
   at(net, 41);
   assert.equal(state(), "DR");
 });
+
+test("a neighbor naming us as both DR and backup makes our Hello announce no backup until it corrects its claim", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 20);
+  const router = net.node("R3").ospf, lan = router.ifs.get("eth0");
+  const peer = [...lan.nbrs.values()][0], backup = lan.bdr;
+  assert.equal(lan.dr, lan.ip);
+  assert.notEqual(backup, "0.0.0.0");
+  const hellos = [];
+  router._send = (_iface, _dst, packet) => hellos.push(packet);
+  peer.dr = peer.bdr = lan.ip;
+  router._sendHello(lan);
+  assert.equal(hellos[0].bdr, "0.0.0.0");
+  assert.equal(lan.bdr, backup);
+  peer.bdr = backup;
+  router._sendHello(lan);
+  assert.equal(hellos[1].bdr, backup);
+});
