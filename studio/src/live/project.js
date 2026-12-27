@@ -243,7 +243,7 @@ export class Live {
     if (!v.ok) throw new Error(v.errors[0].message);
     net.trace.length = 0; this.current = k;
     const first = this.steps.length, before = net.snapshot(), loss0 = this.lossAt;
-    const rec = {k, action: a, start: net.time, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, lost: 0};
+    const rec = {k, action: a, ...(this.starting ? {scripted: true} : {}), start: net.time, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, lost: 0};
     this.actions.push(rec);
     try {
       rec.result = ACTIONS[a.do].run(net, a);
@@ -266,7 +266,7 @@ export class Live {
   inject(a, onEnd = null) {
     const net = this.net, k = this.actions.length, v = validateActions([a], this.spec);
     if (!v.ok) throw new Error(v.errors[0].message);
-    const rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0, pdu: null, tagUntil: 0};
+    const rec = {k, action: a, ...(this.starting ? {scripted: true} : {}), start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0, pdu: null, tagUntil: 0};
     const before = net.snapshot();
     this.actions.push(rec); this.tagging.push(rec); this.current = k;
     try {
@@ -312,10 +312,11 @@ export class Live {
     const net = this.net, a = item.a;
     item.started = true; this.queue = this.queue.filter(x => x !== item);
     const after = delay => this._chain(item, delay);
+    this.starting = true;   // its record is marked `scripted`, to tell it from what is typed or clicked
     try {
       if (canPause(a)) this.inject(a, () => after(a.settle ?? 1));
       else if (a.do === "wait") {
-        const k = this.actions.length, rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0};
+        const k = this.actions.length, rec = {k, action: a, scripted: true, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, lost: 0};
         this.actions.push(rec);
         net._after(a.seconds, () => {
           if (this.net !== net) return;
@@ -324,6 +325,7 @@ export class Live {
         }, true);
       } else { this.run(a); after(0); }
     } catch (e) { this.scriptError = String(e.message || e); after(0); }
+    finally { this.starting = false; }
     this.publish();
   }
   /** The learner edited a scripted action (its start time, say): a copy that has not started yet follows the edit; one that has run keeps what it did
