@@ -1798,7 +1798,7 @@ try {
   check(await router.getByRole("tab").count() === 4 && await router.getByRole("tab", {name: "Services"}).count() === 1, "router has four device tabs (Physical, Config, Services, CLI)");
   await router.getByRole("tab", {name:"Config"}).click();
   await router.getByRole("button", {name:"Interfaces",exact:true}).click();
-  await router.getByLabel("IPv4 address / prefix").fill("10.0.0.1/25");
+  await router.getByLabel("IPv4 address / prefix", { exact: true }).fill("10.0.0.1/25");
   await router.getByRole("button",{name:"Apply",exact:true}).click();
   check((await router.locator(".dw-log").innerText()).includes("ip address 10.0.0.1/25") &&
     await page.evaluate(() => window.studio.S.spec.nodes.find(n=>n.name==="R1").ifaces.eth0==="10.0.0.1/25"), "Equivalent commands show the applied CLI change");
@@ -1806,7 +1806,7 @@ try {
   await router.getByRole("button",{name:"Close R1"}).click();
   const host = await openDevice("PC1");
   await host.getByRole("tab",{name:"Desktop"}).click();
-  await host.getByLabel("IPv4 address / prefix").fill("10.0.0.11/24");
+  await host.getByLabel("IPv4 address / prefix", { exact: true }).fill("10.0.0.11/24");
   await host.getByRole("button",{name:"Apply settings"}).click();
   check((await page.locator("#device").innerText()).includes("10.0.0.11"), "Desktop address change updates device panel");
   await host.getByRole("button",{name:"Command Prompt"}).click();
@@ -1957,7 +1957,7 @@ try {
   await fxLab("l3-switch");
   w = await fxWin("SW1");
   await w.getByRole("tab", {name: "Config"}).click(); await w.getByRole("button", {name: "VLAN interfaces"}).click();
-  await w.getByLabel("VLAN id").fill("40"); await w.getByLabel("IPv4 address / prefix").fill("10.0.40.1/24");
+  await w.getByLabel("VLAN id").fill("40"); await w.getByLabel("IPv4 address / prefix", { exact: true }).fill("10.0.40.1/24");
   await w.getByRole("button", {name: "Create"}).click();
   check((await specNode("SW1")).ifaces.vlan40 === "10.0.40.1/24", "Config: an SVI is created (interface vlan40 and its address)");
   await fxShot("config-svi.png");
@@ -1981,7 +1981,7 @@ try {
   await fxLab("intervlan-roas");
   w = await fxWin("R");
   await w.getByRole("tab", {name: "Config"}).click(); await w.getByRole("button", {name: "Subinterfaces"}).click();
-  await w.getByLabel("VLAN id").fill("30"); await w.getByLabel("IPv4 address / prefix").fill("10.0.30.1/24");
+  await w.getByLabel("VLAN id").fill("30"); await w.getByLabel("IPv4 address / prefix", { exact: true }).fill("10.0.30.1/24");
   await w.getByRole("button", {name: "Create"}).click();
   check((await specNode("R")).ifaces["eth0.30"] === "10.0.30.1/24", "Config: a router subinterface is created from a VLAN id");
   await fxShot("config-subinterface.png");
