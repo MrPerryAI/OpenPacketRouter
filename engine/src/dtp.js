@@ -76,6 +76,12 @@ export class Dtp {
     if (c.admin === "trunk" || c.admin === "access") return c.admin;
     return this._p(port).oper ?? "access";
   }
+  /** May this access port and its neighbour's trunk be only a moment apart? A dynamic port that has a DTP neighbour (or is still sending
+   *  its first frames) may be about to become a trunk; a dynamic neighbour is about to follow this port into access. */
+  settling(port) {
+    const p = this._p(port), peer = p.peer?.status;
+    return peer === "auto" || peer === "desirable" || this.cfg(port).admin.startsWith("dynamic") && (!!peer || p.burst < DTP_FAST.frames);
+  }
   _recompute(port) {
     const c = this.cfg(port), p = this._p(port), before = this.oper(port);
     if (c.admin === "dynamic-auto" || c.admin === "dynamic-desirable") p.oper = negotiate(c.admin, this._up(port) ? p.peer?.status ?? null : null);

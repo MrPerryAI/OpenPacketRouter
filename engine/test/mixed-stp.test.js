@@ -94,10 +94,10 @@ for (const per of ["pvst", "rapid-pvst"]) for (const single of ["stp", "rstp"]) 
   }
 });
 
-test("directly cabled per-VLAN switches are not checked, and send no extra BPDU", () => {
+test("directly cabled per-VLAN switches with matching native VLANs: nothing is marked, and no extra BPDU is sent", () => {
   const sw = (n, links) => ({name: "S" + n, kind: "switch", stp: {mode: "pvst", mac: "02:00:00:00:01:0" + n}, vlans: {p1: links}});
-  for (const [a, b] of [[trunk(1, 10), native(10, 1, 10)], [trunk(1, 10), {access: 10}]]) {
-    const net = Network.fromSpec({nodes: [sw(1, a), sw(2, b)], links: [["S1:p1", "S2:p1"]]});
+  for (const link of [trunk(1, 10), native(10, 1, 10)]) {
+    const net = Network.fromSpec({nodes: [sw(1, link), sw(2, link)], links: [["S1:p1", "S2:p1"]]});
     let copies = 0; net.taps.add((node, iface, f) => { if (f.type === "bpdu" && f.dst === PVST_MAC && f.vlan === undefined) copies++; });
     net.run(60);
     assert.equal(copies, 0);

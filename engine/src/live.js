@@ -684,6 +684,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       if (!retuned.includes(j) && l.slice(0, 2).some(ref => ref.startsWith(now.name + ":"))) recabled.add(j);
   });
   const plan = settings.size || changed.size ? Network.fromSpec(spec) : null;
+  net.vtpMark = net.vtpSeq;   // the last VTP message sent before this change (vtp.js)
   const pendingRa = [];
   if (net.started) before.nodes.forEach((was, i) => {
     if (dead.has(was.name) || !(light.has(was.name) || changed.has(was.name))) return;

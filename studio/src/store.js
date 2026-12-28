@@ -177,6 +177,8 @@ async function restoreGuide(spec, revision) {
 
 export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
+/** A change made on screen that the network cannot hold: the device and what is wrong, not a place in a file. */
+const editProblem = ({message}) => message.replace(/^node "([^"]*)": /, "$1: ");
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
 // Each notice is {text, cable}: `cable` is set for a cable that stays down, as both its ends and what is wrong with it, told without their names.
@@ -1138,7 +1140,7 @@ export function actionNumber(S, record) {
 
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
-  if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
+  if (!v.ok) { showErrors(v.errors.map(editProblem)); return false; }
   const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
   keepLabsOwn(state.spec, spec);
   showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).filter(n => !labsOwn.has(n.cable)).map(n => n.text).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
@@ -1258,7 +1260,7 @@ export function addHomeRouter(at = null) {
 /** Apply the home router setup page. Returns an error message, or "" when the settings were applied. */
 export function setHomeRouterSetup(name, setup) {
   const next = applySetup(state.spec, name, setup), v = validateSpec(next);
-  if (!v.ok) return networkProblem(v.errors[0]);
+  if (!v.ok) return editProblem(v.errors[0]);
   return edit(next, state.actions, true) ? "" : "These settings were not accepted.";
 }
 
@@ -1454,7 +1456,8 @@ const backend = engineBackend({
     if (failed.length || loading) return failed;
     const now = new Map(state.spec.nodes.map(n => [n.name, n]));
     const take = n => {
-      const {vtp, vlanDb} = now.get(n.name), next = {...n, vtp};
+      const {vtp, vlanDb, vlanDatDeleted} = now.get(n.name), next = {...n, vtp};
+      if (!vlanDatDeleted) delete next.vlanDatDeleted;   // what was learned wrote the file again
       if (vlanDb) { next.vlanDb = vlanDb; delete next.vlanNames; delete next.vlanIds; }
       return next;
     };
@@ -1572,6 +1575,7 @@ const shownResult = r => r?.error ? {...r, error: ftpDataFailed(r) ? FTP_DATA_FA
 export function configureDevice(name, commands) {
   const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut}, undo = beforeLoss();
   let changed = false;
+  const notes = [];   // what the device said about a command it accepted
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
       if (cli.authenticating) return {sent, error: "Sign in through the device console to configure this device."};
@@ -1582,9 +1586,10 @@ export function configureDevice(name, commands) {
         return {sent, error: r.output + (sent.length > 3 ? "\nNothing was changed." : "")};
       }
       if (r.changed === "spec" || r.changed === "cut") { changed = true; rerun(false); }
+      if (r.output && commands.includes(line)) notes.push(r.output);
     }
     if (changed) { autosave(); offerRewire(undo); }
-    return {sent, error: ""};
+    return {sent, error: "", note: notes.join("\n")};
   } finally { cli.close(); }
 }
 

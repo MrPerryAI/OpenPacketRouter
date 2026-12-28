@@ -23,11 +23,18 @@ export function caption(n) {
   return address;
 }
 
-/** What a device covers on the map, around its position: the icon, and under it the name (15px) and the address line (12px). */
+/** The line under the address for further addresses (spec key `secondary`): the first one, and how many more. "" for most devices. */
+export function furtherCaption(n) {
+  if (n.firewall || n.model === "FW") return "";
+  const all = Object.entries(n.secondary || {}).flatMap(([name, list]) => n.ifaces?.[name] ? list : []);
+  return all.length ? all[0] + (all.length > 1 ? ` +${all.length - 1}` : "") : "";
+}
+
+/** What a device covers on the map, around its position: the icon, and under it the name (15px) and the address lines (12px). */
 export function deviceBox(n) {
-  const [iw, ih] = iconHalf(n), sub = caption(n);
-  const tw = Math.ceil(Math.max(deviceLabel(n).length * 8.3, sub.length * 7.3) / 2);
-  return {iw, ih, tw, w: Math.max(iw, tw), top: ih, bottom: ih + 36};
+  const [iw, ih] = iconHalf(n), sub = caption(n), more = furtherCaption(n);
+  const tw = Math.ceil(Math.max(deviceLabel(n).length * 8.3, sub.length * 7.3, more.length * 7.3) / 2);
+  return {iw, ih, tw, w: Math.max(iw, tw), top: ih, bottom: ih + 36 + (more ? 15 : 0)};
 }
 const meets = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
 const rects = (box, p) => [[p.x - box.iw, p.y - box.ih, p.x + box.iw, p.y + box.ih], [p.x - box.tw, p.y + box.ih, p.x + box.tw, p.y + box.bottom]];

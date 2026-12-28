@@ -13,7 +13,7 @@ import {portLabels} from "../portLabels.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
-import {caption, deviceLabel, compactStations, COMPACT_STATION, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
+import {caption, furtherCaption, deviceLabel, compactStations, COMPACT_STATION, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
 import {portVlan} from "../vlanview.js";
 
 const W = 900, H = 560;
@@ -31,8 +31,8 @@ function linkInfo(spec, l, idx) {
 
 /** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
 function footprint(n) {
-  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(deviceLabel(n).length * 7.2, cap.length * 5.8) / 2 + 4;
-  return {hw, hh, lw, labelH: cap ? 34 : 18};
+  const [hw, hh] = iconHalf(n), cap = caption(n), more = furtherCaption(n), lw = Math.max(deviceLabel(n).length * 7.2, cap.length * 5.8, more.length * 5.8) / 2 + 4;
+  return {hw, hh, lw, labelH: (cap ? 34 : 18) + (more ? 15 : 0)};
 }
 /** Distance from the device center to where the ray (ux, uy) leaves its icon + label, plus a small margin. */
 function exitDist(fp, ux, uy) {
@@ -213,11 +213,11 @@ function startDrag(e, name) {
 
 const Device = memo(function Device({tool, n, compact, labelScale, p, selected, pending, busy, dead}) {
   if (!p) return null;
-  const fp = footprint(n), cap = caption(n);
+  const fp = footprint(n), cap = caption(n), more = furtherCaption(n);
   const cls = `node ${n.kind}${selected ? " selected" : ""}${pending ? " pending" : ""}${busy ? " busy" : ""}`;
   const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})${compact ? ` scale(${COMPACT_STATION})` : ""}`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : cap ? `, ${cap}` : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : cap ? `, ${cap}${more ? `, also ${more}` : ""}` : ""}${selected ? ", selected" : ""}. Enter selects, Shift+Enter selects more than one, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
       if (tool === "select") startDrag(e, n.name);
@@ -231,6 +231,8 @@ const Device = memo(function Device({tool, n, compact, labelScale, p, selected, 
     <text className="name" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={15}>{deviceLabel(n)}</text>
     {" " /* so that the two lines are two words, as they look */}
     {(dead || cap) && <text className="sub" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={32}>{dead ? "No power" : cap}</text>}
+    {!dead && more && " "}
+    {!dead && more && <text className="sub" transform={`translate(0,${fp.hh}) scale(${labelScale})`} y={47}>{more}</text>}
   </g>;
 });
 

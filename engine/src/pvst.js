@@ -21,7 +21,11 @@
 //     included, also sends an SSTP BPDU (untagged in the native VLAN). VLAN 1's SSTP BPDU is only checked, never fed to a tree. What comes back
 //     through such a switch is checked as a Catalyst checks it: an SSTP BPDU on an access port makes the port type-inconsistent, and one whose
 //     VLAN is not the VLAN it arrived in (native VLANs that differ) PVID-inconsistent. The port is blocked in those VLANs until such BPDUs stop for
-//     max age. (Not modeled: these checks between two directly cabled per-VLAN switches.)
+//     max age.
+//   - The same checks between two per-VLAN switches cabled to each other: a trunk's BPDUs say which native VLAN the sending port has (`native`,
+//     standing for the SSTP BPDU a real port sends untagged in that VLAN; no extra frame and no extra bytes). An access port that hears one is
+//     type-inconsistent. A trunk with another native VLAN is PVID-inconsistent in both native VLANs. No tree uses a
+//     port in a VLAN where it is inconsistent: what it held from there ages out and the port sends its own again, which the other end checks.
 //   - PortFast (`edge`): the port goes straight to forwarding. BPDU guard puts a port that hears any BPDU into err-disable (cause bpduguard).
 //     `bpduGuardDefault` guards every PortFast port (`spanning-tree portfast bpduguard default`); root guard is per port.
 
@@ -51,7 +55,10 @@ class VlanView {
       if (this.vid === 1) this.sw.send(name, frame);
       return this.sw.send(name, {...frame, dst: PVST_MAC, sstp: this.vid, ...(tagged ? {vlan: this.vid} : {})});
     }
-    this.sw.send(name, tagged ? {...frame, dst: PVST_MAC, vlan: this.vid} : frame);
+    // `native`: a trunk's BPDU says which native VLAN its port has, for the check in receive(). A real switch tells it with the SSTP BPDU
+    // it sends untagged in that VLAN. It is not part of the frame's bytes.
+    const out = tagged ? {...frame, dst: PVST_MAC, vlan: this.vid} : frame;
+    this.sw.send(name, c && !c.access ? {...out, native: c.pvid} : out);
   }
 }
 
@@ -170,6 +177,17 @@ export class Pvst {
     };
     return this.sw._cables(port).some(n => reaches(this.sw.ifaces[n]));
   }
+  /** A BPDU from the trunk of a per-VLAN switch on the same cable: marks the port if it shows a fault. False: no tree may act on it. */
+  _directlyConsistent(port, f) {
+    const c = this.sw.vcfg(port);
+    if (c.access) {
+      if (this.sw.dtp?.settling(port)) return true;   // (real ports negotiate before they send or read BPDUs)
+      this._inconsistent(port, "type", [...c.member]); return false;
+    }
+    if (f.native === null || c.pvid === null || f.native === c.pvid) return true;
+    this._inconsistent(port, "pvid", [c.pvid, f.native]);
+    return f.vlan !== undefined;   // untagged, it is the other switch's native VLAN: not this one's
+  }
   /** The VLAN whose tree acts on a BPDU from such a switch's link, or null if none does (and mark the port if the BPDU shows a fault). */
   _relayedVlan(port, f) {
     const c = this.sw.vcfg(port), got = f.vlan ?? c.pvid;
@@ -216,9 +234,13 @@ export class Pvst {
       this.sw.log("stp", `BPDU received on guarded port ${ifname}: port err-disabled (bpduguard)`);
       this.sw.errdisable(ifname, "bpduguard"); return;
     }
-    const vid = this.sw.vlans && this.relayed(ifname) ? this._relayedVlan(ifname, f)
+    const relayed = this.sw.vlans && this.relayed(ifname);
+    if (this.sw.vlans && !relayed && f.native !== undefined && !this._directlyConsistent(ifname, f)) return;
+    const vid = relayed ? this._relayedVlan(ifname, f)
       : f.dst === PVST_MAC && f.vlan !== undefined ? f.vlan : this.sw.vlans ? this.sw.vcfg(ifname).pvid : 1;
     if (vid === null || vid === undefined) return;
+    // Between per-VLAN switches, a tree does not use a port that is inconsistent in its VLAN: what it held from there ages out.
+    if (!relayed && this.bad.has(ifname + "|" + vid)) return;
     const inst = this.inst.get(vid); if (inst && inst.ports.has(ifname)) inst.receive(ifname, f);
   }
   /** Port roles and states per VLAN, like `show spanning-tree`: the first VLAN's fields at the top (what single-tree consumers read), every VLAN under `vlans`. */

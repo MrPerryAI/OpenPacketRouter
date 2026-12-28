@@ -75,6 +75,13 @@ recovers when BPDUs return. On a downstream link,
 `spanning-tree guard root` prevents a switch there from taking over as
 root. Choose one guard per port. Use `no spanning-tree guard` to remove it.
 
+With `pvst` or `rapid-pvst`, two switches whose trunk ports have different
+native VLANs block that trunk in both of those VLANs. An access port cabled to
+such a trunk is blocked too. `show spanning-tree inconsistentports` lists the
+port (`*PVID_Inc` or `*TYPE_Inc`) and `show logging` says why. The other VLANs
+keep crossing. Make the two ends agree and the port recovers about 20 seconds
+later.
+
 ## Find a port-channel mismatch
 
 With `channel-group 1 mode on` nothing checks the far end. If the far switch
@@ -126,16 +133,20 @@ vlan 10
 name sales
 ```
 
-On each other switch, `vtp mode client`. A client learns the domain from the first message it hears and then
+On each other switch, `vtp mode client`. A client with no domain asks its neighbours as soon as it is set or its
+trunk comes up, so the VLANs arrive within seconds. It learns the domain from the first answer and then
 refuses `vlan N`: its VLANs come from the server. `show vlan brief` shows what arrived, `show vtp status` the
 mode, domain and revision number.
 
+- A server sends a change at once, and repeats its revision number every 300 seconds.
 - Each change on a server raises its revision number. A server or client takes over the VLANs of any switch in
   the same domain with a higher number, client or server. So a switch brought in from another network with a
   higher number replaces the VLANs everywhere, and ports whose VLAN is gone stop forwarding. To reset a switch's
   number before connecting it, set `vtp mode transparent` and then the mode it should have, or give it another
   domain name and then the right one.
 - Set the domain before making VLANs, or make one more change afterwards: setting a domain puts the number at 0.
+- A configuration pasted into a switch of another domain adds its VLANs to that domain first, so set transparent mode
+  or the new domain before making VLANs.
 - `vtp password` must be the same on every switch. With a wrong one nothing arrives, and `show vtp counters`
   counts the refusals.
 - Two switches with the same revision number but different VLANs stay different. `show vtp counters` counts this as

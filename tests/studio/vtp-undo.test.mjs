@@ -87,3 +87,28 @@ test("Undo of an unrelated change keeps what was learned", () => {
   assert.ok(undoLast()); wait();
   assert.deepEqual(vlans(), all("10 sales, 20"));
 });
+
+test("after vlan.dat was deleted on a client, the first Undo takes back the VLAN then added on the server", () => {
+  open();
+  const cli = deviceCli("S2");
+  cli.exec("enable");
+  for (const line of ["delete vlan.dat", "", ""]) { const r = cli.exec(line); if (r.changed) rerun(); }
+  cli.close();
+  assert.equal(getState().past.length, 1, "the deletion");
+  type("S1", "vlan 30"); wait();
+  assert.deepEqual(vlans(), all("10 sales, 20, 30"));
+  assert.equal(getState().past.length, 2);
+  assert.ok(undoLast()); wait();
+  assert.deepEqual(vlans(), all("10 sales, 20"));
+});
+
+test("two changes on two servers with no time between: undoing the second leaves every switch with the first", () => {
+  open();
+  type("S1", "vlan 30");
+  type("S3", "vlan 40");
+  wait();
+  assert.ok(undoLast()); wait();
+  assert.deepEqual(vlans(), all("10 sales, 20, 30"));
+  assert.ok(undoLast()); wait();
+  assert.deepEqual(vlans(), all("10 sales, 20"));
+});

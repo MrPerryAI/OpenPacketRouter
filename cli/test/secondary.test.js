@@ -71,7 +71,7 @@ test("what is refused, in plain words", () => {
   no("ip address dhcp", /secondary/);
   no("ip address 10.9.0.7 255.255.255.0 secondary", /overlaps the network on eth1/);
   no("ip address 10.1.1.7 255.255.255.0 secondary", /overlaps/);
-  no("ip address 10.1.1.1 255.255.255.0 secondary", /overlaps/);
+  no("ip address 10.1.1.1 255.255.255.0 secondary", /10\.1\.1\.1\/24 is already this interface.s address/);
   no("ip address 10.1.3.0 255.255.255.0 secondary", /network itself/);
   no("ip address 10.1.2.5 255.255.255.0", /overlaps/);
   apply(s, "interface eth1");
@@ -112,4 +112,10 @@ test("exports write the further addresses", () => {
   assert.match([frrConfig(model, opts)].flat().join("\n"), /ip address 10\.1\.1\.1\/24\n ip address 10\.1\.2\.1\/24/);
   const uci = uciCommands(model, opts).join("\n");
   assert.match(uci, /add_list network\.\w+\.ipaddr='10\.1\.1\.1\/24'\nadd_list network\.\w+\.ipaddr='10\.1\.2\.1\/24'/);
+});
+
+test("adding the interface's own address as a further one says it is already there", () => {
+  const b = engineBackend(lab()), s = config(b);
+  apply(s, "interface eth0");
+  assert.equal(say(s, "ip address 10.1.1.1 255.255.255.0 secondary"), "% 10.1.1.1/24 is already this interface's address");
 });

@@ -736,6 +736,10 @@ button[aria-disabled="true"]:hover { background: inherit; border-color: var(--op
 .why-off { display: block; font-size: 12px; color: #54686c; margin-top: 3px; }
 button[aria-disabled="true"], button:disabled { cursor: not-allowed; }
 .dw-form select, .dw-content select { max-width: 100%; }
+/* a note or a message under a form's fields takes its own row, not the fields' width */
+.dw-form.switch-port, .dw-form:has(> .field-problem) { flex-wrap: wrap; }
+.dw-form.switch-port > label { flex: 1 1 110px; }
+.dw-form.switch-port > .dw-note, .dw-form.switch-port > .why-off, .dw-form > .field-problem { flex-basis: 100%; }
 .dw-sub { margin: 14px 0 6px; font-size: 13px; color: #344054; } .dw-note { color: #54686c; font-size: 12.5px; margin: 4px 0 8px; }
 .dw-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; } .dw-table td, .dw-table th { text-align: left; padding: 3px 6px; border-bottom: 1px solid #e4ecec; }
 .dw-form.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; } .dw-form.row label { margin: 0; }
