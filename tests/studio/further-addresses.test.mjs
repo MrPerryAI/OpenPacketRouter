@@ -1,7 +1,8 @@
 // Further IPv4 addresses on an interface in the Studio: what the device window sends, and that the addresses stay readable.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {addressesOf, configureDevice, edit, getState, load, setMode} from "../../studio/src/store.js";
+import {addHomeRouter, addressesOf, configureDevice, edit, getState, load, setHomeRouterSetup, setMode} from "../../studio/src/store.js";
+import {readSetup} from "../../studio/src/homeRouter.js";
 import {addressText, furtherCommand, furtherOf, takesFurther, withoutAddress} from "../../studio/src/further-address.js";
 import {setAddress} from "../../studio/src/editor.js";
 
@@ -67,4 +68,20 @@ test("an edit on screen that the network cannot hold names the device, not a pla
 test("adding the interface's own address again says so", () => {
   assert.equal(load(spec(), [], "", {keepHash: true}), true);
   assert.match(send("10.1.1.1/24"), /% 10\.1\.1\.1\/24 is already this interface's address/);
+});
+
+test("a warning after a change on screen names the device, not a place in a file", () => {
+  const s = spec(); s.nodes[0].nat = {inside: ["eth0"], outside: ["eth1"], overload: {acl: "7", interface: "eth1"}};
+  assert.equal(load(s, [], "", {keepHash: true}), true);
+  assert.equal(edit(setAddress(getState().spec, "R", "eth1", "10.9.0.2/24")), true);
+  const said = getState().errors.join("\n");
+  assert.match(said, /^Warning: R: .*ACL/); assert.doesNotMatch(said, /\$\.|network file/);
+});
+
+test("a home router's setup page answers a setting it cannot take in plain words", () => {
+  assert.equal(load(spec(), [], "", {keepHash: true}), true);
+  const name = addHomeRouter(), now = readSetup(getState().spec, name);
+  const said = setHomeRouterSetup(name, {...now, lanAddress: "192.168.1.1/33"});
+  assert.ok(said.includes("192.168.1.1/33"), said); assert.doesNotMatch(said, /\$\.|network file|node "/);
+  assert.equal(setHomeRouterSetup(name, {...now, ssid: "Family"}), "");
 });

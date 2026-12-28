@@ -21,15 +21,15 @@ export function Field({label, value = "", apply, placeholder, action = "Apply", 
 
 /** Runs CLI commands on the device (all or nothing) and keeps what was accepted for the "Equivalent commands" pane. */
 export function useRunner(n) {
-  const [log, setLog] = useState([]), [error, setError] = useState(""), [note, setNote] = useState("");
+  const [log, setLog] = useState([]), [error, setError] = useState(""), [note, setNote] = useState(""), [hint, setHint] = useState("");   // hint: what a form says about what was typed
   const run = (...commands) => {
     const r = configureDevice(n.name, commands.flat());
     if (!r.error) setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(maskSecrets)]);
     setError(r.error); setNote(r.note || "");
     return !r.error;
   };
-  const clear = () => { setError(""); setNote(""); };
-  return {run, log, error, setError, note, clear};
+  const clear = () => { setError(""); setNote(""); setHint(""); };
+  return {run, log, error, setError, note, hint, setHint, clear};
 }
 export function CommandLog({log}) {
   return <div className="dw-log"><h3>Equivalent commands</h3><pre>{log.join("\n") || "Apply a setting to see its CLI commands."}</pre></div>;
@@ -41,10 +41,9 @@ const VLAN = /^\d{1,4}$/, vlanOk = v => VLAN.test(v) && +v >= 1 && +v <= 4094;
 const noAddress6 = (n, port) => "no ipv6 address" + (n.slaac?.includes(port) && n.ifaces6?.[port] ? " " + n.ifaces6[port] : "");
 
 /** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
-function SwitchPort({n, p, run}) {
+function SwitchPort({n, p, run, hint: msg, setHint: setMsg}) {
   const v = n.vlans?.[p.name], [mode, setMode] = useState(v?.trunk ? "Trunk" : "Access");
   const [access, setAccess] = useState(String(v?.access ?? 1)), [allowed, setAllowed] = useState(v?.trunk === "all" ? "all" : v?.trunk?.join(",") ?? ""), [native, setNative] = useState(v?.native ? String(v.native) : "");
-  const [msg, setMsg] = useState("");
   const submit = e => {
     e.preventDefault(); setMsg("");
     if (mode === "Access") {
@@ -65,8 +64,8 @@ function SwitchPort({n, p, run}) {
 }
 
 /** The interface's further IPv4 addresses, each with Remove, and a field to add one. */
-function Further({n, port, change}) {
-  const [msg, setMsg] = useState(""), list = furtherOf(n, port), first = n.ifaces?.[port];
+function Further({n, port, change, hint: msg, setHint: setMsg}) {
+  const list = furtherOf(n, port), first = n.ifaces?.[port];
   const send = (text, remove) => { const r = furtherCommand(text, remove); setMsg(r.problem || ""); if (!r.problem) change(r.command); };
   if (!list.length && !/^\d/.test(first || "")) return null;
   return <>
@@ -76,7 +75,7 @@ function Further({n, port, change}) {
     <Field key={list.join()} label="Add another IPv4 address / prefix" name="further" placeholder="10.0.1.1/24" action="Add" apply={v => send(v)} problem={msg}/></>;
 }
 
-function Interface({n, p, run}) {
+function Interface({n, p, run, hint, setHint}) {
   const shutdown = n.kind === "switch" ? (n.blocked?.includes(p.name) || (n.shutdown || []).includes(p.name)) : p.state === "admin" || (n.shutdown || []).includes(p.name);
   const isSvi = n.kind === "switch" && p.name in (n.ifaces || {}), switched = n.kind === "switch" && !isSvi;
   const change = (...commands) => run("interface " + p.name, ...commands);
@@ -84,11 +83,11 @@ function Interface({n, p, run}) {
   const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
     {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}
-    {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/>
+    {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run} hint={hint} setHint={setHint}/>
       {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
       {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : withoutAddress(n, p.name))}/>
-      {takesFurther(n, p.name) && <Further key={p.name} n={n} port={p.name} change={change}/>}
+      {takesFurther(n, p.name) && <Further key={p.name} n={n} port={p.name} change={change} hint={hint} setHint={setHint}/>}
       {n.kind !== "switch" || /^Loopback/.test(p.name) ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : noAddress6(n, p.name))}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change(noAddress6(n, p.name))}>Remove</button> : null}/>
         : <p className="dw-note">IPv6 addresses cannot be set on a switch's interfaces here.</p>}
@@ -197,7 +196,8 @@ function Protocols({n, p, run}) {
 
 export default function Config({n, ports}) {
   const [section, choose] = useState("Device"), [iface, select] = useState("");
-  const {run, log, error, setError, note, clear} = useRunner(n);
+  const {run, log, error, setError, note, hint, setHint, clear} = useRunner(n);
+  const pick = e => { select(e.target.value); clear(); };
   const p = ports.find(p => p.name === iface) || ports[0];
   // routing protocols run on a switch's VLAN interfaces and routed ports
   const routed = n.kind === "switch" ? Object.keys(n.ifaces || {}).map(name => ({name})) : ports, q = routed.find(i => i.name === iface) || routed[0];
@@ -207,15 +207,15 @@ export default function Config({n, ports}) {
     <div className="dw-content" onSubmitCapture={clear}><h3>{section}</h3>
       {layer2Warning(n, getState().spec) && <p className="dw-note">{layer2Warning(n, getState().spec)}</p>}
       {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
-      {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
-        <Interface key={p.name} n={n} p={p} run={run}/></> : <p>No interfaces configured.</p>)}
-      {section === "Routing protocols" && (q ? <><label>Interface<select value={q.name} onChange={e => select(e.target.value)}>{routed.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
+      {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={pick}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
+        <Interface key={p.name} n={n} p={p} run={run} hint={hint} setHint={setHint}/></> : <p>No interfaces configured.</p>)}
+      {section === "Routing protocols" && (q ? <><label>Interface<select value={q.name} onChange={pick}>{routed.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
         <Protocols n={n} p={q} run={run}/></> : <p>{n.kind === "switch" ? "Give a VLAN interface or a routed port an address first." : "No interfaces configured."}</p>)}
       {section === "Loopbacks" && <>
         <p>A loopback stays up without a cable. Use its address to reach this device through any working route.</p>
         <Field label="Loopback number" placeholder="0" action="Add loopback" apply={v => /^\d+$/.test(v) ? run("interface loopback " + v) : setError("Enter a whole number.")}/>
         {loops.map(name => <section key={name}><h4>{name}</h4>
-          <Interface n={n} p={{name}} run={run}/>
+          <Interface n={n} p={{name}} run={run} hint={hint} setHint={setHint}/>
           <button onClick={() => run("no interface " + name)}>Delete {name}</button>
         </section>)}
       </>}

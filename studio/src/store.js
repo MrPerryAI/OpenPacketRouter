@@ -178,15 +178,18 @@ async function restoreGuide(spec, revision) {
 export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => path === "$.instructions" ? message : `The network file has a problem at ${path}: ${message}`;
 /** A change made on screen that the network cannot hold: the device and what is wrong, not a place in a file. */
-const editProblem = ({message}) => message.replace(/^node "([^"]*)": /, "$1: ");
+const editProblem = ({path, message}, spec) => {
+  const named = message.replace(/^node "([^"]*)": /, "$1: "), n = spec.nodes[/^\$\.nodes\[(\d+)\]/.exec(path)?.[1]];
+  return named !== message || !n || message.includes(n.name) ? named : `${n.name}: ${message}`;
+};
 // A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
 // problem with the file, so it gets no notice.
 // Each notice is {text, cable}: `cable` is set for a cable that stays down, as both its ends and what is wrong with it, told without their names.
-const notices = (spec, warnings) => warnings.flatMap(w => {
+const notices = (spec, warnings, problem = networkProblem) => warnings.flatMap(w => {
   const link = /^\$\.links\[(\d+)\]/.exec(w.path), l = link && spec.links[+link[1]];
   if (l && w.message.endsWith("stays down)")) return hasDetail(l[3]) ? [] : [{text: downNotice(l, w.message), cable: JSON.stringify([l[0], l[1], w.message.replaceAll(l[0], "<a>").replaceAll(l[1], "<b>")])}];
   if (l && /has no "dce"/.test(w.message)) return [];   // the warning for the same cable staying down says it
-  return [{text: `Warning: ${w.plain ? w.message : networkProblem(w)}`}];
+  return [{text: `Warning: ${w.plain ? w.message : problem(w, spec)}`}];
 });
 /** A cable that loads and stays down is something in the network, not a fault of the file: the devices and ports at both ends, and why. */
 function downNotice(link, message) {
@@ -1140,10 +1143,10 @@ export function actionNumber(S, record) {
 
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
-  if (!v.ok) { showErrors(v.errors.map(editProblem)); return false; }
+  if (!v.ok) { showErrors(v.errors.map(e => editProblem(e, spec))); return false; }
   const kept = actions.filter(a => fits(a, spec)), dropped = actions.length - kept.length;
   keepLabsOwn(state.spec, spec);
-  showErrors(notices(spec, v.warnings.filter(w => !w.onOpen)).filter(n => !labsOwn.has(n.cable)).map(n => n.text).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(notices(spec, v.warnings.filter(w => !w.onOpen), editProblem).filter(n => !labsOwn.has(n.cable)).map(n => n.text).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
@@ -1260,7 +1263,7 @@ export function addHomeRouter(at = null) {
 /** Apply the home router setup page. Returns an error message, or "" when the settings were applied. */
 export function setHomeRouterSetup(name, setup) {
   const next = applySetup(state.spec, name, setup), v = validateSpec(next);
-  if (!v.ok) return editProblem(v.errors[0]);
+  if (!v.ok) return editProblem(v.errors[0], next);
   return edit(next, state.actions, true) ? "" : "These settings were not accepted.";
 }
 
