@@ -123,13 +123,12 @@ export class TokenBucket {
         const due = net.time - toks;
         if (!(this.due <= due + 1e-12)) {   // no timer yet, or a frame that passed the one it was set for needs less
           this.due = due; const turn = this.turn = (this.turn ?? 0) + 1;
-          net._after(-toks, () => { if (turn !== this.turn) return; this.due = undefined; this.dequeueClass(net); });
+          afterOnPort(net, -toks, () => { if (turn !== this.turn) return; this.due = undefined; this.dequeueClass(net); });
         }
         return;
       }
       this.cq.pop(); this.tokens = Math.max(0, toks); this.tc = net.time; this.sent++;
-      if (item.cls) item.cls.stats.sent++;
-      item.wire(item.frame);
+      finish(item);
     }
   }
   dequeue(net, wire, who) {
@@ -179,14 +178,41 @@ export class LineRate {
   pumpClass(net) {
     const item = !this.busy && this.cq.peek();
     if (!item) return;
-    this.cq.pop(); this.busy = true;
-    net._after(item.len * 8 / this.rate, () => {
-      this.busy = false; this.sent++;
-      if (item.cls) item.cls.stats.sent++;
-      item.wire(item.frame);
+    this.cq.pop(); this.busy = true; this.sending = item;
+    afterOnPort(net, item.len * 8 / this.rate, () => {
+      this.busy = false; this.sending = undefined; this.sent++;
+      finish(item);
       if (this.cq.size) this.pumpClass(net); else this.pump(net, item.wire);
     });
   }
+}
+/** Put a queued frame on the cable and count it for its class: `wire` says false when the cable was pulled under it. */
+function finish(item) {
+  const lost = item.wire(item.frame) === false;
+  if (item.cls) item.cls.stats[lost ? "dropped" : "sent"]++;
+}
+
+/** A timer of the transmitter rather than of the device: a new configuration replaces the device, not what is on its way out. */
+function afterOnPort(net, dt, fn) {
+  const owner = net.timerOwner; net.timerOwner = null;
+  try { net._after(dt, fn); } finally { net.timerOwner = owner; }
+}
+
+/** A new configuration gives an end a new transmitter (`next`). Frames waiting under a policy stay: the old one carries on at the new
+ *  rate. With nothing to take its place they are lost, and counted as dropped. Returns the transmitter to use. */
+export function handover(net, old, next) {
+  if (!old?.cq?.size && !old?.sending) return next;
+  if (next?.constructor === old.constructor) {
+    for (const k of ["rate", "limit", "burst", "buffer"]) if (next[k] !== undefined) old[k] = next[k];
+    // A frame from before the policy had its timer with the device that is being replaced: it is gone.
+    if (old.plain) { old.plain = old.busy = false; old.queue.shift(); old.backlog = old.queue.reduce((n, x) => n + x.len, 0); }
+    old.timer = false;
+    if (old instanceof LineRate) old.pumpClass(net); else old.dequeueClass(net);
+    return old;
+  }
+  for (const item of [...old.cq.items(), ...(old.sending ? [old.sending] : [])]) if (item.cls) { item.cls.stats.dropped++; item.cls = undefined; }
+  old.cq = new ClassQueues();
+  return next;
 }
 function classDrop(net, shaper, item, who) {
   shaper.dropped++;

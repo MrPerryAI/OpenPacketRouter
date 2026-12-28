@@ -26,6 +26,7 @@ import {syncBalancer} from "./webservices.js";
 import {syncBroker} from "./mqtt.js";
 import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
+import {handover} from "./link.js";
 import {configTraps, startNetmgmtApps} from "./netmgmt.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
@@ -839,9 +840,10 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
       localPeer.link = link; localPeer.peer = replacement; link[other] = localPeer;
       replacement.peer = localPeer;
     } else {
-      peer.peer = replacement; peer.shaper = planned[other].shaper;
+      peer.peer = replacement; peer.shaper = handover(net, peer.shaper, planned[other].shaper);
       replacement.peer = peer;
     }
+    replacement.shaper = handover(net, iface.shaper, replacement.shaper);
     link[end] = replacement; replacement.link = link;
     const hadReason = link.reason;
     for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts", "noPower"]) link[k] = planned[k];

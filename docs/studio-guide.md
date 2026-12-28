@@ -120,7 +120,7 @@ Switches recognize `mls qos` and the interface commands `mls qos trust cos` and 
 
 ### Quality of service
 
-On a router, `class-map` sorts packets (by DSCP mark, access list or protocol), `policy-map` says what happens to each class (`priority`, `bandwidth`, `police`, `set ip dscp`) and `service-policy output NAME` puts it on a port. Priority and bandwidth matter on a port with a line rate, such as a serial line, while packets are waiting. `show policy-map interface` counts, for each class, the packets sent, dropped and waiting. A policy never drops ARP or routing protocol messages; a real router may, so keep room for them there.
+On a router, `class-map` sorts packets (by DSCP mark, access list or protocol), `policy-map` says what happens to each class (`priority`, `bandwidth`, `police`, `set ip dscp`) and `service-policy output NAME` puts it on a port. Priority and bandwidth matter on a port with a line rate, such as a serial line, while packets are waiting. `show policy-map interface` counts, for each class, the packets sent, dropped and waiting; the one being sent counts as waiting. A policy never drops ARP, routing protocol messages or GRE keepalives, also inside a GRE or IPsec tunnel; a real router may, so keep room for them there. IKE, which sets up a VPN, has no such exception. If `clock rate` or `bandwidth` is lowered until the port cannot carry an output policy's `priority` and `bandwidth`, the policy is taken off the port and the console says so.
 
 ### Power and password recovery
 

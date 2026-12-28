@@ -55,7 +55,7 @@ node cli/bin/opr-cli.mjs examples/net-35-quality-of-service/spec.json DEVICE
 
 1. **Measure the quiet line.** Wait half a minute for the phones to register (`show ephone` on R1). On PC1 run `ping 10.35.3.10` and note the times. Open PH1, choose the Phone tab, call 1002, answer on PH2, talk for about 20 seconds and hang up. Run `show phone` on PH1 and note the loss and delay.
 2. **Start the download.** On SERVER run `traffic 10.35.1.50 rate 200kbit`: it sends more than the line can carry. Wait 10 seconds, then ping and call again. Which pings are answered, and what does `show phone` on PH1 say now?
-3. **Sort the traffic into classes.** The download fills the line from office 2 to office 1, so the policy belongs on R2. The phones mark their voice DSCP EF and their call signalling CS3. On R2 create class maps VOICE (`match ip dscp ef`), SIGNAL (`match ip dscp cs3`) and PING (`match protocol icmp`).
+3. **Sort the traffic into classes.** The download fills the line from office 2 to office 1, so the policy belongs on R2. The phones mark their voice DSCP EF and their call signalling CS3. On R2 type `class-map match-any VOICE`, then `match ip dscp ef`. Do the same for SIGNAL (`match ip dscp cs3`) and PING (`match protocol icmp`).
 4. **Write the policy and use it.** On R2 create `policy-map WAN`. Give VOICE `priority 16`, SIGNAL `bandwidth 8` and PING `bandwidth 16`; everything else stays in class-default. Put it on the serial port with `service-policy output WAN`.
    Hint: These phones send fewer voice packets than real ones, about 9 kbit/s for one call, so 16 kbit/s is enough here.
 5. **Measure again.** With the download still running, ping and call once more. Then run `show policy-map interface` on R2: which classes lose packets, and which lose none? Stop the stream with `no traffic` on SERVER.
@@ -109,7 +109,7 @@ PH2> answer
 You should see: PH2 takes the call from 1001.
 
 ```text
-Connected to 1001, 1 s, 4 voice packets received
+Connected to 1001, 1 s, 5 voice packets received
 ```
 
 ```console
@@ -121,7 +121,7 @@ You should see: The call ends.
 ```text
 No call
 Last call: 1002, You hung up after 31 s
-  Voice received 154 of 154 packets, loss 0 %, delay 48.1 ms, jitter 13.8 ms
+  Voice received 155 of 155 packets, loss 0 %, delay 48.1 ms, jitter 13.2 ms
 ```
 
 ```console
@@ -142,7 +142,7 @@ IP phone (teaching model)
   Ports: Fa0 to the switch, Fa1 to the PC (passes the PC's traffic through untagged)
 No call
 Last call: 1002, You hung up after 31 s
-  Voice received 154 of 154 packets, loss 0 %, delay 48.1 ms, jitter 13.8 ms
+  Voice received 155 of 155 packets, loss 0 %, delay 48.1 ms, jitter 13.2 ms
 ```
 
 ```console
@@ -155,10 +155,10 @@ You should see: Only class-default loses packets.
 ```text
 Serial0/1/0: policy map WAN, output, line 128 kbit/s
 Class          Setting       Packets  Bytes    Sent  Queue drops  Over rate  Waiting
-VOICE          priority 16   154      31724    154   0            0          0
-SIGNAL         bandwidth 8   30       2377     30    0            0          0
+VOICE          priority 16   155      31930    155   0            0          0
+SIGNAL         bandwidth 8   26       2051     26    0            0          0
 PING           bandwidth 16  4        200      4     0            0          0
-class-default  -             1469     1518946  876   544          0          48
+class-default  -             1454     1503436  867   538          0          49
 ```
 
 On SERVER, run `no traffic`. It prints nothing. The download stops.
@@ -171,5 +171,5 @@ On SERVER, run `no traffic`. It prints nothing. The download stops.
 
 ## Go further
 
-- Remove the PING class from the policy and ping again. How long does a ping wait in class-default behind the download?
+- Remove the PING class from the policy and ping again. Are the pings still answered? Read Waiting for class-default in `show policy-map interface`: each of those packets is about 1000 bytes on a 128 kbit/s line. How long is a ping's reply behind them, and how does that compare with the 2 seconds a ping waits?
 - Add `police 32000` to class-default. What changes in the queue drops and the over rate column?

@@ -138,3 +138,25 @@ test("default interface takes the policy off, and clear counters starts the coun
   ok("configure terminal"); run("default interface Serial0"); ok("end");
   assert.equal(node(backend).qos.bind, undefined);
 });
+
+test("a slower clock rate takes off a policy the line can no longer carry, and the configuration pastes back", () => {
+  const {ok, run, backend} = console_();
+  ok("configure terminal", "class-map VOICE", "match ip dscp ef", "exit", "policy-map P", "class VOICE", "priority 100", "exit", "exit", "interface Serial0", "service-policy output P");
+  const said = run("clock rate 64000");
+  assert.match(said, /Policy map P asks for 100 kbit\/s.*Serial0.*64 kbit\/s.*taken off/);
+  assert.ok(!said.startsWith("%"), said);
+  run("end");
+  const text = run("show running-config");
+  assert.doesNotMatch(text, /service-policy/);
+  assert.match(text, /policy-map P\n class VOICE\n  priority 100/);
+  const blank = engineBackend(blankDevice(backend.spec(), "R1")), s = createSession(blank, "R1", {mode: "config"});
+  for (const line of text.split("\n")) if (!/^\s*(!|end$)/.test(line)) { const out = s.exec(line.trim()).output; assert.ok(!out.includes("%"), `${line} -> ${out}`); }
+});
+
+test("a configuration file may carry a policy the line cannot: it is taken, with a message", () => {
+  const backend = engineBackend(spec()), s = createSession(backend, "R1", {mode: "config", configurationFile: true});
+  for (const line of ["class-map VOICE", "match ip dscp ef", "policy-map P", "class VOICE", "priority 500", "interface Serial0"]) assert.ok(!s.exec(line).output.includes("%"), line);
+  const out = s.exec("service-policy output P").output;
+  assert.ok(!out.includes("%") && /asks for 500 kbit\/s.*128 kbit\/s/.test(out), out);
+  assert.equal(backend.spec().nodes.find(n => n.name === "R1").qos.bind.Serial0.out, "P");
+});

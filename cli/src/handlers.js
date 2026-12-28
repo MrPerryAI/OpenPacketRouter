@@ -170,7 +170,7 @@ function ospfNoNet(ctx, p, area) {
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {MONITORING_HANDLERS} from "./monitoring.js";
 import {IGMP_HANDLERS} from "./igmp.js";
-import {QOS_HANDLERS, listInClassMap} from "./qos.js";
+import {QOS_HANDLERS, listInClassMap, speedChanged} from "./qos.js";
 import {AAA_HANDLERS} from "./aaa.js";
 import {UNDO_HANDLERS} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
@@ -877,12 +877,12 @@ export const HANDLERS = {
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
   "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first");
     need(!ctx.state().interfaces?.find(i => i.name === ctx.s.iface)?.serial?.dte, "This is the DTE end of the cable. Set the clock rate on the DCE end.");
-    curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+    curIface(ctx)["openpacketrouter:clock-rate"] = bps; return speedChanged(ctx, {clock: true}); },
   "line.arp-timeout": (ctx, [seconds]) => { curIface(ctx)["openpacketrouter:arp-timeout"] = +seconds; },
   "line.no-arp-timeout": ctx => { delete curIface(ctx)["openpacketrouter:arp-timeout"]; },
-  "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; },
-  "line.no-bandwidth": ctx => { delete curIface(ctx)["openpacketrouter:bandwidth"]; },
-  "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },
+  "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; return speedChanged(ctx); },
+  "line.no-bandwidth": ctx => { delete curIface(ctx)["openpacketrouter:bandwidth"]; return speedChanged(ctx); },
+  "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; return speedChanged(ctx, {clock: true}); },
   "serial.encapsulation": (ctx, args, enc) => { if (isDialerName(ctx.s.iface || "")) { need(enc === "ppp", "A dialer runs PPP: use encapsulation ppp"); (curIface(ctx)[DIALER] ||= {}).ppp = true; return; } need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
   "serial.no-encapsulation": ctx => { if (curIface(ctx)[DIALER]) { delete curIface(ctx)[DIALER].ppp; return; } delete curIface(ctx)["openpacketrouter:encapsulation"]; },
   "mdix.auto": ctx => { M.services(ctx.model).autoMdix = true; },

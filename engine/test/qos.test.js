@@ -41,11 +41,11 @@ test("an access list picks a class, and looking does not count on the list", () 
 });
 
 test("bandwidth shares the line between queues in proportion", () => {
-  assert.deepEqual(queuePlan({classes: [{name: "GOLD", bandwidth: 600}, {name: "class-default", bandwidth: 200}]}, 1000).map(p => p.quantum), [4542, 1514]);
+  assert.deepEqual(queuePlan({classes: [{name: "GOLD", bandwidth: 600}, {name: "class-default", bandwidth: 200}]}, 1000).map(p => p.quantum), [1514, 505]);
   const spec = net(policy([{name: "GOLD", bandwidth: 120}, {name: "class-default", bandwidth: 40}]));
   spec.nodes[1].acl = {lists: {101: [{action: "permit", proto: "udp", dport: 5002}]}};
   const [, r] = run(spec, warm, mix([{port: 5001, count: 8, size: 1000}, {port: 5002, count: 8, size: 1000}]));
-  assert.deepEqual(ports(r.result).map(p => p - 5000).join(""), "1112222122221111");   // GOLD gets three bytes for each one of the rest
+  assert.deepEqual(ports(r.result).map(p => p - 5000).join(""), "1122122212221111");   // GOLD gets three bytes for each one of the rest
 });
 
 test("a full class queue drops only that class", () => {
@@ -192,4 +192,83 @@ test("clear counters while frames wait keeps counting them", () => {
   n.settle(5);
   assert.deepEqual([rest().sent, rest().waiting], [waiting + rest().packets, 0]);   // the ones that waited, and any that came since
   assert.ok(rest().packets < 3);
+});
+
+// ---- what review 107 found
+
+const TIGHT = {policyMaps: {T: {classes: [{name: "class-default", police: {rate: 8000, burst: 1000}}]}}, bind: {eth1: {out: "T"}}};
+const ospfInner = {src: "172.16.0.1", dst: "224.0.0.5", ttl: 1, proto: "ospf", ospf: {type: "hello", size: 48}};
+const carried = {
+  "OSPF in GRE": {proto: "gre", gre: {protocol: 0x0800, inner: ospfInner}},
+  "a GRE keepalive": {proto: "gre", gre: {protocol: 0x0800, inner: {src: "10.0.2.9", dst: "10.0.2.1", ttl: 255, proto: "gre", gre: {protocol: 0}}}},
+  "the reply to a GRE keepalive": {proto: "gre", gre: {protocol: 0}},
+  "OSPF in ESP": {proto: "esp", esp: {spi: 1, seq: 1, block: 16, iv: 16, icv: 12, inner: ospfInner}},
+};
+for (const [what, inside] of Object.entries(carried)) test(`a tight policer does not drop ${what}`, () => {
+  const n = loadSpec(net(TIGHT));
+  const q = n.node("R").qos, frame = {type: "ipv4", ip: {src: "10.0.2.1", dst: "10.0.2.9", ttl: 255, ...inside}};
+  for (let i = 0; i < 60; i++) assert.ok(q.egress("eth1", structuredClone(frame)), `frame ${i} was dropped`);
+});
+
+test("an input policy sees IPv6 as class-default", () => {
+  const spec = net(policy([{name: "class-default", police: {rate: 8000, burst: 1000}}], "in", "eth0"), null);
+  spec.nodes[0].ifaces6 = {eth0: "2001:db8:1::2/64"}; spec.nodes[0].gw6 = "2001:db8:1::1";
+  spec.nodes[1].ifaces6 = {eth0: "2001:db8:1::1/64", eth1: "2001:db8:2::1/64"}; spec.nodes[1].ipv6UnicastRouting = true;
+  spec.nodes[2].ifaces6 = {eth0: "2001:db8:2::2/64"}; spec.nodes[2].gw6 = "2001:db8:2::1";
+  const n = loadSpec(spec); n.run(n.time + 5);
+  assert.ok(ping(n, "A", "2001:db8:2::2").ok);
+  const before = qosReport(n, "R")[0].classes[0];
+  for (let i = 0; i < 20; i++) ping(n, "A", "2001:db8:2::2", {size: 200});
+  const after = qosReport(n, "R")[0].classes[0];
+  assert.ok(after.packets - before.packets >= 20, `${after.packets - before.packets} counted`);
+  assert.ok(after.policed > before.policed, "nothing policed");
+});
+
+test("one round of the shared queues is a few frames, not a second of the line", () => {
+  const plan = queuePlan({classes: [{name: "V", priority: 16}, {name: "G", bandwidth: 8}, {name: "H", bandwidth: 16}]}, 128);
+  assert.ok(Math.max(...plan.map(p => p.quantum)) <= 1514, JSON.stringify(plan.map(p => p.quantum)));
+  assert.deepEqual(plan.map(p => p.quantum), [0, 138, 276, 1514]);
+});
+
+// A serial line of 128 kbit/s from R to a second router, B behind it
+const serial = (classes, clock = 128000) => ({nodes: [
+  {name: "A", kind: "host", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1"},
+  {name: "R", kind: "router", ifaces: {eth0: "10.0.1.1/24", eth1: "10.0.0.1/30"}, media: {eth1: "serial"}, clockRate: {eth1: clock}, routes: [["10.0.2.0/24", "10.0.0.2"]], qos: policy(classes)},
+  {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/30", eth1: "10.0.2.1/24"}, media: {eth0: "serial"}, routes: [["10.0.1.0/24", "10.0.0.1"]]},
+  {name: "B", kind: "host", ifaces: {eth0: "10.0.2.2/24"}, gw: "10.0.2.1"}],
+  links: [["A:eth0", "R:eth0", 1], ["R:eth1", "R2:eth0", 1, {dce: "R:eth1"}], ["R2:eth1", "B:eth0", 1]]});
+const busy = (classes = [{name: "VOICE", priority: 32}]) => {
+  const n = loadSpec(serial(classes)); n.run(n.time + 30); ping(n, "A", "10.0.2.2"); n.settle(2);
+  const got = []; n.taps.add((node, ifn, f) => { if (node.name === "R" && ifn === "eth1" && f.ip?.udp) got.push(f.ip.udp.dport); });
+  const send = count => { for (let k = 0; k < count; k++) n.node("A").sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 4000, dport: 5001, payload: null, size: 1000}}); };
+  return {n, send, got};
+};
+const addsUp = (n, when) => { for (const r of qosReport(n, "R")) for (const c of r.classes)
+  assert.equal(c.sent + c.dropped + c.policed + c.waiting, c.packets, `${when}: ${c.name} ${JSON.stringify(c)}`); };
+
+test("the counters add up while a serial line is sending", () => {
+  const {n, send} = busy();
+  send(10);
+  for (let i = 0; i < 40; i++) { n.run(n.time + 0.021); addsUp(n, `step ${i}`); }
+});
+
+test("a new clock rate keeps what is waiting, and it still adds up", () => {
+  const {n, send} = busy();
+  send(10); n.run(n.time + 0.02);
+  assert.ok(applySpec(n, serial([{name: "VOICE", priority: 32}], 2000000)).ok);
+  addsUp(n, "just after");
+  n.settle(30); addsUp(n, "after");
+  const rest = qosReport(n, "R")[0].classes.at(-1);
+  assert.equal(rest.waiting, 0); assert.equal(rest.dropped, 0);
+});
+
+for (const gap of [0.01, 5]) test(`frames lost to a cable cut for ${gap} s count as dropped, not sent`, () => {
+  const {n, send} = busy();
+  const before = qosReport(n, "R")[0].classes.at(-1);
+  send(10); n.run(n.time + 0.02);
+  n.setLink("R:eth1", false); addsUp(n, "cut"); n.run(n.time + gap); addsUp(n, "down");
+  n.setLink("R:eth1", true); n.settle(30); addsUp(n, "restored");
+  const after = qosReport(n, "R")[0].classes.at(-1);
+  assert.equal(after.sent - before.sent, 0, "counted as sent though the cable was cut");
+  assert.equal(after.dropped - before.dropped, after.packets - before.packets);
 });

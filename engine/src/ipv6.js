@@ -327,6 +327,7 @@ export class Ip6 {
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.ns) return this.onNs(iface, p);
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.na) return this.onNa(iface, p);
     if (!this.aclAllows("in", iface, p)) return;
+    if (this.node.qos && !this.node.qos.ingress(iface, p, true)) return;
     if (this.dhcp && p.proto === "udp" && [DHCP6_SERVER, DHCP6_CLIENT].includes(p.udp.dport) &&
         (p.dst === DHCP6_GROUP || this.ownsOn(iface, p.dst) || this.owns(p.dst))) return this.dhcp.receive(iface, p, sourceMac);
     if (this.owns(p.dst) || this.ownsOn(iface, p.dst)) return this.deliver(iface, p);

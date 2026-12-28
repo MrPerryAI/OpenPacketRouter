@@ -43,7 +43,7 @@ import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor, addressList, hasAddress, onLink, sourceFor} from "./addr.js";
 import {ARP_TIMEOUT, nudState, nudUsed} from "./neigh.js";
-import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
+import {shape, lineRate, parseRate, Police, lossModel, handover} from "./link.js";
 import {analyzeCable, hasDetail, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
 import {modelOf, nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS, isLayer2} from "./models.js";
 import {isDefaultRoute} from "./layer2.js";
@@ -1248,9 +1248,12 @@ export class Network {
     if (i.shaper) {
       const cause = this._cause();
       return i.shaper.enqueue(this, frame, f => {   // a queued frame leaves later: it is still the work of what queued it
-        if (l.generation !== generation) return;
+        if (l.generation !== generation || (cls && !l.up)) return false;
         const before = this.cause; this.cause = {...cause, t: this.time};
-        try { this._wire(node, ifname, f); } finally { this.cause = before; }
+        try {
+          if (cls) { const now = this.nodes.get(node.name) ?? node; this._forDevice(now, () => this._wire(now, ifname, f)); }   // the device may have been reconfigured while the frame waited
+          else this._wire(node, ifname, f);
+        } finally { this.cause = before; }
       }, node.name, cls);   // link.js
     }
     this._wire(node, ifname, frame);
@@ -1418,7 +1421,7 @@ export class Network {
         localPeer.link = link; localPeer.peer = replacement; link[other] = localPeer;
         replacement.peer = localPeer;
       } else {
-        peer.peer = replacement; peer.shaper = planned[other].shaper;
+        peer.peer = replacement; peer.shaper = handover(this, peer.shaper, planned[other].shaper);
         replacement.peer = peer;
       }
       link[end] = replacement; replacement.link = link;

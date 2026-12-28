@@ -39,8 +39,8 @@ const dscp = word => { const v = dscpValue(word); need(v !== null, `${word} is n
 // ---------------------------------------------------------------- line capacity
 
 /** The speed a port sends at, in kbit/s: of the running line, else of what is typed on the port, else by its name. */
-function lineKbit(ctx, model, port) {
-  const running = ctx.lineRate?.(port);
+function lineKbit(ctx, model, port, {typed = false} = {}) {
+  const running = !typed && ctx.lineRate?.(port);
   if (running) return running / 1000;
   const ifc = M.iface(model, port, false);
   if (ifc?.["openpacketrouter:clock-rate"] !== undefined) return ifc["openpacketrouter:clock-rate"] / 1000;
@@ -55,7 +55,25 @@ function fits(ctx, name, port, dir) {
   const policy = policyMaps(ctx.model)[name];
   if (dir === "in") return need(!queuing(policy), `Policy map ${name} has priority or bandwidth, which work only on the way out: use it with service-policy output.`);
   const total = asked(policy), line = lineKbit(ctx, ctx.model, port);
-  need(total <= line, `Policy map ${name} asks for ${total} kbit/s of priority and bandwidth, but ${port} sends ${line} kbit/s.`);
+  if (total <= line) return;
+  const short = tooMuch(name, total, port, `sends ${line} kbit/s`);
+  // A configuration being loaded is taken as written (the line it meets may not be the one it was made for).
+  need(ctx.fromFile, short);
+  return {out: short};
+}
+const tooMuch = (name, total, port, sends) => `Policy map ${name} asks for ${total} kbit/s of priority and bandwidth, but ${port} ${sends}.`;
+
+/** After `clock rate` or `bandwidth` changed: a policy that the port can no longer carry is taken off it, so that the running
+ *  configuration can always be typed back in. (The documented real behaviour is for attaching a policy and for changing one; what a
+ *  router does when its speed is lowered under one is not sourced: a teaching model.) */
+export function speedChanged(ctx, {clock = false} = {}) {
+  const port = ctx.s.iface, ifc = M.iface(ctx.model, port, false), name = ifc?.[KEY]?.out, policy = name !== undefined && policyMaps(ctx.model)[name];
+  if (!policy) return;
+  const total = asked(policy), line = lineKbit(ctx, ctx.model, port, {typed: clock});   // the running speed is still the old clock rate
+  if (total <= line) return;
+  delete ifc[KEY].out;
+  if (!Object.keys(ifc[KEY]).length) delete ifc[KEY];
+  return {out: `${tooMuch(name, total, port, `now sends ${line} kbit/s`)} The policy was taken off the port.`};
 }
 
 // ---------------------------------------------------------------- editing
@@ -84,7 +102,8 @@ function reserve(ctx, key, value) {
   need(!(key === "priority" && c.name === DEFAULT), "class-default cannot be a priority class.");
   need(c[other] === undefined, `Class ${c.name} already has ${other}: a class takes priority or bandwidth, not both (no ${other} first).`);
   c[key] = +value;
-  for (const [port, dir, name] of bindings(ctx.model)) if (name === ctx.s.pmap) fits(ctx, name, port, dir);
+  const notes = bindings(ctx.model).filter(b => b[2] === ctx.s.pmap).map(([port, dir, name]) => fits(ctx, name, port, dir)?.out).filter(Boolean);
+  if (notes.length) return {out: notes.join("\n")};
 }
 
 function police(ctx, [text]) {
@@ -155,8 +174,9 @@ export const QOS_HANDLERS = {
     need(own(policyMaps(ctx.model), name), `There is no policy map ${name} yet (policy-map ${name}).`);
     const ifc = M.iface(ctx.model, port), now = ifc[KEY]?.[dir];
     need(now === undefined || now === name, `${port} already has policy map ${now} ${wayWord(dir)}: remove it first (no service-policy ${wayWord(dir)} ${now}).`);
-    fits(ctx, name, port, dir);
+    const note = fits(ctx, name, port, dir);
     (ifc[KEY] ||= {})[dir] = name;
+    return note;
   },
   "qos.no-service-policy": (ctx, [name], dir) => {
     const ifc = M.iface(ctx.model, ctx.s.iface, false);

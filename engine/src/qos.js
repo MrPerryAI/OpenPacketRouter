@@ -13,20 +13,21 @@
 // polices as the packet arrives (after the inbound access list). An output policy marks and polices as the frame is
 // handed to the port, and on a port with a line rate (a serial line, a shaped cable) it also decides what leaves next:
 //   - the priority class first. Its rate is enforced only while the line is congested;
-//   - the other classes take turns by deficit round robin (Linux `drr`), in proportion to `bandwidth`;
-//     classes with neither share the class-default queue;
+//   - the other classes take turns by deficit round robin (Linux `drr`), in proportion to `bandwidth` (the largest
+//     turn is one full frame, so a round takes a few frames); classes with neither share the class-default queue;
 //   - every queue holds up to the line's queue limit in bytes (tail drop).
 //
 // What keeps a neighbor or a route alive is never dropped by a policy, policed or tail-dropped, though its class still
 // counts it: ARP and the other frames that carry no IP packet, routing protocols (OSPF, EIGRP, RIP, RIPng, BGP), the
-// backup gateway hellos (HSRP, VRRP) and IPv6 neighbor discovery.
+// backup gateway hellos (HSRP, VRRP), IPv6 neighbor discovery and GRE keepalives, also when carried in a GRE or IPsec
+// tunnel. IKE (the key exchange of a VPN) is not among them: a tight policy can delay a VPN coming up.
 //
 // A teaching model: that rule (real routers protect some of this traffic when queueing, and their policers can drop it,
 // depending on platform), and how the rest is combined. Strict priority over deficit round robin is compared with Linux `tbf` + `prio` + `drr`, and the
 // policer with `tc ... police`, in validate/links/. How a router combines them (the priority rate only under
 // congestion, the default bursts, the shares worked out from `bandwidth`) has no Linux counterpart.
 import {Police, frameBytes} from "./link.js";
-import {priority as dscpOf} from "./gre.js";
+import {priority as dscpOf, innerPacket} from "./gre.js";
 
 export const DSCP_NAMES = {default: 0, ef: 46, cs1: 8, cs2: 16, cs3: 24, cs4: 32, cs5: 40, cs6: 48, cs7: 56,
   af11: 10, af12: 12, af13: 14, af21: 18, af22: 20, af23: 22, af31: 26, af32: 28, af33: 30, af41: 34, af42: 36, af43: 38};
@@ -40,7 +41,11 @@ export const priorityBurst = kbps => Math.max(1600, kbps * 25);
 
 const usesPort = (p, port) => p && (p.dport === port || p.sport === port);
 /** Is the packet the routers' own neighbor or routing traffic (see the head of this file)? */
-const keeps4 = p => ["ospf", "eigrp", "vrrp", "hsrp"].includes(p.proto) || p.udp?.dport === 520 || (p.proto === "tcp" && usesPort(p.tcp, 179));
+const keeps4 = outer => {
+  const p = innerPacket(outer);   // a tunnel hides nothing here
+  return ["ospf", "eigrp", "vrrp", "hsrp"].includes(p.proto) || p.udp?.dport === 520 || (p.proto === "tcp" && usesPort(p.tcp, 179)) ||
+    (p.proto === "gre" && p.gre.protocol === 0);   // a GRE keepalive (gre.js): the reply it carries, or that reply on its way back
+};
 const keeps = frame => frame.ip ? keeps4(frame.ip) : !frame.ip6 || frame.ip6.proto === "ospf6" || frame.ip6.udp?.dport === 521 || (frame.ip6.proto === "icmp6" && frame.ip6.icmp.type >= 133 && frame.ip6.icmp.type <= 137);
 const PROTOCOL_TESTS = {
   icmp: p => p.proto === "icmp",
@@ -114,11 +119,11 @@ export function queuePlan(policy, lineKbit) {
   const taken = classes.reduce((sum, c) => sum + (c.priority ?? 0) + (c.name === CLASS_DEFAULT ? 0 : c.bandwidth ?? 0), 0);
   const shares = new Map([[CLASS_DEFAULT, dflt.bandwidth ?? Math.max((lineKbit || 0) - taken, (lineKbit || 0) / 100, 1)]]);
   for (const c of classes) if (c.name !== CLASS_DEFAULT && c.bandwidth) shares.set(c.name, c.bandwidth);
-  const least = Math.min(...shares.values()), shared = shares.size > 1;
+  const most = Math.max(...shares.values()), shared = shares.size > 1;
   return classes.map(c => {
     if (c.priority) return {queue: c.name, priority: true, quantum: 0};
     const queue = shares.has(c.name) ? c.name : CLASS_DEFAULT;
-    return {queue, priority: false, shared, quantum: Math.ceil(MTU_FRAME * shares.get(queue) / least)};
+    return {queue, priority: false, shared, quantum: Math.ceil(MTU_FRAME * shares.get(queue) / most)};
   });
 }
 
@@ -200,16 +205,17 @@ export class Qos {
     s.policed++;
     this.node.net.log(this.node.name, "qos-police", `${port} ${dir}: class ${name} is over its rate, dropped a packet`);
   }
-  /** A packet arrived on `ifname`: the packet to go on with (marked, perhaps), or null when a policer dropped it. */
-  ingress(ifname, p) {
+  /** A packet arrived on `ifname`: the packet to go on with (marked, perhaps), or null when a policer dropped it.
+   *  An IPv6 packet (`six`) is always class-default and is not marked. */
+  ingress(ifname, p, six = false) {
     const port = this.node.ifaces[ifname]?.parent ?? ifname, policy = this.policy(port, "in");
     if (!policy) return p;
-    const {c} = this.classOf(policy, p), s = this.stat(port, "in", c.name);
-    const frame = {type: "ipv4", ip: p}, size = frameBytes(frame);
+    const {c} = this.classOf(policy, six ? undefined : p), s = this.stat(port, "in", c.name);
+    const frame = six ? {type: "ipv6", ip6: p} : {type: "ipv4", ip: p}, size = frameBytes(frame);
     s.packets++; s.bytes += size;
-    if (c.police && !keeps4(p) && !this.policer(`${port} in ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 14).admit(this.node.net, frame)) { this.drop(s, port, "in", c.name); return null; }
+    if (c.police && !keeps(frame) && !this.policer(`${port} in ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 14).admit(this.node.net, frame)) { this.drop(s, port, "in", c.name); return null; }
     s.sent++;
-    return c.setDscp === undefined ? p : {...p, dscp: c.setDscp};
+    return c.setDscp === undefined || six ? p : {...p, dscp: c.setDscp};
   }
   /** A frame is about to leave by `port`: {frame, cls} to carry on with, or null when a policer dropped it. */
   egress(port, frame) {
@@ -241,7 +247,7 @@ export function qosReport(net, device) {
     const name = dirs[direction], policy = qos.policy(port, direction);
     if (!policy) continue;
     const shaper = direction === "out" ? node.ifaces[port]?.shaper : null;
-    const waiting = shaper?.cq?.items() ?? [];
+    const waiting = [...(shaper?.cq?.items() ?? []), ...(shaper?.sending ? [shaper.sending] : [])];   // the frame on its way out counts as waiting
     out.push({port, direction, policy: name, queued: !!shaper?.congested, ...(shaper?.rate ? {rate: shaper.rate} : {}), classes: policyClasses(policy).map(c => {
       const s = qos.stats.get(`${port} ${direction} ${c.name}`) ?? newStats();
       return {...c, ...s, waiting: waiting.filter(x => x.cls?.stats === s).length};

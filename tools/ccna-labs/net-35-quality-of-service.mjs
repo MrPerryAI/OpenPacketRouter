@@ -94,7 +94,7 @@ export default {
   tasks: [
     {title: "Measure the quiet line", text: "Wait half a minute for the phones to register (`show ephone` on R1). On PC1 run `ping 10.35.3.10` and note the times. Open PH1, choose the Phone tab, call 1002, answer on PH2, talk for about 20 seconds and hang up. Run `show phone` on PH1 and note the loss and delay."},
     {title: "Start the download", text: "On SERVER run `traffic 10.35.1.50 rate 200kbit`: it sends more than the line can carry. Wait 10 seconds, then ping and call again. Which pings are answered, and what does `show phone` on PH1 say now?"},
-    {title: "Sort the traffic into classes", text: "The download fills the line from office 2 to office 1, so the policy belongs on R2. The phones mark their voice DSCP EF and their call signalling CS3. On R2 create class maps VOICE (`match ip dscp ef`), SIGNAL (`match ip dscp cs3`) and PING (`match protocol icmp`)."},
+    {title: "Sort the traffic into classes", text: "The download fills the line from office 2 to office 1, so the policy belongs on R2. The phones mark their voice DSCP EF and their call signalling CS3. On R2 type `class-map match-any VOICE`, then `match ip dscp ef`. Do the same for SIGNAL (`match ip dscp cs3`) and PING (`match protocol icmp`)."},
     {title: "Write the policy and use it", text: "On R2 create `policy-map WAN`. Give VOICE `priority 16`, SIGNAL `bandwidth 8` and PING `bandwidth 16`; everything else stays in class-default. Put it on the serial port with `service-policy output WAN`.", hint: "These phones send fewer voice packets than real ones, about 9 kbit/s for one call, so 16 kbit/s is enough here."},
     {title: "Measure again", text: "With the download still running, ping and call once more. Then run `show policy-map interface` on R2: which classes lose packets, and which lose none? Stop the stream with `no traffic` on SERVER."},
   ],
@@ -117,9 +117,9 @@ export default {
        service-policy output WAN`,
   },
   practice: [
-    {type: "config", task: 3, text: "VOICE picks its packets", device: "R2", under: "class-map match-any VOICE", line: "match ip dscp ef", hint: "The phones mark their voice."},
-    {type: "config", task: 3, text: "SIGNAL picks its packets", device: "R2", under: "class-map match-any SIGNAL", line: "match ip dscp cs3", hint: "The phones mark their call signalling too."},
-    {type: "config", task: 3, text: "PING picks its packets", device: "R2", under: "class-map match-any PING", line: "match protocol icmp", hint: "Ping is carried by ICMP."},
+    {type: "config", task: 3, text: "VOICE picks its packets", device: "R2", under: "class-map VOICE", line: "match ip dscp ef", hint: "The phones mark their voice."},
+    {type: "config", task: 3, text: "SIGNAL picks its packets", device: "R2", under: "class-map SIGNAL", line: "match ip dscp cs3", hint: "The phones mark their call signalling too."},
+    {type: "config", task: 3, text: "PING picks its packets", device: "R2", under: "class-map PING", line: "match protocol icmp", hint: "Ping is carried by ICMP."},
     {type: "config", task: 4, text: "The policy has the class VOICE", device: "R2", under: "policy-map WAN", line: "class VOICE", hint: "Voice needs a class in the policy."},
     {type: "config", task: 4, text: "Voice goes first, up to 16 kbit/s", device: "R2", under: "policy-map WAN", line: "priority 16", hint: "Voice cannot wait, so it gets priority."},
     {type: "config", task: 4, text: "The policy has the class SIGNAL", device: "R2", under: "policy-map WAN", line: "class SIGNAL", hint: "Call signalling needs its own share."},
@@ -146,7 +146,7 @@ export default {
     "A port with no line rate never makes anything wait, so priority does nothing there. The LAN ports of these routers are like that.",
   ],
   further: [
-    "Remove the PING class from the policy and ping again. How long does a ping wait in class-default behind the download?",
+    "Remove the PING class from the policy and ping again. Are the pings still answered? Read Waiting for class-default in `show policy-map interface`: each of those packets is about 1000 bytes on a 128 kbit/s line. How long is a ping's reply behind them, and how does that compare with the 2 seconds a ping waits?",
     "Add `police 32000` to class-default. What changes in the queue drops and the over rate column?",
   ],
 };

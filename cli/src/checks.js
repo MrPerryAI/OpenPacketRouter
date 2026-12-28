@@ -606,7 +606,9 @@ const TESTS = {
       const block = lines.filter(l => {
         if (/^\s/.test(l.line)) return inside;
         // Remote lines 0 to 4 are among lines 0 to 15.
-        inside = one === "radius server *" && l.text.startsWith("radius server ") || l.text === one || !!list && [`ip access-list standard ${list[1]}`, `ip access-list extended ${list[1]}`].includes(l.text) || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
+        // A class map named without match-any or match-all is either.
+        const anyMap = /^class-map (?!match-)(\S+)$/.exec(one);
+        inside = !!anyMap && /^class-map match-(any|all) /.test(l.text) && l.text.split(" ")[2] === anyMap[1] || one === "radius server *" && l.text.startsWith("radius server ") || l.text === one || !!list && [`ip access-list standard ${list[1]}`, `ip access-list extended ${list[1]}`].includes(l.text) || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
         found ||= inside;
         return false;
       });

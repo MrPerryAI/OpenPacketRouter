@@ -107,3 +107,12 @@ for (const ports of ["", ":20-443", ":22-90", ":20-91", ":1-442", ":19-90"]) tes
   const open = runPracticeChecks(backend.exportSpec()).filter(r => r.status === "no");
   assert.ok(open.some(r => /[Pp]ort (19|20|91|443)\b/.test(r.text)), JSON.stringify(open));
 });
+
+test("the quality of service lab: class maps typed without match-any pass the checks", () => {
+  const def = lab("net-35-quality-of-service"), backend = freshBackend(def);
+  const answer = {...def.answer, R2: def.answer.R2.replaceAll("class-map match-any ", "class-map ")};
+  assert.notEqual(answer.R2, def.answer.R2);
+  assert.deepEqual(applyConfig(answer, backend).refused, []);
+  const open = runPracticeChecks(backend.exportSpec()).filter(r => r.status !== "done");
+  assert.deepEqual(open.map(r => r.seen), []);
+});

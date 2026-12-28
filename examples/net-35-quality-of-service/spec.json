@@ -157,7 +157,7 @@
    "task": 3,
    "text": "VOICE picks its packets",
    "device": "R2",
-   "under": "class-map match-any VOICE",
+   "under": "class-map VOICE",
    "line": "match ip dscp ef",
    "hint": "The phones mark their voice."
   },
@@ -166,7 +166,7 @@
    "task": 3,
    "text": "SIGNAL picks its packets",
    "device": "R2",
-   "under": "class-map match-any SIGNAL",
+   "under": "class-map SIGNAL",
    "line": "match ip dscp cs3",
    "hint": "The phones mark their call signalling too."
   },
@@ -175,7 +175,7 @@
    "task": 3,
    "text": "PING picks its packets",
    "device": "R2",
-   "under": "class-map match-any PING",
+   "under": "class-map PING",
    "line": "match protocol icmp",
    "hint": "Ping is carried by ICMP."
   },
