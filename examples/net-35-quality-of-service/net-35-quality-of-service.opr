@@ -1,0 +1,286 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Put a phone call ahead of a download",
+    "about": "A download fills a 128 kbit/s line between two offices. Measure what it does to a phone call and a ping, add a policy, and measure again.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "10.35.1.1/24",
+          "Serial0/1/0": "10.35.0.1/30"
+        },
+        "routes": [
+          [
+            "10.35.2.0/24",
+            "10.35.0.2"
+          ],
+          [
+            "10.35.3.0/24",
+            "10.35.0.2"
+          ]
+        ],
+        "telephony": {
+          "maxEphones": 2,
+          "maxDn": 2,
+          "sourceAddress": "10.35.1.1",
+          "lines": {
+            "1": "1001",
+            "2": "1002"
+          },
+          "phones": {
+            "1": {
+              "mac": "02:00:00:00:00:05",
+              "buttons": {
+                "1": 1
+              }
+            },
+            "2": {
+              "mac": "02:00:00:00:00:07",
+              "buttons": {
+                "1": 2
+              }
+            }
+          }
+        },
+        "services": {
+          "dhcp": {
+            "name": "VOICE",
+            "range": [
+              "10.35.1.1",
+              "10.35.1.254"
+            ],
+            "router": "10.35.1.1",
+            "option150": "10.35.1.1"
+          }
+        },
+        "clockRate": {
+          "Serial0/1/0": 128000
+        }
+      },
+      {
+        "name": "R2",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "10.35.2.1/24",
+          "GigabitEthernet0/1": "10.35.3.1/24",
+          "Serial0/1/0": "10.35.0.2/30"
+        },
+        "routes": [
+          [
+            "10.35.1.0/24",
+            "10.35.0.1"
+          ]
+        ],
+        "services": {
+          "dhcp": {
+            "name": "VOICE",
+            "range": [
+              "10.35.2.1",
+              "10.35.2.254"
+            ],
+            "router": "10.35.2.1",
+            "option150": "10.35.1.1"
+          }
+        }
+      },
+      {
+        "name": "PH1",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "mac": "02:00:00:00:00:05"
+      },
+      {
+        "name": "PH2",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "mac": "02:00:00:00:00:07"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.35.1.50/24"
+        },
+        "gw": "10.35.1.1"
+      },
+      {
+        "name": "SERVER",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.35.3.10/24"
+        },
+        "gw": "10.35.3.1"
+      }
+    ],
+    "links": [
+      [
+        "R1:Serial0/1/0",
+        "R2:Serial0/1/0",
+        1,
+        {
+          "cable": "serial",
+          "dce": "R1:Serial0/1/0"
+        }
+      ],
+      [
+        "PH1:FastEthernet0",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "PC1:FastEthernet0",
+        "PH1:FastEthernet1"
+      ],
+      [
+        "PH2:FastEthernet0",
+        "R2:GigabitEthernet0/0"
+      ],
+      [
+        "SERVER:GigabitEthernet0",
+        "R2:GigabitEthernet0/1"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "config",
+        "task": 3,
+        "text": "VOICE picks its packets",
+        "device": "R2",
+        "under": "class-map match-any VOICE",
+        "line": "match ip dscp ef",
+        "hint": "The phones mark their voice."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SIGNAL picks its packets",
+        "device": "R2",
+        "under": "class-map match-any SIGNAL",
+        "line": "match ip dscp cs3",
+        "hint": "The phones mark their call signalling too."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "PING picks its packets",
+        "device": "R2",
+        "under": "class-map match-any PING",
+        "line": "match protocol icmp",
+        "hint": "Ping is carried by ICMP."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The policy has the class VOICE",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "class VOICE",
+        "hint": "Voice needs a class in the policy."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Voice goes first, up to 16 kbit/s",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "priority 16",
+        "hint": "Voice cannot wait, so it gets priority."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The policy has the class SIGNAL",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "class SIGNAL",
+        "hint": "Call signalling needs its own share."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Signalling is kept 8 kbit/s",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "bandwidth 8",
+        "hint": "Call signalling is small."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The policy has the class PING",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "class PING",
+        "hint": "Pings need their own share."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Ping is kept 16 kbit/s",
+        "device": "R2",
+        "under": "policy-map WAN",
+        "line": "bandwidth 16",
+        "hint": "This is the share for pings."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The serial port uses the policy on the way out",
+        "device": "R2",
+        "under": "interface s0/1/0",
+        "line": "service-policy output WAN",
+        "hint": "The download leaves R2 by its serial port."
+      },
+      {
+        "type": "call",
+        "task": 5,
+        "text": "PH1 can call PH2",
+        "from": "PH1",
+        "to": "PH2",
+        "number": "1002",
+        "hint": "Both phones must show as registered in `show ephone`."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "PH1": {
+      "x": 140,
+      "y": 120
+    },
+    "PC1": {
+      "x": 140,
+      "y": 280
+    },
+    "R1": {
+      "x": 340,
+      "y": 160
+    },
+    "R2": {
+      "x": 560,
+      "y": 160
+    },
+    "PH2": {
+      "x": 760,
+      "y": 80
+    },
+    "SERVER": {
+      "x": 760,
+      "y": 260
+    }
+  }
+}

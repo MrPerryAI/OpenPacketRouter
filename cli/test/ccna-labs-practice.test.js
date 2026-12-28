@@ -52,6 +52,7 @@ const NOT_CHECKABLE = {
   "net-30-phone-faults": {1: OBSERVE},
   "net-31-office-server-firewalls": {1: OBSERVE, 5: TRAFFIC},
   "net-32-http-and-https": {2: "It reads captured frames."},
+  "net-35-quality-of-service": {1: OBSERVE, 2: TRAFFIC},
 };
 
 /** Answer lines that can be left out without a check noticing: [lab (or "" for any), line, why]. */

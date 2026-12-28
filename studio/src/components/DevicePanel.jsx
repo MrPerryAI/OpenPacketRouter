@@ -108,6 +108,9 @@ function FeaturePanels({n, d}) {
     {d.nat && <Section title="NAT translations" head={["proto", "inside global", "inside local", "outside global", "left"]}
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
     {d.firewall && <FirewallPanel n={n} fw={d.firewall} />}
+    {d.qos?.map(r => <div key={`${r.port} ${r.direction}`}><h4>Policy {r.policy} <small>({r.port}, {r.direction === "in" ? "arriving" : "leaving"}{r.rate ? `, ${r.rate / 1000} kbit/s` : ""})</small></h4>
+      {r.direction === "out" && !r.queued && r.classes.some(c => c.priority || c.bandwidth) && <p>This port has no line rate, so nothing waits here.</p>}
+      <Table head={["class", "packets", "sent", "queue drops", "over rate", "waiting"]} rows={r.classes.map(c => [c.priority ? `${c.name} (priority)` : c.name, c.packets, c.sent, c.dropped, c.policed, c.waiting])} /></div>)}
     {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {
       const hits = d.aclHits || {};
       let prev = 0; const seqs = rules.map(r => (prev = r.seq !== undefined ? r.seq : prev + 10));   // sequence numbers: explicit, or the previous plus 10

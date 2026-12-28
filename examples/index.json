@@ -887,6 +887,19 @@
    "project": "net-34-service-desk/net-34-service-desk.opr"
   },
   {
+   "id": "net-35-quality-of-service",
+   "name": "Put a phone call ahead of a download",
+   "about": "A download fills a 128 kbit/s line between two offices. Measure what it does to a phone call and a ping, add a policy, and measure again.",
+   "group": "NET: Quality of service",
+   "tasks": [
+    "unified-communications"
+   ],
+   "spec": "net-35-quality-of-service/spec.json",
+   "actions": "net-35-quality-of-service/actions.json",
+   "readme": "net-35-quality-of-service/README.md",
+   "project": "net-35-quality-of-service/net-35-quality-of-service.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

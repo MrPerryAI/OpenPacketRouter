@@ -56,7 +56,7 @@ node cli/bin/opr-cli.mjs examples/net-35-quality-of-service/spec.json DEVICE
 1. **Measure the quiet line.** Wait half a minute for the phones to register (`show ephone` on R1). On PC1 run `ping 10.35.3.10` and note the times. Open PH1, choose the Phone tab, call 1002, answer on PH2, talk for about 20 seconds and hang up. Run `show phone` on PH1 and note the loss and delay.
 2. **Start the download.** On SERVER run `traffic 10.35.1.50 rate 200kbit`: it sends more than the line can carry. Wait 10 seconds, then ping and call again. Which pings are answered, and what does `show phone` on PH1 say now?
 3. **Sort the traffic into classes.** The download fills the line from office 2 to office 1, so the policy belongs on R2. The phones mark their voice DSCP EF and their call signalling CS3. On R2 create class maps VOICE (`match ip dscp ef`), SIGNAL (`match ip dscp cs3`) and PING (`match protocol icmp`).
-4. **Write the policy and use it.** On R2 create `policy-map WAN`. Give VOICE `priority 16`, SIGNAL `bandwidth 16` and PING `bandwidth 16`; everything else stays in class-default. Put it on the serial port with `service-policy output WAN`.
+4. **Write the policy and use it.** On R2 create `policy-map WAN`. Give VOICE `priority 16`, SIGNAL `bandwidth 8` and PING `bandwidth 16`; everything else stays in class-default. Put it on the serial port with `service-policy output WAN`.
    Hint: These phones send fewer voice packets than real ones, about 9 kbit/s for one call, so 16 kbit/s is enough here.
 5. **Measure again.** With the download still running, ping and call once more. Then run `show policy-map interface` on R2: which classes lose packets, and which lose none? Stop the stream with `no traffic` on SERVER.
 
@@ -81,16 +81,7 @@ ephone 2  0200.0000.0007  registered
   Line: 1002  Name: PH2  Address: 10.35.2.2  Call: idle
 ```
 
-```console
-SERVER> enable
-SERVER> traffic 10.35.1.50 rate 200kbit
-```
-
-You should see: The download starts.
-
-```text
-
-```
+On SERVER, run `traffic 10.35.1.50 rate 200kbit`. It prints nothing. The download starts.
 
 ```console
 PC1> enable
@@ -130,7 +121,7 @@ You should see: The call ends.
 ```text
 No call
 Last call: 1002, You hung up after 31 s
-  Voice received 154 of 154 packets, loss 0 %, delay 48 ms, jitter 13.1 ms
+  Voice received 154 of 154 packets, loss 0 %, delay 48.1 ms, jitter 13.8 ms
 ```
 
 ```console
@@ -147,11 +138,11 @@ IP phone (teaching model)
   Registered as 1001
   Voice VLAN: none learned (untagged)
   IPv4 address: 10.35.1.2/24 (DHCP)
-  Switch: Router, port GigabitEthernet0/0
+  Switch: R1, port GigabitEthernet0/0
   Ports: Fa0 to the switch, Fa1 to the PC (passes the PC's traffic through untagged)
 No call
 Last call: 1002, You hung up after 31 s
-  Voice received 154 of 154 packets, loss 0 %, delay 48 ms, jitter 13.1 ms
+  Voice received 154 of 154 packets, loss 0 %, delay 48.1 ms, jitter 13.8 ms
 ```
 
 ```console
@@ -165,20 +156,12 @@ You should see: Only class-default loses packets.
 Serial0/1/0: policy map WAN, output, line 128 kbit/s
 Class          Setting       Packets  Bytes    Sent  Queue drops  Over rate  Waiting
 VOICE          priority 16   154      31724    154   0            0          0
-SIGNAL         bandwidth 16  28       2214     28    0            0          0
+SIGNAL         bandwidth 8   30       2377     30    0            0          0
 PING           bandwidth 16  4        200      4     0            0          0
-class-default  -             1489     1539626  889   552          0          47
+class-default  -             1469     1518946  876   544          0          48
 ```
 
-```console
-SERVER> no traffic
-```
-
-You should see: The download stops.
-
-```text
-
-```
+On SERVER, run `no traffic`. It prints nothing. The download stops.
 
 ## If a check fails
 

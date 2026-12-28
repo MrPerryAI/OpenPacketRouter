@@ -20,6 +20,7 @@ const RULES = [
   ["NTP", n => n.services && has(n.services, "ntp"), "NTP requests and replies (NTP client on Linux)"],
   ["Storm control", n => has(n, "stormControl"), "Storm control (Linux traffic rate limiting)"],
   ["IGMP snooping", n => has(n, "igmp"), "IGMP snooping and querier (Linux bridge)"],
+  ["Quality of service", n => has(n, "qos"), "Priority and shared queues, and policing (Linux traffic control)"],
   ["Port mirroring (SPAN)", n => has(n, "monitor"), "Port mirroring (Linux copies frames to a monitor port)"],
   ["DHCP relay", n => n.services && has(n.services, "dhcpRelay"), "DHCP relay (Linux forwards requests and replies)"],
   ["TCP and HTTP", n => n.services && (has(n.services, "tcp") || has(n.services, "http")), "TCP and HTTP exchanges (client and server on Linux)"],

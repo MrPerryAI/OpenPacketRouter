@@ -88,6 +88,7 @@
   "net-32-http-and-https": [],
   "net-33-patch-room": ["C"],
   "net-34-service-desk": [null, "HALL", "HALL"],
+  "net-35-quality-of-service": ["R1", "PC1", "PH1", "PH1", "R2", "R2", "R2"],
   "ospf-areas": ["R2", "R2"],
   "ospf-external": ["R1"],
   "port-security": ["SW1", "SW1"],

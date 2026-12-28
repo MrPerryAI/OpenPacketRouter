@@ -2,6 +2,7 @@ import {congestionInfo, flagsName} from "../../engine/src/tcp.js";
 import {isPlainBox} from "../../engine/src/models.js";
 import {isTls, tlsSummary} from "../../engine/src/tls.js";
 import {describe} from "../../engine/src/network.js";
+import {qosReport} from "../../engine/src/qos.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
 //
@@ -331,6 +332,7 @@ function ipTables(n) {
   if (n.nat) d.nat = n.nat.translations();
   if (n.firewall) d.firewall = {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()};
   if (n.aclHits) d.aclHits = {...n.aclHits};
+  if (n.qos) d.qos = qosReport(n.net, n.name);
   return d;
 }
 
