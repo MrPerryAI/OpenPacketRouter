@@ -136,6 +136,8 @@ mode, domain and revision number.
   number before connecting it, set `vtp mode transparent` and then the mode it should have, or give it another
   domain name and then the right one.
 - Set the domain before making VLANs, or make one more change afterwards: setting a domain puts the number at 0.
+- A configuration pasted into a switch of another domain adds its VLANs to that domain first, so set transparent mode
+  or the new domain before making VLANs.
 - `vtp password` must be the same on every switch. With a wrong one nothing arrives, and `show vtp counters`
   counts the refusals.
 - Two switches with the same revision number but different VLANs stay different. `show vtp counters` counts this as

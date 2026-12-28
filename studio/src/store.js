@@ -1454,7 +1454,8 @@ const backend = engineBackend({
     if (failed.length || loading) return failed;
     const now = new Map(state.spec.nodes.map(n => [n.name, n]));
     const take = n => {
-      const {vtp, vlanDb} = now.get(n.name), next = {...n, vtp};
+      const {vtp, vlanDb, vlanDatDeleted} = now.get(n.name), next = {...n, vtp};
+      if (!vlanDatDeleted) delete next.vlanDatDeleted;   // what was learned wrote the file again
       if (vlanDb) { next.vlanDb = vlanDb; delete next.vlanNames; delete next.vlanIds; }
       return next;
     };

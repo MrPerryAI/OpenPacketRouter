@@ -178,8 +178,9 @@ export class Vtp {
     this.cfg = vtpSettings(cfg);
     if (!this.started) return;
     this.sync();
-    // a number that went back (a reset, or an edit that was undone): what is still on the cables is of the old database and is not taken
-    if (this.cfg.revision < was.revision) this.net.vtpVoid = this.net.vtpSeq;
+    // a number that went back (a reset, or an edit that was undone): what was on the cables before this change is of the old database and is
+    // not taken. `vtpMark` is from before it, so that what other switches have just sent with their new settings still arrives.
+    if (this.cfg.revision < was.revision) this.net.vtpVoid = this.net.vtpMark;
     const stamp = this._stamp();
     if (stamp === this.sent) return;
     this.sent = stamp; this.pending = null;

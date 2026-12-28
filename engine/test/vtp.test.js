@@ -200,3 +200,8 @@ test("VTP: an equal revision with other VLANs is logged and counted, and changes
   const same = start(chain(server(), node("S2", vtp("client"))), 700);
   assert.equal(same.node("S2").vtp.counters.sameRevision, 0); assert.equal(same.node("S1").vtp.counters.sameRevision, 0);
 });
+test("VTP: a number put back on one switch does not discard what another sends in the same change", () => {
+  const net = start(chain(server(), node("S2", vtp("client")), node("S3", vtp("server"))));
+  change(net, n => { n.S1.vlanDb = {10: {name: "sales"}, 30: {}}; n.S1.vtp.revision = 3; n.S3.vtp.revision = 0; });
+  for (const s of ["S2", "S3"]) assert.deepEqual(db(net, s), [10, 30], s);
+});
