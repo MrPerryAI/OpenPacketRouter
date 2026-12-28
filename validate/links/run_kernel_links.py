@@ -11,7 +11,7 @@ direction, and the frames each shaped interface dropped.
 The qos-* networks give a router a policy (engine/src/qos.js). Linux gets the same from NAME.tc.json: `prio` and `drr`
 under the tbf, `police` and `pedit` on the clsact hooks. For them the result is also the order the datagrams arrived in.
 """
-import json, os, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -81,25 +81,36 @@ class ShapedNet(l3.KernelNet):
         return super().act(a)
 
 
+def jiffies():
+    t0 = time.monotonic(); n = int(re.search(r"^jiffies: (\d+)", Path("/proc/timer_list").read_text(), re.M)[1])
+    return n, (t0 + time.monotonic()) / 2
+
+
+def to_jiffy_second(phase):
+    """Seconds from now until `phase` into a whole second of the kernel's jiffies."""
+    (a, ta), _, (b, tb) = jiffies(), time.sleep(0.5), jiffies()
+    hz = min((100, 250, 300, 1000), key=lambda h: abs(h - (b - a) / (tb - ta)))
+    return (phase - b % hz / hz - (time.monotonic() - tb)) % 1
+
+
 def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
     k = ShapedNet(spec); out = []; stp = bool(k.stp_nodes); cum = 0.0
     try:
         k.policies(name)
         time.sleep(1)  # let every bucket fill
-        if stp:
-            # A spanning-tree window's hello count depends on the phase of the kernel's hello timer, so start the tree at a known
-            # moment (half a second after a wall-clock second) and keep every action on the engine's schedule: the engine's tree
-            # starts at time 0 with the first action, and hellos then fall in the same windows on both sides. The first window
-            # begins before the tree starts, so it holds the start-up BPDU too, as the engine's does. The kernel re-arms its hello timer
-            # from when it fires, and the timer wheel rounds a 2 s timer up, so its hellos drift late; the windows therefore end a
-            # full second from a hello (7 s and 11 s), not half a second after one, and are still compared exactly.
-            time.sleep(1 - time.time() % 1); t_base = int(time.time()) + 0.5; time.sleep(max(t_base - time.time(), 0))
+        # A spanning-tree window's hello count depends on the phase of the kernel's hello timer, so start the tree at a known
+        # moment and keep every action on the engine's schedule: the engine's tree starts at time 0 with the first action, and
+        # hellos then fall in the same windows on both sides. The first window begins before the tree starts, so it holds the
+        # start-up BPDU too, as the engine's does. The kernel rounds its hello timer to whole seconds of jiffies
+        # (round_jiffies), which have nothing to do with the wall clock. Started 0.1 s into such a second, hellos come near
+        # 2, 4, 6, 8 and 10 s, about a full second from where the windows end (7 s and 11 s): 60 of 60 bridges counted
+        # right, the closest hello 0.8 s from an edge. Started at other moments, up to 4 of 30 were a hello short.
         started = False
         for a in actions:
-            if stp: time.sleep(max(t_base + cum - time.time(), 0))
+            if started: time.sleep(max(t_base + cum - time.time(), 0))
             k.flush(); before, dbefore = k.counters(), k.drops()
-            if stp and not started: k.start_stp(); started = True
+            if stp and not started: time.sleep(to_jiffy_second(0.1)); t_base = time.time(); k.start_stp(); started = True
             if stp and a["do"] == "wait":
                 time.sleep(max(t_base + cum + a["seconds"] - time.time(), 0)); r = {"waited": a["seconds"]}
             else: r = k.act(a)
