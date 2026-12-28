@@ -55,6 +55,8 @@ class VlanView {
       if (this.vid === 1) this.sw.send(name, frame);
       return this.sw.send(name, {...frame, dst: PVST_MAC, sstp: this.vid, ...(tagged ? {vlan: this.vid} : {})});
     }
+    // An access port blocked because a trunk is at the other end sends nothing: the trunk would take it for its native VLAN's tree.
+    if (this.owner.bad.get(name + "|" + this.vid)?.kind === "type" && !this.owner.relayed(name)) return;
     // `native`: a trunk's BPDU says which native VLAN its port has, for the check in receive(). A real switch tells it with the SSTP BPDU
     // it sends untagged in that VLAN. It is not part of the frame's bytes.
     const out = tagged ? {...frame, dst: PVST_MAC, vlan: this.vid} : frame;
@@ -132,7 +134,7 @@ export class Pvst {
     if (!this.started) return;
     for (const [key, x] of this.bad) {
       const c = this.sw.vcfg(x.port);
-      if (!this.inst.get(x.vid)?.ports.has(x.port) || !c.member.has(x.vid) || c.pvid !== x.native || !!c.access !== (x.kind === "type")) this.bad.delete(key);
+      if (!this.inst.get(x.vid)?.ports.has(x.port) || !c.member.has(x.vid) || c.pvid !== x.native || !!c.access !== (x.kind === "type")) this._consistent(key, x, "changed settings, so its mismatch block is lifted");
     }
     for (const name of this.sw.bridgePorts()) for (const inst of this.inst.values()) {
       if (inst.ports.has(name) && !inst.sw.carries(name)) {
@@ -204,6 +206,15 @@ export class Pvst {
     if (f.vlan === undefined || c.member.has(f.vlan)) this._inconsistent(port, "pvid", [got, f.sstp]);
     return null;
   }
+  /** The mismatch is gone. The VLAN's tree starts the port afresh, as one that has just come up: while it was blocked it may have heard
+   *  nothing of a better switch at the other end, and forwarding at once could close a loop. */
+  _consistent(key, {port, vid, kind}, why = `is no longer ${kind}-inconsistent`) {
+    this.bad.delete(key);
+    const inst = this.inst.get(vid);
+    if (inst?.ports.has(port) && this.sw._cables(port).some(n => this.sw.ifaces[n]?.link?.up)) { inst.linkChange(port, false); inst.linkChange(port, true); }
+    this.sw.log("stp", `VLAN ${vid}: port ${port} ${why}`);
+    this.net.logbus?.emit(this.sw.name, {facility: "SPANTREE", severity: 2, mnemonic: "UNBLOCK_CONSIST_PORT", text: `Unblocking ${port} in VLAN ${vid}: the mismatch is no longer seen`});
+  }
   _inconsistent(port, kind, vids) {
     for (const vid of vids) {
       if (!this.inst.get(vid)?.ports.has(port)) continue;
@@ -215,13 +226,12 @@ export class Pvst {
       const expire = () => {
         if (this.retired || this.sw.retired || this.bad.get(key) !== x) return;
         if (x.expires > this.net.time) return this.net._after(x.expires - this.net.time, expire, true);
-        this.bad.delete(key);
-        this.sw.log("stp", `VLAN ${vid}: port ${port} is no longer ${kind}-inconsistent`);
+        this._consistent(key, x);
         this.sw.syncSvis();
       };
       this.net._after(age, expire, true);
       this.bad.set(key, x); this.sw.flushPort(port, vid);
-      const why = kind === "type" ? "a per-VLAN spanning tree BPDU arrived on this access port" : "a spanning tree BPDU from another VLAN arrived (do the native VLANs match?)";
+      const why = kind === "type" ? "this is an access port, but a trunk's spanning tree message arrived. Make both ends of the link the same." : "a spanning tree BPDU from another VLAN arrived (do the native VLANs match?)";
       const text = `Blocking ${port} in VLAN ${vid}: ${why}`;
       this.sw.log("stp", text);
       this.net.logbus?.emit(this.sw.name, {facility: "SPANTREE", severity: 2, mnemonic: kind === "type" ? "TYPE_BLOCK" : "PVID_BLOCK", text});

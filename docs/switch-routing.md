@@ -77,10 +77,12 @@ root. Choose one guard per port. Use `no spanning-tree guard` to remove it.
 
 With `pvst` or `rapid-pvst`, two switches whose trunk ports have different
 native VLANs block that trunk in both of those VLANs. An access port cabled to
-such a trunk is blocked too. `show spanning-tree inconsistentports` lists the
-port (`*PVID_Inc` or `*TYPE_Inc`) and `show logging` says why. The other VLANs
-keep crossing. Make the two ends agree and the port recovers about 20 seconds
-later.
+a trunk is blocked too. `show spanning-tree inconsistentports` lists the
+port (`*PVID_Inc` or `*TYPE_Inc`) and `show logging` says why, and when the
+port is used again. The other VLANs
+keep crossing. Make the two ends agree. The far end lets the port go
+about 20 seconds after the last wrong message, and the port then starts afresh:
+with `pvst` that takes another 30 seconds, with `rapid-pvst` a moment.
 
 ## Find a port-channel mismatch
 
