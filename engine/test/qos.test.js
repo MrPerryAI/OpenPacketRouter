@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {runActions, validateSpec, loadSpec, applySpec, ping, qosReport, queuePlan} from "../src/index.js";
+
+// A -- R -- B, with R's port toward B the slow one
+const net = (qos, shape = {rate: "200kbit", burst: 1600, limit: 20000}) => ({nodes: [
+  {name: "A", kind: "host", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1"},
+  {name: "R", kind: "router", ifaces: {eth0: "10.0.1.1/24", eth1: "10.0.2.1/24"}, ...(qos ? {qos} : {})},
+  {name: "B", kind: "host", ifaces: {eth0: "10.0.2.2/24"}, gw: "10.0.2.1"}],
+  links: [["A:eth0", "R:eth0", 1], ["R:eth1", "B:eth0", 1, ...(shape ? [{shape}] : [])]]});
+const classMaps = {VOICE: {match: "any", rules: [{dscp: [46]}]}, GOLD: {match: "any", rules: [{acl: "101"}]}};
+const policy = (classes, dir = "out", port = "eth1") => ({classMaps, policyMaps: {P: {classes}}, bind: {[port]: {[dir]: "P"}}});
+const warm = {do: "ping", src: "A", dst: "10.0.2.2"};
+const mix = sends => ({do: "udpMix", src: "A", dst: "10.0.2.2", sends, settle: 5, keepCaches: true});
+const DATA = {port: 5001, count: 8, size: 1000}, VOICE = {port: 5000, count: 3, size: 160, dscp: 46};
+const ports = r => r.received.map(x => +x.split("/")[0]);
+const run = (spec, ...actions) => runActions(spec, actions);
+
+test("without a policy the voice datagrams arrive behind the download", () => {
+  const [, r] = run(net(), warm, mix([DATA, VOICE]));
+  assert.deepEqual(ports(r.result), [5001, 5001, 5001, 5001, 5001, 5001, 5001, 5001, 5000, 5000, 5000]);
+});
+
+test("a priority class goes ahead of what is waiting", () => {
+  const [, r] = run(net(policy([{name: "VOICE", priority: 64}])), warm, mix([DATA, VOICE]));
+  assert.deepEqual(ports(r.result), [5001, 5000, 5000, 5000, 5001, 5001, 5001, 5001, 5001, 5001, 5001]);
+  const [out] = r.qos.R, [voice, rest] = out.classes;
+  assert.equal(out.port, "eth1"); assert.equal(out.queued, true);
+  assert.deepEqual([voice.name, voice.packets, voice.sent, voice.dropped, voice.policed, voice.waiting], ["VOICE", 3, 3, 0, 0, 0]);
+  assert.equal(rest.name, "class-default"); assert.ok(rest.packets >= 9);   // the ping, the eight datagrams and ARP
+  assert.equal(rest.sent, rest.packets); assert.equal(rest.waiting, 0);
+});
+
+test("an access list picks a class, and looking does not count on the list", () => {
+  const spec = net(policy([{name: "GOLD", priority: 500}]));
+  spec.nodes[1].acl = {lists: {101: [{action: "permit", proto: "udp", dport: 5000}]}};
+  const [, r] = run(spec, warm, mix([DATA, VOICE]));
+  assert.equal(ports(r.result)[1], 5000);
+  assert.equal(r.qos.R[0].classes[0].packets, 3);
+  assert.deepEqual(r.aclCounters.R["101"], [{seq: 10, matches: 0}]);
+});
+
+test("bandwidth shares the line between queues in proportion", () => {
+  assert.deepEqual(queuePlan({classes: [{name: "GOLD", bandwidth: 600}, {name: "class-default", bandwidth: 200}]}, 1000).map(p => p.quantum), [4542, 1514]);
+  const spec = net(policy([{name: "GOLD", bandwidth: 120}, {name: "class-default", bandwidth: 40}]));
+  spec.nodes[1].acl = {lists: {101: [{action: "permit", proto: "udp", dport: 5002}]}};
+  const [, r] = run(spec, warm, mix([{port: 5001, count: 8, size: 1000}, {port: 5002, count: 8, size: 1000}]));
+  assert.deepEqual(ports(r.result).map(p => p - 5000).join(""), "1112222122221111");   // GOLD gets three bytes for each one of the rest
+});
+
+test("a full class queue drops only that class", () => {
+  const [, r] = run(net(policy([{name: "VOICE", priority: 64}]), {rate: "200kbit", burst: 1600, limit: 3200}), warm, mix([DATA, VOICE]));
+  const [voice, rest] = r.qos.R[0].classes;
+  assert.equal(voice.dropped, 0); assert.equal(voice.sent, 3);
+  assert.ok(rest.dropped > 0);
+  assert.equal(r.drops["R:eth1"], rest.dropped);
+});
+
+test("with only a priority class the rest queues as it did without a policy", () => {
+  const limit = {rate: "200kbit", burst: 1600, limit: 3200}, data = [warm, mix([DATA])];
+  const [, plain] = run(net(null, limit), ...data), [, with_] = run(net(policy([{name: "VOICE", priority: 64}]), limit), ...data);
+  assert.deepEqual(with_.drops, plain.drops);
+  assert.deepEqual(with_.result.received, plain.result.received);
+});
+
+test("the priority rate is enforced only while the line is congested", () => {
+  const voice = {...VOICE, count: 40};   // 40 x 202 bytes is more than the 1600-byte burst of an 8 kbit/s priority class
+  const [, quiet] = run(net(policy([{name: "VOICE", priority: 8}]), null), warm, mix([voice]));
+  assert.equal(quiet.result.received.length, 40);
+  const [, busy] = run(net(policy([{name: "VOICE", priority: 8}])), warm, mix([{...DATA, count: 2}, voice]));
+  assert.ok(busy.qos.R[0].classes[0].policed > 0);
+});
+
+test("an input policy marks and polices as packets arrive", () => {
+  const [, r] = run(net(policy([{name: "class-default", setDscp: 10, police: {rate: 8000, burst: 2100}}], "in", "eth0"), null), warm, mix([{port: 5001, count: 5, size: 1000}]));
+  assert.deepEqual(r.result.received, ["5001/1000/10", "5001/1000/10"]);
+  const [c] = r.qos.R[0].classes;
+  assert.deepEqual([c.packets, c.sent, c.policed], [6, 3, 3]);
+});
+
+test("an output policer drops what is over its rate, with or without a line rate", () => {
+  const [, r] = run(net(policy([{name: "VOICE", police: {rate: 8000, burst: 1000}}]), null), warm, mix([{...VOICE, count: 10}]));
+  assert.equal(r.result.received.length, 4);   // 202 bytes each on the wire
+  assert.equal(r.qos.R[0].classes[0].policed, 6);
+});
+
+test("on a serial line a ping waits less once it has priority", () => {
+  const spec = qos => ({nodes: [
+    {name: "A", kind: "host", ifaces: {eth0: "10.0.1.2/24"}, gw: "10.0.1.1"},
+    {name: "R1", kind: "router", ifaces: {eth0: "10.0.1.1/24", Serial0: "10.0.0.1/30"}, media: {Serial0: "serial"}, clockRate: {Serial0: 128000}, routes: [["10.0.2.0/24", "10.0.0.2"]], ...(qos ? {qos} : {})},
+    {name: "R2", kind: "router", ifaces: {eth0: "10.0.2.1/24", Serial0: "10.0.0.2/30"}, media: {Serial0: "serial"}, routes: [["10.0.1.0/24", "10.0.0.1"]]},
+    {name: "B", kind: "host", ifaces: {eth0: "10.0.2.2/24"}, gw: "10.0.2.1"}],
+    links: [["A:eth0", "R1:eth0", 1], ["R1:Serial0", "R2:Serial0", 1, {dce: "R1:Serial0"}], ["R2:eth0", "B:eth0", 1]]});
+  const rtt = qos => {
+    const n = loadSpec(spec(qos)); n.run(n.time + 30);
+    ping(n, "A", "10.0.2.2"); n.settle(2);
+    const a = n.node("A");
+    for (let k = 0; k < 20; k++) a.sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 1000}});
+    const reply = ping(n, "A", "10.0.2.2", {timeout: 5}); n.settle(5);
+    return reply.rtt_ms;
+  };
+  const icmp = {classMaps: {PING: {rules: [{protocol: "icmp"}]}}, policyMaps: {P: {classes: [{name: "PING", priority: 32}]}}, bind: {Serial0: {out: "P"}}};
+  const before = rtt(null), after = rtt(icmp);
+  assert.ok(before > 1000, `without a policy ${before}`);
+  assert.ok(after < 150, `with priority ${after}`);
+});
+
+test("a policy added or removed while frames wait loses none of them", () => {
+  for (const [from, to] of [[null, policy([{name: "VOICE", priority: 64}])], [policy([{name: "VOICE", priority: 64}]), null]]) {
+    const n = loadSpec(net(from)); n.run(n.time + 1);
+    ping(n, "A", "10.0.2.2"); n.settle(1);
+    let arrived = 0;
+    n.taps.add((node, ifname, frame) => { if (node.name === "R" && ifname === "eth1" && frame.ip?.udp) arrived++; });
+    const a = n.node("A"), send = () => a.sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 1000}});
+    for (let k = 0; k < 5; k++) send();
+    n.run(n.time + 0.01);
+    assert.equal(applySpec(n, net(to)).ok, true);
+    send(); n.settle(5);
+    assert.equal(arrived, 6);
+    assert.equal(qosReport(n, "R").length, to ? 1 : 0);
+  }
+});
+
+test("classes and policies that are on no port change nothing", () => {
+  const unbound = {...policy([{name: "VOICE", priority: 64}]), bind: {}};
+  const both = [warm, mix([DATA, VOICE])];
+  assert.deepEqual(runActions(net(unbound), both, {trace: true}).map(({qos, ...e}) => e), runActions(net(), both, {trace: true}));
+});
+
+test("a bad policy is refused in words", () => {
+  const errors = qos => validateSpec(net(qos)).errors.map(e => e.message).join("\n");
+  assert.equal(errors(policy([{name: "VOICE", priority: 64}])), "");
+  assert.match(errors(policy([{name: "NOPE"}])), /class NOPE, which is not a class map/);
+  assert.match(errors(policy([{name: "VOICE", priority: 8, bandwidth: 8}])), /priority or bandwidth, not both/);
+  assert.match(errors(policy([{name: "class-default", priority: 8}])), /cannot be a priority class/);
+  assert.match(errors(policy([], "out", "eth1.10")), /router port or serial line/);
+  assert.match(errors({classMaps: {X: {rules: [{protocol: "skype"}]}}}), /a rule is/);
+});

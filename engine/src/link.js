@@ -13,6 +13,7 @@
 import {espLength} from "./ipsec.js";
 import {pppoeTags, pppBody} from "./wire-ppp.js";
 import {pagpLength, vtpLength} from "./wire-link.js";
+import {ClassQueues} from "./qos.js";
 
 // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
 // Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
@@ -96,9 +97,12 @@ export class TokenBucket {
     this.sent = 0; this.dropped = 0;
   }
   flush() {}                                               // queues and tokens are physics, not caches
-  /** Offer a frame. `wire(frame)` puts it on the cable. */
-  enqueue(net, frame, wire, who) {
+  /** Is anything waiting? (qos.js polices its priority class only then.) */
+  congested() { return this.queue.length > 0 || !!this.cq?.size; }
+  /** Offer a frame. `wire(frame)` puts it on the cable; `cls` is its class under an output policy (qos.js). */
+  enqueue(net, frame, wire, who, cls) {
     const len = frameBytes(frame);
+    if (cls || this.cq?.size) return this.enqueueClass(net, {frame, len, wire, cls}, who);
     if (this.backlog + len > this.limit) {
       this.dropped++; net.log(who, "queue-drop", `queue full (${this.backlog}+${len} > ${this.limit} bytes): dropped a frame`);
       return;
@@ -106,7 +110,30 @@ export class TokenBucket {
     this.queue.push({frame, len}); this.backlog += len;
     this.dequeue(net, wire, who);
   }
+  enqueueClass(net, item, who) {
+    this.cq ||= new ClassQueues();
+    for (const waiting of this.queue.splice(0)) { this.cq.push({...waiting, wire: item.wire}, this.limit); this.backlog -= waiting.len; }   // frames from before the policy
+    if (!this.cq.push(item, this.limit)) return classDrop(net, this, item, who);
+    this.dequeueClass(net);
+  }
+  dequeueClass(net) {
+    for (let item; (item = this.cq.peek());) {
+      const toks = Math.min(this.buffer, this.tokens + (net.time - this.tc)) - item.len * 8 / this.rate;
+      if (toks < -1e-12) {
+        const due = net.time - toks;
+        if (!(this.due <= due + 1e-12)) {   // no timer yet, or a frame that passed the one it was set for needs less
+          this.due = due; const turn = this.turn = (this.turn ?? 0) + 1;
+          net._after(-toks, () => { if (turn !== this.turn) return; this.due = undefined; this.dequeueClass(net); });
+        }
+        return;
+      }
+      this.cq.pop(); this.tokens = Math.max(0, toks); this.tc = net.time; this.sent++;
+      if (item.cls) item.cls.stats.sent++;
+      item.wire(item.frame);
+    }
+  }
   dequeue(net, wire, who) {
+    if (this.cq?.size) return this.dequeueClass(net);
     while (this.queue.length) {
       const {frame, len} = this.queue[0];
       const toks = Math.min(this.buffer, this.tokens + (net.time - this.tc)) - len * 8 / this.rate;
@@ -130,17 +157,41 @@ export class TokenBucket {
 export class LineRate {
   constructor({rate, limit}) { this.rate = parseRate(rate); this.limit = limit; this.queue = []; this.backlog = 0; this.busy = false; this.sent = 0; this.dropped = 0; }
   flush() {}
-  enqueue(net, frame, wire, who) {
+  congested() { return this.busy || this.queue.length > 0 || !!this.cq?.size; }
+  enqueue(net, frame, wire, who, cls) {
     const len = frameBytes(frame);
+    if (cls || this.cq?.size) return this.enqueueClass(net, {frame, len, wire, cls}, who);
     if (this.backlog + len > this.limit) { this.dropped++; net.log(who, "queue-drop", `queue full (${this.backlog}+${len} > ${this.limit} bytes): dropped a frame`); return; }
     this.queue.push({frame, len}); this.backlog += len;
     this.pump(net, wire);
   }
   pump(net, wire) {
     if (this.busy || !this.queue.length) return;
-    const {frame, len} = this.queue[0]; this.busy = true;
-    net._after(len * 8 / this.rate, () => { this.queue.shift(); this.backlog -= len; this.sent++; this.busy = false; wire(frame); this.pump(net, wire); });
+    const {frame, len} = this.queue[0]; this.busy = this.plain = true;
+    net._after(len * 8 / this.rate, () => { this.queue.shift(); this.backlog -= len; this.sent++; this.busy = this.plain = false; wire(frame); if (this.cq?.size) this.pumpClass(net); else this.pump(net, wire); });
   }
+  enqueueClass(net, item, who) {
+    this.cq ||= new ClassQueues();
+    for (const waiting of this.queue.splice(this.plain ? 1 : 0)) { this.cq.push({...waiting, wire: item.wire}, this.limit); this.backlog -= waiting.len; }   // frames from before the policy (not the one being sent)
+    if (!this.cq.push(item, this.limit)) return classDrop(net, this, item, who);
+    this.pumpClass(net);
+  }
+  pumpClass(net) {
+    const item = !this.busy && this.cq.peek();
+    if (!item) return;
+    this.cq.pop(); this.busy = true;
+    net._after(item.len * 8 / this.rate, () => {
+      this.busy = false; this.sent++;
+      if (item.cls) item.cls.stats.sent++;
+      item.wire(item.frame);
+      if (this.cq.size) this.pumpClass(net); else this.pump(net, item.wire);
+    });
+  }
+}
+function classDrop(net, shaper, item, who) {
+  shaper.dropped++;
+  if (item.cls) item.cls.stats.dropped++;
+  net.log(who, "queue-drop", `queue of class ${item.cls?.name ?? "class-default"} full (no room for ${item.len} more bytes, limit ${shaper.limit}): dropped a frame`);
 }
 /** Put a serial line's transmitter on the egress of `ref` ("node:iface"). */
 export function lineRate(net, ref, params) {
@@ -206,7 +257,8 @@ export function queueStats(net) {
  *  frame takes no tokens. At the tc ingress hook the kernel has already pulled the Ethernet header, so a frame costs its
  *  length without the 14-byte header (`frameBytes(f) - 14`). Used by switch storm control (stormControl spec key). */
 export class Police {
-  constructor({rate, burst, percent, pps}) {
+  constructor({rate, burst, percent, pps, header = 14}) {
+    this.header = header;
     this.percent = percent;
     this.pps = pps;
     if (pps || percent !== undefined) {
@@ -235,7 +287,7 @@ export class Police {
   admit(net, frame, speed) {
     if (this.percent !== undefined && this.speed !== speed) this.settings(speed);
     if (!this.rate) { this.dropped++; return false; }
-    const cost = this.pps ? 1 : (frameBytes(frame) - 14) * 8;
+    const cost = this.pps ? 1 : (frameBytes(frame) - this.header) * 8;
     const toks = Math.min(this.buffer, this.tokens + (net.time - this.tc)) - cost / this.rate;
     if (toks < -1e-12) { this.dropped++; return false; }
     this.tokens = Math.max(0, toks); this.tc = net.time; this.passed++; return true;

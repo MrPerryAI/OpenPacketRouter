@@ -1,0 +1,12 @@
+[
+  ["R", "qdisc", "add", "dev", "eth1", "parent", "1:1", "handle", "10:", "prio", "bands", "2", "priomap", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1"],
+  ["R", "qdisc", "add", "dev", "eth1", "parent", "10:1", "bfifo", "limit", "12000"],
+  ["R", "qdisc", "add", "dev", "eth1", "parent", "10:2", "handle", "20:", "drr"],
+  ["R", "class", "add", "dev", "eth1", "parent", "20:", "classid", "20:1", "drr", "quantum", "4542"],
+  ["R", "class", "add", "dev", "eth1", "parent", "20:", "classid", "20:2", "drr", "quantum", "1514"],
+  ["R", "qdisc", "add", "dev", "eth1", "parent", "20:1", "bfifo", "limit", "12000"],
+  ["R", "qdisc", "add", "dev", "eth1", "parent", "20:2", "bfifo", "limit", "12000"],
+  ["R", "filter", "add", "dev", "eth1", "parent", "10:", "protocol", "ip", "prio", "1", "u32", "match", "ip", "dsfield", "0xb8", "0xfc", "flowid", "10:1"],
+  ["R", "filter", "add", "dev", "eth1", "parent", "20:", "protocol", "ip", "prio", "1", "u32", "match", "ip", "protocol", "17", "0xff", "match", "ip", "dport", "5002", "0xffff", "flowid", "20:1"],
+  ["R", "filter", "add", "dev", "eth1", "parent", "20:", "protocol", "all", "prio", "2", "u32", "match", "u32", "0", "0", "flowid", "20:2"]
+]

@@ -41,10 +41,12 @@ export function describeResult(a, r) {
   const what = a.do === "dns" || a.do === "nslookup" ? `dns ${a.name} ${a.server ? "via " + a.server + " " : ""}from ${a.src}` :
     a.do === "dhcpRelease" || a.do === "dhcpRenew" ? `${a.do === "dhcpRelease" ? "release" : "renew"} on ${a.src}` :
     a.do === "udpBurst" ? `${a.count} UDP datagrams of ${a.size} B ${a.src} → ${a.dst}:${a.port}` :
+    a.do === "udpMix" ? `${a.sends.map(x => `${x.count} × ${x.size} B to port ${x.port}`).join(", ")} ${a.src} → ${a.dst}` :
     a.do === "dhcp" ? `dhcp on ${a.src}` : `${a.do} ${a.src} → ${a.dst}${a.port ? ":" + a.port : ""}`;
   let how;
   if (r.hops) how = (r.reached ? "reached: " : "not reached: ") + r.hops.map(h => h.from ?? "*").join(" → ");
   else if (a.do === "udpBurst") how = `${r.sent} sent`;
+  else if (a.do === "udpMix") how = `${r.sent} sent, ${r.received.length} arrived`;
   else if (r.ok) how = "ok" + (r.answer !== undefined ? `, answer ${r.answer}` : "") + (r.ip ? `, got ${r.ip} from ${r.server} for ${r.lease} s` : "") + (r.released ? `, released ${r.released}` : "") + (r.name && r.address ? `, ${r.name} = ${r.address}${r.server ? " (asked " + r.server + ")" : ""}` : "") +
     (r.from && !r.ip ? ` from ${r.from}` : "") + (r.rtt_ms !== undefined ? ` in ${r.rtt_ms} ms` : "");
   else how = `failed: ${errorWords(r.error)}` + (r.from ? ` (from ${r.from})` : "");

@@ -42,6 +42,7 @@ export const countReceived = (net, node, port, octets) => add(net, node, port, I
 /** A reload starts the device's counters again. */
 export function forgetCounters(net, device) {
   for (const [key, s] of net.ifStats ?? []) if (key.startsWith(device + ":")) { s.gone = true; net.ifStats.delete(key); }
+  net.node(device).qos?.clearCounters();
   for (const i of Object.values(net.node(device).ifaces)) { delete i.errors; delete i.errorsMark; if (i.shaper) i.shaper.dropped = 0; }
 }
 
@@ -72,6 +73,7 @@ export function portStats(net, device, port, {sinceClear = false} = {}) {
 /** `clear counters`: what show prints starts again from here. SNMP keeps counting up, as agents do. */
 export function markCounters(net, device) {
   const node = net.node(device), owner = node.bridge || node;
+  node.qos?.clearCounters();
   for (const port of Object.keys(owner.ifaces)) {
     const s = entry(net, owner.name, port);
     s.mark = raw(net, device, port); s.ring.fill(-1);

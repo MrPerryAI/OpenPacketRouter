@@ -66,7 +66,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "staticMacs", "agingTime", "forwardLldp",
-  "ipRouting", "secondary", "arpTimeout", "igmp", "vlans", "vlanDb", "vtp", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "secondary", "qos", "arpTimeout", "igmp", "vlans", "vlanDb", "vtp", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "pendingVrrp", "routeNames", "defaultGateway", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -272,6 +272,11 @@ function patchSettings(device, plan, was, now) {
     live.acl = next?.acl ?? null;
   }
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
+  if (changed("qos")) {   // frames already waiting keep their place
+    if (ip.qos) target.qos?.carry(ip.qos);
+    ip.qos = target.qos;
+    if (ip.qos) ip.qos.node = ip;
+  }
   if (changed("arpTimeout")) ip.arpTimeout = now.arpTimeout || {};
   if (changed("nameServer")) ip.nameServer = target.nameServer;
   if (changed("ipRouting") && !sw) ip.forwarding = target.forwarding;
@@ -875,6 +880,7 @@ function carry(old, next, oldConfig) {
   const oldAcl6 = (old.l3 || old).v6?.acl, nextAcl6 = (next.l3 || next).v6?.acl;
   if (oldAcl6 && nextAcl6) nextAcl6.carryCounters(oldAcl6);
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
+  if (old.qos && next.qos) next.qos.carry(old.qos);
   for (const key of ["nat", "firewall"]) preserveFlows(old, next, key);
   preserveFiles(old, next);
   if (old.broker && next.broker) Object.assign(next.broker, {retained: old.broker.retained, last: old.broker.last});   // the broker's messages outlive a settings change

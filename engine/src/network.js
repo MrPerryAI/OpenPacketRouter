@@ -52,6 +52,7 @@ import {Eigrp, EIGRP_GROUP, EIGRP_MAC} from "./eigrp.js";
 import {Ospf, OSPF_ALL_SPF, OSPF_ALL_SPF_MAC, OSPF_ALL_DR, OSPF_ALL_DR_MAC} from "./ospf.js";
 import {Acl, ACL_REJECT} from "./acl.js";
 import {Nat} from "./nat.js";
+import {Qos} from "./qos.js";
 import {Firewall} from "./firewall.js";
 import {ntpServer} from "./apps.js";
 import {RipNg} from "./ripng.js";
@@ -585,7 +586,7 @@ function flowHash(text) {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {nativeSubinterfaces = [], subifVlan = {}, ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ipv6UnicastRouting = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null, arpTimeout = null} = {}) {
+  constructor(net, name, kind, {nativeSubinterfaces = [], subifVlan = {}, ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ipv6UnicastRouting = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null, arpTimeout = null, qos = null} = {}) {
     super(net, name, kind);
     this.arpTimeout = arpTimeout || {};   // routers: {iface: seconds} (`arp timeout`), neigh.js
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
@@ -619,6 +620,7 @@ export class IpNode extends Device {
     this.rip = rip ? new Rip(this, rip) : null;   // RIPv2 (rip.js)
     this.acl = acl ? new Acl(acl) : null;         // access lists (acl.js)
     this.nat = nat ? new Nat(this, nat) : null;   // address translation (nat.js)
+    this.qos = qos && kind === "router" ? new Qos(this, qos) : null;   // classes, marking, policing and output queues (qos.js)
     this.firewall = firewall ? new Firewall(this, firewall) : null;   // zones, connection tracking, intrusion detection (firewall.js)
     this.lldp = lldp ? new Lldp(this, lldp) : null;   // LLDP (lldp.js)
     this.cdp = cdp ? new Cdp(this, cdp) : null;       // CDP (cdp.js; routers only)
@@ -921,6 +923,7 @@ export class IpNode extends Device {
     if (this.net.logbus) this.net.logbus.packet(this, "rcvd", ifname, p);
     if (p.proto === "igmp") { this.igmpHost?.receive(ifname, p); return; }
     if (!decrypted && this.acl && !this.aclAllows("in", ifname, p)) return;
+    if (!decrypted && this.qos && !(p = this.qos.ingress(ifname, p))) return;
     if (this.firewall && !this.firewall.ingress(ifname, p)) return;
     if (!decrypted && this.ipsec && !this.ipsec.admit(ifname, p)) return;
     let ct = null;
@@ -1236,13 +1239,19 @@ export class Network {
     const i = node.ifaces[ifname]; const l = i.link;
     if (node.retired || !l || !l.up) return;
     const generation = l.generation;
+    let cls;
+    if (node.qos) {
+      const out = node.qos.egress(ifname, frame);
+      if (!out) return;
+      ({frame, cls} = out);
+    }
     if (i.shaper) {
       const cause = this._cause();
       return i.shaper.enqueue(this, frame, f => {   // a queued frame leaves later: it is still the work of what queued it
         if (l.generation !== generation) return;
         const before = this.cause; this.cause = {...cause, t: this.time};
         try { this._wire(node, ifname, f); } finally { this.cause = before; }
-      }, node.name);   // link.js
+      }, node.name, cls);   // link.js
     }
     this._wire(node, ifname, frame);
   }
@@ -1439,7 +1448,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
-      const opts = {igmp: n.igmp, vlanHints: vlanHintsOf(n), staticMacs: n.staticMacs, pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, subifVlan: n.subifVlan, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: linkLocalsOf(n), routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ipv6UnicastRouting: n.ipv6UnicastRouting, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dhcp6Pools: n.dhcp6Pools, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vtp: n.vtp, vlanDb: n.vlanDb ?? (n.vtp && [undefined, "server", "client"].includes(n.vtp.mode) ? impliedVlanDb(n) : null), defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, portOptions: n.portOptions, lacpPriority: n.lacpPriority, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {igmp: n.igmp, vlanHints: vlanHintsOf(n), staticMacs: n.staticMacs, pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, subifVlan: n.subifVlan, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: linkLocalsOf(n), routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ipv6UnicastRouting: n.ipv6UnicastRouting, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dhcp6Pools: n.dhcp6Pools, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vtp: n.vtp, vlanDb: n.vlanDb ?? (n.vtp && [undefined, "server", "client"].includes(n.vtp.mode) ? impliedVlanDb(n) : null), defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, portOptions: n.portOptions, lacpPriority: n.lacpPriority, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, qos: n.qos, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       // the addresses kept in the project (macs.js); a phone takes its own `mac` below
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;

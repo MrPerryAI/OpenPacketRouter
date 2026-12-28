@@ -7,6 +7,9 @@ Builds each spec from network namespaces exactly like validate/l3 (it reuses tha
 `tc qdisc add dev IF root tbf rate R burst B limit L` on every interface the spec shapes. Each action
 starts with cold caches and full token buckets. Compared: the result, the frames sent on every cable
 direction, and the frames each shaped interface dropped.
+
+The qos-* networks give a router a policy (engine/src/qos.js). Linux gets the same from NAME.tc.json: `prio` and `drr`
+under the tbf, `police` and `pedit` on the clsact hooks. For them the result is also the order the datagrams arrived in.
 """
 import json, os, shutil, subprocess, sys, time
 from pathlib import Path
@@ -16,7 +19,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tbf-host", "tbf-switch", "tbf-stp-fit", "tbf-stp-drop"]
+SPECS = ["tbf-host", "tbf-switch", "tbf-stp-fit", "tbf-stp-drop", "qos-prio", "qos-drr", "qos-police"]
 
 
 class ShapedNet(l3.KernelNet):
@@ -32,9 +35,15 @@ class ShapedNet(l3.KernelNet):
                 if key in opts:
                     node, ifn = ref.split(":"); s = opts[key]
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
-                    l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
+                    l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "handle", "1:", "tbf",
                           "rate", str(s["rate"]), "burst", str(s["burst"]), "limit", str(s["limit"]))
                     self.shaped.append((node, ifn))
+
+    def policies(self, name):
+        """The queues, filters and policers of a qos-* network, after the tbf shapers are in place."""
+        path = HERE / f"{name}.tc.json"
+        for node, *args in json.loads(path.read_text()) if path.exists() else []:
+            l3.sh("tc", "-n", self.ns[node], *args)
 
     def start_stp(self):
         """Turn spanning tree on: the bridges' clocks (hello timer) start now, as the engine's start at time 0."""
@@ -56,6 +65,19 @@ class ShapedNet(l3.KernelNet):
         if a["do"] == "udpBurst":
             return json.loads(l3.nsx(self.ns[a["src"]], sys.executable, str(HERE / "burst.py"),
                                      a["dst"], str(a["port"]), str(a["count"]), str(a["size"])))
+        if a["do"] == "udpMix":
+            node = next(n for n in self.spec["nodes"] if any(c.split("/")[0] == a["dst"] for c in (n.get("ifaces") or {}).values()))
+            ifn = next(i for i, c in node["ifaces"].items() if c.split("/")[0] == a["dst"])
+            listen = subprocess.Popen(["ip", "netns", "exec", self.ns[node["name"]], sys.executable, str(HERE / "mix.py"), "listen", ifn, a["dst"]],
+                                      stdout=subprocess.PIPE, text=True)
+            try:
+                listen.stdout.readline()
+                sent = json.loads(l3.nsx(self.ns[a["src"]], sys.executable, str(HERE / "mix.py"), "send", a["dst"], json.dumps(a["sends"])))
+                time.sleep(a.get("settle", 1))
+                listen.terminate()
+                return {**sent, "received": json.loads(listen.communicate(timeout=10)[0])}
+            finally:
+                if listen.poll() is None: listen.kill()
         return super().act(a)
 
 
@@ -63,6 +85,7 @@ def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
     k = ShapedNet(spec); out = []; stp = bool(k.stp_nodes); cum = 0.0
     try:
+        k.policies(name)
         time.sleep(1)  # let every bucket fill
         if stp:
             # A spanning-tree window's hello count depends on the phase of the kernel's hello timer, so start the tree at a known
@@ -81,7 +104,8 @@ def kernel_run(name):
                 time.sleep(max(t_base + cum + a["seconds"] - time.time(), 0)); r = {"waited": a["seconds"]}
             else: r = k.act(a)
             if stp: cum += a.get("seconds", 0) + a.get("settle", 1)
-            time.sleep(a.get("settle", 1)); after, dafter = k.counters(), k.drops()
+            if a["do"] != "udpMix": time.sleep(a.get("settle", 1))   # (udpMix has waited, so as to hear everything)
+            after, dafter = k.counters(), k.drops()
             out.append({"action": a, "result": r,
                         "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)},
                         "drops": {key: dafter[key] - dbefore.get(key, 0) for key in dafter if dafter[key] - dbefore.get(key, 0)}})
@@ -112,7 +136,7 @@ def main():
             ed, kd = e.get("drops", {}), k["drops"]
             dd = {key: (ed.get(key, 0), kd.get(key, 0)) for key in sorted(set(ed) | set(kd)) if ed.get(key, 0) != kd.get(key, 0)}
             ok = same and not fd and not dd
-            what = (f'{a["do"]} {a["src"]} → {a["dst"]}' if "src" in a else f'{a["do"]} {a["seconds"]} s') + (f' ×{a["count"]} of {a["size"]} B' if "count" in a else "")
+            what = (f'{a["do"]} {a["src"]} → {a["dst"]}' if "src" in a else f'{a["do"]} {a["seconds"]} s') + (f' of {sum(x["count"] for x in a["sends"])}, {len(e["result"]["received"])} arrived in the same order' if "sends" in a and same else "") + (f' ×{a["count"]} of {a["size"]} B' if "count" in a else "")
             drops = ", ".join(f"{k_} {v}" for k_, v in ed.items()) or "none"
             rows.append((name, what, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', drops, "✓" if ok else "✗"))
             if not ok: detail[f"{name}: {what}"] = {"engine": e["result"], "kernel": k["result"], "frame_diffs": fd, "drop_diffs": dd}

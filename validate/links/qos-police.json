@@ -1,0 +1,109 @@
+{
+ "version": 1,
+ "name": "Marking and policing on a router",
+ "about": "R marks and polices port 5001 as it arrives (8 kbit/s, burst 2500 bytes) and polices voice (DSCP EF) as it leaves (8 kbit/s, burst 1000 bytes). Linux: tc police on the ingress and egress hooks, pedit for the mark.",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.1.2/24"
+   },
+   "gw": "10.0.1.1"
+  },
+  {
+   "name": "R",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.0.1.1/24",
+    "eth1": "10.0.2.1/24"
+   },
+   "qos": {
+    "classMaps": {
+     "BULK": {
+      "match": "all",
+      "rules": [
+       {
+        "acl": "101"
+       }
+      ]
+     },
+     "VOICE": {
+      "match": "any",
+      "rules": [
+       {
+        "dscp": [
+         46
+        ]
+       }
+      ]
+     }
+    },
+    "policyMaps": {
+     "IN": {
+      "classes": [
+       {
+        "name": "BULK",
+        "police": {
+         "rate": 8000,
+         "burst": 2500
+        },
+        "setDscp": 10
+       }
+      ]
+     },
+     "OUT": {
+      "classes": [
+       {
+        "name": "VOICE",
+        "police": {
+         "rate": 8000,
+         "burst": 1000
+        }
+       }
+      ]
+     }
+    },
+    "bind": {
+     "eth0": {
+      "in": "IN"
+     },
+     "eth1": {
+      "out": "OUT"
+     }
+    }
+   },
+   "acl": {
+    "lists": {
+     "101": [
+      {
+       "action": "permit",
+       "proto": "udp",
+       "dport": 5001
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.2.2/24"
+   },
+   "gw": "10.0.2.1"
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "R:eth0",
+   1
+  ],
+  [
+   "R:eth1",
+   "B:eth0",
+   1
+  ]
+ ]
+}

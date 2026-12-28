@@ -20,6 +20,7 @@ import {dot1xProblems} from "./dot1x-config.js";
 import {ENCRYPTION, DPD_MODES, INTEGRITY, GROUPS} from "./ipsec.js";
 import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
+import {checkQos, qosReport} from "./qos.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
 import {groupProblem, groupInterface} from "./igmp.js";
@@ -79,6 +80,7 @@ registerNodeKeys("switch", ["channelBalance", "defaultGateway", "portOptions", "
 registerNodeKeys("router", ["pendingOspf6", "pendingHsrp", "dhcpDisabled"]);
 for (const kind of ["router", "switch", "host", "server"]) registerNodeKeys(kind, ["pendingPools", "routeNames"]);
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
+registerNodeKeys("router", ["qos"]);   // qos.js
 registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "pendingHsrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
@@ -1518,6 +1520,7 @@ export function validateSpec(spec) {
     if (n.crypto !== undefined && n.kind === "router") checkCrypto(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
+    if (n.qos !== undefined && n.kind === "router") checkQos(n, p, err);
     if (n.nat !== undefined) checkNat(n, p, err, warn);
     if (n.firewall !== undefined) checkFirewall(n, p, err);
     const leftover = layer2Warning(n, spec);
@@ -1800,6 +1803,16 @@ export const ACTIONS = {
     for (let k = 0; k < a.count; k++) if (n.sendIp({dst: a.dst, ttl: 64, proto: "udp", udp: {sport, dport: a.port, payload: null, size: a.size}})) sent++;
     return {sent};
   }},
+  // Several lots of datagrams back to back, each to its own port and mark, and the order they reached the far end (quality of service).
+  udpMix: {required: ["src", "dst", "sends"], run: (net, a) => {
+    const n = stackOf(net, a.src), sport = n.nextPort++, received = []; let sent = 0;
+    net.taps.add((node, ifname, frame) => {
+      const p = frame.ip;
+      if (p?.udp?.sport === sport && p.src !== undefined && p.dst === a.dst && node.ifaces[ifname].peer.node.owns?.(a.dst)) received.push([p.udp.dport, p.udp.size, p.dscp ?? 0].join("/"));
+    });
+    for (const x of a.sends) for (let k = 0; k < x.count; k++) if (n.sendIp({dst: a.dst, ttl: 64, proto: "udp", ...(x.dscp === undefined ? {} : {dscp: x.dscp}), udp: {sport, dport: x.port, payload: null, size: x.size}})) sent++;
+    return {sent, received};
+  }},
 };
 // Time and cables, for protocols that need them (RIP): advance the clock; cut or restore a cable (both ends lose
 // carrier); read a router's RIP table.
@@ -1961,6 +1974,8 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe, raCon
     const autoconf = [...net.nodes.values()].filter(n => n.v6 && n.v6.slaac.length);
     if (autoconf.length) entry.slaac = Object.fromEntries(autoconf.map(n => [n.name, n.v6.learned()]));   // what autoconfiguration built (validate/ipv6 compares it with the kernel)
     const nats = [...net.nodes.values()].filter(n => n.nat);
+    const policies = [...net.nodes.values()].filter(n => n.qos);
+    if (policies.length) entry.qos = Object.fromEntries(policies.map(n => [n.name, qosReport(net, n.name)]));   // per port and direction: each class's counters since the start
     if (nats.length) entry.nat = Object.fromEntries(nats.map(n => [n.name, n.nat.conntrack()]));   // live tracking entries, in conntrack's shape (validate/nat compares them)
     if (withDhcp6) {
       entry.dhcp6Packets = dhcp6Packets;
@@ -1981,3 +1996,4 @@ export function runActions(spec, actions, {trace = false, delayFirstProbe, raCon
 
 // Applying a changed spec to a running network (engine/src/live.js); re-exported here so the CLI, which loads only spec.js, can use it.
 export {applySpec} from "./live.js";
+export {qosReport, queuePlan, policyClasses, DSCP_NAMES, MATCH_PROTOCOLS, CLASS_DEFAULT} from "./qos.js";

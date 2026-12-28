@@ -1,0 +1,7 @@
+[
+ {"do": "ping", "src": "A", "dst": "10.0.2.2"},
+ {"do": "udpMix", "src": "A", "dst": "10.0.2.2", "settle": 2,
+  "sends": [{"port": 5001, "count": 10, "size": 1000}, {"port": 5000, "count": 4, "size": 160, "dscp": 46}, {"port": 5001, "count": 3, "size": 200}, {"port": 5000, "count": 2, "size": 160, "dscp": 46}]},
+ {"do": "udpMix", "src": "A", "dst": "10.0.2.2", "settle": 2,
+  "sends": [{"port": 5001, "count": 25, "size": 1000}, {"port": 5000, "count": 5, "size": 160, "dscp": 46}]}
+]

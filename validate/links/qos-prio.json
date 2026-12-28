@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Priority queue on a slow router port",
+  "about": "R's port toward B sends 200 kbit/s (burst 1600 bytes, 20000-byte queues). The policy gives voice (DSCP EF) priority. Linux: tbf with a prio child.",
+  "nodes": [
+    {"name": "A", "kind": "host", "ifaces": {"eth0": "10.0.1.2/24"}, "gw": "10.0.1.1"},
+    {"name": "R", "kind": "router", "ifaces": {"eth0": "10.0.1.1/24", "eth1": "10.0.2.1/24"},
+     "qos": {"classMaps": {"VOICE": {"match": "any", "rules": [{"dscp": [46]}]}},
+             "policyMaps": {"OUT": {"classes": [{"name": "VOICE", "priority": 500}]}},
+             "bind": {"eth1": {"out": "OUT"}}}},
+    {"name": "B", "kind": "host", "ifaces": {"eth0": "10.0.2.2/24"}, "gw": "10.0.2.1"}
+  ],
+  "links": [
+    ["A:eth0", "R:eth0", 1],
+    ["R:eth1", "B:eth0", 1, {"shape": {"rate": "200kbit", "burst": 1600, "limit": 20000}}]
+  ]
+}
