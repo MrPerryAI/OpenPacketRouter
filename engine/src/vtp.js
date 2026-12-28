@@ -22,6 +22,8 @@
 //   - messages cross a port whatever spanning tree does with it (a switch passes a given one on only once, so a loop cannot repeat it);
 //   - one subset frame holds every VLAN; the digest is MD5 over password, domain, version, revision and the VLAN list, not Cisco's;
 //   - a trunk that comes up gets a summary after 1 s (a client also asks); a lower revision is answered with the higher one;
+//   - a client that has no domain yet asks too, with an empty domain name, and any server or client that has one answers (without this
+//     a client set up last would wait up to 300 s);
 //   - an equal revision with another digest changes nothing, and is logged and counted;
 //   - a message that names a version is taken as that version, so a version set on a server travels with its VLANs;
 //   - a VLAN's local `shutdown` is not shared and survives a take-over.
@@ -80,7 +82,8 @@ export class Vtp {
     for (const port of now) if (!this.ports.has(port)) this.ports.set(port, this._after(1, () => this._greet(port)));
   }
   _greet(port) {
-    if (!this.shares || !this.cfg.domain) return;
+    if (!this.shares) return;
+    if (!this.cfg.domain) { if (this.cfg.mode === "client") this._request(port); return; }
     this._summary(port, 0);
     if (this.cfg.mode === "client") this._request(port);
   }
@@ -105,7 +108,7 @@ export class Vtp {
     if (!this.shares || !this.cfg.domain) return;
     this._send(port, {code: "subset", ...this._database()});
   }
-  _request(port) { if (this.cfg.domain) this._send(port, {code: "request", version: this.cfg.version, domain: this.cfg.domain}); }
+  _request(port) { if (this.cfg.domain || this.cfg.mode === "client") this._send(port, {code: "request", version: this.cfg.version, domain: this.cfg.domain}); }
   _advertise(port) { this._summary(port, 1); this._subset(port); }
 
   // ---------------------------------------------------------------- receiving
@@ -114,6 +117,7 @@ export class Vtp {
     if (!m || this.cfg.mode === "off" || !this.trunks().includes(port) || m.seq <= this.net.vtpVoid) return;
     if (this.cfg.mode === "transparent") return this._relay(port, f);
     this.counters[`${m.code}Received`]++;
+    if (m.code === "request" && !m.domain) return this._advertise(port);   // a new client with no domain: nothing to compare
     if (!this.cfg.domain) {
       if (m.code !== "summary" || !m.domain) return;
       this.cfg.domain = m.domain;
@@ -152,7 +156,7 @@ export class Vtp {
     if (this.relayed.has(key)) return;
     this.relayed.add(key);
     if (this.relayed.size > 1000) this.relayed.delete(this.relayed.values().next().value);
-    if (c.version < 2 && c.domain && c.domain !== f.vtp.domain) return;
+    if (c.version < 2 && c.domain && f.vtp.domain && c.domain !== f.vtp.domain) return;
     for (const p of this.trunks()) if (p !== port) {
       const g = {...f}; delete g.vlan; if (this.sw.vcfg(p).pvid !== 1) g.vlan = 1;
       this.counters.relayed++;

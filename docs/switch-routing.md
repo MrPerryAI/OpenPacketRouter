@@ -133,10 +133,12 @@ vlan 10
 name sales
 ```
 
-On each other switch, `vtp mode client`. A client learns the domain from the first message it hears and then
+On each other switch, `vtp mode client`. A client with no domain asks its neighbours as soon as it is set or its
+trunk comes up, so the VLANs arrive within seconds. It learns the domain from the first answer and then
 refuses `vlan N`: its VLANs come from the server. `show vlan brief` shows what arrived, `show vtp status` the
 mode, domain and revision number.
 
+- A server sends a change at once, and repeats its revision number every 300 seconds.
 - Each change on a server raises its revision number. A server or client takes over the VLANs of any switch in
   the same domain with a higher number, client or server. So a switch brought in from another network with a
   higher number replaces the VLANs everywhere, and ports whose VLAN is gone stop forwarding. To reset a switch's

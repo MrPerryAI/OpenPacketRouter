@@ -8,6 +8,7 @@ import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
 import {newPhoneMac} from "../../engine/src/macs.js";
 import {putAside, plugBack} from "../../engine/src/unplugged.js";
+import {furtherClash} from "./further-address.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -220,6 +221,8 @@ export function setAddress(spec, node, iface, text) {
   n.ifaces = n.ifaces || {};
   const address = text.trim();
   if (!address && n.secondary?.[iface]?.length) throw new Error(`${iface} on ${node} has further addresses. Remove them first (Open device, then Interfaces).`);
+  const clash = furtherClash(n, iface, address);
+  if (clash) throw new Error(clash);
   if (address || cabledPorts(s, node).includes(iface) || n.shutdown?.includes(iface) ||
       nodeModelPorts(n).some(p => p.name === iface)) n.ifaces[iface] = address || null;
   else delete n.ifaces[iface];

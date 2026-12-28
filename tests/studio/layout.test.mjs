@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {autoLayout, forceLayout, labelRoom, compactStations, COMPACT_STATION} from "../../studio/src/layout.js";
+import {autoLayout, deviceBox, forceLayout, labelRoom, compactStations, COMPACT_STATION} from "../../studio/src/layout.js";
 import {homeRouterOfPart, snapParts} from "../../studio/src/homeRouter.js";
 
 // What a device covers on the map, measured here on its own: the icon, and under it the name (15px bold) and address line (12px mono).
@@ -258,4 +258,18 @@ test("a map saved as the program laid it out keeps the name size it had, so name
     const spec = shapes[title](), pos = autoLayout(spec);
     assert.equal(labelRoom(spec, pos, undefined, true), labelRoom(spec, pos), title);
   }
+});
+
+test("a further address has its own label line, and the automatic layout keeps room for it", () => {
+  const one = {name: "R", kind: "router", ifaces: {g0: "10.0.1.1/24"}}, two = {...one, secondary: {g0: ["192.168.100.200/24"]}};
+  assert.equal(deviceBox(two).bottom, deviceBox(one).bottom + 15, "one line taller");
+  assert.ok(deviceBox(two).tw > deviceBox(one).tw, "as wide as the longer address");
+  const t = network();
+  t.sw("CORE"); for (let i = 1; i <= 40; i++) t.router(`R${i}`, "CORE");
+  for (const n of t.spec.nodes) if (n.kind === "router") n.secondary = {g0: ["192.168.200.1/24", "192.168.201.1/24"]};
+  const pos = autoLayout(t.spec), boxes = t.spec.nodes.map(n => { const b = deviceBox(n), p = pos[n.name];
+    return [[p.x - b.iw, p.y - b.ih, p.x + b.iw, p.y + b.ih], [p.x - b.tw, p.y + b.ih, p.x + b.tw, p.y + b.bottom]]; });
+  let hits = 0;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (boxes[i].some(a => boxes[j].some(b => hit(a, b)))) hits++;
+  assert.equal(hits, 0);
 });

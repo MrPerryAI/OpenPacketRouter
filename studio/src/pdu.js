@@ -63,7 +63,7 @@ function bpduRows(bpdu) {
 
 function vtpRows(m) {
   const kind = {summary: "Summary", subset: "VLAN list", request: "Request for the VLANs"}[m.code];
-  const rows = [["Message", kind], ["Domain", m.domain], ["Version", String(m.version)]];
+  const rows = [["Message", kind], ["Domain", m.domain || "(none yet)"], ["Version", String(m.version)]];
   if (m.revision !== undefined) rows.push(["Revision", String(m.revision)]);
   if (m.updater !== undefined) rows.push(["Last change made by", m.updater], ["Digest", m.digest], ["VLAN list follows", m.followers ? "yes" : "no"]);
   for (const v of m.vlans ?? []) rows.push([`VLAN ${v.id}`, v.state === "suspend" ? `${v.name} (suspended)` : v.name]);

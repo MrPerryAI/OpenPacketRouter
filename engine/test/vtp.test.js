@@ -205,3 +205,24 @@ test("VTP: a number put back on one switch does not discard what another sends i
   change(net, n => { n.S1.vlanDb = {10: {name: "sales"}, 30: {}}; n.S1.vtp.revision = 3; n.S3.vtp.revision = 0; });
   for (const s of ["S2", "S3"]) assert.deepEqual(db(net, s), [10, 30], s);
 });
+test("VTP: a client set on a running network, with no domain yet, asks its neighbour and is answered at once", () => {
+  const bare = node("S2", null), net = start(chain(server(), bare), 60);
+  net.sent.length = 0;
+  change(net, n => { n.S2.vtp = {mode: "client"}; n.S2.vlanDb = {}; });
+  assert.deepEqual(db(net, "S2"), [10, 20]); assert.equal(net.node("S2").vtp.cfg.domain, "lab");
+  const asked = net.sent.find(x => x.from === "S2" && x.f.vtp.code === "request");
+  assert.equal(asked.f.vtp.domain, "");
+  assert.equal(encodeFrame(asked.f).length, wireLength(asked.f));
+});
+test("VTP: a client with no domain asks when its trunk comes up, also through a transparent switch", () => {
+  const net = start(chain(server(), node("S2", vtp("transparent")), node("S3", {mode: "client"})), 20);
+  assert.deepEqual(db(net, "S3"), [10, 20]);
+  const late = start({...chain(server(), node("S2", {mode: "client"})), links: []}, 60);
+  change(late, (n, next) => next.links.push(["S1:r", "S2:l"]));
+  assert.deepEqual(db(late, "S2"), [10, 20]);
+});
+test("VTP: two new clients with no domain ask once and then stay quiet", () => {
+  const net = start(chain(node("S1", {mode: "client"}), node("S2", {mode: "client"})), 20);
+  assert.ok(net.sent.length <= 2 && net.sent.every(x => x.f.vtp.code === "request"), `${net.sent.length} frames`);
+  net.run(net.time + 900); assert.ok(net.sent.length <= 2);
+});

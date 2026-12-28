@@ -13,22 +13,23 @@ import {layer2Warning} from "../../../../engine/src/layer2.js";
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
 
 /** One text field with its own Apply button. `reason` disables it and says why. */
-export function Field({label, value = "", apply, placeholder, action = "Apply", reason, name = "value", extra}) {
+export function Field({label, value = "", apply, placeholder, action = "Apply", reason, name = "value", extra, problem}) {
   return <form className="dw-form" onSubmit={e => { e.preventDefault(); if (!reason) apply(e.currentTarget.elements[name].value.trim()); }}>
     <label>{label}<input name={name} key={value} defaultValue={value} placeholder={placeholder} spellCheck={false} disabled={!!reason}/></label>
-    <button disabled={!!reason} title={reason || undefined}>{action}</button>{extra}<Why>{reason}</Why></form>;
+    <button disabled={!!reason} title={reason || undefined}>{action}</button>{extra}<Why>{reason}</Why>{problem && <span className="why-off field-problem" role="status">{problem}</span>}</form>;
 }
 
-/** Runs CLI commands on the device (all or nothing) and keeps what was typed for the "Equivalent commands" pane. */
+/** Runs CLI commands on the device (all or nothing) and keeps what was accepted for the "Equivalent commands" pane. */
 export function useRunner(n) {
-  const [log, setLog] = useState([]), [error, setError] = useState("");
+  const [log, setLog] = useState([]), [error, setError] = useState(""), [note, setNote] = useState("");
   const run = (...commands) => {
     const r = configureDevice(n.name, commands.flat());
-    setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(maskSecrets)]);
-    setError(r.error);
+    if (!r.error) setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(maskSecrets)]);
+    setError(r.error); setNote(r.note || "");
     return !r.error;
   };
-  return {run, log, error, setError};
+  const clear = () => { setError(""); setNote(""); };
+  return {run, log, error, setError, note, clear};
 }
 export function CommandLog({log}) {
   return <div className="dw-log"><h3>Equivalent commands</h3><pre>{log.join("\n") || "Apply a setting to see its CLI commands."}</pre></div>;
@@ -54,7 +55,7 @@ function SwitchPort({n, p, run}) {
     if (!allowed.trim()) return setMsg("List the allowed VLANs, like 10,20 (or all).");
     run(`interface ${p.name}`, "switchport mode trunk", `switchport trunk allowed vlan ${allowed.replace(/\s+/g, "")}`, native ? `switchport trunk native vlan ${native}` : (v?.native ? "no switchport trunk native vlan" : []));
   };
-  return <form className="dw-form" onSubmit={submit}>
+  return <form className="dw-form switch-port" onSubmit={submit}>
     <label>Port mode<select value={mode} onChange={e => setMode(e.target.value)}><option>Access</option><option>Trunk</option></select></label>
     {mode === "Access" ? <label>Access VLAN<input name="access" value={access} onChange={e => setAccess(e.target.value)} /></label> : <>
       <label>Allowed VLANs<input name="allowed" value={allowed} onChange={e => setAllowed(e.target.value)} placeholder="10,20" spellCheck={false}/></label>
@@ -72,8 +73,7 @@ function Further({n, port, change}) {
     {!!list.length && <table className="dw-table"><thead><tr><th>Further address</th><th/></tr></thead>
       <tbody>{list.map(a => <tr key={a}><td><code>{a}</code></td><td><button type="button" onClick={() => send(a, true)}>Remove</button></td></tr>)}</tbody></table>}
     {!first && <p className="dw-note">These are used once the interface has its first address.</p>}
-    <Field key={list.join()} label="Add another IPv4 address / prefix" name="further" placeholder="10.0.1.1/24" action="Add" apply={v => send(v)}/>
-    <Why>{msg}</Why></>;
+    <Field key={list.join()} label="Add another IPv4 address / prefix" name="further" placeholder="10.0.1.1/24" action="Add" apply={v => send(v)} problem={msg}/></>;
 }
 
 function Interface({n, p, run}) {
@@ -197,14 +197,14 @@ function Protocols({n, p, run}) {
 
 export default function Config({n, ports}) {
   const [section, choose] = useState("Device"), [iface, select] = useState("");
-  const {run, log, error, setError} = useRunner(n);
+  const {run, log, error, setError, note, clear} = useRunner(n);
   const p = ports.find(p => p.name === iface) || ports[0];
   // routing protocols run on a switch's VLAN interfaces and routed ports
   const routed = n.kind === "switch" ? Object.keys(n.ifaces || {}).map(name => ({name})) : ports, q = routed.find(i => i.name === iface) || routed[0];
   const loops = Object.keys(n.ifaces || {}).filter(name => /^Loopback\d+$/.test(name));
   const sections = ["Device", "Interfaces", ...(n.kind === "router" || n.kind === "switch" && !isLayer2(n) ? ["Loopbacks"] : []), ...(n.kind === "switch" ? ["VLAN interfaces", ...(isLayer2(n) ? ["Default gateway"] : ["Static routes", "Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
-  return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
-    <div className="dw-content"><h3>{section}</h3>
+  return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); clear(); }}>{s}</button>)}</aside>
+    <div className="dw-content" onSubmitCapture={clear}><h3>{section}</h3>
       {layer2Warning(n, getState().spec) && <p className="dw-note">{layer2Warning(n, getState().spec)}</p>}
       {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
       {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
@@ -223,6 +223,7 @@ export default function Config({n, ports}) {
       {section === "Subinterfaces" && <Subinterfaces n={n} ports={ports} run={run}/>}
       {section === "Default gateway" && <Gateway n={n} run={run}/>}
       {section === "Static routes" && <Routes n={n} run={run}/>}
-      {error && <pre role="alert">{error}</pre>}</div></div>
+      {error && <pre role="alert">{error}</pre>}
+      {note && <p className="dw-note" role="status">{note}</p>}</div></div>
     <CommandLog log={log}/></>;
 }

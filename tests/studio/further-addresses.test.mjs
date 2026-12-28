@@ -1,7 +1,7 @@
 // Further IPv4 addresses on an interface in the Studio: what the device window sends, and that the addresses stay readable.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {addressesOf, configureDevice, getState, load, setMode} from "../../studio/src/store.js";
+import {addressesOf, configureDevice, edit, getState, load, setMode} from "../../studio/src/store.js";
 import {addressText, furtherCommand, furtherOf, takesFurther, withoutAddress} from "../../studio/src/further-address.js";
 import {setAddress} from "../../studio/src/editor.js";
 
@@ -46,4 +46,25 @@ test("emptying the address field asks the device to remove the first address onl
   const n = {ifaces: {eth0: "10.1.1.1/24", eth1: "dhcp"}, secondary: {eth0: ["10.1.2.1/24"]}};
   assert.equal(withoutAddress(n, "eth0"), "no ip address 10.1.1.1 255.255.255.0");
   assert.equal(withoutAddress(n, "eth1"), "no ip address");
+});
+
+test("an address that overlaps a further one is refused in the same words as at the console, with no file path", () => {
+  assert.equal(load(spec(), [], "", {keepHash: true}), true);
+  assert.equal(send("10.1.2.1/24"), "");
+  const s = getState().spec;
+  assert.throws(() => setAddress(s, "R", "eth0", "10.1.2.50/24"), {message: "10.1.2.50/24 overlaps the further address 10.1.2.1/24 of this interface"});
+  assert.throws(() => setAddress(s, "R", "eth1", "10.1.2.50/24"), {message: "10.1.2.50/24 overlaps the network on eth0"});
+});
+
+test("an edit on screen that the network cannot hold names the device, not a place in a file", () => {
+  assert.equal(load(spec(), [], "", {keepHash: true}), true);
+  const next = structuredClone(getState().spec);
+  next.nodes[0].secondary = {eth0: ["10.9.0.2/24"]};
+  assert.equal(edit(next), false);
+  assert.equal(getState().errors[0], "R: 10.9.0.2/24 on eth0 overlaps 10.9.0.0/24 on eth1");
+});
+
+test("adding the interface's own address again says so", () => {
+  assert.equal(load(spec(), [], "", {keepHash: true}), true);
+  assert.match(send("10.1.1.1/24"), /% 10\.1\.1\.1\/24 is already this interface's address/);
 });

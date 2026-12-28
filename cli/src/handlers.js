@@ -503,6 +503,7 @@ export const HANDLERS = {
     need(p !== null, "That is not a valid network mask");
     need(p >= 31 || (networkOf(address, p) !== address && ipToInt(address) !== ipToInt(networkOf(address, p)) + 2 ** (32 - p) - 1), `${shown} is the network itself or its broadcast address, not a host address on it`);
     refuseOverlap(ctx, address, p);
+    for (const a of M.addressesOf(ifc)) need(a.ip !== address, `${a.ip}/${a.prefixLength} is already this interface's address`);
     const rest = M.secondariesOf(ifc).filter(a => a.ip !== address);
     for (const a of [...M.addressesOf(ifc), ...rest]) need(!overlaps(address, p, a), `${shown} overlaps ${a.ip}/${a.prefixLength} on this interface: a further address needs a network of its own`);
     const list = M.secondariesOf(ifc), at = list.findIndex(a => a.ip === address), entry = {ip: address, prefixLength: p};
