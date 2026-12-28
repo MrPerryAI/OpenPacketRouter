@@ -116,7 +116,11 @@ On the router interface, enter `ipv6 nd managed-config-flag` and `ipv6 nd prefix
 
 ### Switch traffic priorities
 
-Switches recognize `mls qos` and the interface commands `mls qos trust cos` and `mls qos trust dscp`. They explain that quality of service is not simulated and save no setting.
+Switches recognize `mls qos` and the interface commands `mls qos trust cos` and `mls qos trust dscp`. They explain that quality of service is not simulated on switches and save no setting. Routers take `class-map`, `policy-map` and `service-policy`: see Quality of service below.
+
+### Quality of service
+
+On a router, `class-map` sorts packets (by DSCP mark, access list or protocol), `policy-map` says what happens to each class (`priority`, `bandwidth`, `police`, `set ip dscp`) and `service-policy output NAME` puts it on a port. Priority and bandwidth matter on a port with a line rate, such as a serial line, while packets are waiting. `show policy-map interface` counts, for each class, the packets sent, dropped and waiting. A policy never drops ARP or routing protocol messages; a real router may, so keep room for them there.
 
 ### Power and password recovery
 

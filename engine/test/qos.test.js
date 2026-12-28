@@ -99,7 +99,7 @@ test("on a serial line a ping waits less once it has priority", () => {
     const reply = ping(n, "A", "10.0.2.2", {timeout: 5}); n.settle(5);
     return reply.rtt_ms;
   };
-  const icmp = {classMaps: {PING: {rules: [{protocol: "icmp"}]}}, policyMaps: {P: {classes: [{name: "PING", priority: 32}]}}, bind: {Serial0: {out: "P"}}};
+  const icmp = {classMaps: {PING: {match: "any", rules: [{protocol: "icmp"}]}}, policyMaps: {P: {classes: [{name: "PING", priority: 32}]}}, bind: {Serial0: {out: "P"}}};
   const before = rtt(null), after = rtt(icmp);
   assert.ok(before > 1000, `without a policy ${before}`);
   assert.ok(after < 150, `with priority ${after}`);
@@ -134,5 +134,62 @@ test("a bad policy is refused in words", () => {
   assert.match(errors(policy([{name: "VOICE", priority: 8, bandwidth: 8}])), /priority or bandwidth, not both/);
   assert.match(errors(policy([{name: "class-default", priority: 8}])), /cannot be a priority class/);
   assert.match(errors(policy([], "out", "eth1.10")), /router port or serial line/);
-  assert.match(errors({classMaps: {X: {rules: [{protocol: "skype"}]}}}), /a rule is/);
+  assert.match(errors({classMaps: {X: {match: "any", rules: [{protocol: "skype"}]}}}), /a rule is/);
+});
+
+// R1 -- R2 on a serial line, class-default policed far below what the routing protocols need
+const routed = (proto, policed) => {
+  const qos = dirs => ({classMaps: {}, policyMaps: {P: {classes: [{name: "class-default", police: {rate: 8000, burst: 1000}}]}}, bind: {[dirs.port]: dirs.ways}});
+  const cfg = {ospf: {networks: ["10.0.0.0/8"]}, eigrp: {asn: 1, networks: [{network: "10.0.0.0", wildcard: "0.255.255.255"}]}, rip: {networks: ["10.0.0.0/8"]}}[proto];
+  const r = (name, lan, wan) => ({name, kind: "router", ifaces: {eth0: lan, Serial0: wan}, media: {Serial0: "serial"}, ...(name === "R1" ? {clockRate: {Serial0: 128000}} : {}), [proto]: cfg,
+    ...(policed ? {qos: qos({port: "Serial0", ways: policed})} : {})});
+  return {nodes: [r("R1", "10.1.0.1/24", "10.0.0.1/30"), r("R2", "10.2.0.1/24", "10.0.0.2/30"),
+    {name: "B", kind: "host", ifaces: {eth0: "10.2.0.2/24"}, gw: "10.2.0.1"}, {name: "A", kind: "host", ifaces: {eth0: "10.1.0.2/24"}, gw: "10.1.0.1"}],
+    links: [["A:eth0", "R1:eth0", 1], ["R1:Serial0", "R2:Serial0", 1, {dce: "R1:Serial0"}], ["R2:eth0", "B:eth0", 1]]};
+};
+for (const proto of ["ospf", "eigrp", "rip"]) for (const way of ["out", "in"])
+  test(`${proto} keeps its route under a low class-default policer ${way === "in" ? "in" : "out"}`, () => {
+    const n = loadSpec(routed(proto, {[way]: "P"}));
+    n.run(n.time + 60);
+    let lost = 0;
+    const q = n.node("R1").qos, own = p => p && (p.proto === "ospf" || p.proto === "eigrp" || p.udp?.dport === 520);
+    const egress = q.egress.bind(q), ingress = q.ingress.bind(q);
+    q.egress = (port, frame) => { const r = egress(port, frame); if (!r && own(frame.ip)) lost++; return r; };
+    q.ingress = (port, p) => { const r = ingress(port, p); if (!r && own(p)) lost++; return r; };
+    // small datagrams at many times the policed rate, so the bucket never holds a hello; longer than each protocol waits for one
+    for (let k = 0, steps = {ospf: 100, eigrp: 40, rip: 240}[proto] * 200; k < steps; k++) {
+      for (const [from, to] of [["A", "10.2.0.2"], ["B", "10.1.0.2"]]) n.node(from).sendIp({dst: to, ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 10}});
+      n.run(n.time + 0.005);
+    }
+    for (const [name, net] of [["R1", "10.2.0.0"], ["R2", "10.1.0.0"]]) assert.ok(n.node(name).routingTable().some(r => r.protocol === proto && JSON.stringify(r).includes(net.slice(0, 4))), `${name} lost the ${proto} route`);
+    assert.ok(qosReport(n, "R1")[0].classes[0].policed > 0, "the traffic was policed");
+    assert.equal(lost, 0, "no routing message was dropped by the policy");
+  });
+
+test("ARP is not dropped by a policy", () => {
+  const spec = net(policy([{name: "class-default", police: {rate: 8000, burst: 1000}}]), null);
+  const n = loadSpec(spec); n.run(n.time + 1);
+  ping(n, "A", "10.0.2.2"); n.settle(1);
+  for (let k = 0; k < 40; k++) n.node("A").sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 0}});   // 42 bytes each, as ARP
+  n.run(n.time + 0.002);
+  n.node("R").arp.clear();
+  let asked = 0;
+  n.taps.add((node, ifname, frame) => { if (node.name === "R" && ifname === "eth1" && frame.type === "arp") asked++; });
+  n.node("A").sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 0}});
+  n.run(n.time + 0.002);
+  assert.ok(asked > 0, "R's ARP request left the policed port");
+});
+
+test("clear counters while frames wait keeps counting them", () => {
+  const n = loadSpec(net(policy([{name: "VOICE", priority: 64}]))); n.run(n.time + 1);
+  ping(n, "A", "10.0.2.2"); n.settle(1);
+  for (let k = 0; k < 8; k++) n.node("A").sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 40000, dport: 5001, payload: null, size: 1000}});
+  n.run(n.time + 0.05);
+  const rest = () => qosReport(n, "R")[0].classes[1];
+  const waiting = rest().waiting; assert.ok(waiting > 3, `waiting ${waiting}`);
+  n.node("R").qos.clearCounters();
+  assert.equal(rest().waiting, waiting);
+  n.settle(5);
+  assert.deepEqual([rest().sent, rest().waiting], [waiting + rest().packets, 0]);   // the ones that waited, and any that came since
+  assert.ok(rest().packets < 3);
 });

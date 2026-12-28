@@ -252,6 +252,7 @@ const SKIPPED = [
   [/^service (?!tcp-echo)(ntp|syslog)\b/, "NTP and syslog services"],
   [/^service tcp-echo\b/, "TCP echo service"],
   [/^(shape rate|delay|loss pattern)\b/, "link shaping (rate, delay, loss)"],
+  [/^(class-map|policy-map|service-policy)\b/, "quality of service"],
   ...CABLE_SKIPPED,
 ];
 

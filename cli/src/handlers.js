@@ -170,6 +170,7 @@ function ospfNoNet(ctx, p, area) {
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {MONITORING_HANDLERS} from "./monitoring.js";
 import {IGMP_HANDLERS} from "./igmp.js";
+import {QOS_HANDLERS, listInClassMap} from "./qos.js";
 import {AAA_HANDLERS} from "./aaa.js";
 import {UNDO_HANDLERS} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
@@ -286,7 +287,7 @@ export const HANDLERS = {
     need(tftp && Object.hasOwn(tftp.files || {}, name), "File not found");
     delete tftp.files[name];
   },
-  ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS, ...IGMP_HANDLERS,
+  ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS, ...IGMP_HANDLERS, ...QOS_HANDLERS,
   ...AAA_HANDLERS,
   ...TUNNEL_HANDLERS,
   ...WAN_HANDLERS,
@@ -1272,6 +1273,7 @@ export const HANDLERS = {
   "acl.remove": (ctx, [name], type) => {
     const a = M.services(ctx.model).acl; if (!a?.lists[name]) return;
     if (type) need(isStandardList(a, name) === (type === "standard"), `${name} is not a ${type} list`);
+    const inUse = listInClassMap(ctx.model, name); need(!inUse, inUse);
     // An interface that still names the list keeps the name and permits everything until a list of that name exists again.
     delete a.lists[name];
     if (a.standard?.includes(name)) a.standard = a.standard.filter(x => x !== name);

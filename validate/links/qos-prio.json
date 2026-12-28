@@ -6,7 +6,7 @@
     {"name": "A", "kind": "host", "ifaces": {"eth0": "10.0.1.2/24"}, "gw": "10.0.1.1"},
     {"name": "R", "kind": "router", "ifaces": {"eth0": "10.0.1.1/24", "eth1": "10.0.2.1/24"},
      "qos": {"classMaps": {"VOICE": {"match": "any", "rules": [{"dscp": [46]}]}},
-             "policyMaps": {"OUT": {"classes": [{"name": "VOICE", "priority": 500}]}},
+             "policyMaps": {"OUT": {"classes": [{"name": "VOICE", "priority": 150}]}},
              "bind": {"eth1": {"out": "OUT"}}}},
     {"name": "B", "kind": "host", "ifaces": {"eth0": "10.0.2.2/24"}, "gw": "10.0.2.1"}
   ],

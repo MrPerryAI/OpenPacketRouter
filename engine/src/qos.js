@@ -17,7 +17,12 @@
 //     classes with neither share the class-default queue;
 //   - every queue holds up to the line's queue limit in bytes (tail drop).
 //
-// A teaching model: strict priority over deficit round robin is compared with Linux `tbf` + `prio` + `drr`, and the
+// What keeps a neighbor or a route alive is never dropped by a policy, policed or tail-dropped, though its class still
+// counts it: ARP and the other frames that carry no IP packet, routing protocols (OSPF, EIGRP, RIP, RIPng, BGP), the
+// backup gateway hellos (HSRP, VRRP) and IPv6 neighbor discovery.
+//
+// A teaching model: that rule (real routers protect some of this traffic when queueing, and their policers can drop it,
+// depending on platform), and how the rest is combined. Strict priority over deficit round robin is compared with Linux `tbf` + `prio` + `drr`, and the
 // policer with `tc ... police`, in validate/links/. How a router combines them (the priority rate only under
 // congestion, the default bursts, the shares worked out from `bandwidth`) has no Linux counterpart.
 import {Police, frameBytes} from "./link.js";
@@ -29,11 +34,14 @@ export const MATCH_PROTOCOLS = ["dns", "ftp", "http", "icmp", "rtp"];
 export const CLASS_DEFAULT = "class-default";
 const MTU_FRAME = 1514;
 
-/** Default policer bursts in bytes: a thirty-second of a second of traffic (police), 200 ms of it (priority); never less than one full frame. */
+/** Default policer bursts in bytes: 250 ms of traffic (police), 200 ms of it (priority); never less than one full frame. */
 export const policeBurst = bps => Math.max(1600, Math.floor(bps / 32));
 export const priorityBurst = kbps => Math.max(1600, kbps * 25);
 
 const usesPort = (p, port) => p && (p.dport === port || p.sport === port);
+/** Is the packet the routers' own neighbor or routing traffic (see the head of this file)? */
+const keeps4 = p => ["ospf", "eigrp", "vrrp", "hsrp"].includes(p.proto) || p.udp?.dport === 520 || (p.proto === "tcp" && usesPort(p.tcp, 179));
+const keeps = frame => frame.ip ? keeps4(frame.ip) : !frame.ip6 || frame.ip6.proto === "ospf6" || frame.ip6.udp?.dport === 521 || (frame.ip6.proto === "icmp6" && frame.ip6.icmp.type >= 133 && frame.ip6.icmp.type <= 137);
 const PROTOCOL_TESTS = {
   icmp: p => p.proto === "icmp",
   http: p => p.proto === "tcp" && usesPort(p.tcp, 80),
@@ -52,8 +60,8 @@ export function checkQos(n, p, err) {
   if (!isObj(q) || !onlyKeys(q, ["classMaps", "policyMaps", "bind"]) || Object.values(q).some(v => !isObj(v))) return bad("", "qos holds classMaps, policyMaps and bind");
   const classMaps = q.classMaps ?? {}, policyMaps = q.policyMaps ?? {};
   for (const [name, c] of Object.entries(classMaps)) {
-    if (name === CLASS_DEFAULT || !isObj(c) || !onlyKeys(c, ["match", "rules"]) || (c.match !== undefined && !["any", "all"].includes(c.match)) || (c.rules !== undefined && !Array.isArray(c.rules))) { bad(`.classMaps.${name}`, `class map ${name} takes a match of any or all and a list of rules (class-default is built in)`); continue; }
-    for (const r of c.rules ?? []) {
+    if (name === CLASS_DEFAULT || !isObj(c) || !onlyKeys(c, ["match", "rules"]) || !["any", "all"].includes(c.match) || !Array.isArray(c.rules)) { bad(`.classMaps.${name}`, `class map ${name} takes a match of any or all and a list of rules (class-default is built in)`); continue; }
+    for (const r of c.rules) {
       const [key, ...more] = isObj(r) ? Object.keys(r) : [];
       const ok = !more.length && (key === "dscp" ? Array.isArray(r.dscp) && r.dscp.length > 0 && r.dscp.every(v => whole(v, 0, 63)) : key === "acl" ? typeof r.acl === "string" && !!r.acl : key === "protocol" && MATCH_PROTOCOLS.includes(r.protocol));
       if (!ok) bad(`.classMaps.${name}`, `class map ${name}: a rule is {"dscp": [0 to 63]}, {"acl": name} or {"protocol": ${MATCH_PROTOCOLS.join(" | ")}}`);
@@ -61,9 +69,9 @@ export function checkQos(n, p, err) {
   }
   for (const [name, m] of Object.entries(policyMaps)) {
     const at = `.policyMaps.${name}`;
-    if (!isObj(m) || !onlyKeys(m, ["classes"]) || (m.classes !== undefined && !Array.isArray(m.classes))) { bad(at, `policy map ${name} takes a list of classes`); continue; }
+    if (!isObj(m) || !onlyKeys(m, ["classes"]) || !Array.isArray(m.classes)) { bad(at, `policy map ${name} takes a list of classes`); continue; }
     const seen = new Set();
-    for (const c of m.classes ?? []) {
+    for (const c of m.classes) {
       if (!isObj(c) || typeof c.name !== "string" || !onlyKeys(c, ["name", "priority", "bandwidth", "police", "setDscp"])) { bad(at, `policy map ${name}: a class takes name, priority, bandwidth, police and setDscp`); continue; }
       if (c.name !== CLASS_DEFAULT && !Object.hasOwn(classMaps, c.name)) bad(at, `policy map ${name} uses class ${c.name}, which is not a class map here`);
       if (seen.has(c.name)) bad(at, `policy map ${name} lists class ${c.name} twice`);
@@ -123,7 +131,7 @@ export class ClassQueues {
   push(item, limit) {
     const cls = item.cls;
     if (cls?.priority) {
-      if (this.firstBytes + item.len > limit) return false;
+      if (!cls.keep && this.firstBytes + item.len > limit) return false;
       this.first.push(item); this.firstBytes += item.len; this.size++; return true;
     }
     if (cls?.shared !== undefined) this.shared = cls.shared;
@@ -131,7 +139,7 @@ export class ClassQueues {
     let q = this.queues.get(key);
     if (!q) this.queues.set(key, q = {items: [], bytes: 0, quantum: MTU_FRAME, deficit: 0});
     if (cls?.quantum) q.quantum = cls.quantum;
-    if (q.bytes + item.len > limit) return false;
+    if (!cls?.keep && q.bytes + item.len > limit) return false;
     if (!q.items.length) { q.deficit = q.quantum; this.active.push(q); }
     q.items.push(item); q.bytes += item.len; this.size++; return true;
   }
@@ -199,7 +207,7 @@ export class Qos {
     const {c} = this.classOf(policy, p), s = this.stat(port, "in", c.name);
     const frame = {type: "ipv4", ip: p}, size = frameBytes(frame);
     s.packets++; s.bytes += size;
-    if (c.police && !this.policer(`${port} in ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 14).admit(this.node.net, frame)) { this.drop(s, port, "in", c.name); return null; }
+    if (c.police && !keeps4(p) && !this.policer(`${port} in ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 14).admit(this.node.net, frame)) { this.drop(s, port, "in", c.name); return null; }
     s.sent++;
     return c.setDscp === undefined ? p : {...p, dscp: c.setDscp};
   }
@@ -209,16 +217,17 @@ export class Qos {
     if (!policy) return {frame};
     const {index, c} = this.classOf(policy, frame.ip), s = this.stat(port, "out", c.name), net = this.node.net;
     s.packets++; s.bytes += frameBytes(frame);
-    if (c.police && !this.policer(`${port} out ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 0).admit(net, frame)) { this.drop(s, port, "out", c.name); return null; }
+    const keep = keeps(frame);
+    if (c.police && !keep && !this.policer(`${port} out ${c.name}`, c.police.rate, c.police.burst ?? policeBurst(c.police.rate), 0).admit(net, frame)) { this.drop(s, port, "out", c.name); return null; }
     if (c.setDscp !== undefined && frame.ip) frame = {...frame, ip: {...frame.ip, dscp: c.setDscp}};
     const shaper = this.node.ifaces[port]?.shaper;
     if (!shaper?.congested) { s.sent++; return {frame}; }   // no line rate (or a loss model): nothing waits
-    if (c.priority && shaper.congested() && !this.policer(`${port} priority ${c.name}`, c.priority * 1000, priorityBurst(c.priority), 0).admit(net, frame)) { this.drop(s, port, "out", c.name); return null; }
+    if (c.priority && !keep && shaper.congested() && !this.policer(`${port} priority ${c.name}`, c.priority * 1000, priorityBurst(c.priority), 0).admit(net, frame)) { this.drop(s, port, "out", c.name); return null; }
     const plan = queuePlan(policy, shaper.rate / 1000)[index];
-    return {frame, cls: {...plan, name: c.name, stats: s}};
+    return {frame, cls: {...plan, name: c.name, stats: s, ...(keep ? {keep} : {})}};
   }
   /** `clear counters`. */
-  clearCounters() { this.stats.clear(); }
+  clearCounters() { for (const s of this.stats.values()) Object.assign(s, newStats()); }   // in place: waiting frames point here
   /** Keep the counters of the instance this one replaces. */
   carry(old) { this.stats = old.stats; }
 }

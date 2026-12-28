@@ -43,5 +43,6 @@ import tunnel from "./tunnel.json" with {type: "json"};
 import vpn from "./vpn.json" with {type: "json"};
 import monitoring from "./monitoring.json" with {type: "json"};
 import wan from "./wan.json" with {type: "json"};
+import qos from "./qos.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vtp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, igmp, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web, monitoring, wan, iot, course];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vtp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, igmp, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web, monitoring, wan, iot, course, qos];

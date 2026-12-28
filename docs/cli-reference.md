@@ -102,8 +102,8 @@ Moving between modes, the device name, saving.
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure` | privileged | all devices | Change the configuration |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, class map, policy map, policy map class, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-dhcp6, config-acl, config-acl6, class map, policy map, policy map class, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -2510,6 +2510,75 @@ Command forms that course activities type: further spellings, show commands and 
 | `no ip access-list extended NAME` | config | routers, switches | Remove an extended list |
 | `ipv6 address dhcp` | interface | routers | Only PCs and servers can request IPv6 settings here |
 | `ipv6 dhcp client` | interface | routers | Only PCs and servers can request IPv6 settings here. With `client`: Use a fixed IPv6 address on this router. |
+
+### Qos
+
+Quality of service on routers: class maps sort packets, a policy map says what happens to each class (priority, a share of the line, a rate limit, a DSCP mark) and service-policy puts it on a port. Priority and shares act on a port with a line rate, such as a serial line. A teaching model (engine/src/qos.js).
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `class-map NAME` | config | routers | A class of traffic, for quality of service |
+| `class-map match-any NAME` | config | routers | A class of traffic, for quality of service. With `match-any`: A packet needs one of the match lines. |
+| `class-map match-all NAME` | config | routers | A class of traffic, for quality of service. With `match-all`: A packet needs every match line. |
+| `no class-map NAME` | config | routers | Undo a setting. With `class-map`: A class of traffic, for quality of service. |
+| `no class-map match-any NAME` | config | routers | Undo a setting. With `class-map`: A class of traffic, for quality of service; `match-any`: A packet needs one of the match lines. |
+| `no class-map match-all NAME` | config | routers | Undo a setting. With `class-map`: A class of traffic, for quality of service; `match-all`: A packet needs every match line. |
+| `match access-group NAME` | class map | routers | Which packets belong to this class. With `access-group`: Packets an access list permits. |
+| `match access-group name NAME` | class map | routers | Which packets belong to this class. With `access-group`: Packets an access list permits; `name`: A named access list. |
+| `match ip dscp DSCP` | class map | routers | Which packets belong to this class. With `ip`: IPv4 settings; `dscp`: The DSCP mark. |
+| `match dscp DSCP` | class map | routers | Which packets belong to this class. With `dscp`: The DSCP mark. |
+| `match protocol NAME` | class map | routers | Which packets belong to this class. With `protocol`: Packets of one protocol. |
+| `no match access-group NAME` | class map | routers | Undo a setting. With `match`: Which packets belong to this class; `access-group`: Packets an access list permits. |
+| `no match access-group name NAME` | class map | routers | Undo a setting. With `match`: Which packets belong to this class; `access-group`: Packets an access list permits; `name`: A named access list. |
+| `no match ip dscp DSCP` | class map | routers | Undo a setting. With `match`: Which packets belong to this class; `ip`: IPv4 settings; `dscp`: The DSCP mark. |
+| `no match dscp DSCP` | class map | routers | Undo a setting. With `match`: Which packets belong to this class; `dscp`: The DSCP mark. |
+| `no match protocol NAME` | class map | routers | Undo a setting. With `match`: Which packets belong to this class; `protocol`: Packets of one protocol. |
+| `policy-map NAME` | config | routers | What to do with each class of traffic |
+| `no policy-map NAME` | config | routers | Undo a setting. With `policy-map`: What to do with each class of traffic. |
+| `class NAME` | policy map, policy map class | routers | A class in this policy |
+| `no class NAME` | policy map, policy map class | routers | Undo a setting. With `class`: A class in this policy. |
+| `priority KBPS` | policy map class | routers | Send this class first, up to this rate |
+| `no priority` | policy map class | routers | Undo a setting. With `priority`: Send this class first, up to this rate. |
+| `bandwidth KBPS` | policy map class | routers | Share of the line kept for this class |
+| `no bandwidth` | policy map class | routers | Undo a setting. With `bandwidth`: Share of the line kept for this class. |
+| `set ip dscp DSCP` | policy map class | routers | Mark the packets. With `ip`: IPv4 settings; `dscp`: The DSCP mark. |
+| `set dscp DSCP` | policy map class | routers | Mark the packets. With `dscp`: The DSCP mark. |
+| `no set ip dscp` | policy map class | routers | Undo a setting. With `set`: Mark the packets; `ip`: IPv4 settings; `dscp`: The DSCP mark. |
+| `no set dscp` | policy map class | routers | Undo a setting. With `set`: Mark the packets; `dscp`: The DSCP mark. |
+| `police OPTIONS` | policy map class | routers | Drop what is over a rate |
+| `no police` | policy map class | routers | Undo a setting. With `police`: Drop what is over a rate. |
+| `service-policy input NAME` | interface | routers | Use a policy map on this interface. With `input`: Packets arriving here. |
+| `no service-policy input` | interface | routers | Undo a setting. With `service-policy`: Use a policy map on this interface; `input`: Packets arriving here. |
+| `no service-policy input NAME` | interface | routers | Undo a setting. With `service-policy`: Use a policy map on this interface; `input`: Packets arriving here |
+| `service-policy output NAME` | interface | routers | Use a policy map on this interface. With `output`: Packets leaving here. |
+| `no service-policy output` | interface | routers | Undo a setting. With `service-policy`: Use a policy map on this interface; `output`: Packets leaving here. |
+| `no service-policy output NAME` | interface | routers | Undo a setting. With `service-policy`: Use a policy map on this interface; `output`: Packets leaving here |
+| `show class-map` | user, privileged | routers | Display information. With `class-map`: Class maps and their match lines. |
+| `show class-map NAME` | user, privileged | routers | Display information. With `class-map`: Class maps and their match lines |
+| `show policy-map` | user, privileged | routers | Display information. With `policy-map`: Policy maps, and their counters. |
+| `show policy-map NAME` | user, privileged | routers | Display information. With `policy-map`: Policy maps, and their counters |
+| `show policy-map interface` | user, privileged | routers | Display information. With `policy-map`: Policy maps, and their counters. With `interface`: Counters of the policy on each interface. |
+| `show policy-map interface IFNAME` | user, privileged | routers | Display information. With `policy-map`: Policy maps, and their counters. With `interface`: Counters of the policy on each interface |
+| `random-detect` | policy map class | routers | Not supported in this simulator |
+| `random-detect TEXT` | policy map class | routers | Not supported in this simulator |
+| `random-detect` | interface | routers | Not supported in this simulator |
+| `random-detect TEXT` | interface | routers | Not supported in this simulator |
+| `fair-queue` | policy map class | routers | Not supported in this simulator |
+| `fair-queue TEXT` | policy map class | routers | Not supported in this simulator |
+| `fair-queue` | interface | routers | Not supported in this simulator |
+| `fair-queue TEXT` | interface | routers | Not supported in this simulator |
+| `shape TEXT` | policy map class | routers | Not supported in this simulator |
+| `queue-limit TEXT` | policy map class | routers | Not supported in this simulator |
+| `service-policy TEXT` | policy map class | routers | Not supported: a policy inside a policy |
+| `priority percent TEXT` | policy map class | routers | Send this class first, up to this rate. With `percent`: Not supported: give kbit/s. |
+| `bandwidth percent TEXT` | policy map class | routers | Share of the line kept for this class. With `percent`: Not supported: give kbit/s. |
+| `bandwidth remaining TEXT` | policy map class | routers | Share of the line kept for this class. With `remaining`: Not supported: give kbit/s. |
+| `match precedence TEXT` | class map | routers | Which packets belong to this class. With `precedence`: Not supported in this simulator. |
+| `set precedence TEXT` | policy map class | routers | Mark the packets. With `precedence`: Not supported in this simulator. |
+| `match cos TEXT` | class map | routers | Which packets belong to this class. With `cos`: Not supported in this simulator. |
+| `set cos TEXT` | policy map class | routers | Mark the packets. With `cos`: Not supported in this simulator. |
+| `match ip precedence TEXT` | class map | routers | Which packets belong to this class. With `ip`: IPv4 settings; `precedence`: Not supported in this simulator. |
+| `set ip precedence TEXT` | policy map class | routers | Mark the packets. With `ip`: IPv4 settings; `precedence`: Not supported in this simulator. |
 
 ## Examples
 

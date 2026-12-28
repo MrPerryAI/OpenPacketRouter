@@ -144,4 +144,4 @@ mode, domain and revision number.
 - VLANs above 1005 need transparent or off mode.
 - VTP version 3 and `vtp pruning` are not simulated.
 
-MST, PPP authentication and QoS are outside this simulator's scope.
+MST, PPP authentication and quality of service on switches are outside this simulator's scope. Routers have class maps and policy maps (spec-format.md, `qos`).

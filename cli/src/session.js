@@ -53,13 +53,13 @@ const joinName = words => {
 };
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-dhcp6": "(config-dhcpv6)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#",
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-dhcp6": "(config-dhcpv6)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-cmap": "(config-cmap)#", "config-pmap": "(config-pmap)#", "config-pmap-c": "(config-pmap-c)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#",
   "config-telephony": "(config-telephony)#", "config-ephone-dn": "(config-ephone-dn)#", "config-ephone": "(config-ephone)#",
   "config-isakmp": "(config-isakmp)#", "config-crypto-trans": "(cfg-crypto-trans)#", "config-crypto-map": "(config-crypto-map)#", "config-ipsec-profile": "(ipsec-profile)#", "config-ikev2-proposal": "(config-ikev2-proposal)#",
   "config-ikev2-policy": "(config-ikev2-policy)#", "config-ikev2-keyring": "(config-ikev2-keyring)#", "config-ikev2-keyring-peer": "(config-ikev2-keyring-peer)#", "config-ikev2-profile": "(config-ikev2-profile)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-dhcp6", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs", "config-telephony", "config-ephone-dn", "config-ephone",
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-dhcp6", "config-acl", "config-acl6", "config-cmap", "config-pmap", "config-pmap-c", "config-arp-nacl", "config-line", "config-radius", "config-tacacs", "config-telephony", "config-ephone-dn", "config-ephone",
   "config-isakmp", "config-crypto-trans", "config-crypto-map", "config-ipsec-profile", "config-ikev2-proposal", "config-ikev2-policy", "config-ikev2-keyring", "config-ikev2-keyring-peer", "config-ikev2-profile"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer", "ephoneDn", "ephone", "crypto", "pool6"];
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer", "ephoneDn", "ephone", "crypto", "pool6", "cmap", "pmap", "pclass"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -328,7 +328,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
     const unsupported = /^(?:no +|show +)?(vtp +pruning|spanning-tree +(?:mode +)?mst|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
-    if (unsupported) reason = unsupported[1]+" is not supported in this simulator";
+    // class maps and policy maps exist on routers: a mistyped one there is an ordinary mistake
+    if (unsupported && !(kind() === "router" && /^(policy-map|class-map|service-policy)$/i.test(unsupported[1]))) reason = unsupported[1]+" is not supported in this simulator";
     const token = [...raw.matchAll(/\S+/g)][at];
     return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;
   };
@@ -414,7 +415,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const notes = [];   // a handler may return {out}: a line to tell the user about what it did on its own ("VLAN 30 does not exist: creating it")
     for (const port of each) {
       if (port) sel.iface = port;
-      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}, fromFile: configurationFile}, values, param); if (r?.out) notes.push(r.out); } catch (e) { if (e.badWord) return {out: `% Invalid input detected: ${e.message}`, badWord: e.badWord}; return {out: `% ${port && !e.message.startsWith(port + " ") ? port + ": " : ""}${e.message}`}; }
+      try { const r = h({model, s: sel, remarks: s.remarks ||= {}, kind: kind(), device: s.device, lineRate: port => backend.lineRate?.(s.device, port), cabled: () => !!backend.cabled?.(s.device), state: () => backend.state(s.device) || {}, fromFile: configurationFile}, values, param); if (r?.out) notes.push(r.out); } catch (e) { if (e.badWord) return {out: `% Invalid input detected: ${e.message}`, badWord: e.badWord}; return {out: `% ${port && !e.message.startsWith(port + " ") ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     if (m === "config-if" && kind() === "switch" && sel.iface) {
@@ -590,7 +591,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
-      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af", "config-ikev2-keyring-peer": "config-ikev2-keyring"}[s.mode];   // EIGRP named mode nests three levels
+      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af", "config-ikev2-keyring-peer": "config-ikev2-keyring", "config-pmap-c": "config-pmap"}[s.mode];   // EIGRP named mode nests three levels
       if (up) { s.mode = up; return {}; }
       if (s.mode === "config") { s.mode = "priv"; announceConfig(); } else { s.mode = "config"; clearSelection(); }
       return {};

@@ -15,6 +15,7 @@ import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
 import {flowInterfaceLines, monitoringServiceLines} from "./monitoring.js";
 import {igmpSwitchLines, igmpHostLines} from "./igmp.js";
+import {qosGlobalLines, qosIfaceLines} from "./qos.js";
 import {tacacsServiceLines} from "./aaa.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
@@ -112,6 +113,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
   if (model.channelBalance) out.push(`port-channel load-balance ${model.channelBalance}`, "!");
   if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.defaultOriginate ? [" default-information originate" + (o6.defaultOriginate === "always" ? " always" : "")] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   out.push(...cryptoLines(model));   // before the interfaces that name a crypto map or profile
+  if (kind === "router") out.push(...qosGlobalLines(model));   // before the interfaces that name a policy map
   // a switch's port-channels come first, as on real gear: reading the text back, each member then joins a channel that already has its settings
   const all = [...new Set([...ports, ...Object.keys(M.interfaces(model))])].filter(n => kind !== "switch" || !M.isLagName(n) || M.interfaces(model)[n]);
   const names = kind === "switch" ? [...all.filter(M.isLagName).sort((a, b) => a.slice(2) - b.slice(2)), ...all.filter(n => !M.isLagName(n))] : all;
@@ -205,6 +207,7 @@ export function configLines(model, {kind, ports, forChecks = false}) {
       out.push(...flowInterfaceLines(model, name));
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
+      out.push(...qosIfaceLines(ifc));
       const eo = ifc["openpacketrouter:eigrp"];
       if (eo?.hello !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hello-interval eigrp ${eo.asn} ${eo.hello}`);   // in named mode they sit under af-interface
       if (eo?.hold !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hold-time eigrp ${eo.asn} ${eo.hold}`);

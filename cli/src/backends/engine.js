@@ -13,13 +13,14 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt, vtp as vtpMod} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt, vtp as vtpMod, qos as qosMod} from "../engine-modules.js";
 const PC_FILE_LIMIT = 100000;   // characters in one of a computer's text files
 const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {TUNNEL} from "../tunnel.js";
 import {wanFromSpec, wanToSpec} from "../wan.js";
+import {qosFromSpec, qosToSpec} from "../qos.js";
 import {loadCrypto, cryptoSpec} from "../ipsec.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
@@ -348,6 +349,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.services(m)[key] = {lists: clone(n[key].lists || {}), ...(n[key].standard?.length ? {standard: [...n[key].standard]} : {})};
     for (const [ifn, b] of Object.entries(n[key].bind || {})) M.iface(m, ifn)[`openpacketrouter:${key}`] = {...b};
   }
+  qosFromSpec(m, n.qos);
   if (models.autoMdixOf(n)) M.services(m).autoMdix = true;   // (a hardware model has a default, models.js) cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
   if (models.modelOf(n)) M.services(m).hardware = {model: n.model, ...(n.modules && {modules: n.modules}), autoMdix: models.modelOf(n).autoMdix, media: Object.fromEntries(models.nodeModelPorts(n).map(p => [p.name, p.media]))};   // fixed hardware: not a setting (cli/src/render.js prints it as a comment)
   for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
@@ -523,9 +525,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (name !== device) n.hostname = name;
   const gateway = old.kind === "switch" && Object.values(M.statics(m)["0.0.0.0/0"]?.["next-hops"]["next-hop"] || {}).find(h => h.config.gateway);
   if (gateway) n.defaultGateway = gateway.config["next-hop"];
-  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "secondary", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "vtp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "defaultGateway", "routeNames", "pendingVrrp", "dhcpDisabled", "portOptions", "lacpPriority", "channelBalance", "pendingOspf", "pendingOspf6", "pendingHsrp", "pendingPools", "nativeSubinterfaces", "subifVlan", "dhcp6Pools", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "secondary", "ifaces6", "linkLocal6", "ipv6Enable", "ipv6UnicastRouting", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "staticMacs", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "channelProtocol", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "igmp", "vtp", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp", "qos"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
+  qosToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^(?:Loopback|vlan)\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
   const ifs = M.interfaces(m);
@@ -757,7 +760,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   }
   // A port of a hardware router may be named by a setting before it has an address: it is then listed with none.
   if (old.kind === "router" && models.modelOf(old)) {
-    const relay = n.services?.dhcpRelay, named = [...Object.keys(n.acl?.bind || {}), ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []),
+    const relay = n.services?.dhcpRelay, named = [...Object.keys(n.qos?.bind || {}), ...Object.keys(n.acl?.bind || {}), ...Object.keys(relay?.helpers || {}), ...(relay?.clients || []),
       ...[...(n.hsrp || []), ...(n.vrrp || [])].map(g => g.iface), ...(n.ospf?.passive || []), ...(n.rip?.passive || []), ...(n.eigrp?.passive || [])];
     const ports = new Set(models.nodeModelPorts(old).map(x => x.name));
     for (const p of named) if (ports.has(p)) (n.ifaces ||= {})[p] ??= null;
@@ -1000,6 +1003,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     routes,
     arp: arpRows(n),
     ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
+    ...(n.qos ? {qos: qosMod.qosReport(net, device)} : {}),
     ...(n.firewall ? {firewall: {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()}} : {}),
     ...(n.ipsec?.enabled ? {crypto: {isakmp: n.ipsec.isakmpSas(), ikev2: n.ipsec.ikev2Sas(), ipsec: n.ipsec.ipsecSas()}} : {}),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
@@ -1680,6 +1684,8 @@ export function engineBackend(init, opts = {}) {
       return c && c.key === keyOf() ? clone(c.model) : modelFromSpec(spec(), device, {cut: cut()});
     },
     /** Apply a model. Refuses (returns the reasons) when the spec would gain a problem it did not have. */
+    /** The speed (bit/s) a port of the running network sends at, or null. */
+    lineRate(device, port) { return this.network()?.nodes.get(device)?.ifaces[port]?.shaper?.rate ?? null; },
     setConfig(device, model, {hostnameOnly = false} = {}) {
       let next;
       try {

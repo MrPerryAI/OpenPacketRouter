@@ -268,6 +268,9 @@
      ]
     }
    },
+   "qos": {"classMaps": {"VOICE": {"match": "any", "rules": [{"dscp": [46, 24]}, {"protocol": "icmp"}]}, "WEB": {"match": "all", "rules": [{"acl": "FROM-LAN"}, {"protocol": "dns"}]}, "OLD": {"match": "all", "rules": []}},
+           "policyMaps": {"WAN": {"classes": [{"name": "VOICE", "priority": 32}, {"name": "WEB", "bandwidth": 16, "police": {"rate": 32000, "burst": 4000}, "setDscp": 10}, {"name": "class-default"}]}, "MARK": {"classes": [{"name": "class-default", "setDscp": 0, "police": {"rate": 8000}}]}},
+           "bind": {"s0": {"out": "WAN"}, "e1": {"in": "MARK"}}},
    "acl": {
     "lists": {
      "FROM-LAN": [
