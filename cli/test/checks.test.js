@@ -342,3 +342,22 @@ test("a tunnel that does not exist yet is not done; it is not a broken check", (
   const built = {...spec, nodes: [{...spec.nodes[0], ifaces: {g0: "10.0.0.1/24", Tunnel0: "172.16.0.1/30"}, tunnels: {Tunnel0: {source: "g0", destination: "10.0.0.2"}}}]};
   done({type: "address", text: "x", device: "R1", port: "tunnel 0", address: "172.16.0.1/30"}, built);
 });
+
+test("a line can be asked for under a line inside a section, and alone there", () => {
+  const spec = {version: 1, nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, qos: {
+    classMaps: {A: {match: "any", rules: [{protocol: "icmp"}]}, B: {match: "all", rules: [{dscp: [46]}, {protocol: "dns"}]}},
+    policyMaps: {P: {classes: [{name: "A", bandwidth: 16}, {name: "B", priority: 32}]}}}}], links: []};
+  const check = more => ({type: "config", text: "x", device: "R1", ...more});
+  done(check({under: "policy-map P > class A", line: "bandwidth 16"}), spec);
+  notYet(check({under: "policy-map P > class A", line: "priority 32"}), /not in R1's configuration under class A in policy-map P\./, spec);
+  notYet(check({under: "policy-map P > class C", line: "priority 32"}), /"class C in policy-map P" is not in R1's configuration/, spec);
+  notYet(check({under: "policy-map Q > class A", line: "priority 32"}), /not in R1's configuration/, spec);
+  done(check({under: "policy-map P > class A", line: "priority 32", absent: true}), spec);
+  done(check({under: "class-map A", line: "match protocol icmp", only: true}), spec);
+  notYet(check({under: "class-map B", line: "match ip dscp ef", only: true}), /class-map B on R1 has another line besides the one it needs/, spec);
+  notYet(check({under: "class-map A", line: "match ip dscp ef", only: true}), /not in R1's configuration/, spec);
+  for (const [more, why] of [[{line: "class-map match-any A", only: true}, /needs the line it is under/], [{under: "class-map A", line: "match protocol icmp", only: true, absent: true}, /cannot go with/]]) {
+    const r = one(check(more), spec);
+    assert.equal(r.status, "broken"); assert.match(r.seen, why);
+  }
+});

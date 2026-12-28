@@ -159,6 +159,7 @@
    "device": "R2",
    "under": "class-map VOICE",
    "line": "match ip dscp ef",
+   "only": true,
    "hint": "The phones mark their voice."
   },
   {
@@ -168,6 +169,7 @@
    "device": "R2",
    "under": "class-map SIGNAL",
    "line": "match ip dscp cs3",
+   "only": true,
    "hint": "The phones mark their call signalling too."
   },
   {
@@ -177,6 +179,7 @@
    "device": "R2",
    "under": "class-map PING",
    "line": "match protocol icmp",
+   "only": true,
    "hint": "Ping is carried by ICMP."
   },
   {
@@ -193,7 +196,7 @@
    "task": 4,
    "text": "Voice goes first, up to 16 kbit/s",
    "device": "R2",
-   "under": "policy-map WAN",
+   "under": "policy-map WAN > class VOICE",
    "line": "priority 16",
    "hint": "Voice cannot wait, so it gets priority."
   },
@@ -211,7 +214,7 @@
    "task": 4,
    "text": "Signalling is kept 8 kbit/s",
    "device": "R2",
-   "under": "policy-map WAN",
+   "under": "policy-map WAN > class SIGNAL",
    "line": "bandwidth 8",
    "hint": "Call signalling is small."
   },
@@ -229,7 +232,7 @@
    "task": 4,
    "text": "Ping is kept 16 kbit/s",
    "device": "R2",
-   "under": "policy-map WAN",
+   "under": "policy-map WAN > class PING",
    "line": "bandwidth 16",
    "hint": "This is the share for pings."
   },

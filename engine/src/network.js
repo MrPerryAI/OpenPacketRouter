@@ -1251,7 +1251,7 @@ export class Network {
         if (l.generation !== generation || (cls && !l.up)) return false;
         const before = this.cause; this.cause = {...cause, t: this.time};
         try {
-          if (cls) { const now = this.nodes.get(node.name) ?? node; this._forDevice(now, () => this._wire(now, ifname, f)); }   // the device may have been reconfigured while the frame waited
+          if (cls) { let now = node; while (now.successor) now = now.successor; this._forDevice(now, () => this._wire(now, ifname, f)); }   // the device may have been reconfigured while the frame waited
           else this._wire(node, ifname, f);
         } finally { this.cause = before; }
       }, node.name, cls);   // link.js

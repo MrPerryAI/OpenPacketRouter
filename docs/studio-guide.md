@@ -220,7 +220,9 @@ also has an **Edit checks** button beside them.
    neighbor, spanning tree root, HSRP role, stored file, configuration line or saved configuration. Prefer results (a ping) over exact
    configuration, so that any correct solution passes. A configuration line matches lines that begin with your text, as
    `show running-config` prints them; `int` may stand for `interface`, and `interface fa0/1, fa0/2` asks for the line under each of
-   those ports. You can also require the whole line to match, or the line to be absent. Settings that are on by default are often
+   those ports. For a line one level further down, write both headings with `>` between them, such as
+   `policy-map WAN > class VOICE`. You can also require the whole line to match, the line to be absent, or that no other line is
+   under the same heading. Settings that are on by default are often
    not printed, so they cannot be checked this way.
 3. Add a hint if you like, and use **Move up** and **Move down** to order the list. In a fault-finding exercise, tick **Show only
    whether it is done**, so that the result does not say what is wrong.

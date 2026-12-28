@@ -272,3 +272,41 @@ for (const gap of [0.01, 5]) test(`frames lost to a cable cut for ${gap} s count
   assert.equal(after.sent - before.sent, 0, "counted as sent though the cable was cut");
   assert.equal(after.dropped - before.dropped, after.packets - before.packets);
 });
+
+// The same line under another name for R: its cables stay, R is rebuilt
+const renamed = (spec, from, to) => {
+  const s = structuredClone(spec), ref = r => r.startsWith(from + ":") ? to + r.slice(from.length) : r;
+  s.nodes.find(x => x.name === from).name = to;
+  s.links = s.links.map(([a, b, delay, o]) => [ref(a), ref(b), delay, ...(o ? [o.dce ? {...o, dce: ref(o.dce)} : o] : [])]);
+  return s;
+};
+const arrivals = n => { const got = []; n.taps.add((node, ifn, f) => { if (f.ip?.udp?.dport === 5001 && node.ifaces[ifn].peer.node.name === "B") got.push(f); }); return got; };
+
+for (const names of [["RX"], ["RX", "RY"]]) test(`frames waiting under a policy still arrive after the router is renamed ${names.length} time(s)`, () => {
+  const {n, send} = busy(), got = arrivals(n);
+  send(10); n.run(n.time + 0.02);
+  let spec = serial([{name: "VOICE", priority: 32}]), from = "R";
+  for (const to of names) { spec = renamed(spec, from, to); from = to; assert.ok(applySpec(n, structuredClone(spec)).ok); n.run(n.time + 0.02); }
+  n.settle(30);
+  assert.equal(got.length, 10);
+  const rest = qosReport(n, from)[0].classes.at(-1);
+  assert.equal(rest.sent + rest.dropped, rest.packets); assert.equal(rest.dropped, 0); assert.equal(rest.waiting, 0);
+});
+
+test("a policy added while a frame is being sent, then the far router rebuilt: the line keeps its speed", () => {
+  const withPolicy = serial([{name: "VOICE", priority: 32}]), without = structuredClone(withPolicy);
+  delete without.nodes[1].qos;
+  const n = loadSpec(without); n.run(n.time + 30); ping(n, "A", "10.0.2.2"); n.settle(2);
+  const left = []; n.taps.add((node, ifn, f) => { if (node.name === "R" && ifn === "eth1" && f.ip?.udp?.dport === 5001) left.push(n.time); });
+  const send = () => n.node("A").sendIp({dst: "10.0.2.2", ttl: 64, proto: "udp", udp: {sport: 4000, dport: 5001, payload: null, size: 1000}});
+  for (let k = 0; k < 12; k++) send();
+  n.run(n.time + 0.01);
+  assert.ok(applySpec(n, structuredClone(withPolicy)).ok); send(); n.run(n.time + 0.005);
+  const far = structuredClone(withPolicy); far.nodes[2].bandwidth = {eth0: 64};
+  assert.deepEqual(applySpec(n, far).swapped, ["R2"]);
+  n.settle(30);
+  assert.equal(left.length, 13);
+  const gaps = left.slice(1).map((t, i) => t - left[i]);
+  assert.ok(Math.min(...gaps) > 0.064, `1000 bytes take 65 ms at 128 kbit/s: ${gaps.map(g => Math.round(g * 1000))}`);
+  assert.equal(n.node("R").ifaces.eth1.shaper.backlog, 0);
+});

@@ -77,7 +77,7 @@ export const CHECK_KINDS = {
   serverLogin: {label: "SSH uses a server with local fallback", fields: [device()]},
   duplex: {label: "Duplex matches on both ends", fields: [device(), port()]},
   switchPort: {label: "Connected to a switch port", fields: [device(), text("socket", "Switch port")]},
-  config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
+  config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}, {key: "only", label: "No other line may be under it", type: "flag"}]},
   saved: {label: "Configuration saved", fields: [device()]},
   register: {label: "Router starts with its saved configuration", fields: [device()]},
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
@@ -158,6 +158,8 @@ export function checkProblem(check, spec) {
     if (check.named && media && !["fiber", "twisted pair"].includes(media))
       return "Only twisted pair and fiber cables have a category or fiber type.";
   }
+  if (check.type === "config" && check.only && blank(check.under)) return `"No other line may be under it" needs the line it is under.`;
+  if (check.type === "config" && check.only && check.absent) return `"No other line may be under it" cannot go with "Must not be there".`;
   const n = check.device === undefined ? null : nodeOf(spec, check.device);
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
     return `${check.device} has no port ${check[f.key]}.`;
@@ -595,7 +597,9 @@ const TESTS = {
       if (next > ipToInt(exclude[2])) return "";
     }
     if (blank(k.under)) return verdict(lines);
-    const heading = squash(k.under), names = /^interface (.+)$/.exec(heading);
+    // "policy-map WAN > class VOICE": the lines under `class VOICE` where that is itself under `policy-map WAN`.
+    const [top, ...inner] = String(k.under).split(/\s+>\s+/);
+    const heading = squash(top), names = /^interface (.+)$/.exec(heading);
     // "interface fa0/1, fa0/2" means each of those interfaces.
     const headings = !names ? [{text: heading}] : names[1].split(",").map(x => x.replace(/^\s*interface /, "").replace(/ /g, ""))
       .filter(Boolean).map(x => ({written: x, text: squash(`interface ${(resolvePort(c.spec, k.device, x) || x).toLowerCase()}`)}));
@@ -603,7 +607,7 @@ const TESTS = {
       const list = /^ip access-list (?:(?:standard|extended) )?(\S+)$/.exec(one);
       // A heading can appear more than once (router settings are printed in two places), so every block under it counts.
       let inside = false, found = false;
-      const block = lines.filter(l => {
+      let block = lines.filter(l => {
         if (/^\s/.test(l.line)) return inside;
         // Remote lines 0 to 4 are among lines 0 to 15.
         // A class map named without match-any or match-all is either.
@@ -612,10 +616,24 @@ const TESTS = {
         found ||= inside;
         return false;
       });
-      const label = headings.length > 1 ? `interface ${written}` : k.under;
+      let label = headings.length > 1 ? `interface ${written}` : top;
+      for (const next of inner) {
+        const wanted = squash(next);
+        let depth = null, there = false;
+        block = block.filter(l => {
+          const indent = l.line.length - l.line.trimStart().length;
+          if (depth !== null && indent > depth) return true;
+          depth = l.text === wanted ? indent : null;
+          there ||= depth !== null;
+          return false;
+        });
+        found &&= there;
+        label = `${next} in ${label}`;
+      }
       if (!found) return `"${label}" is not in ${k.device}'s configuration.`;
       const seen = verdict(block, label);
       if (seen) return seen;
+      if (k.only && !block.every(l => wants.some(w => matches(l, w)))) return `${label} on ${k.device} has another line besides the one it needs.`;
     }
     return "";
   },

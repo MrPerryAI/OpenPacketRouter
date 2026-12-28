@@ -116,3 +116,20 @@ test("the quality of service lab: class maps typed without match-any pass the ch
   const open = runPracticeChecks(backend.exportSpec()).filter(r => r.status !== "done");
   assert.deepEqual(open.map(r => r.seen), []);
 });
+
+const qosOpen = change => {
+  const def = lab("net-35-quality-of-service"), backend = freshBackend(def), R2 = change(def.answer.R2);
+  assert.notEqual(R2, def.answer.R2);
+  assert.deepEqual(applyConfig({...def.answer, R2}, backend).refused, []);
+  return runPracticeChecks(backend.exportSpec()).filter(r => r.status !== "done").map(r => r.text);
+};
+
+test("the quality of service lab: a match-all class map with a second match line does not pass", () => {
+  const open = qosOpen(a => a.replace("class-map match-any VOICE", "class-map VOICE").replace("match ip dscp ef", "match ip dscp ef\n       match protocol icmp"));
+  assert.deepEqual(open, ["VOICE picks its packets"]);
+});
+
+test("the quality of service lab: priority and bandwidth given to the wrong classes do not pass", () => {
+  const open = qosOpen(a => a.replace("priority 16", "@").replace("bandwidth 16", "priority 16").replace("@", "bandwidth 16"));
+  assert.deepEqual(open, ["Voice goes first, up to 16 kbit/s", "Ping is kept 16 kbit/s"]);
+});

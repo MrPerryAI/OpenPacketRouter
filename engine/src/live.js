@@ -826,6 +826,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   releaseRootGuards(old.stp);
   old.retired = true;
   if (old.l3) old.l3.retired = true;
+  old.successor = next;   // a frame waiting under a policy leaves by this one, whatever it is called now
   net.nodes = new Map([...net.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
   net.aliases ||= new Map();
   for (const [alias, node] of net.aliases) if (node === old) net.aliases.set(alias, next);

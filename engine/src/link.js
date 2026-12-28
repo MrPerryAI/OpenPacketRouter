@@ -167,6 +167,7 @@ export class LineRate {
   pump(net, wire) {
     if (this.busy || !this.queue.length) return;
     const {frame, len} = this.queue[0]; this.busy = this.plain = true;
+    this.plainOwner = net.timerOwner;
     net._after(len * 8 / this.rate, () => { this.queue.shift(); this.backlog -= len; this.sent++; this.busy = this.plain = false; wire(frame); if (this.cq?.size) this.pumpClass(net); else this.pump(net, wire); });
   }
   enqueueClass(net, item, who) {
@@ -204,8 +205,9 @@ export function handover(net, old, next) {
   if (!old?.cq?.size && !old?.sending) return next;
   if (next?.constructor === old.constructor) {
     for (const k of ["rate", "limit", "burst", "buffer"]) if (next[k] !== undefined) old[k] = next[k];
-    // A frame from before the policy had its timer with the device that is being replaced: it is gone.
-    if (old.plain) { old.plain = old.busy = false; old.queue.shift(); old.backlog = old.queue.reduce((n, x) => n + x.len, 0); }
+    // A frame from before the policy whose timer belongs to the replaced device is gone. When the far end is the one replaced,
+    // the timer still runs and the line stays busy until it fires.
+    if (old.plain && old.plainOwner?.retired) { old.plain = old.busy = false; old.queue.shift(); old.backlog = old.queue.reduce((n, x) => n + x.len, 0); }
     old.timer = false;
     if (old instanceof LineRate) old.pumpClass(net); else old.dequeueClass(net);
     return old;
