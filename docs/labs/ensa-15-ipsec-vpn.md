@@ -73,21 +73,21 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HPC> enable
-HPC> ping 10.15.2.10
+HPC# ping 10.15.2.10
 ```
 
 You should see: The head office PC reaches the branch PC.
 
 ```console
 BPC> enable
-BPC> ping 10.15.1.10
+BPC# ping 10.15.1.10
 ```
 
 You should see: The branch PC reaches the head office PC.
 
 ```console
 HQ> enable
-HQ> show crypto isakmp sa
+HQ# show crypto isakmp sa
 ```
 
 You should see: HQ and BRANCH have an ISAKMP security association.
@@ -98,7 +98,7 @@ Destination   Source       State    Conn-id  Status
 ```
 
 ```console
-HQ> show crypto ipsec sa
+HQ# show crypto ipsec sa
 ```
 
 You should see: Traffic between the offices is being encrypted and decrypted.
@@ -117,7 +117,7 @@ interface: GigabitEthernet0/1
 ```
 
 ```console
-HPC> ping 203.0.113.2
+HPC# ping 203.0.113.2
 ```
 
 You should see: The head office PC still reaches the provider through NAT.

@@ -58,27 +58,27 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PARTNER> enable
-PARTNER> ping 203.0.113.10
+PARTNER# ping 203.0.113.10
 ```
 
 You should see: PARTNER reaches the mapped address.
 
 ```console
-PARTNER> ping 10.15.1.10
+PARTNER# ping 10.15.1.10
 ```
 
 You should see: PARTNER has no route to the private address.
 
 ```console
 REPORTS> enable
-REPORTS> ping 203.0.113.50
+REPORTS# ping 203.0.113.50
 ```
 
 You should see: REPORTS reaches PARTNER and receives a reply.
 
 ```console
 EDGE> enable
-EDGE> show ip nat translations
+EDGE# show ip nat translations
 ```
 
 You should see: The inside global and inside local addresses appear as a permanent mapping.

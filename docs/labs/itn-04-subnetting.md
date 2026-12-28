@@ -52,7 +52,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: R1 has three connected /26 routes. The reserved fourth block is absent.
@@ -67,14 +67,14 @@ C  192.168.10.128/26 on GigabitEthernet0/2 (directly connected)
 
 ```console
 OFFICE> enable
-OFFICE> ping 192.168.10.126
+OFFICE# ping 192.168.10.126
 ```
 
 You should see: OFFICE reaches STUDIO at the last usable address in the second block.
 
 ```console
 STUDIO> enable
-STUDIO> ping 192.168.10.190
+STUDIO# ping 192.168.10.190
 ```
 
 You should see: STUDIO reaches CLASS at the last usable address in the third block.

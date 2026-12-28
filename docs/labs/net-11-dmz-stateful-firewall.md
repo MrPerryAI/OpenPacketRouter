@@ -68,14 +68,14 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ping 203.0.113.50
+PC1# ping 203.0.113.50
 ```
 
 You should see: The office PC reaches the internet host.
 
 ```console
 FW> enable
-FW> show firewall sessions
+FW# show firewall sessions
 ```
 
 You should see: The firewall remembers the ping, from the inside zone to the outside zone.
@@ -89,27 +89,27 @@ icmp   10.50.1.10  203.0.113.50  inside to outside  established  30s
 ```
 
 ```console
-PC1> ping 10.50.2.10
+PC1# ping 10.50.2.10
 ```
 
 You should see: The office PC reaches the web server.
 
 ```console
 WEB> enable
-WEB> ping 10.50.1.10
+WEB# ping 10.50.1.10
 ```
 
 You should see: The DMZ cannot reach the office.
 
 ```console
 OUTSIDE> enable
-OUTSIDE> ping 10.50.1.10
+OUTSIDE# ping 10.50.1.10
 ```
 
 You should see: The internet cannot reach the office.
 
 ```console
-OUTSIDE> portscan 10.50.2.10 22,80
+OUTSIDE# portscan 10.50.2.10 22,80
 ```
 
 You should see: From the internet only port 80 of the web server answers; port 22 is filtered, which means dropped without a reply.
@@ -122,7 +122,7 @@ Filtered ports gave no answer: something between here and the host drops those c
 ```
 
 ```console
-FW> show firewall policy
+FW# show firewall policy
 ```
 
 You should see: The zones and the rule for the internet are in place.

@@ -86,59 +86,59 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show vlan brief
+SW1# show vlan brief
 ```
 
 You should see: Each port is in the VLAN the policy and the approved changes call for.
 
 ```console
-SW1> show interfaces description
+SW1# show interfaces description
 ```
 
 You should see: Each port is up or shut down, and named or not, as the policy says.
 
 ```console
 ANNA> enable
-ANNA> show ip interface brief
+ANNA# show ip interface brief
 ```
 
 You should see: ANNA has the address in the port map.
 
 ```console
 BEN> enable
-BEN> show ip interface brief
+BEN# show ip interface brief
 ```
 
 You should see: BEN has the address in the port map.
 
 ```console
 PRINTER> enable
-PRINTER> show ip interface brief
+PRINTER# show ip interface brief
 ```
 
 You should see: PRINTER has the address in the port map.
 
 ```console
 R1> enable
-R1> show running-config
+R1# show running-config
 ```
 
 You should see: The account list meets the policy.
 
 ```console
-R1> show running-config
+R1# show running-config
 ```
 
 You should see: The remote lines meet the policy.
 
 ```console
-R1> show startup-config
+R1# show startup-config
 ```
 
 You should see: The saved configuration is the corrected one.
 
 ```console
-SW1> show startup-config
+SW1# show startup-config
 ```
 
 You should see: The switch has saved the corrected ports.

@@ -64,7 +64,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 FW> enable
-FW> show ids alerts
+FW# show ids alerts
 ```
 
 You should see: The detector is on and has seen nothing yet.
@@ -76,7 +76,7 @@ No alerts
 
 ```console
 SCANNER> enable
-SCANNER> portscan 10.60.2.10 20-90
+SCANNER# portscan 10.60.2.10 20-90
 ```
 
 You should see: Ports 22 and 80 are open and every other port from 20 to 90 is closed.
@@ -88,7 +88,7 @@ closed   20-21,23-79,81-90
 ```
 
 ```console
-FW> show ids alerts
+FW# show ids alerts
 ```
 
 You should see: The firewall raised a port-scan alert against 198.51.100.50 when it had counted 8 ports. Your time will differ: it is the network's clock when the scan ran.
@@ -100,7 +100,7 @@ Time  Kind       Source         Target      Count  Action
 ```
 
 ```console
-SCANNER> portscan 10.60.2.10 443
+SCANNER# portscan 10.60.2.10 443
 ```
 
 You should see: Port 443 is not permitted by the policy, so the firewall drops the connection and the scanner hears nothing.
@@ -112,7 +112,7 @@ Nothing answered: a firewall or a missing route is dropping the connections.
 ```
 
 ```console
-SCANNER> ping 10.60.2.10
+SCANNER# ping 10.60.2.10
 ```
 
 You should see: The policy permits only TCP, so a ping to the web server gets no answer.

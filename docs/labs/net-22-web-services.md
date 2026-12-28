@@ -70,7 +70,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> browse shop.example.com
+PC1# browse shop.example.com
 ```
 
 You should see: BLUE answers the first request.
@@ -81,7 +81,7 @@ Blue
 ```
 
 ```console
-PC1> browse shop.example.com
+PC1# browse shop.example.com
 ```
 
 You should see: GREEN takes the next one.
@@ -97,7 +97,7 @@ Wait 10 seconds (`wait 10` in a terminal).
 
 ```console
 FRONT> enable
-FRONT> show balancer
+FRONT# show balancer
 ```
 
 You should see: With BLUE's cable out, the balancer has marked it down.
@@ -110,7 +110,7 @@ Web server  State  In progress  Served  Last test
 ```
 
 ```console
-PC1> browse shop.example.com
+PC1# browse shop.example.com
 ```
 
 You should see: GREEN answers.
@@ -121,7 +121,7 @@ Green
 ```
 
 ```console
-PC1> browse shop.example.com
+PC1# browse shop.example.com
 ```
 
 You should see: GREEN answers again: BLUE gets no requests while it is down.
@@ -136,7 +136,7 @@ Plug the cable back into BLUE GigabitEthernet0. In Studio, double-click BLUE, op
 Wait 40 seconds (`wait 40` in a terminal).
 
 ```console
-FRONT> show balancer
+FRONT# show balancer
 ```
 
 You should see: With the cable back, BLUE is up again. The switch needs about half a minute before its port forwards.
@@ -149,7 +149,7 @@ Web server  State  In progress  Served  Last test
 ```
 
 ```console
-PC1> browse play.example.com
+PC1# browse play.example.com
 ```
 
 You should see: The filter sends its block page instead of the games site.
@@ -162,7 +162,7 @@ The web filter does not allow play.example.com: the site is on the blocked list.
 ```
 
 ```console
-PC1> browse shop.example.com
+PC1# browse shop.example.com
 ```
 
 You should see: The shop still loads through the proxy.
@@ -174,7 +174,7 @@ Blue
 
 ```console
 PROXY> enable
-PROXY> show webfilter
+PROXY# show webfilter
 ```
 
 You should see: The log names the computer, the page and the decision.
@@ -194,7 +194,7 @@ Time      Client     Page asked for     Decision
 ```
 
 ```console
-PC1> portscan 10.22.0.4 7,80
+PC1# portscan 10.22.0.4 7,80
 ```
 
 You should see: Port 80 is open and port 7 gives no answer.
@@ -208,7 +208,7 @@ Filtered ports gave no answer: something between here and the host drops those c
 
 ```console
 GREEN> enable
-GREEN> show firewall
+GREEN# show firewall
 ```
 
 You should see: The rule has counted the packets it dropped.

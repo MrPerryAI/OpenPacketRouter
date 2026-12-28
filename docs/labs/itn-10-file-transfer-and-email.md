@@ -58,13 +58,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ALICE> enable
-ALICE> ping 192.0.2.10
+ALICE# ping 192.0.2.10
 ```
 
 You should see: The server answers.
 
 ```console
-ALICE> ftp 192.0.2.10 passive alice class-ftp ls
+ALICE# ftp 192.0.2.10 passive alice class-ftp ls
 ```
 
 You should see: The directory contains the worksheet.
@@ -74,7 +74,7 @@ worksheet.txt
 ```
 
 ```console
-ALICE> ftp 192.0.2.10 passive alice class-ftp get worksheet.txt
+ALICE# ftp 192.0.2.10 passive alice class-ftp get worksheet.txt
 ```
 
 You should see: The downloaded file contains the worksheet text.
@@ -84,7 +84,7 @@ Read chapter one.
 ```
 
 ```console
-ALICE> ftp 192.0.2.10 active alice class-ftp put reply.txt %22Done.%22
+ALICE# ftp 192.0.2.10 active alice class-ftp put reply.txt %22Done.%22
 ```
 
 You should see: The server accepts the upload.
@@ -95,7 +95,7 @@ Uploaded 5 bytes
 
 ```console
 BOB> enable
-BOB> ftp 192.0.2.10 passive alice class-ftp get reply.txt
+BOB# ftp 192.0.2.10 passive alice class-ftp get reply.txt
 ```
 
 You should see: A second client can download the uploaded file.
@@ -105,7 +105,7 @@ Done.
 ```
 
 ```console
-ALICE> mail send 192.0.2.10 alice@lab.test bob@lab.test %22Worksheet%22 %22File%20received.%22
+ALICE# mail send 192.0.2.10 alice@lab.test bob@lab.test %22Worksheet%22 %22File%20received.%22
 ```
 
 You should see: SMTP accepts the message.
@@ -115,7 +115,7 @@ Message sent
 ```
 
 ```console
-BOB> mail receive 192.0.2.10 bob@lab.test class-mail
+BOB# mail receive 192.0.2.10 bob@lab.test class-mail
 ```
 
 You should see: POP3 retrieves the message.

@@ -126,7 +126,7 @@ test("what is not built is refused by name", () => {
   assert.match(run("police 1000"), /at least 8000/);
   assert.match(run("police 8000 conform-action transmit exceed-action set-dscp-transmit 0"), /^% police here always/);
   ok("police cir 8000 conform-action transmit exceed-action drop", "end");
-  assert.match(console_("SW").run("show class-map"), /not supported in this simulator/);
+  assert.match(console_("SW").run("show class-map"), /quality of service works on routers here/);
 });
 
 test("default interface takes the policy off, and clear counters starts the counters again", () => {

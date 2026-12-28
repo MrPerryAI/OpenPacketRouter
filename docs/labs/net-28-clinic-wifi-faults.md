@@ -73,42 +73,42 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show power inline
+SW1# show power inline
 ```
 
 You should see: The access points' switch ports are as the plan needs.
 
 ```console
 AP1> enable
-AP1> show wlan clients
+AP1# show wlan clients
 ```
 
 You should see: The reception and exam room laptops are associated with AP1.
 
 ```console
 AP2> enable
-AP2> show wlan clients
+AP2# show wlan clients
 ```
 
 You should see: The treatment room laptop is associated with AP2.
 
 ```console
 LT1> enable
-LT1> ping 10.28.10.10
+LT1# ping 10.28.10.10
 ```
 
 You should see: The reception laptop reaches the records server.
 
 ```console
 LT2> enable
-LT2> ping 10.28.10.10
+LT2# ping 10.28.10.10
 ```
 
 You should see: The exam room laptop reaches the records server.
 
 ```console
 LT3> enable
-LT3> ping 10.28.10.10
+LT3# ping 10.28.10.10
 ```
 
 You should see: The treatment room laptop reaches the records server.

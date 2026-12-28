@@ -71,7 +71,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show power inline
+SW1# show power inline
 ```
 
 You should see: Fa0/4 is set to never and is off. The meeting room access point on Fa0/5 is powered, and Fa0/6 is static.
@@ -91,7 +91,7 @@ Fa0/8  auto     off    0.0    -             -      30.0
 ```
 
 ```console
-SW1> show power inline fa0/6
+SW1# show power inline fa0/6
 ```
 
 You should see: The front desk phone has its 7 W set aside.
@@ -104,7 +104,7 @@ Fa0/6  static   on     7.0    IP phone  2      7.0
 ```
 
 ```console
-SW1> show vlan brief
+SW1# show vlan brief
 ```
 
 You should see: Both VLANs exist, and the four access point ports are in VLAN 30. The phones show their voice VLAN in the next checks.
@@ -125,7 +125,7 @@ Gi0/1  1-4094         1
 
 ```console
 PH1> enable
-PH1> show phone
+PH1# show phone
 ```
 
 You should see: The office phone learned voice VLAN 20 and has an address in it.
@@ -143,7 +143,7 @@ IP phone (teaching model)
 
 ```console
 PH2> enable
-PH2> show phone
+PH2# show phone
 ```
 
 You should see: The front desk phone is working too.
@@ -161,7 +161,7 @@ IP phone (teaching model)
 
 ```console
 LT1> enable
-LT1> ping 10.6.30.1
+LT1# ping 10.6.30.1
 ```
 
 You should see: The meeting room laptop reaches its gateway through AP4, which SW1 powers.

@@ -62,7 +62,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show port-security
+SW1# show port-security
 ```
 
 You should see: SW1 reports a shutdown-mode violation on Fa0/8.
@@ -74,7 +74,7 @@ Fa0/8  1    1        1           shutdown  secure-shutdown
 ```
 
 ```console
-SW1> show port-security address
+SW1# show port-security address
 ```
 
 You should see: The secured address on Fa0/8 was learned as sticky.
@@ -85,7 +85,7 @@ VLAN  MAC address        Type    Port
 ```
 
 ```console
-SW1> show interfaces status err-disabled
+SW1# show interfaces status err-disabled
 ```
 
 You should see: Fa0/8 is err-disabled because of a port-security violation.
@@ -97,7 +97,7 @@ Fa0/8        err-disabled  psecure-violation  manual
 
 ```console
 STOCK> enable
-STOCK> ping 10.33.0.10
+STOCK# ping 10.33.0.10
 ```
 
 You should see: The shutdown also interrupts the authorised PC.

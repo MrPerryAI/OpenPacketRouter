@@ -67,21 +67,21 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ADMIN> enable
-ADMIN> ping 10.14.2.10
+ADMIN# ping 10.14.2.10
 ```
 
 You should see: ADMIN can ping WEB.
 
 ```console
 READER> enable
-READER> ping 10.14.2.10
+READER# ping 10.14.2.10
 ```
 
 You should see: READER cannot ping WEB.
 
 ```console
 R1> enable
-R1> show access-lists
+R1# show access-lists
 ```
 
 You should see: The client port has both directional filters, including the web and echo port rules and the TCP return rule.
@@ -106,13 +106,13 @@ Extended access list CLIENT-OUT (applied out on GigabitEthernet0/0)
 
 ```console
 WEB> enable
-WEB> show running-config
+WEB# show running-config
 ```
 
 You should see: WEB has both services configured.
 
 ```console
-READER> ssh -l operator 10.14.1.1
+READER# ssh -l operator 10.14.1.1
 ```
 
 You should see: The router refuses the reader's SSH connection.
@@ -122,7 +122,7 @@ You should see: The router refuses the reader's SSH connection.
 ```
 
 ```console
-R1> show running-config
+R1# show running-config
 ```
 
 You should see: The vty configuration applies list 14 to incoming sessions.

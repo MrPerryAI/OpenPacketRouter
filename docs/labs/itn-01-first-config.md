@@ -61,7 +61,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 BR1> enable
-BR1> show ip interface brief
+BR1# show ip interface brief
 ```
 
 You should see: GigabitEthernet0/0 has 192.168.1.1/24 and is up and up.
@@ -76,13 +76,13 @@ Se0/1/1    -               none    down   down  down
 
 ```console
 SW1> enable
-SW1> show running-config
+SW1# show running-config
 ```
 
 You should see: The hostname, an enable secret and the banner are there, and the secret itself is not shown in plain text.
 
 ```console
-BR1> show startup-config
+BR1# show startup-config
 ```
 
 You should see: The saved configuration has the hostname, so it survives a reload.
@@ -107,19 +107,19 @@ interface GigabitEthernet0/1
 
 ```console
 ADMIN> enable
-ADMIN> ping 192.168.1.1
+ADMIN# ping 192.168.1.1
 ```
 
 You should see: The router answers the PC.
 
 ```console
-ADMIN> ping 192.168.1.2
+ADMIN# ping 192.168.1.2
 ```
 
 You should see: The switch answers the PC.
 
 ```console
-BR1> ping 192.168.1.10
+BR1# ping 192.168.1.10
 ```
 
 You should see: The router reaches the PC.

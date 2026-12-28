@@ -1,7 +1,7 @@
 import {isPlainBox} from "../../../engine/src/models.js";
 import ModemPanel from "./ModemPanel.jsx";
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
-import {deleteNodes, switchPower, useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
+import {deleteNodes, switchPower, useStore, currentState, portState, openDeviceWindow, openConsole, frameIsOld} from "../store.js";
 import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
@@ -204,7 +204,7 @@ export default function DevicePanel() {
   if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Select a device to see its addresses and tables.</p></section>;
   const st = currentState(S), d = (st && st[n.name]) || {};
   const framed = S.step >= 0 && S.sim.steps[S.step] && S.sim.steps[S.step].state;
-  const when = framed ? `As frame ${S.step + 1} leaves, at t = ${S.sim.steps[S.step].t.toFixed(3)} s.` :
+  const when = framed ? `As frame ${S.step + 1} leaves, at t = ${S.sim.steps[S.step].t.toFixed(3)} s.${frameIsOld(S) ? " Press Follow newest to see the network now." : ""}` :
     `Current network state, t = ${S.clock.t.toFixed(1)} s. Tables age and fill as time passes.`;
   return <section id="device" className="device">
     <h2>Device</h2>

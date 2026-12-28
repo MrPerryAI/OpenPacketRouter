@@ -57,7 +57,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CORE> enable
-CORE> show ip route
+CORE# show ip route
 ```
 
 You should see: The switch has connected routes through VLAN 60 and VLAN 70.
@@ -71,20 +71,20 @@ C  10.25.70.0/24 on vlan70 (directly connected)
 
 ```console
 DESIGN> enable
-DESIGN> ping 10.25.60.1
+DESIGN# ping 10.25.60.1
 ```
 
 You should see: The design PC reaches its local SVI.
 
 ```console
-DESIGN> ping 10.25.70.10
+DESIGN# ping 10.25.70.10
 ```
 
 You should see: CORE routes the ping to the floor PC.
 
 ```console
 FLOOR> enable
-FLOOR> ping 10.25.60.10
+FLOOR# ping 10.25.60.10
 ```
 
 You should see: The floor PC can initiate a ping to the design PC.

@@ -60,7 +60,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 EAST> enable
-EAST> show spanning-tree vlan 70 detail
+EAST# show spanning-tree vlan 70 detail
 ```
 
 You should see: EAST is the VLAN 70 root and its tenant port is held by root guard.
@@ -85,7 +85,7 @@ Gi0/1      Desg  FWD   20000  128.9     P2p
 
 ```console
 WEST> enable
-WEST> show spanning-tree vlan 80
+WEST# show spanning-tree vlan 80
 ```
 
 You should see: WEST is the VLAN 80 root.
@@ -102,14 +102,14 @@ Gi0/1      Desg  FWD  20000  128.9     P2p
 ```
 
 ```console
-EAST> show running-config
+EAST# show running-config
 ```
 
 You should see: The PC port has PortFast and BPDU guard, and the tenant port has root guard.
 
 ```console
 LAB1> enable
-LAB1> ping 10.27.70.12
+LAB1# ping 10.27.70.12
 ```
 
 You should see: VLAN 70 still connects the two lab PCs.

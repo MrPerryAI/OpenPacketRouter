@@ -64,27 +64,27 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show running-config
+R1# show running-config
 ```
 
 You should see: The helper address is on the client-facing interface.
 
 ```console
 DESK> enable
-DESK> ping 10.31.10.1
+DESK# ping 10.31.10.1
 ```
 
 You should see: DESK can reach the gateway it learned by DHCP.
 
 ```console
-DESK> ping 10.31.20.10
+DESK# ping 10.31.20.10
 ```
 
 You should see: DESK can reach LEASES across the router.
 
 ```console
 LEASES> enable
-LEASES> show ip dhcp binding
+LEASES# show ip dhcp binding
 ```
 
 You should see: The server has a lease for each client, from the remote DESK pool and the local MAINT pool.

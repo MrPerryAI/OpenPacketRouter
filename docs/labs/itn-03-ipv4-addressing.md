@@ -61,7 +61,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ip interface brief
+R1# show ip interface brief
 ```
 
 You should see: Both router interfaces have the planned addresses and are up and up.
@@ -75,7 +75,7 @@ Se0/1/1    -                none    down   down  down
 ```
 
 ```console
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: R1 has one connected route for each LAN.
@@ -89,20 +89,20 @@ C  192.168.22.0/24 on GigabitEthernet0/1 (directly connected)
 
 ```console
 DESK> enable
-DESK> ping 192.168.21.1
+DESK# ping 192.168.21.1
 ```
 
 You should see: DESK reaches the reception gateway.
 
 ```console
 SHOP> enable
-SHOP> ping 192.168.22.1
+SHOP# ping 192.168.22.1
 ```
 
 You should see: SHOP reaches the shop floor gateway.
 
 ```console
-DESK> ping 192.168.22.10
+DESK# ping 192.168.22.10
 ```
 
 You should see: SHOP replies to DESK across R1.

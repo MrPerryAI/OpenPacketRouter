@@ -60,7 +60,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ROOM> enable
-ROOM> show spanning-tree vlan 1 detail
+ROOM# show spanning-tree vlan 1 detail
 ```
 
 You should see: ROOM is the root bridge.
@@ -85,7 +85,7 @@ Fa0/7      Desg  FWD  19    128.7     P2p
 
 ```console
 BAY> enable
-BAY> show spanning-tree vlan 1 detail
+BAY# show spanning-tree vlan 1 detail
 ```
 
 You should see: BAY forwards on its root port Fa0/7 and its designated port Fa0/8.
@@ -110,7 +110,7 @@ Fa0/7      Root  FWD  19    128.7     P2p
 
 ```console
 YARD> enable
-YARD> show spanning-tree vlan 1 detail
+YARD# show spanning-tree vlan 1 detail
 ```
 
 You should see: YARD uses Fa0/7 to reach ROOM and blocks Fa0/8 toward BAY.
@@ -135,7 +135,7 @@ Fa0/7      Root  FWD  19    128.7     P2p
 
 ```console
 TECH> enable
-TECH> ping 10.26.1.12
+TECH# ping 10.26.1.12
 ```
 
 You should see: The PCs can communicate over the forwarding path through ROOM.

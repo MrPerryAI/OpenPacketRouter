@@ -64,20 +64,20 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show interfaces status
+SW1# show interfaces status
 ```
 
 You should see: Layer 1: both used ports are connected.
 
 ```console
 PC1> enable
-PC1> ping 10.93.2.10
+PC1# ping 10.93.2.10
 ```
 
 You should see: Layers 1 to 3 work end to end.
 
 ```console
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 You should see: Layer 2: the switch learned one MAC address on the PC's port and the router's MAC address on the uplink.
@@ -90,7 +90,7 @@ VLAN  MAC                Port                Age (s)
 ```
 
 ```console
-PC1> show arp
+PC1# show arp
 ```
 
 You should see: Layer 2: the PC knows only its gateway's MAC address, not the server's. In the State column, `reachable` means the gateway answered recently and `stale` means it has not; the PC still uses it.
@@ -101,7 +101,7 @@ Address    MAC                Interface      State
 ```
 
 ```console
-PC1> traceroute 10.93.2.10
+PC1# traceroute 10.93.2.10
 ```
 
 You should see: Layer 3: the router is hop 1 and the server is hop 2. The switch is not a hop.
@@ -115,7 +115,7 @@ Destination 10.93.2.10 reached.
 
 ```console
 R1> enable
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: Layer 3: R1 holds a connected route for each subnet.
@@ -128,7 +128,7 @@ C  10.93.2.0/24 on GigabitEthernet0/1 (directly connected)
 ```
 
 ```console
-PC1> nslookup files.lab.test 10.93.2.10
+PC1# nslookup files.lab.test 10.93.2.10
 ```
 
 You should see: Layers 4 and 7: DNS answers over UDP port 53.
@@ -140,7 +140,7 @@ Address: 10.93.2.10
 ```
 
 ```console
-PC1> ftp 10.93.2.10 passive lab osi93 ls
+PC1# ftp 10.93.2.10 passive lab osi93 ls
 ```
 
 You should see: Layers 4 and 7: FTP lists the files over TCP port 21.

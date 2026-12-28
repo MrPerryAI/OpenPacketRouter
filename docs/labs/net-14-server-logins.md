@@ -64,13 +64,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ADMIN> enable
-ADMIN> ping 10.90.1.1
+ADMIN# ping 10.90.1.1
 ```
 
 You should see: R1 answers.
 
 ```console
-ADMIN> ssh -l netadmin 10.90.1.1
+ADMIN# ssh -l netadmin 10.90.1.1
 ```
 
 You should see: R1 asks for the password of netadmin.
@@ -87,7 +87,7 @@ Connected to R1.
 
 ```console
 SRV> enable
-SRV> show accounting log
+SRV# show accounting log
 ```
 
 You should see: SRV has a record that netadmin's session started.
@@ -97,13 +97,13 @@ You should see: SRV has a record that netadmin's session started.
 ```
 
 ```console
-ADMIN> exit
+ADMIN# exit
 ```
 
 You should see: The session ends.
 
 ```console
-ADMIN> ssh -l local90 10.90.1.1
+ADMIN# ssh -l local90 10.90.1.1
 ```
 
 You should see: R1 asks for the password of local90.
@@ -133,7 +133,7 @@ You should see: After three tries the connection ends.
 Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
-ADMIN> ssh -l local90 10.90.1.1
+ADMIN# ssh -l local90 10.90.1.1
 ```
 
 You should see: With the server unplugged, R1 still asks for a password.
@@ -150,7 +150,7 @@ Connected to R1.
 
 ```console
 R1> enable
-R1> show tacacs
+R1# show tacacs
 ```
 
 You should see: R1 counted the accepted login and the one that got no answer.

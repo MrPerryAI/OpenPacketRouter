@@ -64,7 +64,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CAMPUS> enable
-CAMPUS> show ip bgp summary
+CAMPUS# show ip bgp summary
 ```
 
 You should see: The session with ISP is Established.
@@ -76,7 +76,7 @@ Neighbor   AS     State        Router ID  Prefixes received
 ```
 
 ```console
-CAMPUS> show ip bgp
+CAMPUS# show ip bgp
 ```
 
 You should see: The provider LAN has next hop 192.0.2.2 and AS path 64513.
@@ -90,7 +90,7 @@ Status: * valid, > best path
 
 ```console
 ISP> enable
-ISP> show ip route
+ISP# show ip route
 ```
 
 You should see: The campus LAN is a BGP route via 192.0.2.1.
@@ -105,14 +105,14 @@ B  10.12.0.0/24 via 192.0.2.1, out GigabitEthernet0/1
 
 ```console
 CPC> enable
-CPC> ping 10.13.0.10
+CPC# ping 10.13.0.10
 ```
 
 You should see: The campus PC reaches the provider test PC.
 
 ```console
 IPC> enable
-IPC> ping 10.12.0.10
+IPC# ping 10.12.0.10
 ```
 
 You should see: The provider test PC reaches the campus PC.

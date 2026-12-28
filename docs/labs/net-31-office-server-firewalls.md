@@ -70,7 +70,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 STAFF> enable
-STAFF> portscan 10.31.1.10 7,21,80
+STAFF# portscan 10.31.1.10 7,21,80
 ```
 
 You should see: Staff reach the web page and nothing else.
@@ -84,7 +84,7 @@ Filtered ports gave no answer: something between here and the host drops those c
 
 ```console
 ADMIN> enable
-ADMIN> portscan 10.31.1.10 7,21,80
+ADMIN# portscan 10.31.1.10 7,21,80
 ```
 
 You should see: The administrator reaches the web page and FTP.
@@ -98,20 +98,20 @@ Filtered ports gave no answer: something between here and the host drops those c
 
 ```console
 FW> enable
-FW> show firewall policy
+FW# show firewall policy
 ```
 
 You should see: From outside, only the web page is permitted.
 
 ```console
 OUTSIDE> enable
-OUTSIDE> ping 10.31.1.20
+OUTSIDE# ping 10.31.1.20
 ```
 
 You should see: The internet cannot reach the staff computer.
 
 ```console
-OUTSIDE> portscan 10.31.1.20 445
+OUTSIDE# portscan 10.31.1.20 445
 ```
 
 You should see: A connection from the internet to an office computer gets no answer at all.
@@ -123,13 +123,13 @@ Nothing answered: a firewall or a missing route is dropping the connections.
 ```
 
 ```console
-OUTSIDE> portscan 10.31.1.10 1-100
+OUTSIDE# portscan 10.31.1.10 1-100
 ```
 
 You should see: The scan from the internet learns next to nothing.
 
 ```console
-FW> show ids alerts
+FW# show ids alerts
 ```
 
 You should see: FW names the scanning computer and has blocked it.
@@ -142,7 +142,7 @@ Blocked now: 198.51.100.50 (55s left)
 ```
 
 ```console
-OUTSIDE> browse 10.31.1.10
+OUTSIDE# browse 10.31.1.10
 ```
 
 You should see: For a minute after the scan, even the web page is closed to that computer.

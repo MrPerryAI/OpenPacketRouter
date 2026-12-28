@@ -1,6 +1,6 @@
 import Firewall from "./Firewall.jsx";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {edit, changeModule, moduleChange, useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
+import {edit, changeModule, moduleChange, useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow, startTab} from "../../store.js";
 import {linkCable, cableInfo, linkFacts, mediaOf, speedFromModem} from "../../cables.js";
 import {speedText} from "../../../../engine/src/cable.js";
 import Config from "./Config.jsx";
@@ -172,7 +172,7 @@ function startPos(slot, big) {
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
   const tabs = isPlainBox(n.kind) ? ["Physical"] : MODELS[n.model]?.iot ? ["Physical", "Device", "CLI"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
-  const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
+  const [tab, setTab] = useState(startTab(n, w.tab, tabs)), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
     const active = document.activeElement;

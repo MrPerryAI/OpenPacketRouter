@@ -55,13 +55,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SITE> enable
-SITE> ping 10.18.1.10
+SITE# ping 10.18.1.10
 ```
 
 You should see: SITE can reach the TFTP server.
 
 ```console
-SITE> show flash:
+SITE# show flash:
 ```
 
 You should see: The image is in SITE's flash.

@@ -116,7 +116,7 @@ export const applyAnswer = (def, backend) => {
   return {refused: [...first.refused, ...answer.refused], sessions: answer.sessions};
 };
 
-/** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
+/** Run every check in order. Returns [{check, output, ok, prompt}]; `prompt` is what stood before the command. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
  *  that follow, until one has `plug`); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */
 export function runChecks(def, backend, sessions = {}) {
   const results = [];
@@ -131,10 +131,11 @@ export function runChecks(def, backend, sessions = {}) {
       for (const [src, dst] of c.atOnce) startPdu(net, {do: "ping", src, dst}, () => {});
       net.run(net.time + 3);
     }
+    const prompt = s.prompt();
     const output = s.exec(c.command).output;
     const patterns = [].concat(c.expect);
     const ok = patterns.every(p => p instanceof RegExp ? p.test(output) : output.includes(p)) && !(c.reject && [].concat(c.reject).some(p => p instanceof RegExp ? p.test(output) : output.includes(p)));
-    results.push({check: c, output, ok});
+    results.push({check: c, output, ok, prompt});
   }
   return results;
 }

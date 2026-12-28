@@ -54,7 +54,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 S1> enable
-S1> show interfaces trunk
+S1# show interfaces trunk
 ```
 
 You should see: Gi0/1 carries VLAN 1.
@@ -75,7 +75,7 @@ Gi0/1  1,1002-1005
 
 ```console
 S2> enable
-S2> show interfaces trunk
+S2# show interfaces trunk
 ```
 
 You should see: Gi0/1 carries VLAN 1.
@@ -95,7 +95,7 @@ Gi0/1  1,1002-1005
 ```
 
 ```console
-S1> show monitor
+S1# show monitor
 ```
 
 You should see: The session copies both directions to WATCH.
@@ -107,14 +107,14 @@ Session  Destination      Sources
 
 ```console
 EAST> enable
-EAST> ping 192.0.2.2
+EAST# ping 192.0.2.2
 ```
 
 You should see: 192.0.2.2 answers.
 
 ```console
 WATCH> enable
-WATCH> ping 192.0.2.1
+WATCH# ping 192.0.2.1
 ```
 
 You should see: The monitor port discards frames from WATCH.

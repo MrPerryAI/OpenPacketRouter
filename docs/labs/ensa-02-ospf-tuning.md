@@ -70,7 +70,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 BR> enable
-BR> show ip ospf neighbor
+BR# show ip ospf neighbor
 ```
 
 You should see: EDGE is fully adjacent and is the designated router.
@@ -81,7 +81,7 @@ Neighbor ID  State  Role  Address     Interface
 ```
 
 ```console
-BR> show ip protocols
+BR# show ip protocols
 ```
 
 You should see: Gi0/0 is listed as passive.
@@ -93,7 +93,7 @@ OSPF, distance 110
 ```
 
 ```console
-BR> show ip ospf interface
+BR# show ip ospf interface
 ```
 
 You should see: The transit interface has cost 25.
@@ -106,7 +106,7 @@ GigabitEthernet0/1  DROther  broadcast  25    0         10.12.12.2  0.0.0.0  0.0
 
 ```console
 EDGE> enable
-EDGE> show ip ospf interface
+EDGE# show ip ospf interface
 ```
 
 You should see: The transit interface has cost 10, derived from the reference bandwidth.
@@ -117,7 +117,7 @@ GigabitEthernet0/0  DR     broadcast  10    100       10.12.12.2  0.0.0.0  0.0.0
 ```
 
 ```console
-BR> show ip route
+BR# show ip route
 ```
 
 You should see: BR learns the default route through EDGE.
@@ -132,7 +132,7 @@ O  0.0.0.0/0 via 10.12.12.2 (cost 1), out GigabitEthernet0/1
 
 ```console
 PC> enable
-PC> ping 203.0.113.9
+PC# ping 203.0.113.9
 ```
 
 You should see: PC reaches the provider test PC through the default route.

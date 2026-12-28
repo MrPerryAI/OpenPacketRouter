@@ -67,7 +67,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CORE> enable
-CORE> show ip ospf neighbor
+CORE# show ip ospf neighbor
 ```
 
 You should see: Both branch routers are in the FULL state.
@@ -80,7 +80,7 @@ Neighbor ID  State  Role    Address     Interface
 
 ```console
 EAST> enable
-EAST> show ip route
+EAST# show ip route
 ```
 
 You should see: The West LAN appears as an OSPF route through CORE.
@@ -96,7 +96,7 @@ O  10.11.23.0/30 via 10.11.12.2 (cost 2), out GigabitEthernet0/1
 
 ```console
 WEST> enable
-WEST> show ip route
+WEST# show ip route
 ```
 
 You should see: The East LAN appears as an OSPF route through CORE.
@@ -112,14 +112,14 @@ O  10.11.12.0/30 via 10.11.23.1 (cost 2), out GigabitEthernet0/1
 
 ```console
 EPC> enable
-EPC> ping 10.11.3.10
+EPC# ping 10.11.3.10
 ```
 
 You should see: The East PC reaches the West PC.
 
 ```console
 WPC> enable
-WPC> ping 10.11.1.10
+WPC# ping 10.11.1.10
 ```
 
 You should see: The West PC reaches the East PC.

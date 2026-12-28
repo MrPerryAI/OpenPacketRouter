@@ -329,7 +329,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const invalid = (raw, at, reason = "unrecognized word") => {
     const unsupported = /^(?:no +|show +)?(vtp +pruning|spanning-tree +(?:mode +)?mst|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
     // class maps and policy maps exist on routers: a mistyped one there is an ordinary mistake
-    if (unsupported && !(kind() === "router" && /^(policy-map|class-map|service-policy)$/i.test(unsupported[1]))) reason = unsupported[1]+" is not supported in this simulator";
+    const qos = /^(policy-map|class-map|service-policy)$/i.test(unsupported?.[1]);
+    if (unsupported && !(qos && kind() === "router")) reason = qos ? "quality of service works on routers here" : unsupported[1]+" is not supported in this simulator";
     const token = [...raw.matchAll(/\S+/g)][at];
     return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;
   };

@@ -56,7 +56,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CORE> enable
-CORE> show ip route
+CORE# show ip route
 ```
 
 You should see: OSPF learned a route to one address.
@@ -69,7 +69,7 @@ O  192.0.2.7/32 via 10.0.0.1 (cost 2), out GigabitEthernet0/0/0
 ```
 
 ```console
-CORE> ping 192.0.2.7
+CORE# ping 192.0.2.7
 ```
 
 You should see: CORE reaches Loopback0.

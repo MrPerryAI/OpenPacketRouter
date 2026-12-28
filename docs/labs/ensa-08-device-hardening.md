@@ -63,20 +63,20 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ADMIN> enable
-ADMIN> ping 10.18.30.10
+ADMIN# ping 10.18.30.10
 ```
 
 You should see: ADMIN reaches the office PC across the router.
 
 ```console
-ADMIN> ping 10.18.30.2
+ADMIN# ping 10.18.30.2
 ```
 
 You should see: ADMIN reaches the switch management address across the router.
 
 ```console
 R1> enable
-R1> show ip ssh
+R1# show ip ssh
 ```
 
 You should see: SSH is ready on R1.
@@ -89,7 +89,7 @@ Sign-in: 3 password attempts, within 120 seconds
 
 ```console
 OFFICE> enable
-OFFICE> ssh -l netadmin 10.18.30.1
+OFFICE# ssh -l netadmin 10.18.30.1
 ```
 
 You should see: The vty access class refuses SSH from OFFICE.
@@ -99,7 +99,7 @@ You should see: The vty access class refuses SSH from OFFICE.
 ```
 
 ```console
-ADMIN> telnet 10.18.1.1
+ADMIN# telnet 10.18.1.1
 ```
 
 You should see: R1 refuses Telnet even from ADMIN.
@@ -110,7 +110,7 @@ You should see: R1 refuses Telnet even from ADMIN.
 
 ```console
 SW1> enable
-SW1> show interfaces status
+SW1# show interfaces status
 ```
 
 You should see: All seven unused FastEthernet ports are disabled.
@@ -129,7 +129,7 @@ Gi0/1        connected  30    a-full  a-1000  copper
 ```
 
 ```console
-SW1> show errdisable recovery
+SW1# show errdisable recovery
 ```
 
 You should see: BPDU Guard recovery is enabled with a 60-second interval.
@@ -146,7 +146,7 @@ Recovery interval: 60 s
 ```
 
 ```console
-SW1> show startup-config
+SW1# show startup-config
 ```
 
 You should see: The saved switch configuration includes the banner, login rules and BPDU Guard, with the passwords hidden.

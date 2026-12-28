@@ -79,7 +79,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HOME> enable
-HOME> show pppoe session
+HOME# show pppoe session
 ```
 
 You should see: The session is up, with an address from the provider.
@@ -93,20 +93,20 @@ Dialer1 over GigabitEthernet0/1: up
 
 ```console
 HOME-PC> enable
-HOME-PC> ping 198.51.100.10
+HOME-PC# ping 198.51.100.10
 ```
 
 You should see: The home PC reaches the server.
 
 ```console
 BR-PC> enable
-BR-PC> ping 198.51.100.10
+BR-PC# ping 198.51.100.10
 ```
 
 You should see: The branch PC reaches the server.
 
 ```console
-HOME-PC> speedtest 198.51.100.10
+HOME-PC# speedtest 198.51.100.10
 ```
 
 You should see: The download and upload speeds of the DSL line. Upload is much slower than download.
@@ -119,7 +119,7 @@ Upload:    29 of 29 pieces in 510.6 ms, 646 kb/s
 ```
 
 ```console
-BR-PC> speedtest 198.51.100.10
+BR-PC# speedtest 198.51.100.10
 ```
 
 You should see: The cable line is faster in both directions and answers sooner.
@@ -132,13 +132,13 @@ Upload:    29 of 29 pieces in 45.9 ms, 10.2 Mb/s
 ```
 
 ```console
-HOME-PC> ping 198.51.100.10 size 1472 df-bit
+HOME-PC# ping 198.51.100.10 size 1472 df-bit
 ```
 
 You should see: A packet of 1500 bytes does not fit through PPPoE.
 
 ```console
-BR-PC> ping 198.51.100.10 size 1472 df-bit
+BR-PC# ping 198.51.100.10 size 1472 df-bit
 ```
 
 You should see: The same packet fits over the cable line.

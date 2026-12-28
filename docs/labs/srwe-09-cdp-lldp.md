@@ -55,13 +55,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 EDGE> enable
-EDGE> ping 10.29.0.2
+EDGE# ping 10.29.0.2
 ```
 
 You should see: EDGE reaches the upstream router.
 
 ```console
-EDGE> show cdp neighbors
+EDGE# show cdp neighbors
 ```
 
 You should see: CDP lists SW1 on EDGE Gi0/0 and WAN on EDGE Gi0/1, with their remote ports.
@@ -74,7 +74,7 @@ WAN        Gi0/1            125       R           R2 branch router  GigabitEther
 ```
 
 ```console
-EDGE> show lldp neighbors
+EDGE# show lldp neighbors
 ```
 
 You should see: LLDP lists WAN on EDGE Gi0/1 and shows the remote port under Neighbor port.
@@ -86,7 +86,7 @@ GigabitEthernet0/1  WAN       GigabitEthernet0/0  02:00:00:00:00:03  router     
 
 ```console
 WAN> enable
-WAN> show lldp neighbors
+WAN# show lldp neighbors
 ```
 
 You should see: WAN hears EDGE on Gi0/0 and sees EDGE Gi0/1 as the remote port.

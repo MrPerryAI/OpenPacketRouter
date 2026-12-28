@@ -70,7 +70,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show standby brief
+R1# show standby brief
 ```
 
 You should see: R1 is active in both groups.
@@ -83,7 +83,7 @@ GigabitEthernet0/1  2    110  P  Active  local   10.40.2.3  10.40.2.1
 
 ```console
 R2> enable
-R2> show standby brief
+R2# show standby brief
 ```
 
 You should see: R2 is the standby router and R1 is active.
@@ -96,13 +96,13 @@ GigabitEthernet0/1  2    100  P  Standby  10.40.2.2  local    10.40.2.1
 
 ```console
 DESK> enable
-DESK> ping 10.40.1.1
+DESK# ping 10.40.1.1
 ```
 
 You should see: The PC reaches the virtual gateway address.
 
 ```console
-DESK> ping 10.40.2.10
+DESK# ping 10.40.2.10
 ```
 
 You should see: The PC reaches the server through the virtual gateway.

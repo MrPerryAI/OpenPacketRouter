@@ -69,33 +69,33 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 STAFF> enable
-STAFF> ping 10.13.2.10
+STAFF# ping 10.13.2.10
 ```
 
 You should see: The staff PC can reach the records server.
 
 ```console
 GUEST> enable
-GUEST> ping 10.13.2.10
+GUEST# ping 10.13.2.10
 ```
 
 You should see: The guest PC cannot reach the records server.
 
 ```console
-STAFF> ping 10.13.3.10
+STAFF# ping 10.13.3.10
 ```
 
 You should see: The staff PC can reach the help desk.
 
 ```console
-GUEST> ping 10.13.3.10
+GUEST# ping 10.13.3.10
 ```
 
 You should see: The guest PC can still reach the help desk.
 
 ```console
 R1> enable
-R1> show access-lists
+R1# show access-lists
 ```
 
 You should see: List 10 and HELP-CLIENTS are attached to the two server-facing ports.

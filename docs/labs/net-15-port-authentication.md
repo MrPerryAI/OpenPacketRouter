@@ -71,7 +71,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show authentication sessions
+SW1# show authentication sessions
 ```
 
 You should see: The laptop is in VLAN 20 as alice, the printer is let in by its MAC address, and the visitor is refused.
@@ -85,21 +85,21 @@ FastEthernet0/3  02:00:00:00:00:05  mab     data    Authorized  10    0200000000
 
 ```console
 LAPTOP> enable
-LAPTOP> ping 10.15.20.10
+LAPTOP# ping 10.15.20.10
 ```
 
 You should see: The staff laptop reaches the file server.
 
 ```console
 PRINTER> enable
-PRINTER> ping 10.15.10.2
+PRINTER# ping 10.15.10.2
 ```
 
 You should see: The printer reaches the switch's address in VLAN 10.
 
 ```console
 VISITOR> enable
-VISITOR> ping 10.15.10.2
+VISITOR# ping 10.15.10.2
 ```
 
 You should see: The visitor's laptop gets no answer.
@@ -107,19 +107,19 @@ You should see: The visitor's laptop gets no answer.
 Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
-SW1> clear authentication sessions interface FastEthernet0/1
+SW1# clear authentication sessions interface FastEthernet0/1
 ```
 
 You should see: With the server unplugged, the laptop's port starts over.
 
 ```console
-SW1> show authentication sessions interface FastEthernet0/1 details
+SW1# show authentication sessions interface FastEthernet0/1 details
 ```
 
 You should see: No server answers, so the port gives the laptop critical access in VLAN 20.
 
 ```console
-LAPTOP> ping 10.15.20.10
+LAPTOP# ping 10.15.20.10
 ```
 
 You should see: Staff can still work.

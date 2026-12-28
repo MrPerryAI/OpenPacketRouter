@@ -62,19 +62,19 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ADMIN> enable
-ADMIN> ping 10.80.1.1
+ADMIN# ping 10.80.1.1
 ```
 
 You should see: LEGACY answers.
 
 ```console
-ADMIN> ping 10.80.1.2
+ADMIN# ping 10.80.1.2
 ```
 
 You should see: MODERN answers.
 
 ```console
-ADMIN> telnet 10.80.1.1
+ADMIN# telnet 10.80.1.1
 ```
 
 You should see: ADMIN prompts for the line password.
@@ -91,7 +91,7 @@ Connected to LEGACY.
 
 ```console
 LEGACY> enable
-LEGACY> show users
+LEGACY# show users
 ```
 
 You should see: LEGACY lists the remote session on a vty line.
@@ -103,7 +103,7 @@ ADMIN> exit
 You should see: The Telnet session ends.
 
 ```console
-ADMIN> ssh -l admin80 10.80.1.2
+ADMIN# ssh -l admin80 10.80.1.2
 ```
 
 You should see: ADMIN prompts for the password of admin80.
@@ -125,7 +125,7 @@ ADMIN> exit
 You should see: The SSH session ends.
 
 ```console
-ADMIN> telnet 10.80.1.2
+ADMIN# telnet 10.80.1.2
 ```
 
 You should see: MODERN refuses Telnet.
@@ -135,7 +135,7 @@ You should see: MODERN refuses Telnet.
 ```
 
 ```console
-ADMIN> ssh -l admin80 10.80.1.1
+ADMIN# ssh -l admin80 10.80.1.1
 ```
 
 You should see: LEGACY refuses SSH.

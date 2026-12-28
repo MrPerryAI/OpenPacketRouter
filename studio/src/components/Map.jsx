@@ -15,6 +15,7 @@ import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
 import {caption, furtherCaption, deviceLabel, compactStations, COMPACT_STATION, labelRoom, MAX_LABEL_SCALE} from "../layout.js";
 import {portVlan} from "../vlanview.js";
+import {PORT_GLYPH, portWords} from "../portLook.js";
 
 const W = 900, H = 560;
 
@@ -140,12 +141,11 @@ function ConsoleCable({S, g, c, i}) {
   </g>;
 }
 
-const PORT_GLYPH = {blocking: "M-2 -2L2 2M2 -2L-2 2", blocked: "M-2 -2L2 2M2 -2L-2 2", fault: "M-2 -2L2 2M2 -2L-2 2", listening: "M-2.2 0H2.2", learning: "M-2.2 0H2.2", down: "M-2.2 0H2.2"};   // cross: blocked or down, bar: listening, learning or unplugged, none: forwarding
 /** The port light and name tag at one end of a cable, just outside the device. */
 const PortEnd = memo(function PortEnd({g, end, side, labelScale, tag, st, isSwitch, fault, admin, reason, cut}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
   const lightD = ex + 5;
-  const label = {fault: `down: ${reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
+  const label = st === "fault" ? `down: ${reason}` : portWords(st);
   const stc = st === "forwarding" && !isSwitch ? "up" : st;
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>

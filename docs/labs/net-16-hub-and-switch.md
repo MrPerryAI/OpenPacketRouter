@@ -53,13 +53,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ping 192.0.2.2
+PC1# ping 192.0.2.2
 ```
 
 You should see: 192.0.2.2 answers.
 
 ```console
-PC1> show interfaces
+PC1# show interfaces
 ```
 
 You should see: PC1 is on its own switch port now: nothing about half duplex or collisions is left.

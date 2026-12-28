@@ -61,7 +61,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ipconfig /all
+PC1# ipconfig /all
 ```
 
 You should see: PC1 has an address from the pool, a /24 mask, and 192.168.90.53 as its DNS server.
@@ -86,7 +86,7 @@ Adapter FastEthernet0
 
 ```console
 PC2> enable
-PC2> ipconfig /all
+PC2# ipconfig /all
 ```
 
 You should see: PC2 also has settings from the pool.
@@ -111,7 +111,7 @@ Adapter FastEthernet0
 
 ```console
 INVENTORY> enable
-INVENTORY> show ip dhcp binding
+INVENTORY# show ip dhcp binding
 ```
 
 You should see: The server lists two distinct leased addresses.
@@ -123,7 +123,7 @@ Address         Client MAC         Pool    Lease  Time left
 ```
 
 ```console
-PC1> nslookup inventory.makerspace.example
+PC1# nslookup inventory.makerspace.example
 ```
 
 You should see: The lookup returns 192.168.90.53 for inventory.makerspace.example.
@@ -135,7 +135,7 @@ Address: 192.168.90.53
 ```
 
 ```console
-PC2> ping inventory.makerspace.example
+PC2# ping inventory.makerspace.example
 ```
 
 You should see: The name resolves and the inventory server replies.

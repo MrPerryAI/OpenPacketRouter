@@ -60,7 +60,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 WEST> enable
-WEST> show vlan brief
+WEST# show vlan brief
 ```
 
 You should see: Production has Fa0/1 and Fa0/8, and Office has Fa0/2.
@@ -78,7 +78,7 @@ VLAN  Name                Status  Access ports
 
 ```console
 EAST> enable
-EAST> show vlan brief
+EAST# show vlan brief
 ```
 
 You should see: Production has Fa0/1 and Fa0/8, and Office is present.
@@ -97,13 +97,13 @@ VLAN  Name                Status  Access ports
 
 ```console
 CUT> enable
-CUT> ping 10.22.0.12
+CUT# ping 10.22.0.12
 ```
 
 You should see: The two production PCs can reach each other.
 
 ```console
-CUT> ping 10.22.0.21
+CUT# ping 10.22.0.21
 ```
 
 You should see: The office PC is isolated in VLAN 30.

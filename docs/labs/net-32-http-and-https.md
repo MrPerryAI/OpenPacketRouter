@@ -58,7 +58,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> browse https://www.school.lan
+PC1# browse https://www.school.lan
 ```
 
 You should see: The page loads over HTTPS, and the certificate has the site's name.
@@ -69,7 +69,7 @@ Locker code 4821
 ```
 
 ```console
-PC1> browse http://www.school.lan
+PC1# browse http://www.school.lan
 ```
 
 You should see: Nothing answers on port 80 any more.
@@ -79,7 +79,7 @@ Could not open the page: the connection was refused
 ```
 
 ```console
-PC1> portscan 10.32.0.2 80,443
+PC1# portscan 10.32.0.2 80,443
 ```
 
 You should see: Port 443 is open and port 80 is closed.
