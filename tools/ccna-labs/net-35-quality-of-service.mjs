@@ -117,9 +117,9 @@ export default {
        service-policy output WAN`,
   },
   practice: [
-    {type: "config", task: 3, text: "VOICE picks its packets", device: "R2", under: "class-map VOICE", line: "match ip dscp ef", only: true, hint: "The phones mark their voice."},
-    {type: "config", task: 3, text: "SIGNAL picks its packets", device: "R2", under: "class-map SIGNAL", line: "match ip dscp cs3", only: true, hint: "The phones mark their call signalling too."},
-    {type: "config", task: 3, text: "PING picks its packets", device: "R2", under: "class-map PING", line: "match protocol icmp", only: true, hint: "Ping is carried by ICMP."},
+    {type: "config", task: 3, text: "VOICE picks its packets", device: "R2", under: "class-map VOICE", line: "match ip dscp ef", exact: true, only: true, hint: "The phones mark their voice."},
+    {type: "config", task: 3, text: "SIGNAL picks its packets", device: "R2", under: "class-map SIGNAL", line: "match ip dscp cs3", exact: true, only: true, hint: "The phones mark their call signalling too."},
+    {type: "config", task: 3, text: "PING picks its packets", device: "R2", under: "class-map PING", line: "match protocol icmp", exact: true, only: true, hint: "Ping is carried by ICMP."},
     {type: "config", task: 4, text: "The policy has the class VOICE", device: "R2", under: "policy-map WAN", line: "class VOICE", hint: "Voice needs a class in the policy."},
     {type: "config", task: 4, text: "Voice goes first, up to 16 kbit/s", device: "R2", under: "policy-map WAN > class VOICE", line: "priority 16", hint: "Voice cannot wait, so it gets priority."},
     {type: "config", task: 4, text: "The policy has the class SIGNAL", device: "R2", under: "policy-map WAN", line: "class SIGNAL", hint: "Call signalling needs its own share."},

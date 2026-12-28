@@ -1078,7 +1078,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   /** Run one line. After it, anything the backend did on its own (rebuilt the simulated network) is added to the output as a note. */
   /** After an `interface` line the device refuses, the lines written under it must not reach the interface chosen before (a pasted
-   *  older configuration), so that leaves for global configuration. A mistyped or incomplete line keeps the mode, as usual. */
+   *  older configuration), so that leaves for global configuration. A mistyped or incomplete line, or a port the device does not have,
+   *  keeps the mode, as on a real device. */
   function execHeader(input) {
     const [word = "", name] = String(input ?? "").trim().toLowerCase().split(/\s+/);
     const header = CONFIG_MODES.has(s.mode) && !s.tool && !s.auth && !running && name !== undefined && word.length > 1 && "interface".startsWith(word);

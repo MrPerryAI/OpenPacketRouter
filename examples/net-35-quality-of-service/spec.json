@@ -159,6 +159,7 @@
    "device": "R2",
    "under": "class-map VOICE",
    "line": "match ip dscp ef",
+   "exact": true,
    "only": true,
    "hint": "The phones mark their voice."
   },
@@ -169,6 +170,7 @@
    "device": "R2",
    "under": "class-map SIGNAL",
    "line": "match ip dscp cs3",
+   "exact": true,
    "only": true,
    "hint": "The phones mark their call signalling too."
   },
@@ -179,6 +181,7 @@
    "device": "R2",
    "under": "class-map PING",
    "line": "match protocol icmp",
+   "exact": true,
    "only": true,
    "hint": "Ping is carried by ICMP."
   },

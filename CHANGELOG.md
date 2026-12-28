@@ -9,6 +9,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 - Quality of service on routers (a teaching model): `class-map`, `policy-map` and `service-policy` give a phone call or a ping priority over a download on a slow line, limit or mark traffic, and `show policy-map interface` counts each class.
 - VTP (versions 1 and 2, a teaching model): VLANs made on a server reach the other switches over trunks, with server, client, transparent and off modes, domain, password and revision number, so a switch with a higher number can be seen replacing everyone's VLANs.
+- With `pvst` or `rapid-pvst`, trunk ports whose native VLANs differ are blocked in both VLANs, an access port facing a trunk is blocked too, and `show spanning-tree inconsistentports` and the log say why. Before, two such trunks could loop.
 - Routers and Layer 3 switches take more than one IPv4 address on an interface (`ip address A M secondary`), in the CLI, the project file and Studio.
 - Studio: a cable whose port has its own settings, such as a fiber port's media type, can be deleted; the settings, including a routed port's addresses and routes, come back when the port is cabled again.
 - `mdix auto`, `no mdix auto` and a few other switch settings no longer restart spanning tree on every port.

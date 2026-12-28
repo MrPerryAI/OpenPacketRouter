@@ -208,11 +208,14 @@ export class Pvst {
   }
   /** The mismatch is gone. The VLAN's tree starts the port afresh, as one that has just come up: while it was blocked it may have heard
    *  nothing of a better switch at the other end, and forwarding at once could close a loop.
-   *  Not beside a switch without per-VLAN trees: it floods our own trunk's message back into the port, and a fresh start would do so for ever. */
+   *  Beside a switch without per-VLAN trees only the first time: it floods our own trunk's message back into the port, which marks it
+   *  again after each fresh start, for ever. */
   _consistent(key, {port, vid, kind}, why = `is no longer ${kind}-inconsistent`) {
     this.bad.delete(key);
     const inst = this.inst.get(vid);
-    if (inst?.ports.has(port) && !this.relayed(port) && this.sw._cables(port).some(n => this.sw.ifaces[n]?.link?.up)) { inst.linkChange(port, false); inst.linkChange(port, true); }
+    const last = (this.lifted ||= new Map()).get(key), again = last !== undefined && this.net.time - last < 3 * (this.opts.maxAge ?? 20);
+    this.lifted.set(key, this.net.time);
+    if (inst?.ports.has(port) && !(again && this.relayed(port)) && this.sw._cables(port).some(n => this.sw.ifaces[n]?.link?.up)) { inst.linkChange(port, false); inst.linkChange(port, true); }
     this.sw.log("stp", `VLAN ${vid}: port ${port} ${why}`);
     this.net.logbus?.emit(this.sw.name, {facility: "SPANTREE", severity: 2, mnemonic: "UNBLOCK_CONSIST_PORT", text: `Unblocking ${port} in VLAN ${vid}: the mismatch is no longer seen`});
   }

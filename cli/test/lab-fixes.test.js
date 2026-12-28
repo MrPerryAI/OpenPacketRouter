@@ -129,6 +129,11 @@ test("the quality of service lab: a match-all class map with a second match line
   assert.deepEqual(open, ["VOICE picks its packets"]);
 });
 
+test("the quality of service lab: a class map that also takes another mark does not pass", () => {
+  const open = qosOpen(a => a.replace("match ip dscp ef", "match ip dscp ef cs3"));
+  assert.deepEqual(open, ["VOICE picks its packets"]);
+});
+
 test("the quality of service lab: priority and bandwidth given to the wrong classes do not pass", () => {
   const open = qosOpen(a => a.replace("priority 16", "@").replace("bandwidth 16", "priority 16").replace("@", "bandwidth 16"));
   assert.deepEqual(open, ["Voice goes first, up to 16 kbit/s", "Ping is kept 16 kbit/s"]);

@@ -152,3 +152,38 @@ for (const other of ["rstp", undefined]) test(`rapid-pvst beside a switch with $
   for (let k = 0; k < 60; k++) { net.run(net.time + 5); assert.ok(ping(net, "H1", "10.0.0.2", {timeout: 0.9, count: 1}).ok, `after ${net.time} s`); assert.equal(hasLoop(net), false); }
   assert.ok(net.trace.filter(e => /^Blocking/.test(e.detail)).length <= 2, "not blocked again and again");
 });
+
+// Two networks from a random search, each put right again after a few wrong settings, where one switch does not run per-VLAN trees.
+const T4 = {mode: "trunk", trunk: [1, 10, 20, 99]};
+function mixed(stps, cables, hubs) {
+  const nodes = stps.map((stp, i) => ({name: "S" + (i + 1), kind: "switch", ...(stp ? {stp: {mac: "02:00:00:00:01:0" + (i + 1), ...stp}} : {}), vlans: {h: {access: 10}}}));
+  const links = [["A:eth0", "S1:h"], ["B:eth0", "S2:h"], ...cables];
+  for (const end of cables.flat()) { const [n, p] = end.split(":"), sw = nodes.find(x => x.name === n); if (sw) sw.vlans[p] = {...T4}; }
+  return {nodes: [...nodes, ...hubs.map(name => ({name, kind: "hub", model: "HUB"})), {name: "A", kind: "host", ifaces: {eth0: "10.0.10.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.10.2/24"}}], links};
+}
+/** Run the network, make each change and wait, put everything right. A change is [switch number, port, settings] or [null, cable to unplug]. */
+function repaired(spec, steps) {
+  const net = run(spec, 100), good = structuredClone(net.spec), now = structuredClone(good);
+  for (const [i, port, settings, wait] of steps) {
+    if (i === null) now.links = now.links.filter(l => !l.includes(port)); else now.nodes[i - 1].vlans[port] = settings ?? structuredClone(good.nodes[i - 1].vlans[port]);
+    assert.ok(applySpec(net, structuredClone(now)).ok); net.run(net.time + wait);
+  }
+  assert.ok(applySpec(net, good).ok);
+  return net;
+}
+
+test("a repaired trunk beside a switch without per-VLAN trees starts afresh: no loop", () => {
+  const net = repaired(mixed([{mode: "rstp"}, {mode: "pvst"}, {mode: "pvst"}],
+    [["S1:c0", "U0:Ethernet0/1"], ["S2:c0", "U0:Ethernet0/2"], ["S3:c1", "U0:Ethernet0/3"], ["S2:c2", "S3:c2"], ["S3:c3", "S1:c3"], ["S3:c4", "S1:c4"]], ["U0"]),
+    [[1, "c0", {mode: "trunk", trunk: [10]}, 3], [2, "c2", {mode: "access", access: 1, voice: 20}, 90], [3, "c4", {mode: "access", access: 10}, 90], [2, "c0", {...T4, native: 1}, 45]]);
+  for (let k = 1; k <= 60; k++) { net.run(net.time + 1); assert.equal(hasLoop(net), false, `${k} s after the repair`); }
+});
+
+test("a repaired network of per-VLAN switches, hubs and a switch without spanning tree settles, and its PCs reach each other", () => {
+  const net = repaired(mixed([{mode: "rapid-pvst", priority: 12288}, {mode: "pvst", priority: 16384}, null],
+    [["S1:c0", "U0:Ethernet0/1"], ["S2:c0", "U0:Ethernet0/2"], ["S3:c1", "U0:Ethernet0/3"], ["S2:c2", "U1:Ethernet0/1"], ["S3:c2", "U1:Ethernet0/2"], ["S1:c3", "U1:Ethernet0/3"],
+      ["S1:c4", "S2:c4"], ["S2:c5", "U2:Ethernet0/1"], ["S3:c5", "U2:Ethernet0/2"], ["S1:c6", "U2:Ethernet0/3"]], ["U0", "U1", "U2"]),
+    [[3, "c5", {mode: "access", access: 10}, 1], [3, "c2", undefined, 25], [null, "S1:c0", undefined, 25], [1, "c3", undefined, 45], [3, "c1", {mode: "trunk", trunk: [1, 20]}, 25]]);
+  net.run(net.time + 65);
+  for (let k = 0; k < 20; k++) { net.run(net.time + 10); assert.ok(ping(net, "A", "10.0.10.2", {timeout: 0.9, count: 1}).ok, `ping at ${net.time} s`); }
+});
