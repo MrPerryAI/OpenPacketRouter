@@ -122,3 +122,23 @@ test("allowing address creation again for a prefix that was never set says so", 
   assert.match(s.exec("no ipv6 nd prefix 2001:db8:3::/64 no-autoconfig").output,/That prefix was not set here/);
   assert.match(s.exec("no ipv6 nd prefix 2001:db8:1::/64 no-autoconfig").output,/already allowed/);
 });
+
+test("a refused module port leaves the console where it was, as any other wrong port name does", () => {
+  for (const wrong of ["interface serial 0/2/0", "interface g0/9"]) {
+    const s = session("R4331");
+    for (const line of ["interface g0/0/0", wrong]) s.exec(line);
+    assert.equal(s.exec("ip ospf hello-interval 20").output, "", wrong);
+    assert.match(s.exec("do show running-config").output, /interface GigabitEthernet0\/0\/0\n(?: .*\n)*? ip ospf hello-interval 20/, wrong);
+  }
+});
+
+test("a port of a slot that holds another module names what is in the slot", () => {
+  assert.match(session("R4331", {1: "serial"}).exec("interface g0/1/0").output, /slot 1 holds a serial module\.$/);
+  assert.match(session("R4331", {1: "gigabit"}).exec("interface s0/1/0").output, /slot 1 holds a Gigabit module\.$/);
+});
+
+test("ipv6 nd prefix on a port without an IPv6 address says so in plain words", () => {
+  const s = session("R4331"); s.exec("interface g0/0/0");
+  const said = s.exec("ipv6 nd prefix 2001:db8::/64 no-autoconfig").output;
+  assert.match(said, /GigabitEthernet0\/0\/0 needs an IPv6 address/); assert.doesNotMatch(said, /ra\.|ifaces6/);
+});

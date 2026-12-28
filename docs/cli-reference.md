@@ -1307,7 +1307,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `ssh -l USER IPV6` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
+| `ssh -l USER IPV6` | user, privileged | all devices | Open an SSH session to another device. With `-l`: Use a local account on the remote device. |
 | `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
 | `copy startup-config running-config` | privileged | all devices | Copy a configuration. With `startup-config`: The saved settings; `running-config`: Load the saved settings as the running ones (replacing them; the device does not restart). |
 | `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings, and a switch keeps its VLANs). |
@@ -1378,7 +1378,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `clock set TIME MONTH DAY YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
 | `show clock` | user, privileged | all devices | Read the current device time in UTC |
 | `telnet ADDRESS` | user, privileged | all devices | Open a remote terminal over TCP port 23 |
-| `ssh -l USER ADDRESS` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
+| `ssh -l USER ADDRESS` | user, privileged | all devices | Open an SSH session to another device. With `-l`: Use a local account on the remote device. |
 | `no enable secret` | config | all devices | Undo a setting. With `enable`: Enable-mode password; `secret`: Remove the hashed enable password. |
 | `no enable password` | config | all devices | Undo a setting. With `enable`: Enable-mode password; `password`: Remove the plain enable password. |
 | `no username NAME` | config | all devices | Undo a setting. With `username`: A local account. |

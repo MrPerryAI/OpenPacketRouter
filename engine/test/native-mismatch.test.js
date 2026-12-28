@@ -144,3 +144,11 @@ test("the log says when a port is used again, and how to put an access port righ
   assert.deepEqual(said, ["S2 UNBLOCK_CONSIST_PORT Unblocking t0 in VLAN 10: the mismatch is no longer seen"]);
   assert.ok(net.trace.some(e => e.detail === "Blocking t0 in VLAN 10: this is an access port, but a trunk's spanning tree message arrived. Make both ends of the link the same."));
 });
+
+for (const other of ["rstp", undefined]) test(`rapid-pvst beside a switch with ${other ?? "no spanning tree"}: an access cable and a trunk, both right, keep the PCs together`, () => {
+  const sw = (i, mode) => ({name: "S" + i, kind: "switch", ...(mode ? {stp: {mode, mac: "02:00:00:00:01:0" + i}} : {}), vlans: {t1: {access: 1}, t2: {mode: "trunk", trunk: [1, 20]}, h: {access: 1}}});
+  const net = run({nodes: [sw(1, "rapid-pvst"), sw(2, other), ...[1, 2].map(i => ({name: "H" + i, kind: "host", ifaces: {eth0: `10.0.0.${i}/24`}}))],
+    links: [["H1:eth0", "S1:h"], ["H2:eth0", "S2:h"], ["S1:t1", "S2:t1"], ["S1:t2", "S2:t2"]]}, 65);
+  for (let k = 0; k < 60; k++) { net.run(net.time + 5); assert.ok(ping(net, "H1", "10.0.0.2", {timeout: 0.9, count: 1}).ok, `after ${net.time} s`); assert.equal(hasLoop(net), false); }
+  assert.ok(net.trace.filter(e => /^Blocking/.test(e.detail)).length <= 2, "not blocked again and again");
+});

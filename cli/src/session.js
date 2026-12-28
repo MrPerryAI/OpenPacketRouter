@@ -370,7 +370,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (port === undefined) return slot === "0" && abbrOf(type, "fastethernet", 1)
       ? `${missing} — the first Gigabit port is ${models.shortName(names[0]).replace(/^Gi/, "G")}.` : null;
     const card = abbrOf(type, "serial", 1) && +port < 2 ? "serial" : abbrOf(type, "gigabitethernet", 1) && port === "0" ? "Gigabit" : null;
-    return card && slots.includes(+slot) ? `${missing} — fit a ${card} module in slot ${slot}.` : null;
+    if (!card || !slots.includes(+slot)) return null;
+    const fitted = names.find(n => new RegExp(`^[A-Za-z]+0/${slot}/`).test(n));
+    return `${missing} — ${fitted ? `slot ${slot} holds a ${/^Serial/.test(fitted) ? "serial" : "Gigabit"} module` : `fit a ${card} module in slot ${slot}`}.`;
   }
 
   function trunkError() {
@@ -1081,7 +1083,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const [word = "", name] = String(input ?? "").trim().toLowerCase().split(/\s+/);
     const header = CONFIG_MODES.has(s.mode) && !s.tool && !s.auth && !running && name !== undefined && word.length > 1 && "interface".startsWith(word);
     const result = execLine(input);
-    if (header && /^% (?!Incomplete|Ambiguous)/.test(result.output || "") && CONFIG_MODES.has(s.mode)) { s.mode = "config"; clearSelection(); }
+    if (header && /^% (?!Incomplete|Ambiguous|No interface )/.test(result.output || "") && CONFIG_MODES.has(s.mode)) { s.mode = "config"; clearSelection(); }
     return result;
   }
 
