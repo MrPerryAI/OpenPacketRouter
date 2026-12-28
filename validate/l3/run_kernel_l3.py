@@ -43,6 +43,7 @@ def no_ipv6(ns=None, iface=None):
 
 class KernelNet:
     true_loopback = False   # a subclass that makes Loopback0 from the namespace's lo (validate/ospf)
+    bridge_up = None        # when the last bridge came up
     def __init__(self, spec):
         self.spec = spec; self.procs = []; self.ifmap = {}
         os.makedirs("/run/netns", exist_ok=True)
@@ -56,6 +57,7 @@ class KernelNet:
                 sysctl(ns, k, v)
             if n["kind"] == "switch":
                 sh("ip", "-n", ns, "link", "add", "br0", "type", "bridge", "stp_state", "0"); no_ipv6(ns, "br0"); sh("ip", "-n", ns, "link", "set", "br0", "up")
+                self.bridge_up = time.monotonic()
         kind = {n["name"]: n["kind"] for n in spec["nodes"]}
         for k, (a, b, *_rest) in enumerate(spec["links"]):
             ta, tb = f"va{k}", f"vb{k}"
@@ -126,6 +128,11 @@ class KernelNet:
         sh("ip", "-n", ns, "link", "set", "Loopback0", "up")
         sh("ip", "-n", ns, "addr", "flush", "dev", "Loopback0")   # 127.0.0.1 is no address of the router's
 
+    def bridges_quiet(self):
+        """A bridge that comes up joins the all-snoopers group and reports that by itself (one IGMP frame on every port), at a
+        random moment within 1 s. Let it pass, or a small network's first action may count it."""
+        if self.bridge_up is not None: time.sleep(max(0, self.bridge_up + 1.3 - time.monotonic()))
+
     def flush(self):
         for n in self.spec["nodes"]:
             ns = self.ns[n["name"]]
@@ -167,6 +174,7 @@ def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
     k = KernelNet(spec); out = []
     try:
+        k.bridges_quiet()
         for a in actions:
             k.flush(); before = k.counters(); r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters()
             out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}})
