@@ -116,3 +116,31 @@ test("the check adds no bytes: a BPDU is captured as before", () => {
   assert.ok(seen.length);
   for (const f of seen) { const {native, ...plain} = f; assert.deepEqual(encodeFrame(f), encodeFrame(plain)); }
 });
+
+for (const mode of ["pvst", "rapid-pvst"]) test(`${mode}: a trunk end made an access port and put right again never makes a loop, on either side`, () => {
+  const T = {mode: "trunk", trunk: [1, 10, 20], native: 10};
+  for (const priority of [[{}, {priority: 8192}], [{}, {}]]) for (const i of [0, 1]) for (const port of ["t0", "t1"]) {
+    const net = run(pair(mode, [[T, T], [T, T]], {priority}), 120), good = structuredClone(net.spec), bad = structuredClone(good), what = `${JSON.stringify(priority)} S${i + 1} ${port}`;
+    bad.nodes[i].vlans[port] = {mode: "access", access: 1};
+    assert.ok(applySpec(net, bad).ok); net.run(net.time + 60);
+    assert.deepEqual(marks(net), [`S${i + 1} ${port} 1 type`], what);
+    assert.ok(["S1", "S2"].some(n => net.node(n).stp.describe().vlans[10].isRoot), what + ": VLAN 10 has a root");
+    assert.ok(applySpec(net, good).ok);
+    let loop = 0; for (let k = 0; k < 90; k++) { net.run(net.time + 1); loop += hasLoop(net); }
+    assert.ok(loop <= (mode === "pvst" ? 0 : 1), `${what}: loop for ${loop} s`);
+    assert.deepEqual(marks(net), [], what);
+  }
+});
+
+for (const mode of ["pvst", "rapid-pvst"]) test(`${mode}: an access port facing a trunk stays blocked when its switch is the root`, () => {
+  const net = run(pair(mode, [[{mode: "trunk", trunk: [1]}, {access: 10}]], {priority: [{}, {priority: 4096}]}));
+  for (let k = 0; k < 90; k++) { assert.deepEqual(marks(net), ["S2 t0 10 type"], `after ${k} s`); net.run(net.time + 1); }
+});
+
+test("the log says when a port is used again, and how to put an access port right", () => {
+  const net = run(pair("pvst", [[trunk(), {access: 10}]])), said = [];
+  net.logbus = new Proxy({}, {get: (_, k) => k === "emit" ? (node, m) => { if (m.facility === "SPANTREE") said.push(`${node} ${m.mnemonic} ${m.text}`); } : () => {}});
+  const next = structuredClone(net.spec); next.nodes[0].vlans.t0 = {access: 10}; assert.ok(applySpec(net, next).ok); net.run(net.time + 60);
+  assert.deepEqual(said, ["S2 UNBLOCK_CONSIST_PORT Unblocking t0 in VLAN 10: the mismatch is no longer seen"]);
+  assert.ok(net.trace.some(e => e.detail === "Blocking t0 in VLAN 10: this is an access port, but a trunk's spanning tree message arrived. Make both ends of the link the same."));
+});
