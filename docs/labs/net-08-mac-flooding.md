@@ -68,35 +68,35 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 FLOOD1> enable
-FLOOD1> ping 10.91.0.10
+FLOOD1# ping 10.91.0.10
 ```
 
 You should see: The first address on the port is learned and works.
 
 ```console
 FLOOD2> enable
-FLOOD2> ping 10.91.0.10
+FLOOD2# ping 10.91.0.10
 ```
 
 You should see: The second address is within the limit.
 
 ```console
 FLOOD3> enable
-FLOOD3> ping 10.91.0.10
+FLOOD3# ping 10.91.0.10
 ```
 
 You should see: The third address is over the limit and is dropped.
 
 ```console
 FLOOD4> enable
-FLOOD4> ping 10.91.0.10
+FLOOD4# ping 10.91.0.10
 ```
 
 You should see: The fourth address is over the limit and is dropped.
 
 ```console
 SW1> enable
-SW1> show port-security interface fa0/1
+SW1# show port-security interface fa0/1
 ```
 
 You should see: Fa0/1 allows 2 addresses, has secured 2, runs in restrict mode and has counted violations.
@@ -117,7 +117,7 @@ Port FastEthernet0/1
 ```
 
 ```console
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 You should see: No more than two addresses are on Fa0/1.

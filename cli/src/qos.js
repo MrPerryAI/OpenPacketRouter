@@ -101,6 +101,7 @@ function reserve(ctx, key, value) {
   if (value === undefined) { delete c[key]; return; }
   need(!(key === "priority" && c.name === DEFAULT), "class-default cannot be a priority class.");
   need(c[other] === undefined, `Class ${c.name} already has ${other}: a class takes priority or bandwidth, not both (no ${other} first).`);
+  need(+value >= 1 && +value <= 10000000, `${key} takes a rate from 1 to 10000000 kbit/s.`);
   c[key] = +value;
   const notes = bindings(ctx.model).filter(b => b[2] === ctx.s.pmap).map(([port, dir, name]) => fits(ctx, name, port, dir)?.out).filter(Boolean);
   if (notes.length) return {out: notes.join("\n")};

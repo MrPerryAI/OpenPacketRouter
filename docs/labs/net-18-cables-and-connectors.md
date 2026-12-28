@@ -70,7 +70,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CORE> enable
-CORE> show interfaces GigabitEthernet1/0/1
+CORE# show interfaces GigabitEthernet1/0/1
 ```
 
 You should see: The office run is Cat 6 and is up: 95 m is inside the 100 m limit.
@@ -89,20 +89,20 @@ GigabitEthernet1/0/1 is up
 
 ```console
 ANNEXPC> enable
-ANNEXPC> ping 192.168.14.10
+ANNEXPC# ping 192.168.14.10
 ```
 
 You should see: The annex PC reaches the server.
 
 ```console
 BRANCHPC> enable
-BRANCHPC> ping 192.168.14.10
+BRANCHPC# ping 192.168.14.10
 ```
 
 You should see: The PC in the other building reaches the server.
 
 ```console
-CORE> show interfaces GigabitEthernet1/1/2
+CORE# show interfaces GigabitEthernet1/1/2
 ```
 
 You should see: The run to the other building is single-mode fiber and is up.

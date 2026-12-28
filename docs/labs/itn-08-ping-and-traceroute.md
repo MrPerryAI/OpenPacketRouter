@@ -68,19 +68,19 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 FIELD> enable
-FIELD> ping 192.168.81.1
+FIELD# ping 192.168.81.1
 ```
 
 You should see: FIELD reaches its first hop.
 
 ```console
-FIELD> ping 192.168.83.10
+FIELD# ping 192.168.83.10
 ```
 
 You should see: RECORDS replies to FIELD across the routed path.
 
 ```console
-FIELD> traceroute 192.168.83.10
+FIELD# traceroute 192.168.83.10
 ```
 
 You should see: The trace lists R1, R2, and R3 in order, followed by RECORDS.
@@ -96,7 +96,7 @@ Destination 192.168.83.10 reached.
 
 ```console
 R2> enable
-R2> show ip route
+R2# show ip route
 ```
 
 You should see: The transit router sends traffic for the field office to R1 and traffic for the main office to R3.

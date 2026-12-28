@@ -61,7 +61,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 AP1> enable
-AP1> show wlan
+AP1# show wlan
 ```
 
 You should see: The access point advertises Meeting on channel 6 with WPA2 security.
@@ -77,7 +77,7 @@ Hidden       no
 ```
 
 ```console
-AP1> show wlan clients
+AP1# show wlan clients
 ```
 
 You should see: LT1 is associated with AP1.
@@ -88,7 +88,7 @@ LT1  02:00:00:00:00:0f  associated
 
 ```console
 LT1> enable
-LT1> show wifi
+LT1# show wifi
 ```
 
 You should see: LT1 is associated with the network Meeting.
@@ -102,7 +102,7 @@ Security     WPA2-PSK
 ```
 
 ```console
-LT1> ping 10.40.0.1
+LT1# ping 10.40.0.1
 ```
 
 You should see: The laptop reaches its gateway across the access point and the switch.

@@ -66,7 +66,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 RECV> enable
-RECV> show etherchannel summary
+RECV# show etherchannel summary
 ```
 
 You should see: Port-channel 1 is up at Layer 2 and both links are bundled.
@@ -82,7 +82,7 @@ Group  Port-channel  Protocol  Mode    Rate  Ports
 
 ```console
 PACK> enable
-PACK> show etherchannel summary
+PACK# show etherchannel summary
 ```
 
 You should see: Packing also has two bundled links in Port-channel 1.
@@ -97,7 +97,7 @@ Group  Port-channel  Protocol  Mode    Rate  Ports
 ```
 
 ```console
-RECV> show interfaces trunk
+RECV# show interfaces trunk
 ```
 
 You should see: Port-channel 1 is a trunk that carries VLANs 10 and 20. The member ports are not listed on their own.
@@ -118,14 +118,14 @@ Po1   10,20
 
 ```console
 DOCK> enable
-DOCK> ping 10.28.10.12
+DOCK# ping 10.28.10.12
 ```
 
 You should see: The receiving office PC reaches the packing office PC in VLAN 10.
 
 ```console
 SCAN> enable
-SCAN> ping 10.28.20.12
+SCAN# ping 10.28.20.12
 ```
 
 You should see: The receiving scanner PC reaches the packing scanner PC in VLAN 20.
@@ -133,7 +133,7 @@ You should see: The receiving scanner PC reaches the packing scanner PC in VLAN 
 Unplug the cable from RECV FastEthernet0/7. In Studio, double-click RECV, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
-RECV> show etherchannel summary
+RECV# show etherchannel summary
 ```
 
 You should see: Fa0/7 is down and Port-channel 1 stays in use on Fa0/8.
@@ -148,13 +148,13 @@ Group  Port-channel  Protocol  Mode    Rate  Ports
 ```
 
 ```console
-DOCK> ping 10.28.10.12
+DOCK# ping 10.28.10.12
 ```
 
 You should see: With one cable unplugged, VLAN 10 still crosses the bundle.
 
 ```console
-SCAN> ping 10.28.20.12
+SCAN# ping 10.28.20.12
 ```
 
 You should see: VLAN 20 still crosses it too.

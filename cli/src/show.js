@@ -556,7 +556,7 @@ export const SHOWS = {
     if (!d.isRoot) lines.push(`Path cost to root ${d.rootCost}, through port ${d.rootPort}`);
     lines.push(`Topology change: ${d.topologyChange ? "in progress" : "none"}${d.topologyChangeDetected ? " (detected by this switch)" : ""}`);
     lines.push(`Priority ${timers.priority}, hello ${timers.helloTime} s, max age ${timers.maxAge} s, forward delay ${timers.forwardDelay} s`);
-    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge", "Type"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.inconsistent ? `BKN* ${guardMark(x)}` : x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge ? "yes" : "no", x.pointToPoint ? "P2p" : "Shr"] : [])])));
+    lines.push("", table(["Port", "Role", "State", "Cost", "Port ID", ...(rstp ? ["Edge", "Type"] : [])], Object.entries(d.ports).map(([p, x]) => [p, x.role, x.inconsistent ? `BKN* ${guardMark(x)}` : x.state, x.cost, `${x.id >> 8}.${x.no}`, ...(rstp ? [x.edge && !x.inconsistent ? "yes" : "no", x.pointToPoint ? "P2p" : "Shr"] : [])])));
     return {json: {...d, mode: d.mode ?? "stp", timers}, text: lines.join("\n")};
   },
 
@@ -684,7 +684,7 @@ export const SHOWS = {
     if (!live) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     if (!live.serial) return {json: null, text: `% ${name} is not a serial interface`};
     const x = live.serial, rate = M.iface(ctx.model, name, false)?.["openpacketrouter:clock-rate"] ?? x.clockRate;
-    return {json: x, text: x.dce ? `Interface ${name}\n  DCE end of the cable, clock rate ${rate ?? "not set"}` : `Interface ${name}\n  DTE end of the cable (the other end sets the clock)`};
+    return {json: x, text: x.dce ? `Interface ${name}\n  DCE end of the cable, clock rate ${rate ?? "not set"}` : x.noCable ? `Interface ${name}\n  No cable is connected${rate ? `, clock rate ${rate}` : ""}` : `Interface ${name}\n  DTE end of the cable (the other end sets the clock)`};
   },
   // files a PC made with `> NAME`
   "show.pc-files": (ctx, [pattern]) => {

@@ -69,7 +69,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .cable-group:hover .cable { stroke-opacity: .6; }
 .port { font: 10px ui-monospace, Menlo, monospace; fill: var(--opr-muted); pointer-events: none; }
 .port-dot { stroke: #fff; stroke-width: 1.5; }
-.port-dot.forwarding { fill: var(--opr-forwarding); } .port-dot.blocking, .port-dot.blocked { fill: var(--opr-blocked); }
+.port-dot.forwarding { fill: var(--opr-forwarding); } .port-dot.blocking, .port-dot.blocked, .port-dot.discarding { fill: var(--opr-blocked); }
 .port-dot.listening, .port-dot.learning { fill: var(--opr-learning); } .port-dot.disabled { fill: var(--opr-disabled); }
 .cutmark { font-size: 16px; pointer-events: none; }
 .vlan-label { font: 10px system-ui; fill: var(--opr-muted); }
@@ -278,7 +278,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 /* port lights and name tags */
 .port-dot { stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 0 1.5px rgba(20,50,56,.45)); }
 .port-dot.forwarding { fill: var(--opr-forwarding); }
-.port-dot.blocking, .port-dot.blocked { fill: var(--opr-blocked); }
+.port-dot.blocking, .port-dot.blocked, .port-dot.discarding { fill: var(--opr-blocked); }
 .port-dot.listening, .port-dot.learning { fill: var(--opr-learning); }
 .port-dot.disabled, .port-dot.down { fill: #aebcba; }
 .port-tag { pointer-events: none; }

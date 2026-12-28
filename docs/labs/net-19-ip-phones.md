@@ -62,7 +62,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ephone
+R1# show ephone
 ```
 
 You should see: Both phones are registered, each with its number.
@@ -77,7 +77,7 @@ ephone 2  0200.0000.0020  registered
 
 ```console
 PH1> enable
-PH1> show phone
+PH1# show phone
 ```
 
 You should see: The reception phone knows its number.
@@ -96,7 +96,7 @@ No call
 ```
 
 ```console
-PH1> call 1002
+PH1# call 1002
 ```
 
 You should see: PH1 is calling line 1002.
@@ -107,7 +107,7 @@ Calling 1002
 
 ```console
 PH2> enable
-PH2> answer
+PH2# answer
 ```
 
 You should see: PH2 takes the call from 1001.
@@ -117,7 +117,7 @@ Connected to 1001, 1 s, 5 voice packets received
 ```
 
 ```console
-PH1> hangup
+PH1# hangup
 ```
 
 You should see: The call ends.
@@ -129,7 +129,7 @@ Last call: 1002, You hung up after 6 s
 ```
 
 ```console
-PH2> show phone
+PH2# show phone
 ```
 
 You should see: PH2 reports how the voice arrived: nothing lost, with its delay and jitter.
@@ -151,7 +151,7 @@ Last call: 1001, Call ended by the other phone after 6 s
 
 ```console
 PC1> enable
-PC1> ping 10.19.10.1
+PC1# ping 10.19.10.1
 ```
 
 You should see: The PC behind the phone reaches its own gateway.

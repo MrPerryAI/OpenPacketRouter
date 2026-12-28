@@ -65,40 +65,40 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW2> enable
-SW2> show vlan brief
+SW2# show vlan brief
 ```
 
 You should see: Each port with a device on it is in the VLAN the plan gives it.
 
 ```console
 SW1> enable
-SW1> show interfaces trunk
+SW1# show interfaces trunk
 ```
 
 You should see: The trunk carries what the plan says.
 
 ```console
 COUNTER> enable
-COUNTER> ping 10.61.10.12
+COUNTER# ping 10.61.10.12
 ```
 
 You should see: COUNTER reaches DESIGN across the trunk.
 
 ```console
-COUNTER> ping 10.61.10.53
+COUNTER# ping 10.61.10.53
 ```
 
 You should see: COUNTER reaches the server.
 
 ```console
 DESIGN> enable
-DESIGN> ping 10.61.10.53
+DESIGN# ping 10.61.10.53
 ```
 
 You should see: DESIGN reaches the server.
 
 ```console
-COUNTER> nslookup printer.shop.test
+COUNTER# nslookup printer.shop.test
 ```
 
 You should see: The name resolves.

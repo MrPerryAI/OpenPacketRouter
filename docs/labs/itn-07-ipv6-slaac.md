@@ -59,7 +59,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ipv6 nd
+R1# show ipv6 nd
 ```
 
 You should see: R1 advertises the editing prefix on GigabitEthernet0/0.
@@ -72,7 +72,7 @@ GigabitEthernet0/1  2001:db8:70:2::/64  600       1800             2592000  6048
 
 ```console
 EDIT> enable
-EDIT> show ipv6 autoconfig
+EDIT# show ipv6 autoconfig
 ```
 
 You should see: EDIT has built an address in the advertised prefix and learned a link-local gateway.
@@ -83,7 +83,7 @@ FastEthernet0  2001:db8:70:1:0:ff:fe00:3/64  fe80::ff:fe00:1
 ```
 
 ```console
-EDIT> show ipv6 route
+EDIT# show ipv6 route
 ```
 
 You should see: EDIT uses the learned link-local gateway for its IPv6 default route.
@@ -96,13 +96,13 @@ A  ::/0 via fe80::ff:fe00:1, out FastEthernet0
 ```
 
 ```console
-EDIT> ping 2001:db8:70:1::1
+EDIT# ping 2001:db8:70:1::1
 ```
 
 You should see: EDIT reaches R1 on its local subnet.
 
 ```console
-EDIT> ping 2001:db8:70:2::20
+EDIT# ping 2001:db8:70:2::20
 ```
 
 You should see: EDIT reaches ARCHIVE on the other subnet.

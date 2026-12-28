@@ -64,19 +64,19 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CARA> enable
-CARA> ping 10.92.0.11
+CARA# ping 10.92.0.11
 ```
 
 You should see: CARA reaches ANA.
 
 ```console
-CARA> ping 10.92.0.10
+CARA# ping 10.92.0.10
 ```
 
 You should see: CARA reaches the server.
 
 ```console
-CARA> ftp 10.92.0.11 passive share peer92 get sketch.txt
+CARA# ftp 10.92.0.11 passive share peer92 get sketch.txt
 ```
 
 You should see: CARA downloads the sketch from ANA's PC: a peer is serving it.
@@ -86,7 +86,7 @@ Logo draft
 ```
 
 ```console
-CARA> ftp 10.92.0.10 passive staff srv92 get prices.txt
+CARA# ftp 10.92.0.10 passive staff srv92 get prices.txt
 ```
 
 You should see: CARA downloads the price list from the server.
@@ -97,7 +97,7 @@ Rate card
 
 ```console
 BEN> enable
-BEN> ftp 10.92.0.11 passive share peer92 get sketch.txt
+BEN# ftp 10.92.0.11 passive share peer92 get sketch.txt
 ```
 
 You should see: BEN gets the same sketch from ANA.
@@ -107,7 +107,7 @@ Logo draft
 ```
 
 ```console
-BEN> ftp 10.92.0.10 passive staff srv92 get prices.txt
+BEN# ftp 10.92.0.10 passive staff srv92 get prices.txt
 ```
 
 You should see: BEN gets the same price list from the server.
@@ -117,7 +117,7 @@ Rate card
 ```
 
 ```console
-BEN> ftp 10.92.0.11 passive share peer92 get prices.txt
+BEN# ftp 10.92.0.11 passive share peer92 get prices.txt
 ```
 
 You should see: ANA does not hold the price list. Each source serves only its own files.

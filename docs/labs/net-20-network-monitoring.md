@@ -58,14 +58,14 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ping 10.90.1.10
+PC1# ping 10.90.1.10
 ```
 
 You should see: PC1 reaches the file server.
 
 ```console
 NMS> enable
-NMS> show monitoring
+NMS# show monitoring
 ```
 
 You should see: Both devices answer the monitor.
@@ -89,13 +89,13 @@ FastEthernet0/1     up      1.1 kbit/s    212.2 kbit/s  0             0
 ```
 
 ```console
-NMS> show netflow
+NMS# show netflow
 ```
 
 You should see: The server has flow records from R1.
 
 ```console
-PC1> show traffic
+PC1# show traffic
 ```
 
 You should see: PC1 is sending nothing it should not.
@@ -106,7 +106,7 @@ No traffic is being sent
 
 ```console
 PC2> enable
-PC2> show traffic
+PC2# show traffic
 ```
 
 You should see: PC2 is sending nothing it should not.

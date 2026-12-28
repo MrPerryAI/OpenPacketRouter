@@ -59,13 +59,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 TECH> enable
-TECH> ping 10.17.1.10
+TECH# ping 10.17.1.10
 ```
 
 You should see: TECH can reach the management server after Gi0/1 comes back up.
 
 ```console
-TECH> ntp query 10.17.1.10
+TECH# ntp query 10.17.1.10
 ```
 
 You should see: MON answers at stratum 3.
@@ -76,14 +76,14 @@ NTP server 10.17.1.10 answered: stratum 3, version 4
 
 ```console
 MON> enable
-MON> show ntp
+MON# show ntp
 ```
 
 You should see: MON reports stratum 3 and has answered a query.
 
 ```console
 SITE> enable
-SITE> show logging
+SITE# show logging
 ```
 
 You should see: SITE shows the collector address, date and time timestamps, and a link-down event for Gi0/1.
@@ -104,7 +104,7 @@ May  6 09:01:07.000: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is
 ```
 
 ```console
-MON> show syslog
+MON# show syslog
 ```
 
 You should see: MON received both Gi0/1 link events from SITE.
@@ -118,7 +118,7 @@ You should see: MON received both Gi0/1 link events from SITE.
 ```
 
 ```console
-SITE> show ntp status
+SITE# show ntp status
 ```
 
 You should see: SITE follows MON at stratum 4.
@@ -128,7 +128,7 @@ Clock is synchronized at stratum 4, reference is 10.17.1.10
 ```
 
 ```console
-SITE> show clock
+SITE# show clock
 ```
 
 You should see: SITE shows MON's time in UTC.

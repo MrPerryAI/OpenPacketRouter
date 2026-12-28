@@ -63,7 +63,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 VICTIM> enable
-VICTIM> ipconfig /all
+VICTIM# ipconfig /all
 ```
 
 You should see: VICTIM's lease comes from R1: an address in 10.90.9.100 to .109 and the real gateway.
@@ -88,13 +88,13 @@ Adapter FastEthernet0
 
 ```console
 SW1> enable
-SW1> show ip dhcp snooping
+SW1# show ip dhcp snooping
 ```
 
 You should see: Gi0/1 is trusted and snooping has dropped server replies that came in on Fa0/2.
 
 ```console
-SW1> show ip dhcp snooping binding
+SW1# show ip dhcp snooping binding
 ```
 
 You should see: SW1 recorded VICTIM's lease on Fa0/1.
@@ -106,20 +106,20 @@ Total number of bindings: 1
 ```
 
 ```console
-VICTIM> ping 10.90.9.1
+VICTIM# ping 10.90.9.1
 ```
 
 You should see: VICTIM reaches the real router.
 
 ```console
 SPOOF> enable
-SPOOF> ping 10.90.9.100
+SPOOF# ping 10.90.9.100
 ```
 
 You should see: SPOOF sends ARP messages for VICTIM (10.90.9.100) and gets no answer. The counter in the next check shows what inspection did with them.
 
 ```console
-SW1> show ip arp inspection
+SW1# show ip arp inspection
 ```
 
 You should see: For VLAN 90 the dropped ARP counter is above zero.

@@ -59,7 +59,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ipv6 interface brief
+R1# show ipv6 interface brief
 ```
 
 You should see: Each cabled port is up and lists its link-local and configured IPv6 addresses.
@@ -75,7 +75,7 @@ Gi0/1 [up]
 
 ```console
 PC1> enable
-PC1> show ipv6 route
+PC1# show ipv6 route
 ```
 
 You should see: PC1 has a static IPv6 default route through R1.
@@ -88,13 +88,13 @@ S  ::/0 via 2001:db8:60:1::1, out FastEthernet0
 ```
 
 ```console
-PC1> ping 2001:db8:60:1::1
+PC1# ping 2001:db8:60:1::1
 ```
 
 You should see: R1 replies from the address on PC1's link.
 
 ```console
-PC1> ping 2001:db8:60:2::10
+PC1# ping 2001:db8:60:2::10
 ```
 
 You should see: PC2 answers from the other IPv6 subnet.

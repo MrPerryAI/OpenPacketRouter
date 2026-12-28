@@ -63,7 +63,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 OFFICE> enable
-OFFICE> show ipv6 dhcp
+OFFICE# show ipv6 dhcp
 ```
 
 You should see: OFFICE received its DNS server without taking an address from the server.
@@ -75,7 +75,7 @@ FastEthernet0  DNS settings received           2001:db8:21::53
 
 ```console
 PRESS> enable
-PRESS> show ipv6 dhcp
+PRESS# show ipv6 dhcp
 ```
 
 You should see: PRESS leased an address from the PRESS pool through the relay.
@@ -87,7 +87,7 @@ FastEthernet0  Address leased  2001:db8:21:2::1000  2001:db8:21::53
 
 ```console
 R2> enable
-R2> show ipv6 dhcp
+R2# show ipv6 dhcp
 ```
 
 You should see: R2 is relaying to R1.
@@ -98,7 +98,7 @@ GigabitEthernet0/0  Relay to 2001:db8:21:12::1
 ```
 
 ```console
-PRESS> ping 2001:db8:21:1::1
+PRESS# ping 2001:db8:21:1::1
 ```
 
 You should see: PRESS reaches the office side of R1.

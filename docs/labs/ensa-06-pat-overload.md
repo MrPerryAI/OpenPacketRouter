@@ -63,21 +63,21 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PICK> enable
-PICK> ping 198.51.100.50 repeat 1
+PICK# ping 198.51.100.50 repeat 1
 ```
 
 You should see: PICK reaches the outside server.
 
 ```console
 PACK> enable
-PACK> ping 198.51.100.50 repeat 1
+PACK# ping 198.51.100.50 repeat 1
 ```
 
 You should see: PACK also reaches the outside server.
 
 ```console
 EDGE> enable
-EDGE> show ip nat translations
+EDGE# show ip nat translations
 ```
 
 You should see: Both inside local addresses have separate ICMP entries under the same inside global address.
@@ -89,7 +89,7 @@ icmp   198.51.100.1:2  10.16.1.11:2  198.51.100.50:2  198.51.100.50:2  29s
 ```
 
 ```console
-EDGE> show ip nat statistics
+EDGE# show ip nat statistics
 ```
 
 You should see: The NAT statistics show the inside and outside ports and ACL 16 as the overload selector.

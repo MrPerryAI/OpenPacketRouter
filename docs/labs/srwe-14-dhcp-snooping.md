@@ -62,27 +62,27 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 CLIENT> enable
-CLIENT> ping 10.34.34.1
+CLIENT# ping 10.34.34.1
 ```
 
 You should see: The client reaches R1 using its authorised lease.
 
 ```console
 FIXED> enable
-FIXED> ping 10.34.34.1
+FIXED# ping 10.34.34.1
 ```
 
 You should see: ARP inspection stops the unbound PC from resolving R1.
 
 ```console
 SW1> enable
-SW1> show ip dhcp snooping
+SW1# show ip dhcp snooping
 ```
 
 You should see: Gi0/1 is trusted and snooping has dropped DHCP server traffic on Fa0/2.
 
 ```console
-SW1> show ip dhcp snooping binding
+SW1# show ip dhcp snooping binding
 ```
 
 You should see: The binding for 10.34.34.100 belongs to VLAN 34 on the client port.
@@ -94,7 +94,7 @@ Total number of bindings: 1
 ```
 
 ```console
-SW1> show ip arp inspection
+SW1# show ip arp inspection
 ```
 
 You should see: For VLAN 34, both the forwarded and dropped ARP counters are above zero.

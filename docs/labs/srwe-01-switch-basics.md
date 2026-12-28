@@ -61,7 +61,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show interfaces status
+SW1# show interfaces status
 ```
 
 You should see: Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s.
@@ -80,27 +80,27 @@ Gi0/1  Router uplink  connected   1     a-full  a-1000  copper
 ```
 
 ```console
-SW1> show running-config
+SW1# show running-config
 ```
 
 You should see: The configuration has fixed speed and duplex settings and the management default gateway.
 
 ```console
 CLOSET> enable
-CLOSET> ping 10.21.1.2
+CLOSET# ping 10.21.1.2
 ```
 
 You should see: The closet PC reaches the switch on its local subnet.
 
 ```console
 DESK> enable
-DESK> ping 10.21.1.2
+DESK# ping 10.21.1.2
 ```
 
 You should see: The desk PC reaches the switch through the router.
 
 ```console
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 You should see: VLAN 1 has dynamic MAC entries on the closet PC port and the router uplink.

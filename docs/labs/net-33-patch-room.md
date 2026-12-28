@@ -74,21 +74,21 @@ Wait 40 seconds (`wait 40` in a terminal).
 
 ```console
 C> enable
-C> ping 192.168.33.1
+C# ping 192.168.33.1
 ```
 
 You should see: 192.168.33.1 answers.
 
 ```console
 A> enable
-A> ping 192.168.33.1
+A# ping 192.168.33.1
 ```
 
 You should see: 192.168.33.1 answers.
 
 ```console
 B> enable
-B> ping 192.168.33.1
+B# ping 192.168.33.1
 ```
 
 You should see: 192.168.33.1 answers.

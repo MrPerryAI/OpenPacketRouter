@@ -66,46 +66,46 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ephone
+R1# show ephone
 ```
 
 You should see: All three phones are registered, each with its number.
 
 ```console
 FRONT> enable
-FRONT> call 1002
+FRONT# call 1002
 ```
 
 You should see: The front desk is calling the office.
 
 ```console
 OFFICE> enable
-OFFICE> answer
+OFFICE# answer
 ```
 
 You should see: The office takes the call.
 
 ```console
-FRONT> hangup
+FRONT# hangup
 ```
 
 You should see: The call ends.
 
 ```console
-FRONT> call 1003
+FRONT# call 1003
 ```
 
 You should see: The front desk is calling the kitchen.
 
 ```console
 KITCHEN> enable
-KITCHEN> answer
+KITCHEN# answer
 ```
 
 You should see: The new kitchen handset takes the call.
 
 ```console
-KITCHEN> hangup
+KITCHEN# hangup
 ```
 
 You should see: The call ends.

@@ -48,7 +48,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> show ipv6 route
+PC1# show ipv6 route
 ```
 
 You should see: The default names PC1's exit and R1's address.
@@ -62,7 +62,7 @@ S  ::/0 via fe80::ff:fe00:1, out FastEthernet0
 
 ```console
 PC2> enable
-PC2> show ipv6 route
+PC2# show ipv6 route
 ```
 
 You should see: The reply leaves through the second link.
@@ -75,7 +75,7 @@ S  ::/0 via fe80::ff:fe00:2, out FastEthernet0
 ```
 
 ```console
-PC1> ping 2001:db8:60:2::10
+PC1# ping 2001:db8:60:2::10
 ```
 
 You should see: PC2 replies across R1.

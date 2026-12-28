@@ -72,46 +72,46 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HPC> enable
-HPC> ping 10.16.2.10
+HPC# ping 10.16.2.10
 ```
 
 You should see: The head office PC reaches the branch PC.
 
 ```console
 BPC> enable
-BPC> ping 10.16.1.10
+BPC# ping 10.16.1.10
 ```
 
 You should see: The branch PC reaches the head office PC.
 
 ```console
 BRANCH> enable
-BRANCH> show crypto map
+BRANCH# show crypto map
 ```
 
 You should see: BRANCH's crypto map is applied as the design needs.
 
 ```console
 HQ> enable
-HQ> show access-lists
+HQ# show access-lists
 ```
 
 You should see: HQ's access lists treat each kind of traffic as the design needs.
 
 ```console
-HQ> show crypto isakmp sa
+HQ# show crypto isakmp sa
 ```
 
 You should see: Phase 1 is up.
 
 ```console
-HQ> show crypto ipsec sa
+HQ# show crypto ipsec sa
 ```
 
 You should see: Traffic between the offices is being encrypted and decrypted.
 
 ```console
-HQ> show running-config
+HQ# show running-config
 ```
 
 You should see: HQ still translates internet traffic with NAT.

@@ -78,7 +78,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 D1> enable
-D1> show standby brief
+D1# show standby brief
 ```
 
 You should see: D1 is active for VLAN 10 and standby for VLAN 20.
@@ -91,7 +91,7 @@ vlan20     20   100  P  Standby  10.50.20.3  local       10.50.20.1
 
 ```console
 D2> enable
-D2> show standby brief
+D2# show standby brief
 ```
 
 You should see: D2 is active for VLAN 20 and standby for VLAN 10.
@@ -103,7 +103,7 @@ vlan20     20   110  P  Active   local       10.50.20.2  10.50.20.1
 ```
 
 ```console
-D1> show ip ospf neighbor
+D1# show ip ospf neighbor
 ```
 
 You should see: D1 has a full adjacency with R1.
@@ -116,7 +116,7 @@ Neighbor ID  State  Role  Address     Interface
 ```
 
 ```console
-D1> show ip route
+D1# show ip route
 ```
 
 You should see: D1 learned the server network from OSPF.
@@ -135,14 +135,14 @@ O  10.50.99.0/24 via 10.50.0.1 (cost 2), out GigabitEthernet1/0/24
 
 ```console
 STAFF> enable
-STAFF> ping 10.50.99.10
+STAFF# ping 10.50.99.10
 ```
 
 You should see: The staff PC reaches the catalog server.
 
 ```console
 PUBLIC> enable
-PUBLIC> ping 10.50.99.10
+PUBLIC# ping 10.50.99.10
 ```
 
 You should see: The public PC reaches the catalog server.
@@ -150,7 +150,7 @@ You should see: The public PC reaches the catalog server.
 Unplug the cable from ACCESS FastEthernet0/23. In Studio, double-click ACCESS, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
-D2> show standby brief
+D2# show standby brief
 ```
 
 You should see: With the access switch's cable to D1 pulled, D2 is now active for both VLANs.
@@ -164,19 +164,19 @@ vlan20     20   110  P  Active  local   unknown  10.50.20.1
 Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, open **Physical**, select the port and choose **Unplug cable**.
 
 ```console
-D2> show standby brief
+D2# show standby brief
 ```
 
 You should see: D1 has now lost its way to the router too. D2 stays active for both VLANs.
 
 ```console
-STAFF> ping 10.50.99.10
+STAFF# ping 10.50.99.10
 ```
 
 You should see: The staff PC still reaches the server, now through D2.
 
 ```console
-PUBLIC> ping 10.50.99.10
+PUBLIC# ping 10.50.99.10
 ```
 
 You should see: The public PC still reaches the server.

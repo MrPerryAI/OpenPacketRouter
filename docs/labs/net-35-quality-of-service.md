@@ -68,7 +68,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ephone
+R1# show ephone
 ```
 
 You should see: Both phones are registered, each with its number.
@@ -85,14 +85,14 @@ On SERVER, run `traffic 10.35.1.50 rate 200kbit`. It prints nothing. The downloa
 
 ```console
 PC1> enable
-PC1> ping 10.35.3.10
+PC1# ping 10.35.3.10
 ```
 
 You should see: Pings are answered while the download runs.
 
 ```console
 PH1> enable
-PH1> call 1002
+PH1# call 1002
 ```
 
 You should see: PH1 is calling line 1002.
@@ -103,7 +103,7 @@ Calling 1002
 
 ```console
 PH2> enable
-PH2> answer
+PH2# answer
 ```
 
 You should see: PH2 takes the call from 1001.
@@ -113,7 +113,7 @@ Connected to 1001, 1 s, 5 voice packets received
 ```
 
 ```console
-PH1> hangup
+PH1# hangup
 ```
 
 You should see: The call ends.
@@ -125,7 +125,7 @@ Last call: 1002, You hung up after 31 s
 ```
 
 ```console
-PH1> show phone
+PH1# show phone
 ```
 
 You should see: The voice from PH2 arrived complete, although the line was full.
@@ -147,7 +147,7 @@ Last call: 1002, You hung up after 31 s
 
 ```console
 R2> enable
-R2> show policy-map interface
+R2# show policy-map interface
 ```
 
 You should see: Only class-default loses packets.

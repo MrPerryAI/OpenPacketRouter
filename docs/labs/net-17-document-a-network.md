@@ -52,7 +52,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HQ> enable
-HQ> show cdp neighbors
+HQ# show cdp neighbors
 ```
 
 You should see: HQ lists SW1 and BRANCH with the local and remote port of each.
@@ -66,7 +66,7 @@ BRANCH     Gi0/1            130       R           R2 branch router  GigabitEther
 
 ```console
 BRANCH> enable
-BRANCH> show cdp neighbors
+BRANCH# show cdp neighbors
 ```
 
 You should see: BRANCH lists HQ and SW2.
@@ -79,7 +79,7 @@ SW2        Gi0/1            130       S           S8 access switch  GigabitEther
 ```
 
 ```console
-HQ> show cdp neighbors detail
+HQ# show cdp neighbors detail
 ```
 
 You should see: The detail view gives BRANCH's address on the link between the routers.

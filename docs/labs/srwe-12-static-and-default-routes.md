@@ -68,7 +68,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 TICKET> enable
-TICKET> show ip route
+TICKET# show ip route
 ```
 
 You should see: The direct route to the operations LAN and the default route through HUB are present.
@@ -85,20 +85,20 @@ S  0.0.0.0/0 via 10.32.0.6, out GigabitEthernet0/1
 
 ```console
 OPS> enable
-OPS> show running-config
+OPS# show running-config
 ```
 
 You should see: The backup route from OPS through HUB is configured with distance 20.
 
 ```console
 DESK> enable
-DESK> ping 10.32.20.10
+DESK# ping 10.32.20.10
 ```
 
 You should see: DESK reaches HELP through the specific LAN route.
 
 ```console
-DESK> ping 10.32.0.9
+DESK# ping 10.32.0.9
 ```
 
 You should see: DESK reaches the far HUB interface through TICKET's default route.

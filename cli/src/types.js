@@ -136,6 +136,7 @@ export const TYPES = {
   "ipv6-address": {hint: "X:X::X", help: "IPv6 address", test: isIp6},
   "ipv6-prefix": {hint: "X:X::X/M", help: "IPv6 network and prefix length", test: isCidr6},
   "arp-check": {hint: "src-mac|dst-mac|ip", help: "What to check in each ARP packet", test: s => arpCheck(s) !== undefined, normalize: s => arpCheck(s), complete: () => ARP_CHECKS},
+  "qos-kbps": {hint: "<1-10000000>", help: "Number", test: s => /^\d+$/.test(s), normalize: s => +s},   // the range is checked by qos.js, which names it
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
   "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},

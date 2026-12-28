@@ -65,21 +65,21 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ping 203.0.113.50
+PC1# ping 203.0.113.50
 ```
 
 You should see: PC1 reaches WEB.
 
 ```console
 PC2> enable
-PC2> ping 203.0.113.50
+PC2# ping 203.0.113.50
 ```
 
 You should see: PC2 reaches WEB.
 
 ```console
 EDGE> enable
-EDGE> show ip nat translations
+EDGE# show ip nat translations
 ```
 
 You should see: Each PC took its own address from the pool.
@@ -99,7 +99,7 @@ icmp   203.0.113.21:8  10.41.1.11:8  203.0.113.50:8  203.0.113.50:8  29s
 ```
 
 ```console
-EDGE> show ip nat statistics
+EDGE# show ip nat statistics
 ```
 
 You should see: The statistics list the pool.

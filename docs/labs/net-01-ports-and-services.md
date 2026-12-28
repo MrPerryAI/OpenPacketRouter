@@ -60,7 +60,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 OFFICE> enable
-OFFICE> nslookup www.lab.test 10.50.2.10
+OFFICE# nslookup www.lab.test 10.50.2.10
 ```
 
 You should see: DNS answers on UDP 53.
@@ -72,7 +72,7 @@ Address: 10.50.2.10
 ```
 
 ```console
-OFFICE> ntp query 10.50.2.10
+OFFICE# ntp query 10.50.2.10
 ```
 
 You should see: NTP answers on UDP 123.
@@ -82,7 +82,7 @@ NTP server 10.50.2.10 answered: stratum 3, version 4
 ```
 
 ```console
-OFFICE> mail send 10.50.2.10 ann@lab.test bob@lab.test %22Ports%22 %22Open.%22
+OFFICE# mail send 10.50.2.10 ann@lab.test bob@lab.test %22Ports%22 %22Open.%22
 ```
 
 You should see: SMTP is accepted on TCP 25.
@@ -92,7 +92,7 @@ Message sent
 ```
 
 ```console
-OFFICE> mail receive 10.50.2.10 bob@lab.test mail50
+OFFICE# mail receive 10.50.2.10 bob@lab.test mail50
 ```
 
 You should see: POP3 is accepted on TCP 110.
@@ -105,7 +105,7 @@ Open.
 ```
 
 ```console
-OFFICE> ftp 10.50.2.10 passive staff lab50 ls
+OFFICE# ftp 10.50.2.10 passive staff lab50 ls
 ```
 
 You should see: The router drops the FTP request on TCP 21, though the FTP service is running.
@@ -115,14 +115,14 @@ You should see: The router drops the FTP request on TCP 21, though the FTP servi
 ```
 
 ```console
-OFFICE> ping 10.50.2.10
+OFFICE# ping 10.50.2.10
 ```
 
 You should see: ICMP is not in the list, so ping is dropped.
 
 ```console
 R1> enable
-R1> show access-lists
+R1# show access-lists
 ```
 
 You should see: Each of the four rules has counted matches; FTP has no rule.

@@ -68,13 +68,13 @@ Wait 40 seconds (`wait 40` in a terminal).
 
 ```console
 DESK> enable
-DESK> ping 10.34.20.11
+DESK# ping 10.34.20.11
 ```
 
 You should see: 10.34.20.11 answers.
 
 ```console
-DESK> browse 10.34.20.10
+DESK# browse 10.34.20.10
 ```
 
 You should see: One copy answers. Compare the label with the other reply.
@@ -85,7 +85,7 @@ RED
 ```
 
 ```console
-DESK> browse 10.34.20.10
+DESK# browse 10.34.20.10
 ```
 
 You should see: One copy answers. Compare the label with the other reply.

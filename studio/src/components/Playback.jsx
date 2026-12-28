@@ -1,7 +1,7 @@
 // Player controls, protocol filters (with the legend) and the per-step decision text.
 import {useEffect, useLayoutEffect, useRef} from "react";
 import {arrowKeys} from "./roving.js";
-import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward, openInspector, actionNumber} from "../store.js";
+import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward, openInspector, actionNumber, frameIsOld} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import PauseNote from "./PauseNote.jsx";
 import {SimControls, SimFilters} from "./SimPanel.jsx";
@@ -38,7 +38,7 @@ export function Legend({S}) {
 
 function Player({S}) {
   const n = S.sim ? S.sim.steps.length : 0, vis = n ? S.sim.steps.filter(st => shown(S, st)).length : 0;
-  const counter = S.step >= 0 ? `Frame ${S.step + 1} / ${n}${vis < n ? ` · ${vis} shown` : ""}` : "";
+  const counter = S.step >= 0 ? `Frame ${S.step + 1} / ${n}${vis < n ? ` · ${vis} shown` : ""}${frameIsOld(S) ? " · earlier than now" : ""}` : "";
   const c = S.clock;
   return <div className="player">
     <ModeSwitch mode={S.mode} />

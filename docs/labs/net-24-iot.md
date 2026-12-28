@@ -69,7 +69,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 Lamp1> enable
-Lamp1> show wifi
+Lamp1# show wifi
 ```
 
 You should see: The lamp is on the devices' wireless network.
@@ -84,7 +84,7 @@ Security     WPA2-PSK
 
 ```console
 SRV1> enable
-SRV1> show mqtt
+SRV1# show mqtt
 ```
 
 You should see: Both devices are connected to the broker.
@@ -109,7 +109,7 @@ Last message on each topic:
 
 ```console
 Motion1> enable
-Motion1> sense motion
+Motion1# sense motion
 ```
 
 You should see: The sensor notices movement.
@@ -122,7 +122,7 @@ Broker: 10.24.30.10 (connected)
 ```
 
 ```console
-Lamp1> show device
+Lamp1# show device
 ```
 
 You should see: The rule has switched the lamp on.
@@ -135,7 +135,7 @@ Broker: 10.24.30.10 (connected)
 ```
 
 ```console
-Lamp1> show device
+Lamp1# show device
 ```
 
 You should see: The movement is over, and the second rule has switched the lamp off.
@@ -148,7 +148,7 @@ Broker: 10.24.30.10 (connected)
 ```
 
 ```console
-Lamp1> ping 10.24.10.21
+Lamp1# ping 10.24.10.21
 ```
 
 You should see: The lamp cannot reach the office PC.

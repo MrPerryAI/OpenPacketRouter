@@ -60,7 +60,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SW1> enable
-SW1> show interfaces trunk
+SW1# show interfaces trunk
 ```
 
 You should see: Gi0/1 is trunking and carries VLANs 10 and 20.
@@ -81,7 +81,7 @@ Gi0/1  10,20
 
 ```console
 R1> enable
-R1> show ip interface brief
+R1# show ip interface brief
 ```
 
 You should see: Both subinterfaces are up with their gateway addresses.
@@ -97,7 +97,7 @@ Gi0/0.20   10.24.20.1/24  manual  up     up    up
 ```
 
 ```console
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: R1 has one connected route through each subinterface.
@@ -111,26 +111,26 @@ C  10.24.20.0/24 on GigabitEthernet0/0.20 (directly connected)
 
 ```console
 DESK> enable
-DESK> ping 10.24.10.1
+DESK# ping 10.24.10.1
 ```
 
 You should see: The desk PC reaches its gateway.
 
 ```console
 OFFICE> enable
-OFFICE> ping 10.24.20.1
+OFFICE# ping 10.24.20.1
 ```
 
 You should see: The office PC reaches its gateway.
 
 ```console
-DESK> ping 10.24.20.10
+DESK# ping 10.24.20.10
 ```
 
 You should see: The desk PC reaches the office PC through R1.
 
 ```console
-OFFICE> ping 10.24.10.10
+OFFICE# ping 10.24.10.10
 ```
 
 You should see: The office PC reaches the desk PC through R1.

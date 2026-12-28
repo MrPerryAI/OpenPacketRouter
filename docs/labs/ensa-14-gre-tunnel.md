@@ -73,7 +73,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HQ> enable
-HQ> show interfaces tunnel 0
+HQ# show interfaces tunnel 0
 ```
 
 You should see: Tunnel0 is up and points at the branch.
@@ -87,7 +87,7 @@ Tunnel0 is up, line protocol is up
 ```
 
 ```console
-HQ> show ip ospf neighbor
+HQ# show ip ospf neighbor
 ```
 
 You should see: HQ and BRANCH are OSPF neighbors through the tunnel.
@@ -98,7 +98,7 @@ Neighbor ID   State  Role  Address      Interface
 ```
 
 ```console
-HQ> show ip route
+HQ# show ip route
 ```
 
 You should see: The branch LAN is an OSPF route out Tunnel0.
@@ -115,20 +115,20 @@ O  10.14.2.0/24 via 172.16.14.2 (cost 1001), out Tunnel0
 
 ```console
 HPC> enable
-HPC> ping 10.14.2.10
+HPC# ping 10.14.2.10
 ```
 
 You should see: The head office PC reaches the branch PC.
 
 ```console
 BPC> enable
-BPC> ping 10.14.1.10
+BPC# ping 10.14.1.10
 ```
 
 You should see: The branch PC reaches the head office PC.
 
 ```console
-HQ> ping 10.14.2.1 size 1472 df-bit
+HQ# ping 10.14.2.1 size 1472 df-bit
 ```
 
 You should see: A packet too large for the tunnel, with df-bit set, is refused.

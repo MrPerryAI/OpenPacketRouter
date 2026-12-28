@@ -59,21 +59,21 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 SEAT1> enable
-SEAT1> ping 10.30.0.1
+SEAT1# ping 10.30.0.1
 ```
 
 You should see: The first PC can reach its gateway.
 
 ```console
 SEAT2> enable
-SEAT2> ping 10.30.0.1
+SEAT2# ping 10.30.0.1
 ```
 
 You should see: The second PC can also reach its gateway.
 
 ```console
 R1> enable
-R1> show ip dhcp binding
+R1# show ip dhcp binding
 ```
 
 You should see: The two leases use the first available addresses, 10.30.0.6 and 10.30.0.7.
@@ -85,7 +85,7 @@ Address    Client MAC         Pool      Lease  Time left
 ```
 
 ```console
-SEAT1> show ip route
+SEAT1# show ip route
 ```
 
 You should see: The first PC has a default route through the gateway learned by DHCP.

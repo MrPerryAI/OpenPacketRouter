@@ -1,4 +1,4 @@
-// docs/labs/*.md: every console line in a guide ("DEVICE> command") must be accepted by the CLI on that lab's spec.
+// docs/labs/*.md: every console line in a guide ("DEVICE> command" or "DEVICE# command") must be accepted by the CLI on that lab's spec.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,7 +22,7 @@ for (const f of guides) test(`guide ${f}: console commands work and relative lin
   const backend = engineBackend(JSON.parse(fs.readFileSync(path.join(ROOT, "examples", lab, "spec.json"), "utf8")));
   const sessions = {};
   let n = 0;
-  for (const m of text.matchAll(/^([A-Za-z][\w-]*)> (.+)$/gm)) {
+  for (const m of text.matchAll(/^([A-Za-z][\w-]*)[>#] (.+)$/gm)) {
     const s = sessions[m[1]] ||= createSession(backend, m[1]);
     const out = s.exec(m[2]).output;
     assert.ok(!/^\s*\^?\s*$/.test(out) || m[2] === "enable", `${f}: ${m[1]}> ${m[2]} printed nothing`);

@@ -69,7 +69,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 WLC1> enable
-WLC1> show wlc aps
+WLC1# show wlc aps
 ```
 
 You should see: LAP1 has joined with a DHCP address and two clients.
@@ -80,7 +80,7 @@ LAP1  10.41.0.10  joined  2
 ```
 
 ```console
-WLC1> show wlc wlans
+WLC1# show wlc wlans
 ```
 
 You should see: Staff is on VLAN 20 and Guest is on VLAN 30. Each has one client.
@@ -93,7 +93,7 @@ ID  SSID  Security  VLAN  State  Clients
 
 ```console
 LT1> enable
-LT1> show wifi
+LT1# show wifi
 ```
 
 You should see: LT1 is associated with Staff.
@@ -108,7 +108,7 @@ Security     WPA2-PSK
 
 ```console
 LT2> enable
-LT2> show wifi
+LT2# show wifi
 ```
 
 You should see: LT2 is associated with Guest.
@@ -122,7 +122,7 @@ Security     open
 ```
 
 ```console
-LT1> show ip interface brief
+LT1# show ip interface brief
 ```
 
 You should see: LT1 has a VLAN 20 address.
@@ -133,7 +133,7 @@ Wlan0      10.41.20.10/24  dhcp    up     up
 ```
 
 ```console
-LT2> show ip interface brief
+LT2# show ip interface brief
 ```
 
 You should see: LT2 has a VLAN 30 address.
@@ -144,13 +144,13 @@ Wlan0      10.41.30.10/24  dhcp    up     up
 ```
 
 ```console
-LT1> ping 10.41.20.1
+LT1# ping 10.41.20.1
 ```
 
 You should see: The staff laptop reaches R1.
 
 ```console
-LT2> ping 10.41.30.1
+LT2# ping 10.41.30.1
 ```
 
 You should see: The guest laptop reaches R1.

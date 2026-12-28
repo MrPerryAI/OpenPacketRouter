@@ -96,6 +96,8 @@ export function portState(S, sw, port) {
   return S.an ? S.an.ports[`${sw}:${port}`] || "forwarding" : "forwarding";
 }
 
+/** Realtime, not following: the panel and the map show the frame on screen, and newer ones have come since. */
+export const frameIsOld = S => S.mode === "realtime" && !S.follow && !!S.sim?.steps[S.step]?.state && S.sim.steps.slice(S.step + 1).some(st => shown(S, st));
 export const isFollowedFrame = (S, st) => !!S.followedTest && st.action === S.followedTest.k;
 export const shown = (S, st) => !S.hidden.has(st.kind) && (S.mode !== "sim" || matchesCapture(S.capture, st)) && (!S.onlyTest || isFollowedFrame(S, st));
 
@@ -1530,10 +1532,13 @@ export function openDeviceWindow(name, tab) {
   const w = existing ? (tab ? {...existing, tab, req: (existing.req || 0) + 1} : existing) : {id: ++nextWindowId, name, slot, tab, req: 0};
   set({deviceWindows: [...windows.filter(x => x !== existing), w]});
 }
+/** The tab a new device window shows: the one asked for, else the Phone tab of an IP phone, else Physical. */
+export const startTab = (n, asked, tabs) => tabs.includes(asked) ? asked : n.model === "IP-PHONE" ? "Phone" : "Physical";
 /** Open the main controls for the selected device. */
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
+  if (n.model === "IP-PHONE") return openDeviceWindow(name);   // no tab asked for: it starts on Phone, and a window already open keeps its tab
   const preferred = isPlainBox(n.kind) ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
   openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
     preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));

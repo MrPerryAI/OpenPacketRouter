@@ -63,7 +63,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 LOWER> enable
-LOWER> show interfaces trunk
+LOWER# show interfaces trunk
 ```
 
 You should see: Gi0/1 trunks with native VLAN 99 and allows VLANs 20, 30 and 99.
@@ -84,7 +84,7 @@ Gi0/1  20,30,99
 
 ```console
 UPPER> enable
-UPPER> show interfaces trunk
+UPPER# show interfaces trunk
 ```
 
 You should see: The other end lists the same native and allowed VLANs.
@@ -105,14 +105,14 @@ Gi0/1  20,30,99
 
 ```console
 REC1> enable
-REC1> ping 10.23.20.12
+REC1# ping 10.23.20.12
 ```
 
 You should see: Reception can reach the other floor.
 
 ```console
 FILE1> enable
-FILE1> ping 10.23.30.12
+FILE1# ping 10.23.30.12
 ```
 
 You should see: Records can reach the other floor.

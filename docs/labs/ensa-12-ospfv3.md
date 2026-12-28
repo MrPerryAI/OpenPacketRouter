@@ -67,7 +67,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 WEST> enable
-WEST> show ipv6 ospf neighbor
+WEST# show ipv6 ospf neighbor
 ```
 
 You should see: WEST has MID as a neighbor.
@@ -78,7 +78,7 @@ Neighbor ID  State  Role  Interface
 ```
 
 ```console
-WEST> show ipv6 route
+WEST# show ipv6 route
 ```
 
 You should see: WEST learned the far networks.
@@ -94,7 +94,7 @@ O  2001:db8:42:23::/64 via fe80::ff:fe00:5, out GigabitEthernet0/1 [metric 20]
 
 ```console
 H1> enable
-H1> ping 2001:db8:42:3::10
+H1# ping 2001:db8:42:3::10
 ```
 
 You should see: H1 reaches H2 across the three routers.

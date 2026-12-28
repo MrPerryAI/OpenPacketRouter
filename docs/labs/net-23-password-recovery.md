@@ -64,7 +64,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ip interface brief
+R1# show ip interface brief
 ```
 
 You should see: Both of R1's addresses are back and its ports are up.
@@ -78,19 +78,19 @@ Se0/1/1    -             none    down   down  down
 ```
 
 ```console
-R1> ping 10.23.2.10
+R1# ping 10.23.2.10
 ```
 
 You should see: R1 reaches the file server.
 
 ```console
-R1> show version
+R1# show version
 ```
 
 You should see: The last line shows that 0x2102 is used from the next start (or is in use, after a reload).
 
 ```console
-R1> show startup-config
+R1# show startup-config
 ```
 
 You should see: The saved configuration has R1's settings and only your new passwords.

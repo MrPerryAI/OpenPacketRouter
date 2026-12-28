@@ -62,7 +62,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 DISPATCH> enable
-DISPATCH> show interfaces s0/1/0
+DISPATCH# show interfaces s0/1/0
 ```
 
 You should see: The serial line protocol is up and DISPATCH uses HDLC at 64000 bits per second.
@@ -81,7 +81,7 @@ Serial0/1/0 is up, line protocol is up
 ```
 
 ```console
-DISPATCH> show ip ospf interface
+DISPATCH# show ip ospf interface
 ```
 
 You should see: OSPF treats the serial interface as point-to-point.
@@ -93,7 +93,7 @@ Serial0/1/0         Point-To-Point  point-to-point  65    1         0.0.0.0    0
 ```
 
 ```console
-DISPATCH> show ip ospf neighbor
+DISPATCH# show ip ospf neighbor
 ```
 
 You should see: PUMP is fully adjacent on the serial port.
@@ -104,7 +104,7 @@ Neighbor ID  State  Role  Address     Interface
 ```
 
 ```console
-DISPATCH> show ip route
+DISPATCH# show ip route
 ```
 
 You should see: DISPATCH learns the pump station LAN across the WAN.
@@ -119,7 +119,7 @@ O  10.19.2.0/24 via 10.19.12.2 (cost 66), out Serial0/1/0
 
 ```console
 PUMP> enable
-PUMP> show ip route
+PUMP# show ip route
 ```
 
 You should see: PUMP learns the dispatch LAN across the WAN.
@@ -134,14 +134,14 @@ O  10.19.1.0/24 via 10.19.12.1 (cost 66), out Serial0/1/0
 
 ```console
 DESK> enable
-DESK> ping 10.19.2.10
+DESK# ping 10.19.2.10
 ```
 
 You should see: The dispatch PC reaches the pump station PC.
 
 ```console
 CONTROL> enable
-CONTROL> ping 10.19.1.10
+CONTROL# ping 10.19.1.10
 ```
 
 You should see: The pump station PC reaches the dispatch PC.

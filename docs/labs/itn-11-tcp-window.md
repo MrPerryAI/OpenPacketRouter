@@ -45,14 +45,14 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC> enable
-PC> ping 192.0.2.10
+PC# ping 192.0.2.10
 ```
 
 You should see: The receiver answers.
 
 ```console
 SERVER> enable
-SERVER> netstat -a
+SERVER# netstat -a
 ```
 
 You should see: The server listens on TCP port 9.

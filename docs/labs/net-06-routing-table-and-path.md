@@ -76,7 +76,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 R1> enable
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: R1 holds the broad route, the narrow route and the default route.
@@ -94,7 +94,7 @@ S  0.0.0.0/0 via 10.90.13.2, out GigabitEthernet0/2
 
 ```console
 OFFICE> enable
-OFFICE> traceroute 10.90.7.10
+OFFICE# traceroute 10.90.7.10
 ```
 
 You should see: REGION is reached through R2: only the /16 route matches.
@@ -108,7 +108,7 @@ Destination 10.90.7.10 reached.
 ```
 
 ```console
-OFFICE> traceroute 10.90.4.10
+OFFICE# traceroute 10.90.4.10
 ```
 
 You should see: DEPOT is reached through R3: the /24 route is longer than the /16 route that also matches.
@@ -122,7 +122,7 @@ Destination 10.90.4.10 reached.
 ```
 
 ```console
-OFFICE> traceroute 203.0.113.10
+OFFICE# traceroute 203.0.113.10
 ```
 
 You should see: WEB is reached through R3: only the default route matches.
@@ -137,7 +137,7 @@ Destination 203.0.113.10 reached.
 
 ```console
 WEB> enable
-WEB> ping 10.90.1.10
+WEB# ping 10.90.1.10
 ```
 
 You should see: Replies and new requests return to the office.

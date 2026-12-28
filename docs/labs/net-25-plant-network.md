@@ -63,7 +63,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HMI1> enable
-HMI1> show device
+HMI1# show device
 ```
 
 You should see: The panel reads the PLC's values.
@@ -78,7 +78,7 @@ Registers: 0=0  1=0  2=0  3=0
 
 ```console
 OFFICE> enable
-OFFICE> modbus read 10.25.20.10 coils 0 4
+OFFICE# modbus read 10.25.20.10 coils 0 4
 ```
 
 You should see: The office PC gets no values from the PLC.
@@ -88,14 +88,14 @@ Modbus 10.25.20.10: the device cannot be reached
 ```
 
 ```console
-OFFICE> ping 10.25.20.10
+OFFICE# ping 10.25.20.10
 ```
 
 You should see: The office cannot reach the PLC.
 
 ```console
 R1> enable
-R1> show access-lists
+R1# show access-lists
 ```
 
 You should see: The list stops office traffic to the plant and lets the rest through.

@@ -59,14 +59,14 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 ADMIN> enable
-ADMIN> ping 192.168.12.1
+ADMIN# ping 192.168.12.1
 ```
 
 You should see: R1 answers from the local subnet.
 
 ```console
 R1> enable
-R1> show ip ssh
+R1# show ip ssh
 ```
 
 You should see: SSH is enabled for R1.library.example.
@@ -78,7 +78,7 @@ Sign-in: 3 password attempts, within 120 seconds
 ```
 
 ```console
-ADMIN> ssh -l operator 192.168.12.1
+ADMIN# ssh -l operator 192.168.12.1
 ```
 
 You should see: ADMIN prompts for the operator password.
@@ -104,7 +104,7 @@ Returned from R1.
 ```
 
 ```console
-ADMIN> telnet 192.168.12.1
+ADMIN# telnet 192.168.12.1
 ```
 
 You should see: R1 refuses Telnet on the remote lines.

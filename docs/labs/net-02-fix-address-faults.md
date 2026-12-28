@@ -61,33 +61,33 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 USER> enable
-USER> ipconfig
+USER# ipconfig
 ```
 
 You should see: USER's settings match the plan.
 
 ```console
 R1> enable
-R1> show ip interface brief
+R1# show ip interface brief
 ```
 
 You should see: R1's interfaces match the plan.
 
 ```console
-R1> show ip route
+R1# show ip route
 ```
 
 You should see: R1 has the connected routes the plan calls for.
 
 ```console
-USER> ping 10.60.2.200
+USER# ping 10.60.2.200
 ```
 
 You should see: FILES answers USER.
 
 ```console
 FILES> enable
-FILES> ping 10.60.1.10
+FILES# ping 10.60.1.10
 ```
 
 You should see: USER answers FILES.

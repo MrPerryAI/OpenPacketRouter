@@ -59,13 +59,13 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PC1> enable
-PC1> ping 192.168.50.12
+PC1# ping 192.168.50.12
 ```
 
 You should see: PC2 answers PC1 on the local LAN.
 
 ```console
-PC1> show arp
+PC1# show arp
 ```
 
 You should see: PC1 has an IPv4-to-MAC mapping for PC2.
@@ -77,7 +77,7 @@ Address        MAC                Interface      State
 
 ```console
 SW1> enable
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 You should see: SW1 has learned MAC addresses on the ports facing PC1 and PC2.
@@ -90,13 +90,13 @@ VLAN  MAC                Port             Age (s)
 ```
 
 ```console
-PC1> ping 192.168.50.12
+PC1# ping 192.168.50.12
 ```
 
 You should see: PC2 still answers. This gives the PCs' own address check time to finish before you clear.
 
 ```console
-PC1> clear arp
+PC1# clear arp
 ```
 
 You should see: PC1 clears its learned ARP entries.
@@ -106,7 +106,7 @@ Cleared 1 neighbor entry.
 ```
 
 ```console
-SW1> clear mac address-table dynamic
+SW1# clear mac address-table dynamic
 ```
 
 You should see: SW1 clears its dynamic MAC entries.
@@ -116,13 +116,13 @@ Cleared 2 MAC address entries.
 ```
 
 ```console
-PC1> ping 192.168.50.13
+PC1# ping 192.168.50.13
 ```
 
 You should see: PC3 answers and provides new traffic for both tables.
 
 ```console
-PC1> show arp
+PC1# show arp
 ```
 
 You should see: PC1 now has a mapping for PC3. The old mapping for PC2 is absent.
@@ -133,7 +133,7 @@ Address        MAC                Interface      State
 ```
 
 ```console
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 You should see: SW1 has learned the MAC addresses on PC1's and PC3's ports. PC2's port has no learned MAC address.

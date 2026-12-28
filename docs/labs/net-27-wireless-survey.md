@@ -68,7 +68,7 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 AP-WEST> enable
-AP-WEST> show wlan
+AP-WEST# show wlan
 ```
 
 You should see: AP-WEST runs a newer standard on a channel of its own.
@@ -87,7 +87,7 @@ Width        20 MHz
 ```
 
 ```console
-AP-WEST> show wlan clients
+AP-WEST# show wlan clients
 ```
 
 You should see: LT-WEST's signal and speed.
@@ -98,7 +98,7 @@ LT-WEST  02:00:00:00:00:21  associated  -64 dBm  802.11ax 86 Mb/s
 
 ```console
 AP-EAST> enable
-AP-EAST> show wlan clients
+AP-EAST# show wlan clients
 ```
 
 You should see: LT-ROOM's signal and speed through the wall.
@@ -109,7 +109,7 @@ LT-ROOM  02:00:00:00:00:22  associated  -71 dBm  802.11ax 34.4 Mb/s
 
 ```console
 LT-WEST> enable
-LT-WEST> speedtest 10.25.0.10
+LT-WEST# speedtest 10.25.0.10
 ```
 
 You should see: A download many times faster than before.

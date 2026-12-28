@@ -65,39 +65,39 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 HQ> enable
-HQ> show interfaces s0/1/0
+HQ# show interfaces s0/1/0
 ```
 
 You should see: The serial line is up and addressed as the plan says.
 
 ```console
 BR> enable
-BR> show ip route
+BR# show ip route
 ```
 
 You should see: BR's routes match the plan.
 
 ```console
-HQ> show ip route
+HQ# show ip route
 ```
 
 You should see: HQ's routes match the plan.
 
 ```console
 BRPC> enable
-BRPC> ping 10.70.12.2
+BRPC# ping 10.70.12.2
 ```
 
 You should see: BRPC reaches the HQ end of the WAN.
 
 ```console
-BRPC> ping 10.70.2.53
+BRPC# ping 10.70.2.53
 ```
 
 You should see: BRPC reaches the server across the WAN.
 
 ```console
-BRPC> nslookup www.hq.test
+BRPC# nslookup www.hq.test
 ```
 
 You should see: The name resolves.
