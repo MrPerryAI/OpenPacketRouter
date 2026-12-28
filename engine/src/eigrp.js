@@ -18,8 +18,13 @@
 // the other direction (into OSPF) is in ospf.js.
 //
 // Simplifications: updates and queries are unicast to each neighbor (Cisco multicasts updates); the Init handshake is one
-// step; no stuck-in-active timer; auto-summary advertises the classful summary but installs no Null0 route; unequal-cost
-// paths (variance) appear in the topology table and `describe()` but forwarding uses the best one.
+// step; no stuck-in-active timer; auto-summary advertises the classful summary but installs no Null0 route.
+//
+// Load sharing: every installed path carries traffic (IpNode.route in network.js), at most `maximumPaths` of them, best first.
+// Each source and destination pair stays on one path, never packet by packet (the default of both Linux's multipath hash and
+// IOS's CEF). With `variance`, a path's share of the pairs is the worst installed metric divided by its own, rounded down
+// (IOS `traffic-share balanced`, from memory). The choice is seeded with the router ID, so it is not eigrpd's or a real
+// router's choice for a given pair.
 
 import {intToIp, ipToInt, maskOf, parseCidr, inSubnet, addressList} from "./addr.js";
 import {ifaceMtu} from "./gre.js";
@@ -464,13 +469,14 @@ export class Eigrp {
   }
 
   // ----- what the rest of the router sees -----
-  /** Learned routes for the forwarding table: one per prefix (the best successor). */
+  /** Learned routes for the forwarding table: one per prefix (the best successor), with `paths` when several are installed. */
   fib() {
     const out = [];
     for (const t of this.topo.values()) {
       if (t.state !== "passive" || !t.fib || !t.fib.length) continue;
-      const p = t.fib[0];
-      out.push({cidr: t.cidr, net: t.net, len: t.len, mask: t.mask, gw: p.via, iface: p.iface, metric: p.d, ext: !!p.ext});
+      const p = t.fib[0], worst = Math.max(...t.fib.map(x => x.d));
+      const paths = t.fib.length > 1 ? {paths: t.fib.map(x => ({gw: x.via, iface: x.iface, metric: x.d, share: Math.floor(worst / x.d)}))} : {};
+      out.push({cidr: t.cidr, net: t.net, len: t.len, mask: t.mask, gw: p.via, iface: p.iface, metric: p.d, ext: !!p.ext, ...paths});
     }
     return out.sort((a, b) => a.net - b.net || a.len - b.len);
   }

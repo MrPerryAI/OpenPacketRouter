@@ -876,11 +876,13 @@ function arpRows(n) {
 }
 
 function routesOf(n) {
-  return n.routingTable().flatMap(r => r.paths?.map(h => ({...r,iface:h.iface,nextHop:h.gw})) ?? [r]).map(r => ({prefix: r.cidr, protocol: r.protocol, interface: r.iface,
+  // EIGRP's paths carry their own metric, and a traffic share that is listed when they differ
+  return n.routingTable().flatMap(r => r.paths?.map(h => ({...r,iface:h.iface,nextHop:h.gw, ...(h.share !== undefined ? {metric: h.metric, ...(r.paths.some(x => x.share !== 1) ? {share: h.share} : {})} : {})})) ?? [r]).map(r => ({prefix: r.cidr, protocol: r.protocol, interface: r.iface,
     ...(r.nextHop ? {nextHop: r.nextHop} : {}),
     ...(r.protocol === "bgp" ? {asPath: r.asPath.join(" ")} : {}),
     ...(r.ext ? {external: true} : {}),
     ...(r.metric !== undefined ? {metric: r.metric} : {}),
+    ...(r.share !== undefined ? {trafficShare: r.share} : {}),
     ...(r.protocol === "static" && r.distance !== 1 ? {distance: r.distance} : {})}));
 }
 /** What a tunnel interface is doing (engine/src/gre.js). */

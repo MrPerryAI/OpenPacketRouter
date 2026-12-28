@@ -807,11 +807,15 @@ export class IpNode extends Device {
     for (const r of this.routingTable(noBgp)) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) best = r;
     if (this.ospf) for (const r of this.ospf.discardRoutes()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix)) return null;
     if (best?.paths?.length > 1) {
-      const transport = packet.tcp || packet.udp || {};
-      const flow = [packet.src, dst, packet.proto, transport.sport, transport.dport].join("|");
+      const eigrp = best.protocol === "eigrp", transport = packet.tcp || packet.udp || {};
+      // OSPF keeps a connection (addresses, protocol, ports) together; EIGRP keeps a source and destination pair together (eigrp.js)
+      const flow = (eigrp ? [packet.src, dst] : [packet.src, dst, packet.proto, transport.sport, transport.dport]).join("|");
       // FNV-1a with a final mix, seeded with this router's ID: related flows spread over the paths, and the next router does not repeat the choice
-      const hop = best.paths[flowHash(`${this.ospf?.routerId() ?? this.name}|${flow}`) % best.paths.length];
-      return {prefix:best.prefix, iface:hop.iface, nextHop:hop.gw ?? dst, why:`OSPF route ${best.cidr} via ${hop.gw} (cost ${best.metric})`};
+      const id = eigrp ? this.eigrp.routerId() : this.ospf?.routerId() ?? this.name;
+      let at = flowHash(`${id}|${flow}`) % best.paths.reduce((n, p) => n + (p.share ?? 1), 0);
+      const hop = best.paths.find(p => (at -= p.share ?? 1) < 0);   // a path with a larger traffic share takes more of the pairs
+      return {prefix:best.prefix, iface:hop.iface, nextHop:hop.gw ?? dst,
+        why: eigrp ? `EIGRP ${best.ext ? "external " : ""}route ${best.cidr} via ${hop.gw} (metric ${hop.metric})` : `OSPF route ${best.cidr} via ${hop.gw} (cost ${best.metric})`};
     }
     return best ? {prefix: best.prefix, iface: best.iface, nextHop: best.nextHop ?? dst, why: best.why} : null;
   }

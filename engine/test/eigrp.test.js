@@ -232,11 +232,10 @@ test("redistributing RIP brings the subnets RIP runs on, into EIGRP and into OSP
   }
 });
 
-test("variance lets a feasible successor with a higher metric into the table too; forwarding still uses the best one", () => {
+test("variance lets a feasible successor with a higher metric into the table too", () => {
   const spec = diamond(); spec.nodes[0].eigrp.variance = 8;
   const net = Network.fromSpec(spec); at(net, 20);
   assert.deepEqual(net.node("R1").eigrp.describe().filter(x => x.network === "10.4.0.0/24").map(x => `${x.nextHop} ${x.metric}`), ["10.12.0.2 33280", "10.13.0.3 263680"]);
-  assert.equal(net.node("R1").route("10.4.0.10").nextHop, "10.12.0.2");
   const one = Network.fromSpec(diamond()); at(one, 20);
   assert.deepEqual(one.node("R1").eigrp.describe().filter(x => x.network === "10.4.0.0/24").map(x => x.nextHop), ["10.12.0.2"]);
 });

@@ -1666,7 +1666,7 @@ EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address
 | `no metric weights` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
 | `variance N` | config-eigrp, config-eigrp-topo | routers, switches | Also use paths up to N times the best metric (they must be feasible successors) |
 | `no variance` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `variance`: Use only the best path. |
-| `maximum-paths N` | config-eigrp, config-eigrp-topo | routers, switches | Most equal-cost paths used at once |
+| `maximum-paths N` | config-eigrp, config-eigrp-topo | routers, switches | Most paths used at once |
 | `no maximum-paths` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `maximum-paths`: Back to 4. |
 | `ip hello-interval eigrp ASN SECONDS` | interface | routers, switches | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
 | `no ip hello-interval eigrp ASN` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `hello-interval`: Back to 5 seconds; `eigrp`: EIGRP. |

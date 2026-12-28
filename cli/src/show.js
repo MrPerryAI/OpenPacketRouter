@@ -217,7 +217,14 @@ export const SHOWS = {
       "  Passive interfaces: " + (p.passive?.join(", ") || "none"),
       ...(name === "rip" ? ["  Automatic classful summaries: " + (p.autoSummary ? "on" : "off")] : []),
     ].map(line => line.trimEnd()).join("\n")).join("\n");
-    return {json, text: text || "No IPv4 routing processes configured"};
+    const e = M.services(ctx.model).eigrp;
+    if (!e?.networks?.length || !e.asn) return {json, text: text || "No IPv4 routing processes configured"};
+    const eigrp = {asn: e.asn, distance: 90, externalDistance: 170, networks: e.networks.map(n => typeof n === "string" ? n : [n.network, n.wildcard].filter(Boolean).join(" ")),
+      passive: e.passive || [], ...(e.passiveDefault ? {passiveDefault: true, noPassive: e.noPassive || []} : {}), maximumPaths: e.maximumPaths ?? 4, variance: e.variance ?? 1};
+    const passive = e.passiveDefault ? "all" + (eigrp.noPassive.length ? " except " + eigrp.noPassive.join(", ") : "") : eigrp.passive.join(", ") || "none";
+    const lines = [`EIGRP AS ${e.asn}, distance 90 (redistributed routes 170)`, "  Networks: " + eigrp.networks.join(", "), "  Passive interfaces: " + passive,
+      "  Maximum paths: " + eigrp.maximumPaths, "  Variance: " + eigrp.variance];
+    return {json: {...json, eigrp}, text: [...(text ? [text] : []), ...lines].join("\n")};
   },
 
   "show.running-config": ctx => { const model = withLearnedSticky(ctx.model, ctx.state().portSecurity); return {text: runningConfig(model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(model)}; },
@@ -644,7 +651,7 @@ export const SHOWS = {
     const rows = (ctx.state().routes || []).filter(r => r.active !== false && holds(r)).sort((a, b) => b.prefix.split("/")[1] - a.prefix.split("/")[1]);
     const best = rows.filter(r => r.prefix === rows[0]?.prefix);
     if (!best.length) return {json: [], text: `% No route to ${address}`};
-    return {json: best, text: best.map(r => `${r.prefix}: ${r.protocol === "connected" ? `directly connected on ${r.interface}` : `${r.protocol} route ${r.nextHop ? `via ${r.nextHop}` : "directly attached"}${r.interface ? `, out ${r.interface}` : ""}`}`).join("\n")};
+    return {json: best, text: best.map(r => `${r.prefix}: ${r.protocol === "connected" ? `directly connected on ${r.interface}` : `${r.protocol} route ${r.nextHop ? `via ${r.nextHop}` : "directly attached"}${r.interface ? `, out ${r.interface}` : ""}`}${r.trafficShare ? `, traffic share ${r.trafficShare}` : ""}`).join("\n")};
   },
   "show.ipv6-route-only": (ctx, values, only) => {
     const s = ctx.state(), c = {...ctx, state: () => ({...s, routes6: s.routes6 && s.routes6.filter(r => r.protocol === only)})};

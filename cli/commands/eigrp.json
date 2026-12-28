@@ -368,7 +368,7 @@
    },
    "handler": "eigrp.maximum-paths",
    "help": {
-    "maximum-paths": "Most equal-cost paths used at once",
+    "maximum-paths": "Most paths used at once",
     "N": "1-32 (default 4)"
    }
   },

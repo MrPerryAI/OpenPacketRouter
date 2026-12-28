@@ -35,7 +35,7 @@ R1# show ip route
 
 ## Change something
 
-On R1, enter `router eigrp 10` and `variance 8`: the slower path becomes usable as well when its metric is within 8 times the best. In **Simulation**, watch which next hops R1 shows for 10.4.0.0/24. This simulator forwards over the best path only.
+On R1, enter `router eigrp 10` and `variance 8`: the slower path becomes usable as well when its metric is within 8 times the best. `show ip route 10.4.0.10` then lists both next hops, with traffic share 7 through R2 and 1 through R3: out of every eight source and destination pairs, about seven go through R2 and one through R3. One pair always takes the same path, so the ping from H1 to H4 keeps to one of them.
 
 ## Run it from a terminal
 
