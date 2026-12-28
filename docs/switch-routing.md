@@ -75,6 +75,13 @@ recovers when BPDUs return. On a downstream link,
 `spanning-tree guard root` prevents a switch there from taking over as
 root. Choose one guard per port. Use `no spanning-tree guard` to remove it.
 
+With `pvst` or `rapid-pvst`, two switches whose trunk ports have different
+native VLANs block that trunk in both of those VLANs. An access port cabled to
+such a trunk is blocked too. `show spanning-tree inconsistentports` lists the
+port (`*PVID_Inc` or `*TYPE_Inc`) and `show logging` says why. The other VLANs
+keep crossing. Make the two ends agree and the port recovers about 20 seconds
+later.
+
 ## Find a port-channel mismatch
 
 With `channel-group 1 mode on` nothing checks the far end. If the far switch
