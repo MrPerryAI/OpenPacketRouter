@@ -76,9 +76,11 @@ REPORTS# ping 203.0.113.50
 
 You should see: REPORTS reaches PARTNER and receives a reply.
 
+At the EDGE console:
+
 ```console
-EDGE> enable
-EDGE# show ip nat translations
+Router> enable
+Router# show ip nat translations
 ```
 
 You should see: The inside global and inside local addresses appear as a permanent mapping.

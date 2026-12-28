@@ -55,9 +55,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the CORE console:
+
 ```console
-CORE> enable
-CORE# show ip route
+Switch> enable
+Switch# show ip route
 ```
 
 You should see: The switch has connected routes through VLAN 60 and VLAN 70.

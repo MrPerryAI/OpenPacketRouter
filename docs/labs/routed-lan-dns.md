@@ -22,8 +22,8 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show ip route
-R1> show arp
+R1# show ip route
+R1# show arp
 ```
 
 - `enable`: Privileged mode.

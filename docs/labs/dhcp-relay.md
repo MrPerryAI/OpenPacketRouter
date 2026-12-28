@@ -12,7 +12,7 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show running-config
+R1# show running-config
 ```
 
 - `enable`: Privileged mode.

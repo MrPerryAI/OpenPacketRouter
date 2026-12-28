@@ -59,9 +59,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show interfaces status
+Switch> enable
+Switch# show interfaces status
 ```
 
 You should see: Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s.
@@ -79,8 +81,10 @@ Fa0/8                 notconnect  1     auto    auto    copper
 Gi0/1  Router uplink  connected   1     a-full  a-1000  copper
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show running-config
+Switch# show running-config
 ```
 
 You should see: The configuration has fixed speed and duplex settings and the management default gateway.
@@ -99,8 +103,10 @@ DESK# ping 10.21.1.2
 
 You should see: The desk PC reaches the switch through the router.
 
+At the SW1 console:
+
 ```console
-SW1# show mac address-table
+Switch# show mac address-table
 ```
 
 You should see: VLAN 1 has dynamic MAC entries on the closet PC port and the router uplink.

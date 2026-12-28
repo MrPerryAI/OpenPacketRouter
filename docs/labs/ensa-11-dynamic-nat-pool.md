@@ -77,9 +77,11 @@ PC2# ping 203.0.113.50
 
 You should see: PC2 reaches WEB.
 
+At the EDGE console:
+
 ```console
-EDGE> enable
-EDGE# show ip nat translations
+Router> enable
+Router# show ip nat translations
 ```
 
 You should see: Each PC took its own address from the pool.
@@ -98,8 +100,10 @@ icmp   203.0.113.21:7  10.41.1.11:7  203.0.113.50:7  203.0.113.50:7  28s
 icmp   203.0.113.21:8  10.41.1.11:8  203.0.113.50:8  203.0.113.50:8  29s
 ```
 
+At the EDGE console:
+
 ```console
-EDGE# show ip nat statistics
+Router# show ip nat statistics
 ```
 
 You should see: The statistics list the pool.

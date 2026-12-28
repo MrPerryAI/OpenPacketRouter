@@ -12,9 +12,9 @@ On **SRV**:
 
 ```console
 SRV> enable
-SRV> show ntp
-SRV> show syslog
-SRV> show running-config
+SRV# show ntp
+SRV# show syslog
+SRV# show running-config
 ```
 
 - `enable`: Privileged mode.
@@ -26,7 +26,7 @@ On **A**:
 
 ```console
 A> enable
-A> ping 10.0.0.10
+A# ping 10.0.0.10
 ```
 
 - `ping 10.0.0.10`: Checks that the server answers before you use its services.

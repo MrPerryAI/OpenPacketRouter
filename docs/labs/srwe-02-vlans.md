@@ -58,9 +58,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the WEST console:
+
 ```console
-WEST> enable
-WEST# show vlan brief
+Switch> enable
+Switch# show vlan brief
 ```
 
 You should see: Production has Fa0/1 and Fa0/8, and Office has Fa0/2.
@@ -76,9 +78,11 @@ VLAN  Name                Status  Access ports
 1005  trnet-default       active  -
 ```
 
+At the EAST console:
+
 ```console
-EAST> enable
-EAST# show vlan brief
+Switch> enable
+Switch# show vlan brief
 ```
 
 You should see: Production has Fa0/1 and Fa0/8, and Office is present.

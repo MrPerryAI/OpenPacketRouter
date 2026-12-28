@@ -74,15 +74,19 @@ FIXED# ping 10.34.34.1
 
 You should see: ARP inspection stops the unbound PC from resolving R1.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show ip dhcp snooping
+Switch> enable
+Switch# show ip dhcp snooping
 ```
 
 You should see: Gi0/1 is trusted and snooping has dropped DHCP server traffic on Fa0/2.
 
+At the SW1 console:
+
 ```console
-SW1# show ip dhcp snooping binding
+Switch# show ip dhcp snooping binding
 ```
 
 You should see: The binding for 10.34.34.100 belongs to VLAN 34 on the client port.
@@ -93,8 +97,10 @@ MAC address        IP address    Lease left (s)  Type           VLAN  Interface
 Total number of bindings: 1
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show ip arp inspection
+Switch# show ip arp inspection
 ```
 
 You should see: For VLAN 34, both the forwarded and dropped ARP counters are above zero.

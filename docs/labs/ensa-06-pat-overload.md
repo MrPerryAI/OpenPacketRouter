@@ -75,9 +75,11 @@ PACK# ping 198.51.100.50 repeat 1
 
 You should see: PACK also reaches the outside server.
 
+At the EDGE console:
+
 ```console
-EDGE> enable
-EDGE# show ip nat translations
+Router> enable
+Router# show ip nat translations
 ```
 
 You should see: Both inside local addresses have separate ICMP entries under the same inside global address.
@@ -88,8 +90,10 @@ icmp   198.51.100.1:1  10.16.1.10:1  198.51.100.50:1  198.51.100.50:1  28s
 icmp   198.51.100.1:2  10.16.1.11:2  198.51.100.50:2  198.51.100.50:2  29s
 ```
 
+At the EDGE console:
+
 ```console
-EDGE# show ip nat statistics
+Router# show ip nat statistics
 ```
 
 You should see: The NAT statistics show the inside and outside ports and ACL 16 as the overload selector.

@@ -96,8 +96,14 @@ export function portState(S, sw, port) {
   return S.an ? S.an.ports[`${sw}:${port}`] || "forwarding" : "forwarding";
 }
 
-/** Realtime, not following: the panel and the map show the frame on screen, and newer ones have come since. */
-export const frameIsOld = S => S.mode === "realtime" && !S.follow && !!S.sim?.steps[S.step]?.state && S.sim.steps.slice(S.step + 1).some(st => shown(S, st));
+/** Realtime: the panel and the map show the frame on screen, and frames have been sent since (shown or filtered out). */
+export const frameIsOld = S => S.mode === "realtime" && !!S.sim?.steps[S.step]?.state && S.step < S.sim.steps.length - 1;
+/** What the device panel adds under an old frame: Follow newest helps only if a newer frame passes the filters. */
+export function oldFrameNote(S) {
+  if (!frameIsOld(S)) return "";
+  for (let i = S.sim.steps.length - 1; i > S.step; i--) if (shown(S, S.sim.steps[i])) return "Press Follow newest to see the network now.";   // from the end: quick however long the capture
+  return "Newer frames are hidden by the filters.";
+}
 export const isFollowedFrame = (S, st) => !!S.followedTest && st.action === S.followedTest.k;
 export const shown = (S, st) => !S.hidden.has(st.kind) && (S.mode !== "sim" || matchesCapture(S.capture, st)) && (!S.onlyTest || isFollowedFrame(S, st));
 

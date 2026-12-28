@@ -12,8 +12,8 @@ On **SW2**:
 
 ```console
 SW2> enable
-SW2> show spanning-tree
-SW2> show spanning-tree interface p1
+SW2# show spanning-tree
+SW2# show spanning-tree interface p1
 ```
 
 - `enable`: Privileged mode, where the show commands live.

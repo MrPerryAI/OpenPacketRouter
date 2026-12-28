@@ -12,8 +12,8 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show vrrp
-R1> show running-config
+R1# show vrrp
+R1# show running-config
 ```
 
 - `enable`: Privileged mode.
@@ -24,7 +24,7 @@ On **R2**:
 
 ```console
 R2> enable
-R2> show vrrp
+R2# show vrrp
 ```
 
 - `show vrrp`: The same view from the backup's side.

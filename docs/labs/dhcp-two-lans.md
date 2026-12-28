@@ -14,9 +14,9 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show ip dhcp pool
-R1> show ip dhcp binding
-R1> show running-config
+R1# show ip dhcp pool
+R1# show ip dhcp binding
+R1# show running-config
 ```
 
 - `enable`: Privileged mode.

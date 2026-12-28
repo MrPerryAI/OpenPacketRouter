@@ -19,13 +19,13 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show interfaces status
-SW1> show spanning-tree
-SW1> show vlan brief
-SW1> show interfaces fa0/1
+SW1# show interfaces status
+SW1# show spanning-tree
+SW1# show vlan brief
+SW1# show interfaces fa0/1
 R1> enable
-R1> show interfaces status
-R1> show ip interface brief
+R1# show interfaces status
+R1# show ip interface brief
 ```
 
 - `show interfaces status`: one line per port. **connected** means a cable is plugged in and working, **notconnect** means no carrier (nothing plugged in, or a cable that cannot work: the reason is printed under the table). The columns say the VLAN (or `trunk`), the speed and the port type (`copper`, `fiber`, `serial`).
@@ -37,10 +37,12 @@ R1> show ip interface brief
 Interface names can be abbreviated, in any case: `fa0/1`, `Fa0/1`, `f0/1`, `gi0/1`, `g0/1`, `s0/1/0`. Tables print the short form (`Fa0/1`), the full name is `FastEthernet0/1`.
 
 ```text
+SW1# configure terminal
 SW1(config)# interface fa0/3
 SW1(config-if)# description printer
 SW1(config-if)# exit
 SW1(config)# interface g0/2
+SW1(config-if)# end
 ```
 
 ### Many ports at once: `interface range`

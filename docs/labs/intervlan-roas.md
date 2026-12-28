@@ -12,8 +12,8 @@ On **R**:
 
 ```console
 R> enable
-R> show ip interface brief
-R> show ip route
+R# show ip interface brief
+R# show ip route
 ```
 
 - `enable`: Privileged mode.

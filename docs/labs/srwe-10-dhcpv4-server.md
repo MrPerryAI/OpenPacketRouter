@@ -71,9 +71,11 @@ SEAT2# ping 10.30.0.1
 
 You should see: The second PC can also reach its gateway.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show ip dhcp binding
+Router> enable
+Router# show ip dhcp binding
 ```
 
 You should see: The two leases use the first available addresses, 10.30.0.6 and 10.30.0.7.

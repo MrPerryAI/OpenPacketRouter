@@ -65,9 +65,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the CORE console:
+
 ```console
-CORE> enable
-CORE# show ip ospf neighbor
+Router> enable
+Router# show ip ospf neighbor
 ```
 
 You should see: Both branch routers are in the FULL state.
@@ -78,9 +80,11 @@ Neighbor ID  State  Role    Address     Interface
 3.3.3.3      Full   DR      10.11.23.2  GigabitEthernet0/1
 ```
 
+At the EAST console:
+
 ```console
-EAST> enable
-EAST# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: The West LAN appears as an OSPF route through CORE.
@@ -94,9 +98,11 @@ O  10.11.3.0/24 via 10.11.12.2 (cost 3), out GigabitEthernet0/1
 O  10.11.23.0/30 via 10.11.12.2 (cost 2), out GigabitEthernet0/1
 ```
 
+At the WEST console:
+
 ```console
-WEST> enable
-WEST# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: The East LAN appears as an OSPF route through CORE.

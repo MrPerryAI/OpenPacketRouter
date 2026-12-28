@@ -12,7 +12,7 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show vlan
+SW1# show vlan
 ```
 
 - `enable`: Privileged mode.

@@ -68,9 +68,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show standby brief
+Router> enable
+Router# show standby brief
 ```
 
 You should see: R1 is active in both groups.
@@ -81,9 +83,11 @@ GigabitEthernet0/0  1    110  P  Active  local   10.40.1.3  10.40.1.1
 GigabitEthernet0/1  2    110  P  Active  local   10.40.2.3  10.40.2.1
 ```
 
+At the R2 console:
+
 ```console
-R2> enable
-R2# show standby brief
+Router> enable
+Router# show standby brief
 ```
 
 You should see: R2 is the standby router and R1 is active.

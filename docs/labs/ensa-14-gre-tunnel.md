@@ -71,9 +71,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the HQ console:
+
 ```console
-HQ> enable
-HQ# show interfaces tunnel 0
+Router> enable
+Router# show interfaces tunnel 0
 ```
 
 You should see: Tunnel0 is up and points at the branch.
@@ -86,8 +88,10 @@ Tunnel0 is up, line protocol is up
   Keepalive is not set
 ```
 
+At the HQ console:
+
 ```console
-HQ# show ip ospf neighbor
+Router# show ip ospf neighbor
 ```
 
 You should see: HQ and BRANCH are OSPF neighbors through the tunnel.
@@ -97,8 +101,10 @@ Neighbor ID   State  Role  Address      Interface
 198.51.100.1  Full   -     172.16.14.2  Tunnel0
 ```
 
+At the HQ console:
+
 ```console
-HQ# show ip route
+Router# show ip route
 ```
 
 You should see: The branch LAN is an OSPF route out Tunnel0.
@@ -127,8 +133,10 @@ BPC# ping 10.14.1.10
 
 You should see: The branch PC reaches the head office PC.
 
+At the HQ console:
+
 ```console
-HQ# ping 10.14.2.1 size 1472 df-bit
+Router# ping 10.14.2.1 size 1472 df-bit
 ```
 
 You should see: A packet too large for the tunnel, with df-bit set, is refused.

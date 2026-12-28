@@ -12,9 +12,9 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show interfaces p2
-SW1> show ip interface brief
-SW1> show interfaces p9
+SW1# show interfaces p2
+SW1# show ip interface brief
+SW1# show interfaces p9
 ```
 
 - `show interfaces p2`: the port is down, with `Down because: wrong cable: ...`.

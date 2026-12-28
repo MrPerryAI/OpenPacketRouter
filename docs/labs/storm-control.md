@@ -12,8 +12,8 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show storm-control
-SW1> show running-config
+SW1# show storm-control
+SW1# show running-config
 ```
 
 - `enable`: Privileged mode.

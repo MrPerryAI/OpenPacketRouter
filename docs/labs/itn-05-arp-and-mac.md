@@ -75,9 +75,11 @@ Address        MAC                Interface      State
 192.168.50.12  02:00:00:00:00:0c  FastEthernet0  reachable
 ```
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show mac address-table
+Switch> enable
+Switch# show mac address-table
 ```
 
 You should see: SW1 has learned MAC addresses on the ports facing PC1 and PC2.
@@ -105,8 +107,10 @@ You should see: PC1 clears its learned ARP entries.
 Cleared 1 neighbor entry.
 ```
 
+At the SW1 console:
+
 ```console
-SW1# clear mac address-table dynamic
+Switch# clear mac address-table dynamic
 ```
 
 You should see: SW1 clears its dynamic MAC entries.
@@ -132,8 +136,10 @@ Address        MAC                Interface      State
 192.168.50.13  02:00:00:00:00:0d  FastEthernet0  reachable
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show mac address-table
+Switch# show mac address-table
 ```
 
 You should see: SW1 has learned the MAC addresses on PC1's and PC3's ports. PC2's port has no learned MAC address.

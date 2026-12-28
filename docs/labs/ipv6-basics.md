@@ -12,8 +12,8 @@ On **R**:
 
 ```console
 R> enable
-R> show running-config
-R> show ipv6 route
+R# show running-config
+R# show ipv6 route
 ```
 
 - `show running-config`: the IPv6 address on each interface.
@@ -23,8 +23,8 @@ On **C**:
 
 ```console
 C> enable
-C> show running-config
-C> show ipv6 route
+C# show running-config
+C# show ipv6 route
 ```
 
 - `show running-config`: the static route that sends traffic for 2001:db8:1::/64 to R.

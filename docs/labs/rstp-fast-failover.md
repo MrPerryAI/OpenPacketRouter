@@ -12,9 +12,9 @@ On **SW3**:
 
 ```console
 SW3> enable
-SW3> show spanning-tree
-SW3> show spanning-tree interface p1
-SW3> show running-config
+SW3# show spanning-tree
+SW3# show spanning-tree interface p1
+SW3# show running-config
 ```
 
 - `enable`: Privileged mode.

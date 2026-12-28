@@ -81,9 +81,11 @@ MON# show ntp
 
 You should see: MON reports stratum 3 and has answered a query.
 
+At the SITE console:
+
 ```console
-SITE> enable
-SITE# show logging
+Router> enable
+Router# show logging
 ```
 
 You should see: SITE shows the collector address, date and time timestamps, and a link-down event for Gi0/1.
@@ -117,8 +119,10 @@ You should see: MON received both Gi0/1 link events from SITE.
 <189>May  6 09:01:07 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now up
 ```
 
+At the SITE console:
+
 ```console
-SITE# show ntp status
+Router# show ntp status
 ```
 
 You should see: SITE follows MON at stratum 4.
@@ -127,8 +131,10 @@ You should see: SITE follows MON at stratum 4.
 Clock is synchronized at stratum 4, reference is 10.17.1.10
 ```
 
+At the SITE console:
+
 ```console
-SITE# show clock
+Router# show clock
 ```
 
 You should see: SITE shows MON's time in UTC.

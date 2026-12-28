@@ -12,7 +12,7 @@ On **R**:
 
 ```console
 R> enable
-R> show access-lists
+R# show access-lists
 ```
 
 - `enable`: Privileged mode.

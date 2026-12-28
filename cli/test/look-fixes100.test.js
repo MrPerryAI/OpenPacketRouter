@@ -24,6 +24,19 @@ test("a serial port with no cable says so, and still takes a clock rate", () => 
   assert.equal(run("do show controllers s0/1/0"), "Interface Serial0/1/0\n  No cable is connected, clock rate 64000");
 });
 
+test("both ends of an unplugged serial cable say no cable is connected", () => {
+  const nodes = ["R1", "R2"].map(name => ({name, kind: "router", model: "R4321"}));
+  const cut = new Set(), backend = engineBackend({nodes, links: [["R1:Serial0/1/0", "R2:Serial0/1/0", 1, {cable: "serial", dce: "R1:Serial0/1/0"}]]}, {cut: () => cut});
+  const show = device => { const s = createSession(backend, device, {mode: "priv"}); return s.exec("show controllers s0/1/0").output; };
+  assert.match(show("R1"), /DCE end of the cable/);
+  assert.match(show("R2"), /DTE end of the cable/);
+  cut.add(0);
+  for (const device of ["R1", "R2"]) assert.match(show(device), /No cable is connected/, device);
+  assert.doesNotMatch(show("R1"), /DCE|DTE/);
+  cut.delete(0);
+  assert.match(show("R1"), /DCE end of the cable/);
+});
+
 test("a rate out of range in a policy class names the range", () => {
   const {run} = open({nodes: [{name: "R1", kind: "router", model: "R4321"}], links: []}, "R1", "config");
   for (const line of ["class-map V", "exit", "policy-map P", "class V"]) assert.equal(run(line), "");

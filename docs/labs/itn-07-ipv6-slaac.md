@@ -57,9 +57,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show ipv6 nd
+Router> enable
+Router# show ipv6 nd
 ```
 
 You should see: R1 advertises the editing prefix on GigabitEthernet0/0.

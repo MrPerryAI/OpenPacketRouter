@@ -12,7 +12,7 @@ On **R3**:
 
 ```console
 R3> enable
-R3> show running-config
+R3# show running-config
 ```
 
 - `redistribute connected metric 5 metric-type 1` and `redistribute static metric 20 metric-type 2` under `router ospf` are what turn R3 into an ASBR.

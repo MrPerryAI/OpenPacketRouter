@@ -53,15 +53,19 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SITE console:
+
 ```console
-SITE> enable
-SITE# ping 10.18.1.10
+Router> enable
+Router# ping 10.18.1.10
 ```
 
 You should see: SITE can reach the TFTP server.
 
+At the SITE console:
+
 ```console
-SITE# show flash:
+Router# show flash:
 ```
 
 You should see: The image is in SITE's flash.

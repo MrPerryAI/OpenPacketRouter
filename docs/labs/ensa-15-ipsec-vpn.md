@@ -85,9 +85,11 @@ BPC# ping 10.15.1.10
 
 You should see: The branch PC reaches the head office PC.
 
+At the HQ console:
+
 ```console
-HQ> enable
-HQ# show crypto isakmp sa
+Router> enable
+Router# show crypto isakmp sa
 ```
 
 You should see: HQ and BRANCH have an ISAKMP security association.
@@ -97,8 +99,10 @@ Destination   Source       State    Conn-id  Status
 198.51.100.1  203.0.113.1  QM_IDLE  1001     ACTIVE
 ```
 
+At the HQ console:
+
 ```console
-HQ# show crypto ipsec sa
+Router# show crypto ipsec sa
 ```
 
 You should see: Traffic between the offices is being encrypted and decrypted.

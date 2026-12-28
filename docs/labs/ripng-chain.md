@@ -14,9 +14,9 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show ipv6 route
-R1> show ipv6 ripng
-R1> show running-config
+R1# show ipv6 route
+R1# show ipv6 ripng
+R1# show running-config
 ```
 
 - `enable`: Privileged mode.
@@ -28,8 +28,8 @@ On **H1**:
 
 ```console
 H1> enable
-H1> show ipv6 route
-H1> show ipv6 neighbors
+H1# show ipv6 route
+H1# show ipv6 neighbors
 ```
 
 - `show ipv6 route`: A host only has its connected prefix and a default route.

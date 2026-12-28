@@ -52,9 +52,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the S1 console:
+
 ```console
-S1> enable
-S1# show interfaces trunk
+Switch> enable
+Switch# show interfaces trunk
 ```
 
 You should see: Gi0/1 carries VLAN 1.
@@ -73,9 +75,11 @@ Port   Vlans in spanning tree forwarding state
 Gi0/1  1,1002-1005
 ```
 
+At the S2 console:
+
 ```console
-S2> enable
-S2# show interfaces trunk
+Switch> enable
+Switch# show interfaces trunk
 ```
 
 You should see: Gi0/1 carries VLAN 1.
@@ -94,8 +98,10 @@ Port   Vlans in spanning tree forwarding state
 Gi0/1  1,1002-1005
 ```
 
+At the S1 console:
+
 ```console
-S1# show monitor
+Switch# show monitor
 ```
 
 You should see: The session copies both directions to WATCH.

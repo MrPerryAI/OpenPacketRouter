@@ -73,9 +73,11 @@ PC1# ping 203.0.113.50
 
 You should see: The office PC reaches the internet host.
 
+At the FW console:
+
 ```console
-FW> enable
-FW# show firewall sessions
+Router> enable
+Router# show firewall sessions
 ```
 
 You should see: The firewall remembers the ping, from the inside zone to the outside zone.
@@ -121,8 +123,10 @@ filtered 22
 Filtered ports gave no answer: something between here and the host drops those connections.
 ```
 
+At the FW console:
+
 ```console
-FW# show firewall policy
+Router# show firewall policy
 ```
 
 You should see: The zones and the rule for the internet are in place.

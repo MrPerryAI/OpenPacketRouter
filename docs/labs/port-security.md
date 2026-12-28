@@ -12,8 +12,8 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show port-security
-SW1> show running-config
+SW1# show port-security
+SW1# show running-config
 ```
 
 - `enable`: Privileged mode.

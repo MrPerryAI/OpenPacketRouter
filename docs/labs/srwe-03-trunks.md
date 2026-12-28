@@ -61,9 +61,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the LOWER console:
+
 ```console
-LOWER> enable
-LOWER# show interfaces trunk
+Switch> enable
+Switch# show interfaces trunk
 ```
 
 You should see: Gi0/1 trunks with native VLAN 99 and allows VLANs 20, 30 and 99.
@@ -82,9 +84,11 @@ Port   Vlans in spanning tree forwarding state
 Gi0/1  20,30,99
 ```
 
+At the UPPER console:
+
 ```console
-UPPER> enable
-UPPER# show interfaces trunk
+Switch> enable
+Switch# show interfaces trunk
 ```
 
 You should see: The other end lists the same native and allowed VLANs.

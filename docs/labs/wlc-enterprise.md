@@ -11,7 +11,7 @@ This is a teaching model of WPA2-Enterprise. It shows EAP identity, the authenti
 
 ```console
 WLC1> enable
-WLC1> show wlc wlans
+WLC1# show wlc wlans
 Bob> enable
-Bob> show wifi
+Bob# show wifi
 ```

@@ -69,9 +69,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show authentication sessions
+Switch> enable
+Switch# show authentication sessions
 ```
 
 You should see: The laptop is in VLAN 20 as alice, the printer is let in by its MAC address, and the visitor is refused.
@@ -106,14 +108,18 @@ You should see: The visitor's laptop gets no answer.
 
 Unplug the cable from SRV GigabitEthernet0. In Studio, double-click SRV, open **Physical**, select the port and choose **Unplug cable**.
 
+At the SW1 console:
+
 ```console
-SW1# clear authentication sessions interface FastEthernet0/1
+Switch# clear authentication sessions interface FastEthernet0/1
 ```
 
 You should see: With the server unplugged, the laptop's port starts over.
 
+At the SW1 console:
+
 ```console
-SW1# show authentication sessions interface FastEthernet0/1 details
+Switch# show authentication sessions interface FastEthernet0/1 details
 ```
 
 You should see: No server answers, so the port gives the laptop critical access in VLAN 20.

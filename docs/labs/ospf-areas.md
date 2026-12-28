@@ -14,8 +14,8 @@ On **R2** (the ABR):
 
 ```console
 R2> enable
-R2> show running-config
-R2> show ip route
+R2# show running-config
+R2# show ip route
 ```
 
 - `show running-config`: the `router ospf` block with the area of each network.

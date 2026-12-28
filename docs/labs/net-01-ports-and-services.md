@@ -120,9 +120,11 @@ OFFICE# ping 10.50.2.10
 
 You should see: ICMP is not in the list, so ping is dropped.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show access-lists
+Router> enable
+Router# show access-lists
 ```
 
 You should see: Each of the four rules has counted matches; FTP has no rule.

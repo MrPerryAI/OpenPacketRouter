@@ -12,7 +12,7 @@ On **R**:
 
 ```console
 R> enable
-R> show ip nat translations
+R# show ip nat translations
 ```
 
 - `enable`: Privileged mode.

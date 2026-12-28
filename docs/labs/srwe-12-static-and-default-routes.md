@@ -66,9 +66,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the TICKET console:
+
 ```console
-TICKET> enable
-TICKET# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: The direct route to the operations LAN and the default route through HUB are present.
@@ -83,9 +85,11 @@ S  10.32.20.0/24 via 10.32.0.2, out GigabitEthernet0/0
 S  0.0.0.0/0 via 10.32.0.6, out GigabitEthernet0/1
 ```
 
+At the OPS console:
+
 ```console
-OPS> enable
-OPS# show running-config
+Router> enable
+Router# show running-config
 ```
 
 You should see: The backup route from OPS through HUB is configured with distance 20.

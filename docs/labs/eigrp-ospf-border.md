@@ -14,8 +14,8 @@ On **R3**:
 
 ```console
 R3> enable
-R3> show running-config
-R3> show ip route
+R3# show running-config
+R3# show ip route
 ```
 
 - `show running-config`: Under `router eigrp 10` a `redistribute ospf 1 metric ...` line gives the routes taken from OSPF a starting metric; under `router ospf` a `redistribute eigrp` line does the same the other way.
@@ -25,8 +25,8 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show ip route
-R1> show ip eigrp topology
+R1# show ip route
+R1# show ip eigrp topology
 ```
 
 - `show ip route`: 172.16.4.0/24 and 172.16.34.0/24 as `D EX`, external EIGRP routes (distance 170 instead of 90). The second is the subnet between R3 and R4: R3 is connected to it and runs OSPF there, so it is redistributed too.
@@ -36,7 +36,7 @@ On **R4**:
 
 ```console
 R4> enable
-R4> show ip route
+R4# show ip route
 ```
 
 - `show ip route`: 10.1.0.0/24, 10.12.0.0/24 and 10.23.0.0/24 learned through OSPF as external routes.

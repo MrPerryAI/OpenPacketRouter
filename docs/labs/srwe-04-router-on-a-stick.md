@@ -58,9 +58,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show interfaces trunk
+Switch> enable
+Switch# show interfaces trunk
 ```
 
 You should see: Gi0/1 is trunking and carries VLANs 10 and 20.
@@ -79,9 +81,11 @@ Port   Vlans in spanning tree forwarding state
 Gi0/1  10,20
 ```
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show ip interface brief
+Router> enable
+Router# show ip interface brief
 ```
 
 You should see: Both subinterfaces are up with their gateway addresses.
@@ -96,8 +100,10 @@ Gi0/0.10   10.24.10.1/24  manual  up     up    up
 Gi0/0.20   10.24.20.1/24  manual  up     up    up
 ```
 
+At the R1 console:
+
 ```console
-R1# show ip route
+Router# show ip route
 ```
 
 You should see: R1 has one connected route through each subinterface.

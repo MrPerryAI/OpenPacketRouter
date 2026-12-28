@@ -60,9 +60,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the DISPATCH console:
+
 ```console
-DISPATCH> enable
-DISPATCH# show interfaces s0/1/0
+Router> enable
+Router# show interfaces s0/1/0
 ```
 
 You should see: The serial line protocol is up and DISPATCH uses HDLC at 64000 bits per second.
@@ -80,8 +82,10 @@ Serial0/1/0 is up, line protocol is up
   Encapsulation HDLC, clock rate 64000 bit/s (this end is the DCE: it supplies the clock)
 ```
 
+At the DISPATCH console:
+
 ```console
-DISPATCH# show ip ospf interface
+Router# show ip ospf interface
 ```
 
 You should see: OSPF treats the serial interface as point-to-point.
@@ -92,8 +96,10 @@ GigabitEthernet0/0  DR              broadcast       1     1         10.19.1.1  0
 Serial0/1/0         Point-To-Point  point-to-point  65    1         0.0.0.0    0.0.0.0  0.0.0.0  none
 ```
 
+At the DISPATCH console:
+
 ```console
-DISPATCH# show ip ospf neighbor
+Router# show ip ospf neighbor
 ```
 
 You should see: PUMP is fully adjacent on the serial port.
@@ -103,8 +109,10 @@ Neighbor ID  State  Role  Address     Interface
 2.2.2.2      Full   -     10.19.12.2  Serial0/1/0
 ```
 
+At the DISPATCH console:
+
 ```console
-DISPATCH# show ip route
+Router# show ip route
 ```
 
 You should see: DISPATCH learns the pump station LAN across the WAN.
@@ -117,9 +125,11 @@ C  10.19.12.0/30 on Serial0/1/0 (directly connected)
 O  10.19.2.0/24 via 10.19.12.2 (cost 66), out Serial0/1/0
 ```
 
+At the PUMP console:
+
 ```console
-PUMP> enable
-PUMP# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: PUMP learns the dispatch LAN across the WAN.

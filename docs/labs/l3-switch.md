@@ -12,8 +12,8 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show vlan brief
-SW1> show ip route
+SW1# show vlan brief
+SW1# show ip route
 ```
 
 - `enable`: Privileged mode.

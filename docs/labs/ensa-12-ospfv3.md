@@ -65,9 +65,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the WEST console:
+
 ```console
-WEST> enable
-WEST# show ipv6 ospf neighbor
+Router> enable
+Router# show ipv6 ospf neighbor
 ```
 
 You should see: WEST has MID as a neighbor.
@@ -77,8 +79,10 @@ Neighbor ID  State  Role  Interface
 2.2.2.2      Full   BDR   GigabitEthernet0/1
 ```
 
+At the WEST console:
+
 ```console
-WEST# show ipv6 route
+Router# show ipv6 route
 ```
 
 You should see: WEST learned the far networks.

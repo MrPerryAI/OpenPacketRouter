@@ -54,9 +54,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the CORE console:
+
 ```console
-CORE> enable
-CORE# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: OSPF learned a route to one address.
@@ -68,8 +70,10 @@ C  10.0.0.0/30 on GigabitEthernet0/0/0 (directly connected)
 O  192.0.2.7/32 via 10.0.0.1 (cost 2), out GigabitEthernet0/0/0
 ```
 
+At the CORE console:
+
 ```console
-CORE# ping 192.0.2.7
+Router# ping 192.0.2.7
 ```
 
 You should see: CORE reaches Loopback0.

@@ -58,9 +58,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the EAST console:
+
 ```console
-EAST> enable
-EAST# show spanning-tree vlan 70 detail
+Switch> enable
+Switch# show spanning-tree vlan 70 detail
 ```
 
 You should see: EAST is the VLAN 70 root and its tenant port is held by root guard.
@@ -83,9 +85,11 @@ Gi0/1      Desg  FWD   20000  128.9     P2p
 ...
 ```
 
+At the WEST console:
+
 ```console
-WEST> enable
-WEST# show spanning-tree vlan 80
+Switch> enable
+Switch# show spanning-tree vlan 80
 ```
 
 You should see: WEST is the VLAN 80 root.
@@ -101,8 +105,10 @@ Interface  Role  Sts  Cost   Prio.Nbr  Type
 Gi0/1      Desg  FWD  20000  128.9     P2p
 ```
 
+At the EAST console:
+
 ```console
-EAST# show running-config
+Switch# show running-config
 ```
 
 You should see: The PC port has PortFast and BPDU guard, and the tenant port has root guard.

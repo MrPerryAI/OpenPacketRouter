@@ -12,8 +12,8 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show spanning-tree
-SW1> show running-config
+SW1# show spanning-tree
+SW1# show running-config
 ```
 
 - `show spanning-tree`: `p1` shows `BKN* *ROOT_Inc` (root guard is holding it) and `p2` is disabled.

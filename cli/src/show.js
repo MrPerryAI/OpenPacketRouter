@@ -684,7 +684,7 @@ export const SHOWS = {
     if (!live) return {json: null, text: `% ${ctx.device} has no interface ${name}`};
     if (!live.serial) return {json: null, text: `% ${name} is not a serial interface`};
     const x = live.serial, rate = M.iface(ctx.model, name, false)?.["openpacketrouter:clock-rate"] ?? x.clockRate;
-    return {json: x, text: x.dce ? `Interface ${name}\n  DCE end of the cable, clock rate ${rate ?? "not set"}` : x.noCable ? `Interface ${name}\n  No cable is connected${rate ? `, clock rate ${rate}` : ""}` : `Interface ${name}\n  DTE end of the cable (the other end sets the clock)`};
+    return {json: x, text: x.noCable ? `Interface ${name}\n  No cable is connected${rate ? `, clock rate ${rate}` : ""}` : x.dce ? `Interface ${name}\n  DCE end of the cable, clock rate ${rate ?? "not set"}` : `Interface ${name}\n  DTE end of the cable (the other end sets the clock)`};
   },
   // files a PC made with `> NAME`
   "show.pc-files": (ctx, [pattern]) => {

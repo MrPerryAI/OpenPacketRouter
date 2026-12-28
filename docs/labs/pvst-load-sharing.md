@@ -12,10 +12,10 @@ On **SW3**:
 
 ```console
 SW3> enable
-SW3> show spanning-tree
-SW3> show spanning-tree root
-SW3> show spanning-tree summary
-SW3> show running-config
+SW3# show spanning-tree
+SW3# show spanning-tree root
+SW3# show spanning-tree summary
+SW3# show running-config
 ```
 
 - `show spanning-tree`: one block per VLAN. In VLAN0010 the port toward SW2 is `Altn BLK`; in VLAN0020 the port toward SW1 is.

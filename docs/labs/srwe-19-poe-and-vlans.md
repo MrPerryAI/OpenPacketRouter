@@ -69,9 +69,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show power inline
+Switch> enable
+Switch# show power inline
 ```
 
 You should see: Fa0/4 is set to never and is off. The meeting room access point on Fa0/5 is powered, and Fa0/6 is static.
@@ -90,8 +92,10 @@ Fa0/7  auto     off    0.0    -             -      30.0
 Fa0/8  auto     off    0.0    -             -      30.0
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show power inline fa0/6
+Switch# show power inline fa0/6
 ```
 
 You should see: The front desk phone has its 7 W set aside.
@@ -103,8 +107,10 @@ Port   Setting  Power  Watts  Device    Class  Max
 Fa0/6  static   on     7.0    IP phone  2      7.0
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show vlan brief
+Switch# show vlan brief
 ```
 
 You should see: Both VLANs exist, and the four access point ports are in VLAN 30. The phones show their voice VLAN in the next checks.

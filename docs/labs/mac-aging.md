@@ -12,7 +12,7 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show mac address-table
+SW1# show mac address-table
 ```
 
 - `enable`: Privileged mode.

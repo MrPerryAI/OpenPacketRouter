@@ -14,7 +14,7 @@ On **S**:
 
 ```console
 S> enable
-S> show running-config
+S# show running-config
 ```
 
 - `show running-config` on S: the address on `eth0` and the discard service on port 9 that C sends to. The actions before each transfer show which segment will be lost.

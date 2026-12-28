@@ -62,9 +62,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show interfaces status
+Switch> enable
+Switch# show interfaces status
 ```
 
 You should see: Layer 1: both used ports are connected.
@@ -76,8 +78,10 @@ PC1# ping 10.93.2.10
 
 You should see: Layers 1 to 3 work end to end.
 
+At the SW1 console:
+
 ```console
-SW1# show mac address-table
+Switch# show mac address-table
 ```
 
 You should see: Layer 2: the switch learned one MAC address on the PC's port and the router's MAC address on the uplink.
@@ -113,9 +117,11 @@ Route to 10.93.2.10:
 Destination 10.93.2.10 reached.
 ```
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: Layer 3: R1 holds a connected route for each subnet.

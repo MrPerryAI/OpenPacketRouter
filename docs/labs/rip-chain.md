@@ -14,8 +14,8 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show running-config
-R1> show ip route
+R1# show running-config
+R1# show ip route
 ```
 
 - `enable`: Privileged mode.

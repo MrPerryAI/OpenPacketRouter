@@ -12,7 +12,7 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show etherchannel summary
+SW1# show etherchannel summary
 ```
 
 - `enable`: Privileged mode.

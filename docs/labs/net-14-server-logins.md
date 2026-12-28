@@ -96,8 +96,10 @@ You should see: SRV has a record that netadmin's session started.
 00:00:56  start  netadmin  from 10.90.1.1  TACACS+
 ```
 
+At the ADMIN console:
+
 ```console
-ADMIN# exit
+R1# exit
 ```
 
 You should see: The session ends.

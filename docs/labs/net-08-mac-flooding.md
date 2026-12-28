@@ -94,9 +94,11 @@ FLOOD4# ping 10.91.0.10
 
 You should see: The fourth address is over the limit and is dropped.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show port-security interface fa0/1
+Switch> enable
+Switch# show port-security interface fa0/1
 ```
 
 You should see: Fa0/1 allows 2 addresses, has secured 2, runs in restrict mode and has counted violations.
@@ -116,8 +118,10 @@ Port FastEthernet0/1
   Violation count: 24
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show mac address-table
+Switch# show mac address-table
 ```
 
 You should see: No more than two addresses are on Fa0/1.

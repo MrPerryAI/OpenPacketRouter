@@ -12,8 +12,8 @@ On **A**:
 
 ```console
 A> enable
-A> show interfaces eth0
-A> show running-config
+A# show interfaces eth0
+A# show running-config
 ```
 
 - `enable`: Privileged mode.

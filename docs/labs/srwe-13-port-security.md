@@ -60,9 +60,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the SW1 console:
+
 ```console
-SW1> enable
-SW1# show port-security
+Switch> enable
+Switch# show port-security
 ```
 
 You should see: SW1 reports a shutdown-mode violation on Fa0/8.
@@ -73,8 +75,10 @@ Fa0/8  1    1        1           shutdown  secure-shutdown
 1 port with port security on. Addresses age only on ports with switchport port-security aging time.
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show port-security address
+Switch# show port-security address
 ```
 
 You should see: The secured address on Fa0/8 was learned as sticky.
@@ -84,8 +88,10 @@ VLAN  MAC address        Type    Port
 1     02:00:00:00:00:15  sticky  Fa0/8
 ```
 
+At the SW1 console:
+
 ```console
-SW1# show interfaces status err-disabled
+Switch# show interfaces status err-disabled
 ```
 
 You should see: Fa0/8 is err-disabled because of a port-security violation.

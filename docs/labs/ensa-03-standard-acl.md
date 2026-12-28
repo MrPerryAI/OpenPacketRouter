@@ -93,9 +93,11 @@ GUEST# ping 10.13.3.10
 
 You should see: The guest PC can still reach the help desk.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show access-lists
+Router> enable
+Router# show access-lists
 ```
 
 You should see: List 10 and HELP-CLIENTS are attached to the two server-facing ports.

@@ -96,8 +96,10 @@ LEGACY# show users
 
 You should see: LEGACY lists the remote session on a vty line.
 
+At the ADMIN console:
+
 ```console
-ADMIN> exit
+LEGACY> exit
 ```
 
 You should see: The Telnet session ends.
@@ -118,8 +120,10 @@ You should see: MODERN accepts the user over SSH.
 Connected to MODERN.
 ```
 
+At the ADMIN console:
+
 ```console
-ADMIN> exit
+MODERN> exit
 ```
 
 You should see: The SSH session ends.

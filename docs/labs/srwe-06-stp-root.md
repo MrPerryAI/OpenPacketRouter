@@ -58,9 +58,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the ROOM console:
+
 ```console
-ROOM> enable
-ROOM# show spanning-tree vlan 1 detail
+Switch> enable
+Switch# show spanning-tree vlan 1 detail
 ```
 
 You should see: ROOM is the root bridge.
@@ -83,9 +85,11 @@ Fa0/7      Desg  FWD  19    128.7     P2p
 ...
 ```
 
+At the BAY console:
+
 ```console
-BAY> enable
-BAY# show spanning-tree vlan 1 detail
+Switch> enable
+Switch# show spanning-tree vlan 1 detail
 ```
 
 You should see: BAY forwards on its root port Fa0/7 and its designated port Fa0/8.
@@ -108,9 +112,11 @@ Fa0/7      Root  FWD  19    128.7     P2p
 ...
 ```
 
+At the YARD console:
+
 ```console
-YARD> enable
-YARD# show spanning-tree vlan 1 detail
+Switch> enable
+Switch# show spanning-tree vlan 1 detail
 ```
 
 You should see: YARD uses Fa0/7 to reach ROOM and blocks Fa0/8 toward BAY.

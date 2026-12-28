@@ -12,8 +12,8 @@ On **SW**:
 
 ```console
 SW> enable
-SW> show ip dhcp snooping
-SW> show running-config
+SW# show ip dhcp snooping
+SW# show running-config
 ```
 
 - `enable`: Privileged mode.

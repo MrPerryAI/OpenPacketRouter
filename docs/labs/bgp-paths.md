@@ -14,11 +14,11 @@ On **R4**:
 
 ```console
 R4> enable
-R4> show running-config
-R4> show ip bgp summary
-R4> show ip bgp
-R4> show ip bgp neighbors
-R4> show ip route
+R4# show running-config
+R4# show ip bgp summary
+R4# show ip bgp
+R4# show ip bgp neighbors
+R4# show ip route
 ```
 
 - `show running-config`: The `router bgp 65004` block: router ID, neighbors with their AS numbers, and the network R4 originates.

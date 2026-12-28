@@ -76,9 +76,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the D1 console:
+
 ```console
-D1> enable
-D1# show standby brief
+Switch> enable
+Switch# show standby brief
 ```
 
 You should see: D1 is active for VLAN 10 and standby for VLAN 20.
@@ -89,9 +91,11 @@ vlan10     10   110  P  Active   local       10.50.10.3  10.50.10.1
 vlan20     20   100  P  Standby  10.50.20.3  local       10.50.20.1
 ```
 
+At the D2 console:
+
 ```console
-D2> enable
-D2# show standby brief
+Switch> enable
+Switch# show standby brief
 ```
 
 You should see: D2 is active for VLAN 20 and standby for VLAN 10.
@@ -102,8 +106,10 @@ vlan10     10   100  P  Standby  10.50.10.2  local       10.50.10.1
 vlan20     20   110  P  Active   local       10.50.20.2  10.50.20.1
 ```
 
+At the D1 console:
+
 ```console
-D1# show ip ospf neighbor
+Switch# show ip ospf neighbor
 ```
 
 You should see: D1 has a full adjacency with R1.
@@ -115,8 +121,10 @@ Neighbor ID  State  Role  Address     Interface
 2.2.2.2      Full   DR    10.50.20.3  vlan20
 ```
 
+At the D1 console:
+
 ```console
-D1# show ip route
+Switch# show ip route
 ```
 
 You should see: D1 learned the server network from OSPF.
@@ -149,8 +157,10 @@ You should see: The public PC reaches the catalog server.
 
 Unplug the cable from ACCESS FastEthernet0/23. In Studio, double-click ACCESS, open **Physical**, select the port and choose **Unplug cable**.
 
+At the D2 console:
+
 ```console
-D2# show standby brief
+Switch# show standby brief
 ```
 
 You should see: With the access switch's cable to D1 pulled, D2 is now active for both VLANs.
@@ -163,8 +173,10 @@ vlan20     20   110  P  Active  local   unknown  10.50.20.1
 
 Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, open **Physical**, select the port and choose **Unplug cable**.
 
+At the D2 console:
+
 ```console
-D2# show standby brief
+Switch# show standby brief
 ```
 
 You should see: D1 has now lost its way to the router too. D2 stays active for both VLANs.

@@ -64,9 +64,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the RECV console:
+
 ```console
-RECV> enable
-RECV# show etherchannel summary
+Switch> enable
+Switch# show etherchannel summary
 ```
 
 You should see: Port-channel 1 is up at Layer 2 and both links are bundled.
@@ -80,9 +82,11 @@ Group  Port-channel  Protocol  Mode    Rate  Ports
 1      Po1(SU)       LACP      active  slow  Fa0/7(P) Fa0/8(P)
 ```
 
+At the PACK console:
+
 ```console
-PACK> enable
-PACK# show etherchannel summary
+Switch> enable
+Switch# show etherchannel summary
 ```
 
 You should see: Packing also has two bundled links in Port-channel 1.
@@ -96,8 +100,10 @@ Group  Port-channel  Protocol  Mode    Rate  Ports
 1      Po1(SU)       LACP      active  slow  Fa0/7(P) Fa0/8(P)
 ```
 
+At the RECV console:
+
 ```console
-RECV# show interfaces trunk
+Switch# show interfaces trunk
 ```
 
 You should see: Port-channel 1 is a trunk that carries VLANs 10 and 20. The member ports are not listed on their own.
@@ -132,8 +138,10 @@ You should see: The receiving scanner PC reaches the packing scanner PC in VLAN 
 
 Unplug the cable from RECV FastEthernet0/7. In Studio, double-click RECV, open **Physical**, select the port and choose **Unplug cable**.
 
+At the RECV console:
+
 ```console
-RECV# show etherchannel summary
+Switch# show etherchannel summary
 ```
 
 You should see: Fa0/7 is down and Port-channel 1 stays in use on Fa0/8.

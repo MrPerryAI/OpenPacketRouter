@@ -12,9 +12,9 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show interfaces s0/0/0
-R1> show ip interface brief
-R1> show running-config
+R1# show interfaces s0/0/0
+R1# show ip interface brief
+R1# show running-config
 ```
 
 - `show interfaces s0/0/0`: line protocol, encapsulation, clock rate and whether this end is the DCE.

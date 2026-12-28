@@ -12,8 +12,8 @@ On **R**, look at what it announces:
 
 ```console
 R> enable
-R> show running-config
-R> show ipv6 nd
+R# show running-config
+R# show ipv6 nd
 ```
 
 - `ipv6 nd prefix 2001:db8:1::/64` on eth0 is the whole announcement. Without it, R stays silent.
@@ -23,11 +23,11 @@ Advance the clock with **+10 s**, then check what **A** learned:
 
 ```console
 A> enable
-A> show running-config
-A> show ipv6 route
-A> show ipv6 autoconfig
-A> show ipv6 neighbors
-A> ping 2001:db8:2::c
+A# show running-config
+A# show ipv6 route
+A# show ipv6 autoconfig
+A# show ipv6 neighbors
+A# ping 2001:db8:2::c
 ```
 
 - `show running-config`: the only IPv6 line is `ipv6 address autoconfig`. No address was typed.

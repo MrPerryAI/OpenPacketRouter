@@ -12,9 +12,9 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show standby brief
-R1> show standby
-R1> show running-config
+R1# show standby brief
+R1# show standby
+R1# show running-config
 ```
 
 - `show standby brief`: One row per group: interface, group, priority, `P` when preempt is on, state, the active and standby routers, and the virtual address.
@@ -25,7 +25,7 @@ On **R2**:
 
 ```console
 R2> enable
-R2> show standby brief
+R2# show standby brief
 ```
 
 - `show standby brief`: The same groups from the standby side.

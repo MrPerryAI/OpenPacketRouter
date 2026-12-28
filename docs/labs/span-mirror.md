@@ -12,8 +12,8 @@ On **SW**:
 
 ```console
 SW> enable
-SW> show monitor
-SW> show running-config
+SW# show monitor
+SW# show running-config
 ```
 
 - `enable`: Privileged mode.

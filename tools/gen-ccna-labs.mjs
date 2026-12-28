@@ -59,7 +59,13 @@ function guide(def, results) {
     if (c.atOnce) L.push(`In Simulation, send these pings before you step forward, so they start at the same time: ${c.atOnce.map(([from, to]) => `${from} to ${to}`).join(", ")}.`, "");
     if (c.silent) { L.push(`On ${c.device}, run \`${c.command}\`. It prints nothing. ${c.says}`, ""); continue; }   // `silent`: a console line that prints nothing is told in words
     if (c.reply) L.push("```console", `Password: ${c.command}`, "```", "");   // the answer to a password prompt, not a command
-    else L.push("```console", ...(first ? [`${c.device}> enable`] : []), `${c.device}${r.prompt.trim().endsWith("#") ? "#" : ">"} ${c.command}`, "```", "");
+    else {
+      // The prompt is the one the console really shows: the factory's name on a device nobody has named, the far
+      // device's inside a remote session. Then the guide says whose console it is.
+      const [, name, sign] = /^(.*)([>#])$/.exec(r.prompt.trim());
+      if (name !== c.device) L.push(`At the ${c.device} console:`, "");
+      L.push("```console", ...(first ? [`${name}> enable`] : []), `${name}${sign} ${c.command}`, "```", "");
+    }
     L.push(`You should see: ${c.says}`, "");
     if (!def.faultFinding && c.sample !== false && !/^ping /.test(c.command) && !/running-config/.test(c.command)) {
       const lines = r.output.split("\n");

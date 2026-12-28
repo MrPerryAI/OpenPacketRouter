@@ -10,7 +10,7 @@ Try replacing the controller address with `10.55.0.9`. Compare the AP's state an
 
 ```console
 LAP1> enable
-LAP1> show controller
+LAP1# show controller
 WLC1> enable
-WLC1> show wlc aps
+WLC1# show wlc aps
 ```

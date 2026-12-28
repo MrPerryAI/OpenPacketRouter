@@ -93,8 +93,10 @@ You should see: Enter the lab secret at the Password prompt. The router accepts 
 Connected to R1.
 ```
 
+At the ADMIN console:
+
 ```console
-ADMIN> exit
+R1> exit
 ```
 
 You should see: The SSH session ends and the ADMIN prompt returns.

@@ -62,9 +62,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the CAMPUS console:
+
 ```console
-CAMPUS> enable
-CAMPUS# show ip bgp summary
+Router> enable
+Router# show ip bgp summary
 ```
 
 You should see: The session with ISP is Established.
@@ -75,8 +77,10 @@ Neighbor   AS     State        Router ID  Prefixes received
 192.0.2.2  64513  Established  192.0.2.2  1
 ```
 
+At the CAMPUS console:
+
 ```console
-CAMPUS# show ip bgp
+Router# show ip bgp
 ```
 
 You should see: The provider LAN has next hop 192.0.2.2 and AS path 64513.
@@ -88,9 +92,11 @@ Status: * valid, > best path
 *>  10.13.0.0/24  192.0.2.2  0    100         64513 i
 ```
 
+At the ISP console:
+
 ```console
-ISP> enable
-ISP# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: The campus LAN is a BGP route via 192.0.2.1.

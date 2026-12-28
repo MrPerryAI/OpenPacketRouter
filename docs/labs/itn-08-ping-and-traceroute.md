@@ -94,9 +94,11 @@ Route to 192.168.83.10:
 Destination 192.168.83.10 reached.
 ```
 
+At the R2 console:
+
 ```console
-R2> enable
-R2# show ip route
+Router> enable
+Router# show ip route
 ```
 
 You should see: The transit router sends traffic for the field office to R1 and traffic for the main office to R3.

@@ -12,8 +12,8 @@ On **R2**:
 
 ```console
 R2> enable
-R2> show lldp
-R2> show lldp neighbors
+R2# show lldp
+R2# show lldp neighbors
 ```
 
 - `enable`: Privileged mode.

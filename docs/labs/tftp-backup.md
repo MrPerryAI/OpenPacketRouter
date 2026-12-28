@@ -8,7 +8,7 @@ Enter privileged mode and check that the server answers.
 
 ```console
 R1> enable
-R1> ping 198.51.100.10
+R1# ping 198.51.100.10
 ```
 
 Start a copy. Enter `198.51.100.10` for the server address and `r1-backup.cfg` for the destination file name.

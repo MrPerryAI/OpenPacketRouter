@@ -12,7 +12,7 @@ On **SW1**:
 
 ```console
 SW1> enable
-SW1> show spanning-tree interface p1
+SW1# show spanning-tree interface p1
 ```
 
 - `enable`: Privileged mode.

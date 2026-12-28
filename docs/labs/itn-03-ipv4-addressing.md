@@ -59,9 +59,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the R1 console:
+
 ```console
-R1> enable
-R1# show ip interface brief
+Router> enable
+Router# show ip interface brief
 ```
 
 You should see: Both router interfaces have the planned addresses and are up and up.
@@ -74,8 +76,10 @@ Se0/1/0    -                none    down   down  down
 Se0/1/1    -                none    down   down  down
 ```
 
+At the R1 console:
+
 ```console
-R1# show ip route
+Router# show ip route
 ```
 
 You should see: R1 has one connected route for each LAN.

@@ -14,11 +14,11 @@ On **R1**:
 
 ```console
 R1> enable
-R1> show running-config
-R1> show ip eigrp neighbors
-R1> show ip eigrp topology
-R1> show ip eigrp interfaces
-R1> show ip route
+R1# show running-config
+R1# show ip eigrp neighbors
+R1# show ip eigrp topology
+R1# show ip eigrp interfaces
+R1# show ip route
 ```
 
 - `show running-config`: The `router eigrp 10` block: router ID, network statements with wildcards and the passive LAN interface.

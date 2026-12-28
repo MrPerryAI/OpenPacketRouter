@@ -68,9 +68,11 @@ In Studio, **Check my work** tries the main results on a copy of your network an
 
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
+At the BR console:
+
 ```console
-BR> enable
-BR# show ip ospf neighbor
+Router> enable
+Router# show ip ospf neighbor
 ```
 
 You should see: EDGE is fully adjacent and is the designated router.
@@ -80,8 +82,10 @@ Neighbor ID  State  Role  Address     Interface
 1.1.1.1      Full   DR    10.12.12.2  GigabitEthernet0/1
 ```
 
+At the BR console:
+
 ```console
-BR# show ip protocols
+Router# show ip protocols
 ```
 
 You should see: Gi0/0 is listed as passive.
@@ -92,8 +96,10 @@ OSPF, distance 110
   Passive interfaces: GigabitEthernet0/0
 ```
 
+At the BR console:
+
 ```console
-BR# show ip ospf interface
+Router# show ip ospf interface
 ```
 
 You should see: The transit interface has cost 25.
@@ -104,9 +110,11 @@ GigabitEthernet0/0  DR       broadcast  10    1         10.12.1.1   0.0.0.0  0.0
 GigabitEthernet0/1  DROther  broadcast  25    0         10.12.12.2  0.0.0.0  0.0.0.0  none
 ```
 
+At the EDGE console:
+
 ```console
-EDGE> enable
-EDGE# show ip ospf interface
+Router> enable
+Router# show ip ospf interface
 ```
 
 You should see: The transit interface has cost 10, derived from the reference bandwidth.
@@ -116,8 +124,10 @@ Interface           State  Type       Cost  Priority  DR          BDR      Area 
 GigabitEthernet0/0  DR     broadcast  10    100       10.12.12.2  0.0.0.0  0.0.0.0  none
 ```
 
+At the BR console:
+
 ```console
-BR# show ip route
+Router# show ip route
 ```
 
 You should see: BR learns the default route through EDGE.
