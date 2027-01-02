@@ -81,7 +81,7 @@ This is the first public beta. It is meant for trying in a class or a home lab, 
 
 **Known gaps**
 
-- BGP route reflectors and EIGRP unequal-cost forwarding are still open. HSRP has no IPv6 version yet. Wireless models AP join and WPA2-Enterprise authentication for teaching. It abstracts protected EAP methods and omits encrypted data frames.
+- BGP route reflectors are still open. HSRP has no IPv6 version yet. Wireless models AP join and WPA2-Enterprise authentication for teaching. It abstracts protected EAP methods and omits encrypted data frames.
 - Cisco-only behaviour (hardware port names, DTP, PVST+, HSRP, port security, DHCP snooping) follows documented device behaviour but has no Linux equivalent to compare with. The guides say so where it applies.
 - Desktop builds are not signed. macOS and Windows warn on first start; see [desktop/README.md](desktop/README.md).
 - Random link loss and a few advanced IPv6 router advertisement details are not modelled. [docs/STATUS.md](docs/STATUS.md) has the full list.

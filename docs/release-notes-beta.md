@@ -30,7 +30,7 @@ You can also run Studio in a browser from the repository: `npm ci --prefix studi
 
 ## Known gaps
 
-- BGP route reflectors and EIGRP unequal-cost forwarding are still open. The firewall's intrusion detector is a teaching model with no Linux equivalent to compare with, and the firewall judges addresses, ports and connection state but never application payloads. HSRP is a teaching model with no Linux equivalent to compare with, and has no IPv6 version yet.
+- BGP route reflectors are still open. The firewall's intrusion detector is a teaching model with no Linux equivalent to compare with, and the firewall judges addresses, ports and connection state but never application payloads. HSRP is a teaching model with no Linux equivalent to compare with, and has no IPv6 version yet.
 - Wireless is a teaching model. It abstracts CAPWAP join and the protected EAP method. Data traffic is unencrypted. The radio model omits interference and roaming. The Docker validation kernel lacks the wireless module needed for comparison with hostapd and wpa_supplicant.
 - Builds are unsigned and there is no auto-update; install a newer build over the old one.
 - Random link loss and some IPv6 router advertisement timing are not modelled. [docs/STATUS.md](STATUS.md) has the full list.

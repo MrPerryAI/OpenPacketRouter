@@ -11,7 +11,7 @@
   "dhcp-router": ["DHCP", "DHCP", "PC1", "DHCP"],
   "dhcp-snooping": ["SW", "SW", "SW", "SW"],
   "dhcp-two-lans": ["R1", "R1", "R1"],
-  "eigrp-failover": ["R1", "R1", "R1", "R1", "R1"],
+  "eigrp-failover": ["R1", "R1", "R1", "R1", "R1", "R1"],
   "eigrp-ospf-border": ["R3", "R3", "R1", "R1", "R4"],
   "ensa-01-ospf-single-area": ["CORE"],
   "ensa-02-ospf-tuning": [],
